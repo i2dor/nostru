@@ -1,10 +1,10 @@
 # Nostru
 
-Identidade Nostr. Bitcoin Silent Payments. Uma chave.
+Identidade Nostr. Bitcoin Silent Payments. Chaves separadas.
 
 > _"Nostru" e a palavra romena para "nosso" - suas chaves, sua identidade._
 
-Um cliente social Nostr construido como extensao de navegador (Chrome MV3). Permite ler e escrever na rede Nostr, enviar zaps com um clique via NWC e receber Bitcoin atraves de Silent Payments - tudo sem sair do navegador.
+Um cliente social Nostr construido como extensao de navegador (Chrome MV3). Permite ler e escrever na rede Nostr, enviar zaps com um clique via NWC e, se voce ativar, receber Bitcoin atraves de Silent Payments com uma chave so para pagamentos - tudo sem sair do navegador.
 
 ---
 
@@ -14,14 +14,15 @@ Um cliente social Nostr construido como extensao de navegador (Chrome MV3). Perm
 |--------|-----------|
 | **Feed social** | Feed inicial via modelo outbox do Nostr (NDK), com respostas, reacoes, reposts e zaps |
 | **Perfis** | Ver qualquer perfil Nostr, seguir/deixar de seguir, ver contagem de seguidores |
-| **Pesquisa** | Pesquisa de texto completo em notas, perfis e artigos, com filtros de autor e data |
+| **Pesquisa** | Pesquisa de texto completo em notas, perfis e artigos, em relays publicos de pesquisa, com filtros de autor e data |
+| **Sua rede** | O feed Global mostra quem voce segue e as pessoas proximas delas; **Show everything** desliga o filtro. Se voce ainda nao segue ninguem, mostra contas populares |
 | **Mensagens diretas** | Mensagens cifradas NIP-04 e NIP-44 (kind 4 / 1059) |
 | **Carteira NWC** | Zaps Lightning com um clique via Nostr Wallet Connect; visualizacao de saldo |
 | **Listas de bloqueio/silencio** | Lista de silencio NIP-51 (kind 10000), publicada em relays; lista de bloqueio local |
-| **Bridge NIP-07** | Atua como signatario Nostr estilo web3 para dApps; sistema de permissoes por site |
-| **Enderecos NSP** | Deriva um endereco BIP-352 Silent Payment de qualquer chave publica Nostr - sem necessidade de consentimento do destinatario |
-| **Varredura NSP** | Detecta Silent Payments Bitcoin recebidos via host nativo local (sem exposicao de chaves na nuvem) |
-| **Sweep NSP** | Constroi e opcionalmente transmite uma transacao de sweep assinada completamente de forma local |
+| **Bridge NIP-07** | Assina para aplicativos web Nostr. Pergunta por site, por conta e por tipo de acao; nas acoes sensiveis (perfil, lista de seguidos, exclusoes, relays, logins, endereco de pagamento) pergunta sempre |
+| **Silent Payments** | Desligados por padrao. Ao ligar, voce recebe um endereco BIP-352 (`sp1...`) feito com uma chave de pagamento propria, separada da sua chave Nostr. So aparece no perfil se voce o colocar la |
+| **Varredura de pagamentos** | Encontra Silent Payments recebidos com um pequeno programa no seu computador (sem exposicao de chaves na nuvem) |
+| **Sweep** | Constroi e opcionalmente transmite uma transacao de sweep assinada completamente de forma local |
 | **Notificacoes** | Sondagem em segundo plano para mencoes, zaps e DMs; notificacoes do sistema |
 
 ---
@@ -30,9 +31,9 @@ Um cliente social Nostr construido como extensao de navegador (Chrome MV3). Perm
 
 | O que | Por que |
 |-------|---------|
-| Armazenar chaves privadas permanentemente | As chaves vivem apenas em `chrome.storage.session` (apagadas ao fechar o navegador) |
+| Guardar sua chave privada sem protecao | Cada conta e salva cifrada com sua propria senha (NIP-49). A chave desbloqueada fica apenas em `chrome.storage.session` (apagada ao bloquear o Nostru ou fechar o navegador) |
 | Enviar sua chave de varredura a qualquer servidor | A chave privada de varredura e derivada em memoria na extensao e passada apenas ao processo nativo local via Chrome Native Messaging - nunca pela rede |
-| Exigir conta para mostrar enderecos NSP | Qualquer npub e suficiente para calcular o endereco Silent Payment de alguem |
+| Criar um endereco de pagamento a partir do seu npub | Versoes antigas mostravam um para cada conta, sem perguntar ao dono. Agora um perfil mostra apenas o endereco que o dono publicou |
 | Transmitir transacoes automaticamente | A transmissao e sempre uma acao explicita do usuario com um botao dedicado |
 | Coletar telemetria | Zero analiticas, zero beacons, zero scripts de terceiros |
 | Usar varredura na nuvem | A varredura roda localmente via `host.py` usando um servidor de indice configurado pelo usuario apenas para dados de bloco (tweaks), nunca para chaves privadas |
@@ -40,68 +41,68 @@ Um cliente social Nostr construido como extensao de navegador (Chrome MV3). Perm
 
 ---
 
-## Cada conta Nostr e um receptor de Bitcoin Silent Payment
+## Silent Payments: desligados por padrao, com chave propria
 
-As identidades Nostr sao pares de chaves secp256k1 - a mesma curva eliptica que o Bitcoin usa. BIP-352 (Silent Payments) tambem e construido sobre secp256k1. Isso significa que a derivacao nao e um truque ou solucao alternativa: e uma consequencia matematica direta da aritmetica de curva compartilhada.
+Um endereco Silent Payment (`sp1...`, BIP-352) e um unico endereco que voce pode dar a todos. Cada pagamento chega a um endereco diferente na blockchain, entao ninguem consegue somar o que voce recebeu.
 
-A derivacao de qualquer chave publica Nostr (`npub`) para um endereco Silent Payment (`sp1...`) funciona assim:
+| No Nostru | O que significa |
+|-----------|-----------------|
+| **Desligados ate voce ligar** | Abra **Wallet**, depois **Silent Payments**, e clique em **Turn on Silent Payments**. Ate la o Nostru nao cria nenhum endereco de pagamento para voce. |
+| **Uma chave so para pagamentos** | A chave de pagamento e aleatoria e nao tem relacao com sua chave Nostr. Ninguem consegue calcular esse endereco a partir do seu npub, e seu nsec sozinho nao consegue gastar o dinheiro. |
+| **Voce mesmo a guarda** | A chave de pagamento comeca com `nostrupay1`. **Seu nsec e sua senha nao a recuperam.** O Nostru mostra o endereco somente depois que voce clica em **I saved it, show my address**. |
+| **Voce decide quem ve** | O endereco nao esta no seu perfil ate voce clicar em **Put on my profile**. O Nostru entao o publica como evento kind 30352 ([NIP-352](docs/nip-352.md)), e qualquer pessoa que abra seu perfil pode pagar voce. |
+| **Voce pode troca-la** | **Use another payment key** muda para uma chave que voce cola. As chaves anteriores sao mantidas, entao voce continua encontrando os pagamentos para os enderecos antigos. |
+| **Funciona com outra carteira** | **Use another wallet's address** usa um endereco de outra carteira Silent Payments. Esses pagamentos sao procurados naquela carteira, nao no Nostru. |
+| **Voce pode parar** | **Remove from profile** tira o endereco do perfil e **Turn off** desliga a funcao. Relays e pessoas podem guardar uma copia do endereco, entao ainda pode chegar dinheiro la. O Nostru mantem as chaves. |
 
-| Passo | Operacao | Quem pode fazer isso |
-|-------|----------|----------------------|
-| 1 | Pegar a chave publica Nostr x-only (32 bytes, Y-par conforme BIP-340) | Qualquer pessoa |
-| 2 | Calcular `ScanPub = P + tagged_hash("nostr-sp/scan", P_compressed) * G` | Qualquer pessoa |
-| 3 | Calcular `SpendPub = P + tagged_hash("nostr-sp/spend", P_compressed) * G` | Qualquer pessoa |
-| 4 | Codificar como `sp1... = bech32m([0x00] + ScanPub_33 + SpendPub_33)` | Qualquer pessoa |
-| 5 | Detectar pagamentos recebidos (derivar `scan_priv`, varrer blocos via ECDH) | Apenas o titular do nsec |
-| 6 | Gastar fundos recebidos (derivar `spend_priv + t_k`, assinar tx de sweep) | Apenas o titular do nsec |
+Como o endereco e feito a partir da chave de pagamento `d`, com `P = d * G` (Y par, conforme BIP-340):
 
-A propriedade-chave: os passos 1-4 requerem apenas a chave publica e sao deterministicos. **Qualquer pessoa que possa encontrar seu npub pode pagar voce, sem nunca pedir um endereco, sem voce estar online e sem nenhum link on-chain entre dois pagamentos para voce.**
+    ScanPub  = P + tagged_hash("nostr-sp/scan",  P_compressed) * G
+    SpendPub = P + tagged_hash("nostr-sp/spend", P_compressed) * G
+    endereco = bech32m([0x00] + ScanPub_33 + SpendPub_33)      # sp1...
 
-Isso significa que:
+O evento publicado tambem traz `P` (`payment_pubkey`). Com ele, quem tiver a chave privada de varredura consegue calcular a chave de pagamento, entao a chave de varredura e tao sensivel quanto a propria chave de pagamento.
 
-- **Cada usuario Nostr ja e um receptor de Bitcoin SP**, saiba ou nao. O endereco existe no momento em que o par de chaves existe.
-- **O grafo social do Nostr funciona tambem como diretorio de pagamentos Bitcoin.** Se voce segue alguem, pode pagar silenciosamente apenas pelo perfil - sem que ela tenha compartilhado jamais um endereco Bitcoin.
-- **Os pagamentos sobrevivem a rotacao de chaves.** Um remetente calcula o endereco uma vez a partir do npub e os UTXOs resultantes sao indistinguiveis de qualquer outra saida P2TR on-chain - sem reutilizacao de enderecos, sem agrupamento, sem vinculacao entre remetentes.
-- **O destinatario nao precisa estar rodando o Nostru.** Qualquer carteira compativel com BIP-352 pode enviar para um endereco sp1 derivado de um npub. O destinatario pode varrer mais tarde com o Nostru quando quiser.
+### O endereco antigo, feito do seu npub
 
-O Nostru torna isso visivel: abra qualquer perfil na extensao e o endereco `sp1...` aparece automaticamente, calculado ao vivo no seu navegador a partir de nada mais que a chave publica da conta.
+As primeiras versoes do Nostru aplicavam a mesma formula a propria chave Nostr (Nostr Silent Payments, NSP). Qualquer pessoa podia calcular esse endereco a partir do seu npub, sem perguntar, e voce nao podia impedir sem trocar de npub. O Nostru nao o mostra nem o publica mais, mas duas coisas continuam verdadeiras:
+
+- **O endereco ainda pode ser calculado.** Outros aplicativos podem mostra-lo e alguem pode te-lo salvo. O dinheiro enviado para la pertence a quem tem o nsec.
+- **Voce pode encontrar e mover esse dinheiro.** Em **Wallet**, **Silent Payments**, escolha **Old: from your npub** em **Look for payments to**. Os enderecos feitos com "Det." em versoes antigas estao na mesma lista. Se Silent Payments estiver desligado, clique antes em **Look for payments to an older address**.
+
+Se um endereco antigo ainda estiver no seu perfil, a mesma tela o mostra, com **Remove from profile**.
 
 ---
 
 ## Vantagens e desvantagens
 
-NSP e poderoso mas nao neutro. Estas sao as vantagens e desvantagens honestas.
+**O que voce ganha**
 
-**Vantagens**
-
-| O que voce ganha | Por que importa |
-|-----------------|----------------|
-| Zero configuracao para o receptor | O endereco SP existe no momento em que o par de chaves existe. O receptor nao precisa estar online, executar software ou conhecer NSP. |
-| Alcance universal | Cada usuario Nostr ja e um receptor de Bitcoin. Nao requer inscricao. |
-| Desvinculabilidade on-chain | Multiplos pagamentos ao mesmo npub produzem outputs P2TR sem correlacao. A analise em cadeia nao pode agrupa-los. |
-| Sem reutilizacao de endereco | Cada pagamento produz um output unico via ECDH. |
-| Grafo social como diretorio de pagamentos | Siga alguem no Nostr, pague silenciosamente - sem troca de enderecos. |
+| | Por que importa |
+|---|----------------|
+| Seu consentimento | Ninguem recebe um endereco de pagamento seu se voce mesmo nao o criar e entregar. |
+| Chaves separadas | Um nsec roubado nao abre sozinho seus pagamentos, e voce pode trocar a chave de pagamento sem perder seu npub e seus seguidores. |
+| Sem ligacao on-chain | Varios pagamentos ao mesmo endereco produzem outputs P2TR sem relacao. A analise em cadeia nao pode agrupa-los. |
 | Sem custodiante, sem canal | Ao contrario do Lightning, sem necessidade de liquidez de canal ou no online. |
 
-**Desvantagens**
+**O que voce perde**
 
-| O que voce perde | Por que importa |
-|-----------------|----------------|
-| Consentimento do receptor | Voce pode receber Bitcoin de qualquer pessoa - incluindo enderecos sancionados ou fundos ilegais - sem saber. Em algumas jurisdicoes isso cria exposicao legal. Tim Bouma chamou isso de **culpabilidade do receptor** (receiver culpability). |
-| Negabilidade do remetente | Se o receptor revelar sua identidade real (por ex., for doxxado), o pagamento do remetente fica permanentemente vinculado a essa pessoa. Tim Bouma chamou isso de **armadilha do doador** (donor entrapment). |
-| Sem opt-out sem rotacao de chaves | O mapeamento npub-para-SP e permanente. Para parar de receber e necessario rotacionar o npub, o que quebra o grafo social. |
-| Sensibilidade do scan key | A chave privada de varredura e equivalente ao nsec. Uma chave comprometida significa monitoramento vitalicio dos outputs SP recebidos. |
-| Varredura requer software local | Nostru precisa de um processo Python local para a varredura ECDH. |
-| Dependencia do servidor de indice | A varredura requer dados de tweak por bloco de um servidor de indice. |
-| Rastreamento da birthday height | Sem registrar a altura inicial pode ser necessario varrer desde muito antes. |
-
-A tensao central, como Tim Bouma descreveu: um protocolo que remove o atrito para os remetentes simultaneamente remove a autonomia dos receptores.
+| | Por que importa |
+|---|----------------|
+| Mais uma chave para guardar | Se voce perder a chave de pagamento e os dados do navegador, o dinheiro desse endereco esta perdido. |
+| Alcance | So pode pagar quem recebe o endereco de voce ou o encontra publicado. |
+| Dinheiro indesejado | Com o endereco publico, qualquer pessoa pode enviar dinheiro, tambem de origem ilegal, e voce nao pode recusar. Tim Bouma chamou isso de **culpabilidade do receptor** (receiver culpability). |
+| Negabilidade do remetente | Se o endereco ficar ligado ao seu nome real, agora ou mais tarde, quem pagou tambem fica ligado a voce. Tim Bouma chamou isso de **armadilha do doador** (donor entrapment). |
+| Sensibilidade da chave de varredura | Quem conseguir a chave de varredura ve todos os pagamentos para esse endereco e as vezes consegue calcular a chave de pagamento. |
+| Software local | O Nostru precisa de um processo Python local (`host.py`) para a varredura. So no navegador nao e possivel sem enviar a chave de varredura a um servidor. |
+| Dependencia do servidor de indice | A varredura requer dados de tweak por bloco de um servidor de indice. O servidor padrao ve seu IP e o intervalo de varredura. Um servidor proprio evita isso. |
+| Bloco inicial | Se voce nao sabe quando deu o endereco pela primeira vez, a varredura precisa comecar antes e demora mais. |
 
 ---
 
 ## Por que uma extensao e nao um site
 
-A varredura de Silent Payment requer acesso a uma chave privada de varredura equivalente a sua chave privada Nostr. Um site - mesmo servido via HTTPS ou de localhost - nao pode lidar com isso com seguranca. Uma extensao de navegador pode.
+A varredura de Silent Payment requer uma chave privada de varredura tao sensivel quanto a propria chave de pagamento. Um site - mesmo servido via HTTPS ou de localhost - nao pode lidar com isso com seguranca. Uma extensao de navegador pode.
 
 | Capacidade | Extensao | Site |
 |------------|----------|------|
@@ -110,19 +111,19 @@ A varredura de Silent Payment requer acesso a uma chave privada de varredura equ
 | Injetar um signatario NIP-07 em cada pagina | Content scripts com acesso ao mundo `MAIN` | Exigiria uma extensao de navegador de qualquer forma |
 | Executar tarefas em segundo plano sem aba visivel | Service worker + `chrome.alarms` | Requer servidor ou aba sempre aberta |
 | Painel lateral ao lado de qualquer pagina | `chrome.sidePanel` | Impossivel sem extensao |
-| Sistema de permissoes por origem para acesso a chaves | `chrome.permissions` + store personalizado | Sem equivalente padrao |
+| Permissoes para usar a chave, por site, conta e acao | Store proprio de permissoes na extensao | Sem equivalente padrao |
 
-**O bloqueio critico para um site fazer NSP e o Native Messaging.** `chrome.runtime.connectNative()` so pode ser chamado de service workers de extensao e paginas de extensao - nao de nenhuma origem web, nem mesmo `localhost`. Nao ha solucao alternativa.
+**O bloqueio critico para um site que faz varredura de Silent Payments e o Native Messaging.** `chrome.runtime.connectNative()` so pode ser chamado de service workers de extensao e paginas de extensao - nao de nenhuma origem web, nem mesmo `localhost`. Nao ha solucao alternativa.
 
-Sem Native Messaging, um site fazendo varredura NSP tem exatamente duas opcoes:
+Sem Native Messaging, um site que faz varredura de Silent Payments tem exatamente duas opcoes:
 
-1. **Enviar a chave de varredura a um servidor.** A chave privada de varredura e `nsec + tagged_hash(...)` - quem a detiver pode monitorar cada saida Silent Payment enderecoada a voce, para sempre. Dar a um servidor converte um protocolo de pagamento que preserva a privacidade em uma ferramenta de vigilancia.
+1. **Enviar a chave de varredura a um servidor.** A chave privada de varredura e `chave de pagamento + tagged_hash(...)` - quem a detiver pode monitorar cada saida Silent Payment enderecoada a voce, para sempre. Dar a um servidor converte um protocolo de pagamento que preserva a privacidade em uma ferramenta de vigilancia.
 
 2. **Varrer na aba do navegador com JavaScript.** A varredura BIP-352 requer multiplicacao escalar secp256k1 para cada transacao em cada bloco desde a altura de nascimento. No volume tipico de rede (milhares de transacoes por bloco, centenas de blocos para varrer), isso levaria horas em uma aba do navegador - e pararia no momento em que a aba fosse fechada.
 
 O modelo de extensao resolve ambos os problemas de forma limpa:
 
-- O service worker em segundo plano deriva `scan_priv` em memoria a partir do `nsec` armazenado na sessao.
+- O service worker em segundo plano deriva `scan_priv` em memoria a partir da chave de pagamento, que so consegue ler enquanto a conta esta desbloqueada.
 - Passa a chave diretamente ao processo local `host.py` via um pipe Unix (Chrome Native Messaging). O pipe e privado para o par de processos do SO.
 - `host.py` realiza a computacao ECDH localmente, consulta apenas os dados de tweak por bloco (nao a chave) do servidor de indice e retorna apenas os UTXOs que pertencem a voce.
 - A chave de varredura nunca e escrita em lugar nenhum. Se o navegador fechar no meio da varredura, ela desaparece.
@@ -135,13 +136,13 @@ Isso so e possivel porque a extensao tem `chrome.runtime.connectNative()`. Um si
 
 **Nenhuma extensao de navegador jamais combinou uma identidade social Nostr com Bitcoin Silent Payments.**
 
-A inovacao-chave e o protocolo NSP (Nostr Silent Payments):
+O que o torna diferente:
 
-1. **Uma chave, duas redes.** Sua chave privada Nostr (`nsec`) e um escalar secp256k1 - a mesma curva que o Bitcoin usa. O Nostru deriva chaves BIP-352 de varredura e gasto a partir dela usando hashes rotulados com separacao de dominio (`nostr-sp/scan`, `nostr-sp/spend`), de modo que sua unica chave de identidade se torna sua chave de recebimento de Bitcoin.
+1. **Uma identidade, duas chaves.** Sua chave Nostr diz quem voce e. Uma chave de pagamento separada recebe o dinheiro. A unica ligacao entre elas e o endereco que voce escolhe publicar, assinado com sua chave Nostr, e voce pode troca-lo ou tira-lo do perfil.
 
-2. **Pague qualquer usuario Nostr, de forma privada.** Qualquer pessoa que conheca seu npub pode calcular seu endereco Silent Payment (`sp1...`) sem te perguntar - e sem criar um link entre dois pagamentos on-chain. Um remetente nao pode saber se voce recebeu o pagamento olhando para o blockchain. Nem mais ninguem que observe.
+2. **Qualquer pessoa pode pagar voce em privado, se voce quiser.** Com o endereco no perfil, qualquer carteira compativel com BIP-352 pode pagar voce, e nada na blockchain liga dois pagamentos seus.
 
-3. **A chave de varredura nunca sai do seu dispositivo.** A chave privada de varredura e equivalente a raiz do seu nsec. O Nostru lida com isso via Chrome Native Messaging: o service worker em segundo plano deriva a chave em memoria e a passa diretamente a um processo Python local (`host.py`) por um pipe Unix. A chave nunca e gravada em disco, nunca e registrada em log, nunca e enviada pela rede.
+3. **A chave de varredura nunca sai do seu dispositivo.** O service worker em segundo plano a deriva em memoria a partir da chave de pagamento e a passa diretamente a um processo Python local (`host.py`) por um pipe Unix (Chrome Native Messaging). A chave de varredura nunca e gravada em disco, nunca e registrada em log, nunca e enviada pela rede.
 
 4. **Nao e necessario um no blockchain.** A varredura usa um servidor de indice leve (configuravel pelo usuario) que fornece tweaks pre-computados por transacao. O host local verifica a correspondencia criptografica e relata apenas os UTXOs que pertencem a voce.
 
@@ -153,13 +154,13 @@ A combinacao - descoberta social via Nostr + pagamentos recebidos silenciosos + 
 
 ## Creditos
 
-A ideia de mapear identidades Nostr para enderecos Bitcoin Silent Payment foi articulada por **Tim Bouma** (GitHub: trbouma, Nostr: @trbouma). Sua nota sobre culpabilidade do receptor e armadilha do doador no NSP (https://gist.github.com/trbouma/77648ebe1005b181b67d1c4b42c7f31d) e o fundamento intelectual deste projeto: identificou tanto o poder do mapeamento (todo npub ja e um receptor Bitcoin) quanto sua tensao nao resolvida (consentimento, culpabilidade, armadilha). O Nostru e uma implementacao dessa ideia com uma arquitetura de mensagens nativas local que resolve o problema de exposicao do scan key.
+A ideia de mapear identidades Nostr para enderecos Bitcoin Silent Payment foi articulada por **Tim Bouma** (GitHub: trbouma, Nostr: @trbouma). Sua nota sobre culpabilidade do receptor e armadilha do doador no NSP (https://gist.github.com/trbouma/77648ebe1005b181b67d1c4b42c7f31d) e o fundamento intelectual deste projeto: identificou tanto o poder do mapeamento (todo npub ja e um receptor Bitcoin) quanto sua tensao nao resolvida (consentimento, culpabilidade, armadilha). O Nostru comecou como uma implementacao dessa ideia. Sua resposta a questao do consentimento e uma chave de pagamento separada, desligada ate voce ligar; sua resposta a exposicao da chave de varredura e um programa local que faz a varredura.
 
 ---
 
 ## Padroes propostos
 
-- [NIP-352](docs/nip-352.md) — *Bitcoin Silent Payment Address* — um evento Nostr substituivel (kind:10352) que publica um endereco BIP-352 Silent Payment descobrivel atraves da identidade social, sem vincular criptograficamente o endereco de pagamento ao par de chaves social. Permite rotacao de endereco e separacao da identidade de pagamento da identidade Nostr.
+- [NIP-352](docs/nip-352.md) — *Bitcoin Silent Payment Address* — um evento Nostr enderecavel (kind:30352) que publica um endereco BIP-352 Silent Payment sob sua identidade Nostr, sem vincular criptograficamente o endereco a chave Nostr. Voce pode trocar o endereco ou retira-lo. E o unico endereco de pagamento que o Nostru mostra em um perfil. A outra abordagem e NSP (PR [#2355](https://github.com/nostr-protocol/nips/pull/2355)), que calcula um endereco a partir de qualquer npub; o Nostru a usou nas primeiras versoes e agora apenas procura o dinheiro enviado para esses enderecos.
 
 ---
 
@@ -168,10 +169,10 @@ A ideia de mapear identidades Nostr para enderecos Bitcoin Silent Payment foi ar
 ```
 Navegador (Chrome MV3)
   sidepanel.html          <- Interface React
-      WalletScreen        <- Controles NWC + NSP
-      ProfileView         <- mostra endereco sp1 derivado para qualquer npub
+      WalletScreen        <- NWC + Silent Payments
+      ProfileView         <- mostra o endereco sp1 publicado no perfil
   background.ts           <- service worker
-      Bridge NIP-07       <- signatario web para dApps
+      Bridge NIP-07       <- assina para aplicativos web, pergunta por site, conta, acao
       Sondagem notificacoes <- DMs, zaps, mencoes
       Handler SP          <- deriva chaves em memoria, chama o host nativo
          |
@@ -197,7 +198,7 @@ cd nostru/tools/nostru-sp
 python3 install.py --extension-id=<SEU_ID_DE_EXTENSAO>
 ```
 
-Encontre seu ID de extensao em `chrome://extensions` (ative o modo desenvolvedor). A tela de Carteira o mostra automaticamente no assistente de configuracao.
+Encontre seu ID de extensao em `chrome://extensions` (ative o modo desenvolvedor). A tela Wallet tambem o mostra, com o comando completo, quando Silent Payments esta ligado.
 
 Para verificar a instalacao:
 
@@ -211,25 +212,31 @@ Para desinstalar:
 python3 install.py --uninstall
 ```
 
-### Passo 2 - Desbloquear o Nostru
+### Passo 2 - Ligar Silent Payments
 
-Faca login com seu nsec. A chave privada vive apenas no armazenamento de sessao e e usada para derivar as chaves de varredura e gasto sob demanda.
+Desbloqueie o Nostru, abra **Wallet** e depois **Silent Payments**.
+
+1. Clique em **Turn on Silent Payments**. Se voce ja guardou uma chave de pagamento, clique em **I already have a payment key** e cole-a.
+2. Na caixa **Save your payment key first**, clique em **Show** ou **Copy payment key** e guarde a chave onde voce guarda seu nsec.
+3. Clique em **I saved it, show my address**.
+
+Para ver a chave de novo mais tarde, clique em **Payment key**.
 
 ### Passo 3 - Varrer por pagamentos
 
-Abra a tela de Carteira, expanda "Silent Payments (NSP)", defina **Altura de nascimento** e escolha um backend:
+Em **Wallet**, **Silent Payments**, escolha o endereco em **Look for payments to**. Defina **Birthday height**, o bloco onde a busca comeca (**Find it for me** preenche), e coloque o bloco atual em **Tip height (opt)**. Depois escolha um metodo:
 
-| Backend | Campo | Botao |
+| Metodo | Campo | Botao |
 |---------|-------|-------|
-| **Indice SP** (padrao) | Servidor de indice SP + Altura ponta opcional | Varrer por pagamentos |
-| **Esplora** | Endpoint Esplora + Altura ponta (max. 20 blocos) | Varrer via Esplora |
-| **Frigate** | Servidor Frigate (`ssl://host:50002` ou `tcp://host:50001`) | Varrer via Frigate |
+| **Indice SP** (padrao) | SP index server | **Scan for payments** |
+| **Esplora** | Esplora endpoint (max. 20 blocos) | **Scan via Esplora** |
+| **Uma transacao** | txid | **Check tx** |
 
-Em todos os modos, o host local realiza ECDH contra sua chave de varredura. Nenhuma informacao de chave privada sai do seu dispositivo. Veja [Backends de varredura](#backends-de-varredura) para detalhes.
+Em todos, o host local realiza ECDH com sua chave de varredura. Nenhuma informacao de chave privada sai do seu dispositivo. Veja [Backends de varredura](#backends-de-varredura) para detalhes.
 
 ### Passo 4 - Sweep
 
-Uma vez encontrados os UTXOs, insira um endereco Bitcoin de destino e uma taxa de comissao (sat/vB), depois clique em **Construir transacao de sweep**. O host local:
+Uma vez encontrados os UTXOs, insira um endereco Bitcoin de destino e uma taxa de comissao (sat/vB), depois clique em **Build sweep transaction**. O host local:
 
 1. Deriva o escalar de gasto por saida (`b_spend + t_k mod n`)
 2. Calcula o sighash BIP-341 para cada entrada
@@ -237,22 +244,22 @@ Uma vez encontrados os UTXOs, insira um endereco Bitcoin de destino e uma taxa d
 4. Retorna a transacao serializada bruta
 
 Voce entao pode:
-- **Copiar TX bruta** - colar em qualquer ferramenta de transmissao Bitcoin
-- **Transmitir** - envia diretamente para mempool.space/api/tx
+- **Copy raw TX** - colar em qualquer ferramenta de transmissao Bitcoin
+- **Broadcast** - envia diretamente para mempool.space/api/tx
 
 ---
 
-## Recebendo pagamentos NSP (compartilhando seu endereco)
+## Compartilhando seu endereco
 
-Seu endereco Silent Payment e visivel no seu proprio cartao de perfil na extensao. Voce tambem pode calcular o endereco sp1 de qualquer outro usuario a partir do npub dele - aparece automaticamente na visualizacao do perfil.
+Envie seu endereco `sp1...` a quem deve pagar voce, ou clique em **Put on my profile** para que qualquer pessoa que abra seu perfil o encontre. Outros perfis mostram um endereco Silent Payment apenas se o dono publicou um.
 
-Compartilhe seu endereco sp1 da mesma forma que compartilharia qualquer endereco Bitcoin. Os remetentes usam uma carteira padrao compativel com BIP-352; nao precisam saber nada sobre Nostr.
+Os remetentes usam qualquer carteira compativel com BIP-352; nao precisam saber nada sobre Nostr.
 
 ---
 
 ## Testando com uma conta descartavel
 
-A forma mais segura de verificar o fluxo completo (derivar, receber, varrer, sweep) sem arriscar fundos reais ou vincular a identidade principal.
+A forma mais segura de verificar o fluxo completo (receber, varrer, sweep) sem arriscar fundos reais ou vincular a identidade principal.
 
 ### O que voce precisa
 
@@ -260,25 +267,21 @@ A forma mais segura de verificar o fluxo completo (derivar, receber, varrer, swe
 - Uma carteira compativel com BIP-352 para enviar (Cake Wallet no celular ou silentpayments.xyz/send)
 - Uma pequena quantidade de Bitcoin mainnet (1000-5000 sat; acima do limite de dust)
 
-Testnet nao e recomendado - o indice NSP do silentpayments.xyz indexa apenas mainnet.
+Testnet nao e recomendado - o indice do silentpayments.xyz cobre apenas mainnet.
 
 ### Passo a passo
 
-**1. Gerar um par de chaves Nostr descartavel**
+**1. Criar uma conta descartavel**
 
-```bash
-npx nostr-tools@latest genkey
-```
+No Nostru, abra o menu de contas, clique em **Add account** e crie uma conta nova. NAO publique nada dela. Anote a altura de bloco atual - este e seu birthday height.
 
-Anote a altura de bloco atual - este e seu birthday height.
+**2. Ligar Silent Payments**
 
-**2. Carregar o par de chaves no Nostru**
+Faca o [Passo 2](#passo-2---ligar-silent-payments) com a conta descartavel e guarde a chave de pagamento dela.
 
-Abra a extensao, clique em "Adicionar conta", cole o nsec. NAO publique notas desta conta.
+**3. Copiar o endereco**
 
-**3. Obter o endereco SP**
-
-Na tela de Wallet ou no seu proprio cartao de perfil, o endereco `sp1...` aparece automaticamente.
+Clique em **Copy** ao lado do endereco `sp1...`. Nao o coloque no perfil.
 
 **4. Enviar para o endereco SP**
 
@@ -288,32 +291,33 @@ De uma carteira compativel com BIP-352, envie para o endereco `sp1...`. Anote:
 
 **5. Varrer**
 
-Na tela de Wallet, defina **Altura de nascimento** como a altura de bloco do passo 1. Clique em **Varrer por pagamentos** (usa o indice SP padrao). Se o indice nao estiver disponivel, tente **Varrer via Esplora** ou **Varrer via Frigate** — veja [Backends de varredura](#backends-de-varredura).
+Na tela Wallet, defina **Birthday height** como a altura de bloco do passo 1 e **Tip height (opt)** como o bloco atual. Clique em **Scan for payments** (usa o indice SP padrao). Se o indice nao estiver disponivel, use **Check tx** com o txid ou **Scan via Esplora** — veja [Backends de varredura](#backends-de-varredura).
 
 **6. Sweep**
 
-Insira um endereco de destino e uma taxa de comissao, depois clique em **Construir transacao de sweep**. Copie ou transmita a transacao.
+Insira um endereco de destino e uma taxa de comissao, depois clique em **Build sweep transaction**. Copie ou transmita a transacao.
 
 ### O que uma teste bem-sucedida prova
 
 | Verificacao | O que valida |
 |------------|-------------|
-| Endereco sp1 derivado do npub descartavel | Matematica de deriveScanPriv / deriveSpendPub correta |
+| O Nostru mostra o endereco sp1 | A chave de pagamento foi criada, guardada e transformada em endereco |
 | Remetente usa carteira BIP-352 padrao | Enderecos sp1 do Nostru sao compativeis com o ecossistema |
 | Varredura encontra o UTXO | ECDH do host nativo, consulta ao servidor de indice e derivacao de chaves funcionam de ponta a ponta |
 | Sweep e confirmado | Assinatura BIP-341 P2TR e Schnorr estao corretas |
+
+Guarde a chave de pagamento da conta descartavel ate ter movido o dinheiro.
 
 ---
 
 ## Backends de varredura
 
-Tres metodos estao disponiveis para detectar Silent Payments recebidos. Em todos os tres, a chave privada de varredura permanece no seu dispositivo.
+Dois metodos encontram Silent Payments recebidos em um intervalo de blocos, e **Check tx** verifica uma unica transacao, lida do mempool.space. Em todos, a chave privada de varredura permanece no seu dispositivo.
 
 | Backend | Protocolo | Ideal para |
 |---------|-----------|-----------|
 | **Indice SP** | REST HTTP | Padrao; rapido; requer servidor de indice BIP-352 |
 | **Esplora** | REST HTTP | Sem indice dedicado; baixa blocos brutos localmente; max. 20 blocos por varredura |
-| **Frigate** | TCP / TLS (Electrum JSON-RPC) | Historico completo; grandes intervalos; requer servidor Frigate |
 
 ### Indice SP
 
@@ -324,16 +328,6 @@ Padrao: `https://silentpayments.xyz/api`. O servidor retorna dados tweak precomp
 ### Esplora
 
 Baixa transacoes brutas de uma API Esplora publica ou auto-hospedada (`https://mempool.space` por padrao) e calcula tweaks localmente. Nao requer indice SP dedicado. Limitado a 20 blocos por varredura.
-
-### Frigate
-
-[Frigate](https://github.com/sparrowwallet/frigate) e um servidor Electrum compativel com BIP-352. Transmite chaves tweak `input_hash × A_sum` via Electrum JSON-RPC; o host local realiza ECDH e a correspondencia de saidas P2TR. Sua chave de varredura nunca e enviada ao servidor.
-
-**Formato de conexao:**
-- TLS: `ssl://host:50002`
-- TCP simples: `tcp://host:50001`
-
-Para executar seu proprio servidor Frigate: [github.com/sparrowwallet/frigate](https://github.com/sparrowwallet/frigate).
 
 ---
 
@@ -348,7 +342,7 @@ Os relays padrao estao listados em `src/core/ndk/config.ts`. Voce pode adicionar
 | Permissao | Por que |
 |-----------|---------|
 | `storage` | Salvar contas, relays, bloqueios, silencios, URI NWC |
-| `sidePanel` | Abrir como barra lateral ou aba nova |
+| `sidePanel` | Abrir no painel lateral do navegador |
 | `nativeMessaging` | Conectar ao host local `nostru.sp` para varredura/sweep Silent Payment |
 | `notifications` | Notificacoes do sistema para mencoes, zaps e DMs |
 | `alarms` | Sondagem em segundo plano a cada 5 minutos |
@@ -368,11 +362,14 @@ npm test             # testes unitarios vitest
 
 Carregue `dist/chrome-mv3/` como extensao desempacotada no Chrome.
 
+**Primeiros passos.** Depois da instalacao, o Nostru abre uma unica vez uma pagina de boas-vindas: fixe o icone, clique nele e crie uma conta ou importe sua chave. A uma conta nova sao sugeridas pessoas para seguir: o autor do Nostru, uma conta que essa pessoa recomenda e contas escolhidas ao acaso entre as que varias pessoas conhecidas seguem. Ninguem e escolhido por voce. Para abrir o Nostru em uma aba em vez do painel lateral, use **Settings**, **Appearance**, **Open Nostru in**.
+
 ---
 
 ## Notas de seguranca
 
-- **O nsec nunca sai do navegador.** A chave privada bruta e armazenada em `chrome.storage.session` (apenas memoria, apagada ao fechar o navegador) e acessada apenas pelo service worker em segundo plano.
+- **O nsec nunca passa pela rede.** Cada conta e salva cifrada com sua propria senha (NIP-49, `ncryptsec`). A chave desbloqueada fica em `chrome.storage.session` (apenas memoria, apagada ao bloquear o Nostru ou fechar o navegador).
+- **A chave de pagamento e salva cifrada** (AES-GCM, com uma chave feita a partir do seu nsec), entao so abre enquanto a conta esta desbloqueada. Em outro computador o nsec nao a recupera: voce precisa do texto `nostrupay1...` que guardou.
 - **scan_priv e spend_priv sao derivados sob demanda** e passados apenas ao host nativo via stdin. Nunca sao gravados em disco, nunca registrados em log, nunca incluidos em nenhuma requisicao de rede.
 - **O host nativo e sandboxed.** O Chrome Native Messaging limita o host a se comunicar apenas com extensoes que listam seu nome em `allowed_origins`. O caminho do binario do host e o ID de extensao permitido sao definidos no momento da instalacao.
 - **Nao ha segredos neste repositorio.** Os documentos de configuracao usam marcadores de posicao; os testes usam chaves de teste geradas.
@@ -382,32 +379,32 @@ Carregue `dist/chrome-mv3/` como extensao desempacotada no Chrome.
 
 ## Como nao se doxxar
 
-Silent Payments quebram a analise em cadeia: dois pagamentos ao mesmo npub produzem saidas sem relacao na blockchain. Mas o mapeamento do seu npub para o seu endereco SP e publico, deterministico e permanente - nao na blockchain, mas na camada de identidade. Se o seu npub e a sua identidade social publica, qualquer remetente que consulte o seu perfil ja sabe que esta pagando *voce*.
+Silent Payments quebram a analise em cadeia: dois pagamentos ao mesmo endereco produzem saidas sem relacao na blockchain. Mas um endereco no seu perfil e publico. Quem o encontra ali sabe que esta pagando *voce* e pode guarda-lo por quanto tempo quiser.
 
 Estes sao os riscos praticos e o que fazer em cada caso:
 
 | Risco | O que vaza | Medida |
 |-------|-----------|--------|
-| **O npub e a sua identidade de pagamento** | O seu endereco SP pode ser calculado por qualquer pessoa a partir do seu npub. Um nome real, dominio NIP-05 ou foto no seu perfil kind:0 vincula o seu endereco de recepcao Bitcoin a essa identidade de forma permanente. | Publique apenas o que estiver disposto a ter vinculado ao seu endereco SP para sempre. |
+| **Endereco no perfil** | Aparece ao lado do seu nome, da sua foto e do seu dominio NIP-05. | Clique em **Put on my profile** apenas se quiser isso. Caso contrario, envie o endereco diretamente a quem paga voce. |
+| **Endereco antigo, do npub** | Qualquer pessoa ainda pode calcula-lo, entao o dinheiro enviado para la fica ligado ao seu npub. | De as pessoas apenas o endereco novo. |
 | **Exposicao de IP nos relays** | Cada relay registra o seu IP junto ao seu npub. Varios operadores podem correlacionar voce entre sessoes. | Roteie o trafego de relay pelo Tor ou uma VPN. |
 | **Servidor de indice SP** | O servidor de indice (padrao: silentpayments.xyz) ve o seu IP e o seu intervalo de varredura (bloco inicial ate a ponta). Nao ve a sua chave privada nem quais UTXOs sao seus. | Hospede o seu proprio indice ou roteie as requisicoes pelo Tor. Defina uma URL de servidor personalizada na tela de Wallet. |
-| **Transmissao de transacoes** | A transmissao integrada envia a transacao bruta para o mempool.space - esse endpoint ve o seu IP e a transacao. | Use o seu proprio no Bitcoin ou copie a TX bruta e envie pelo Tor com uma ferramenta separada. |
+| **Transmissao e consulta de transacoes** | **Broadcast**, **Check tx** e **Find it for me** consultam o mempool.space, que ve seu IP e a transacao ou o bloco consultado. | Use o seu proprio no Bitcoin ou copie a TX bruta e envie pelo Tor com uma ferramenta separada. |
+| **Pesquisa** | Os relays de pesquisa veem seu IP e as palavras pesquisadas. | Use Tor ou uma VPN, ou nao pesquise coisas privadas. |
 | **NWC URI** | Sua URI `nostrwalletconnect://` e uma credencial de portador. Quem a obtiver pode esvaziar a sua carteira ate o limite de gasto configurado. | Nunca a publique, tire screenshot ou cole em um documento compartilhado. Trate-a com o mesmo cuidado que o seu nsec. |
-| **Metadados kind:0 sao permanentes** | Nome, imagem, NIP-05 e bio sao publicados nos relays e ficam permanentemente vinculados ao seu npub - e portanto ao seu endereco SP. | Revise o seu perfil antes de compartilhar publicamente o seu endereco sp1. |
+| **Metadados kind:0 sao permanentes** | Nome, imagem, NIP-05 e bio sao publicados nos relays e ficam permanentemente vinculados ao seu npub - e ao endereco, se voce colocar um no perfil. | Revise o seu perfil antes de colocar o endereco nele. |
 
 **Separacao de identidades**
 
-Para maior privacidade, use um par de chaves dedicado a pagamentos:
+A chave de pagamento ja e separada da sua chave Nostr. Para maior privacidade:
 
-1. Gere um segundo par de chaves (`nsec2`) que nunca vincule a um perfil publico e nunca use para notas sociais.
-2. Derive o seu endereco SP e compartilhe apenas esse com remetentes especificos.
-3. Use o Nostru com `nsec2` exclusivamente para varredura e sweep.
-
-O endereco SP derivado de `nsec2` e completamente separado do seu npub social. Os remetentes precisam do npub de pagamento ou do endereco sp1 diretamente - nao podem encontra-lo no seu perfil publico.
+1. Nao coloque o endereco no seu perfil; envie-o apenas a quem paga voce.
+2. Para outro grupo de pessoas, crie uma segunda conta que voce nunca use para notas sociais e ligue Silent Payments nela. Ela tera sua propria chave de pagamento.
+3. Nao mova o dinheiro das duas para o mesmo endereco Bitcoin, porque isso as liga.
 
 **O que voce nao pode desfazer**
 
-O mapeamento de npub para endereco SP e deterministico e permanente. Se voce ja publicou amplamente o seu npub, qualquer remetente pode calcular o seu endereco SP e podera faze-lo permanentemente. Nao existe mecanismo de rotacao exceto rotacionar o proprio npub.
+Relays e pessoas podem guardar um endereco depois que voce o tira do perfil, e o endereco antigo sempre pode ser calculado a partir do seu npub. O dinheiro enviado para qualquer um dos dois continua chegando a voce, entao guarde todas as chaves de pagamento que ja usou.
 
 ---
 

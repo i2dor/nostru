@@ -1,10 +1,10 @@
 # Nostru
 
-Nostr identity. Bitcoin Silent Payments. One key.
+Nostr identity. Bitcoin Silent Payments. Separate keys.
 
 > _"Nostru" is the Romanian word for "ours" — your keys, your identity._
 
-A browser extension (Chrome MV3) that connects your Nostr identity to the Bitcoin network. Read and write Nostr, zap with one click via NWC, and receive Bitcoin through Silent Payments derived from your existing keypair - all without ever leaving your browser.
+A browser extension (Chrome MV3) that connects your Nostr identity to the Bitcoin network. Read and write Nostr, zap with one click via NWC, and, if you turn it on, receive Bitcoin through Silent Payments with a key made only for payments - all without ever leaving your browser.
 
 ---
 
@@ -28,6 +28,8 @@ npm run build   # output → dist/chrome-mv3/
 
 Load `dist/chrome-mv3/` as an unpacked extension.
 
+**First steps.** After you install it, Nostru opens a welcome page once: pin the icon, click it, then make an account or import your key. A new account is offered people to follow: the maker of Nostru, one account that the maker recommends, and accounts picked at random from those that several well-known people follow. Nobody is picked for you. To open Nostru in a tab instead of the side panel, use **Settings**, **Appearance**, **Open Nostru in**.
+
 ---
 
 ## What it does
@@ -36,14 +38,15 @@ Load `dist/chrome-mv3/` as an unpacked extension.
 |---------|-------------|
 | **Social feed** | Home feed via Nostr outbox model (NDK), with replies, reactions, reposts, zaps |
 | **Profiles** | View any Nostr profile, follow/unfollow, see follower counts |
-| **Search** | Full-text search across notes, profiles, and long-form articles, with author + date filters |
+| **Search** | Full-text search across notes, profiles, and long-form articles on public search relays, with author + date filters |
+| **Your network** | The Global feed shows the people you follow and the people close to them; **Show everything** turns the filter off. If you follow nobody yet, it shows popular accounts |
 | **Direct messages** | NIP-04 and NIP-44 encrypted messages (kind 4 / 1059) |
 | **NWC wallet** | One-click Lightning zaps via Nostr Wallet Connect; balance display |
 | **Block/mute lists** | NIP-51 mute list (kind 10000), published to relays; local block list |
-| **NIP-07 bridge** | Acts as a web3-style Nostr signer for dApps; per-site permission system |
-| **NSP addresses** | Derives a BIP-352 Silent Payment address from any Nostr public key - no consent from recipient needed |
-| **NSP scanning** | Detects incoming Bitcoin Silent Payments via a local native host (no cloud key exposure) |
-| **NSP sweep** | Builds and optionally broadcasts a signed sweep transaction entirely locally |
+| **NIP-07 bridge** | Signs for Nostr web apps. Asks per site, per account and per type of action; for sensitive actions (profile, follow list, deletions, relays, sign-ins, payment address) it asks every time |
+| **Silent Payments** | Off by default. Turn it on and you get a BIP-352 address (`sp1...`) made from its own payment key, separate from your Nostr key. It goes on your profile only when you put it there |
+| **Payment scanning** | Finds incoming Silent Payments through a small program on your computer (no cloud key exposure) |
+| **Sweep** | Builds and optionally broadcasts a signed sweep transaction entirely locally |
 | **Notifications** | Background polling for mentions, zaps, DMs; system notifications |
 
 ---
@@ -52,9 +55,9 @@ Load `dist/chrome-mv3/` as an unpacked extension.
 
 | What | Why |
 |------|-----|
-| Store private keys permanently | Keys live only in `chrome.storage.session` (cleared on browser close) |
+| Store your private key unprotected | Each account is saved encrypted with its own password (NIP-49). The unlocked key stays only in `chrome.storage.session` (cleared when you lock Nostru or close the browser) |
 | Send your scan key to any server | The scan private key is derived in-memory in the extension and passed only to the local native host process via Chrome Native Messaging - never over the network |
-| Require an account to show NSP addresses | Any npub is enough to compute someone's Silent Payment address |
+| Make a payment address from your npub | Older versions showed one for every account, without asking its owner. Now a profile shows only the address that its owner published |
 | Broadcast transactions automatically | Broadcasting is always an explicit user action with a dedicated button |
 | Collect telemetry | Zero analytics, zero beacons, zero third-party scripts |
 | Use cloud scanning | Scanning runs locally via `host.py` using a user-configured index server only for block data (tweaks), never for private keys |
@@ -62,68 +65,68 @@ Load `dist/chrome-mv3/` as an unpacked extension.
 
 ---
 
-## Every Nostr account is a Bitcoin Silent Payment receiver
+## Silent Payments: off by default, with their own key
 
-Nostr identities are secp256k1 keypairs - the same elliptic curve that Bitcoin uses. BIP-352 (Silent Payments) is also built on secp256k1. This means the derivation is not a hack or a workaround: it is a direct mathematical consequence of shared curve arithmetic.
+A Silent Payment address (`sp1...`, BIP-352) is one address that you can give to everyone. Each payment lands on a different address on the blockchain, so nobody can add up what you received.
 
-The derivation from any Nostr public key (`npub`) to a Silent Payment address (`sp1...`) works like this:
+| In Nostru | What it means |
+|-----------|---------------|
+| **Off until you turn it on** | Open **Wallet**, then **Silent Payments**, and press **Turn on Silent Payments**. Until then Nostru makes no payment address for you. |
+| **A key only for payments** | The payment key is random and has nothing to do with your Nostr key. Nobody can compute this address from your npub, and your nsec alone cannot spend the money. |
+| **You save it yourself** | The payment key starts with `nostrupay1`. **Your nsec and your password do not bring it back.** Nostru shows the address only after you press **I saved it, show my address**. |
+| **You decide who sees it** | The address is not on your profile until you press **Put on my profile**. Nostru then publishes it as a kind 30352 event ([NIP-352](docs/nip-352.md)), and anyone who opens your profile can pay you. |
+| **You can change it** | **Use another payment key** switches to a key that you paste. The keys you used before are kept, so you can still find payments to the older addresses. |
+| **It works with another wallet** | **Use another wallet's address** takes an address from another Silent Payments wallet. Look for those payments in that wallet, not in Nostru. |
+| **You can stop** | **Remove from profile** takes the address off, and **Turn off** switches the feature off. Relays and people may keep a copy of the address, so money can still arrive there. Nostru keeps the keys. |
 
-| Step | Operation | Who can do it |
-|------|-----------|--------------|
-| 1 | Take the x-only Nostr pubkey (32 bytes, even-Y per BIP-340) | Anyone |
-| 2 | Compute `ScanPub = P + tagged_hash("nostr-sp/scan", P_compressed) * G` | Anyone |
-| 3 | Compute `SpendPub = P + tagged_hash("nostr-sp/spend", P_compressed) * G` | Anyone |
-| 4 | Encode as `sp1... = bech32m([0x00] + ScanPub_33 + SpendPub_33)` | Anyone |
-| 5 | Detect incoming payments (derive `scan_priv`, scan blocks via ECDH) | nsec holder only |
-| 6 | Spend received funds (derive `spend_priv + t_k`, sign sweep tx) | nsec holder only |
+How the address is made from the payment key `d`, where `P = d * G` (even Y, per BIP-340):
 
-The key property: steps 1-4 require only the public key and are deterministic. **Anyone who can find your npub can pay you, without ever asking for an address, without you being online, and without any on-chain link between two payments to you.**
+    ScanPub  = P + tagged_hash("nostr-sp/scan",  P_compressed) * G
+    SpendPub = P + tagged_hash("nostr-sp/spend", P_compressed) * G
+    address  = bech32m([0x00] + ScanPub_33 + SpendPub_33)      # sp1...
 
-This means:
+The published event also names `P` (`payment_pubkey`). With it, whoever has the scan private key can work out the payment key, so the scan key is as sensitive as the payment key itself.
 
-- **Every Nostr user is already a Bitcoin SP receiver,** whether or not they know it. The address exists the moment the keypair exists.
-- **The Nostr social graph doubles as a Bitcoin payment directory.** If you follow someone, you can pay them silently just from their profile - without them ever sharing a Bitcoin address.
-- **Payments survive key rotation workarounds.** A sender computes the address once from the npub and the resulting UTXOs are indistinguishable from any other P2TR output on-chain - no address reuse, no clustering, no linking across senders.
-- **The recipient does not need to be running Nostru.** Any BIP-352-compatible wallet can send to an sp1 address derived from an npub. The recipient can scan later with Nostru whenever they choose.
+### The older address, made from your npub
 
-Nostru makes this visible: open any profile in the extension and the `sp1...` address appears automatically, computed live in your browser from nothing more than the account's public key.
+The first versions of Nostru used the same formula on the Nostr key itself (Nostr Silent Payments, NSP). Anyone could compute that address from your npub, without asking you, and you could not stop it without changing your npub. Nostru no longer shows or publishes it, but two things remain true:
+
+- **The address can still be computed.** Other apps may still show it, and people may have saved it. Money sent there belongs to the holder of the nsec.
+- **You can still find and move that money.** In **Wallet**, **Silent Payments**, choose **Old: from your npub** under **Look for payments to**. The addresses made with "Det." in older versions are in the same list. If Silent Payments are off, press **Look for payments to an older address** first.
+
+If an old address is still on your profile, the same screen shows it, with **Remove from profile**.
 
 ---
 
 ## Trade-offs
 
-NSP is powerful but not neutral. These are the honest pros and cons.
+**What you gain**
 
-**Pros**
+| | Why it matters |
+|---|---------------|
+| Your consent | Nobody gets a payment address for you unless you make one and give it out. |
+| Separate keys | A stolen nsec alone does not open your payments, and you can change the payment key without losing your npub and your followers. |
+| On-chain unlinkability | Several payments to the same address produce unrelated P2TR outputs. Chain analysis cannot cluster them. |
+| No custodian, no channel | Unlike Lightning, no channel liquidity or online node is required to receive. |
 
-| What you gain | Why it matters |
-|---------------|---------------|
-| Zero receiver setup | The SP address exists the moment the keypair exists. The receiver does not need to be online, running any software, or even aware of NSP. |
-| Universal reach | Every Nostr user is already a Bitcoin receiver. No opt-in required. |
-| On-chain unlinkability | Multiple payments to the same npub produce unrelated P2TR outputs. Chain analysis cannot cluster them. |
-| No address reuse | Each payment produces a unique output derived via ECDH. Same recipient, different senders - outputs are indistinguishable. |
-| Social graph as payment directory | Follow someone on Nostr, pay them silently - no address exchange needed. |
-| No custodian, no channel | Unlike Lightning, no channel liquidity or online node required to receive. |
+**What you give up**
 
-**Cons**
-
-| What you give up | Why it matters |
-|-----------------|---------------|
-| Receiver consent | You can receive Bitcoin from anyone - including sanctioned addresses or illicit funds - without knowing. In some jurisdictions this creates legal exposure even if unintentional. Tim Bouma called this **receiver culpability**. |
-| Sender deniability | If the receiver later reveals their real identity (e.g., is doxxed), the sender's payment is permanently tied to that person. The payment was private at sending time, but identity revelation retroactively links it. Tim Bouma called this **donor entrapment**. |
-| No opt-out without key rotation | The npub-to-SP-address mapping is permanent. To stop being a receiver, you must rotate your npub - which breaks your social graph. |
-| Scan key sensitivity | The scan private key is root-equivalent to your nsec. A compromised scan key means lifetime monitoring of all your incoming Silent Payment outputs. |
-| Scanning requires local software | Nostru needs a local Python process (`host.py`) for ECDH scanning. A pure browser implementation is not possible without sending the scan key to a server. |
+| | Why it matters |
+|---|---------------|
+| One more key to save | If you lose the payment key and the browser data, the money on that address is lost. |
+| Reach | People can pay you only if you publish the address or send it to them. |
+| Unwanted money | Once the address is public, anyone can pay it, including with illicit funds, and you cannot refuse. Tim Bouma called this **receiver culpability**. |
+| Sender deniability | If the address is tied to your real name, now or later, whoever paid it is tied to you as well. Tim Bouma called this **donor entrapment**. |
+| Scan key sensitivity | Whoever gets the scan key sees all payments to that address, and may be able to work out the payment key. |
+| Local software | Nostru needs a local Python process (`host.py`) for scanning. A pure browser implementation is not possible without sending the scan key to a server. |
 | Index server dependency | Scanning requires per-block tweak data from an index server. The default server sees your IP and scan range. A self-hosted alternative removes this. |
-| Birthday height tracking | If you do not record the block height when you first used NSP, you may need to scan from a much earlier height - which takes longer and reveals more history to the index server. |
-
-The core tension, as Tim Bouma described it, is that a protocol which removes friction for senders simultaneously removes agency from receivers.
+| Start block | If you do not know when you first gave out the address, the scan must start earlier, which takes longer. |
 
 ---
 
 ## Why an extension and not a website
 
-Silent Payment scanning requires access to a scan private key that is root-equivalent to your Nostr private key. A website - even one served over HTTPS or from localhost - cannot handle this safely. A browser extension can.
+Silent Payment scanning requires a scan private key that is as sensitive as the payment key itself. A website - even one served over HTTPS or from localhost - cannot handle this safely. A browser extension can.
 
 | Capability | Extension | Website |
 |------------|-----------|---------|
@@ -132,19 +135,19 @@ Silent Payment scanning requires access to a scan private key that is root-equiv
 | Inject a NIP-07 signer into every page | Content scripts with `MAIN` world access | Would require a browser extension anyway |
 | Run background tasks without a visible tab | Service worker + `chrome.alarms` | Requires a server or always-open tab |
 | Sidebar alongside any web page | `chrome.sidePanel` | Impossible without an extension |
-| Per-origin permission system for key access | `chrome.permissions` + custom store | No standard equivalent |
+| Permissions for key access, per site, account and action | Own permission store in the extension | No standard equivalent |
 
-**The critical blocker for a website doing NSP is Native Messaging.** `chrome.runtime.connectNative()` is only callable from extension service workers and extension pages - not from any web origin, not even `localhost`. There is no workaround.
+**The critical blocker for a website that scans Silent Payments is Native Messaging.** `chrome.runtime.connectNative()` is only callable from extension service workers and extension pages - not from any web origin, not even `localhost`. There is no workaround.
 
-Without Native Messaging, a website doing NSP scanning has exactly two options:
+Without Native Messaging, a website that scans Silent Payments has exactly two options:
 
-1. **Send the scan key to a server.** The scan private key is `nsec + tagged_hash(...)` - whoever holds it can monitor every Silent Payment output addressed to you, forever. Giving it to a server converts a privacy-preserving payment protocol into a surveillance tool.
+1. **Send the scan key to a server.** The scan private key is `payment key + tagged_hash(...)` - whoever holds it can monitor every Silent Payment output addressed to you, forever. Giving it to a server converts a privacy-preserving payment protocol into a surveillance tool.
 
 2. **Scan in the browser tab with JavaScript.** BIP-352 scanning requires secp256k1 scalar multiplication for every transaction in every block since the birthday height. At typical network throughput (thousands of transactions per block, hundreds of blocks to scan), this would take hours in a browser tab - and stop the moment the tab closes.
 
 The extension model resolves both problems cleanly:
 
-- The background service worker derives `scan_priv` in-memory from the session-stored `nsec`.
+- The background service worker derives `scan_priv` in-memory from the payment key, which it can read only while the account is unlocked.
 - It passes the key directly to the local `host.py` process via a Unix pipe (Chrome Native Messaging). The pipe is private to the OS process pair.
 - `host.py` performs the ECDH computation locally, queries only the per-block tweak data (not the key) from the index server, and returns only matching UTXOs.
 - The scan key is never written anywhere. If the browser closes mid-scan, it is gone.
@@ -157,13 +160,13 @@ This is only possible because the extension has `chrome.runtime.connectNative()`
 
 **No browser extension has ever combined a Nostr social identity with Bitcoin Silent Payments before.**
 
-The key innovation is the NSP (Nostr Silent Payments) protocol:
+What makes it different:
 
-1. **One key, two networks.** Your Nostr private key (`nsec`) is an secp256k1 scalar - the same curve that Bitcoin uses. Nostru derives BIP-352 scan and spend keys from it using domain-separated tagged hashes (`nostr-sp/scan`, `nostr-sp/spend`), so your single identity key becomes your Bitcoin receiving key.
+1. **One identity, two keys.** Your Nostr key says who you are. A separate payment key receives the money. The only link between them is the address that you choose to publish, signed with your Nostr key, and you can change it or take it off your profile.
 
-2. **Send to any Nostr user, privately.** Anyone who knows your npub can compute your Silent Payment address (`sp1...`) without asking you - and without creating a link between any two payments on-chain. A sender cannot tell if you received payment by looking at the blockchain. Neither can anyone else watching.
+2. **Anyone can pay you privately, if you want.** With the address on your profile, any wallet that supports BIP-352 can pay you, and nothing on the blockchain links two payments to you.
 
-3. **Scan key never leaves your device.** The scan private key is root-equivalent to your nsec. Nostru handles this via Chrome Native Messaging: the background service worker derives the key in-memory and passes it directly to a local Python process (`host.py`) over a Unix pipe. The key is never written to disk, never logged, never sent over a network.
+3. **Scan key never leaves your device.** The background service worker derives it from the payment key in-memory and passes it directly to a local Python process (`host.py`) over a Unix pipe (Chrome Native Messaging). The scan key is never written to disk, never logged, never sent over a network.
 
 4. **No blockchain node required.** Scanning uses a lightweight index server (user-configurable) that provides pre-computed per-transaction tweaks. The local host verifies the cryptographic match and only reports UTXOs that belong to you.
 
@@ -175,13 +178,13 @@ The combination - social discovery via Nostr + silent incoming payments + local-
 
 ## Credit
 
-The idea of mapping Nostr identities to Bitcoin Silent Payment addresses was articulated by **Tim Bouma** (GitHub: trbouma, Nostr: @trbouma). His note on receiver culpability and donor entrapment in NSP (https://gist.github.com/trbouma/77648ebe1005b181b67d1c4b42c7f31d) is the intellectual foundation of this project: it identified both the power of the mapping (every npub is already a Bitcoin receiver) and its unresolved tension (consent, culpability, entrapment). Nostru is an implementation of that idea, with a local native messaging architecture that removes the scan key exposure problem.
+The idea of mapping Nostr identities to Bitcoin Silent Payment addresses was articulated by **Tim Bouma** (GitHub: trbouma, Nostr: @trbouma). His note on receiver culpability and donor entrapment in NSP (https://gist.github.com/trbouma/77648ebe1005b181b67d1c4b42c7f31d) is the intellectual foundation of this project: it identified both the power of the mapping (every npub is already a Bitcoin receiver) and its unresolved tension (consent, culpability, entrapment). Nostru began as an implementation of that idea. Its answer to the question of consent is a separate payment key that stays off until you turn it on; its answer to scan key exposure is a local program that does the scanning.
 
 ---
 
 ## Proposed standards
 
-- [NIP-352](docs/nip-352.md) — *Bitcoin Silent Payment Address* — an addressable Nostr event (kind:30352) that publishes a BIP-352 Silent Payment address discoverable via social identity, without cryptographically binding the payment address to the social keypair. Enables rotation and separation of payment identity from Nostr identity. Complements NSP (PR [#2355](https://github.com/nostr-protocol/nips/pull/2355)), which derives an SP address from any npub deterministically — NIP-352 is the receiver-controlled announcement layer, NSP is the zero-action fallback.
+- [NIP-352](docs/nip-352.md) — *Bitcoin Silent Payment Address* — an addressable Nostr event (kind:30352) that publishes a BIP-352 Silent Payment address under your Nostr identity, without cryptographically binding the address to the Nostr key. You can change the address or take it off. This is the only payment address that Nostru shows on a profile. The other approach is NSP (PR [#2355](https://github.com/nostr-protocol/nips/pull/2355)), which computes an address from any npub; Nostru used it in its first versions and now only looks for money sent to those addresses.
 
 ---
 
@@ -190,10 +193,10 @@ The idea of mapping Nostr identities to Bitcoin Silent Payment addresses was art
 ```
 Browser (Chrome MV3)
   sidepanel.html          <- React UI
-      WalletScreen        <- NWC + NSP controls
-      ProfileView         <- shows derived sp1 address for any npub
+      WalletScreen        <- NWC + Silent Payments
+      ProfileView         <- shows the sp1 address published on the profile
   background.ts           <- service worker
-      NIP-07 bridge       <- web signer for dApps
+      NIP-07 bridge       <- signs for web apps, asks per site, account, action
       Notification poller <- DMs, zaps, mentions
       SP handler          <- derives keys in-memory, calls native host
          |
@@ -219,7 +222,7 @@ cd nostru/tools/nostru-sp
 python3 install.py --extension-id=<YOUR_EXTENSION_ID>
 ```
 
-Find your extension ID at `chrome://extensions` (enable Developer mode). The Wallet screen shows it automatically in the setup wizard.
+Find your extension ID at `chrome://extensions` (enable Developer mode). The Wallet screen also shows it, with the whole command, once Silent Payments are on.
 
 To verify the install:
 
@@ -233,21 +236,27 @@ To remove:
 python3 install.py --uninstall
 ```
 
-### Step 2 - Unlock Nostru
+### Step 2 - Turn on Silent Payments
 
-Sign in with your nsec. The private key lives only in session storage and is used to derive the scan and spend keys on demand.
+Unlock Nostru, open **Wallet**, then **Silent Payments**.
+
+1. Press **Turn on Silent Payments**. If you already saved a payment key, press **I already have a payment key** and paste it.
+2. In the box **Save your payment key first**, press **Show** or **Copy payment key** and keep the key where you keep your nsec.
+3. Press **I saved it, show my address**.
+
+To see the key again later, press **Payment key**.
 
 ### Step 3 - Scan for payments
 
-Open the Wallet screen, expand "Silent Payments (NSP)", set **Birthday height**, and choose a backend:
+In **Wallet**, **Silent Payments**, choose the address under **Look for payments to**. Set **Birthday height**, the block where the search starts (**Find it for me** fills it in), and put the current block in **Tip height (opt)**. Then choose a method:
 
-| Backend | Field | Button |
+| Method | Field | Button |
 |---------|-------|--------|
-| **SP index** (default) | SP index server + optional Tip height | Scan for payments |
-| **Esplora** | Esplora endpoint + Tip height (max 20 blocks) | Scan via Esplora |
-| **Frigate** | Frigate server (`ssl://host:50002` or `tcp://host:50001`) | Scan via Frigate |
+| **SP index** (default) | SP index server | **Scan for payments** |
+| **Esplora** | Esplora endpoint (max 20 blocks) | **Scan via Esplora** |
+| **One transaction** | txid | **Check tx** |
 
-In all modes, the local host performs ECDH against your scan key. No private key information leaves your device. See [Scanning backends](#scanning-backends) for details on each method.
+In all of them, the local host performs ECDH with your scan key. No private key information leaves your device. See [Scanning backends](#scanning-backends) for details.
 
 ### Step 4 - Sweep
 
@@ -264,37 +273,17 @@ You then either:
 
 ---
 
-## Receiving NSP payments (sharing your address)
+## Sharing your address
 
-Your Silent Payment address is visible on your own profile card in the extension. You can also compute anyone else's sp1 address from their npub - it appears automatically on their profile view.
+Send your `sp1...` address to the people who should pay you, or press **Put on my profile** so that anyone who opens your profile finds it. Other profiles show a Silent Payment address only if their owner published one.
 
-Share your sp1 address the same way you share any Bitcoin address. Senders use a standard BIP-352-compatible wallet; they do not need to know about Nostr at all.
-
----
-
-## Choosing a payment identity
-
-When you publish your SP address via NIP-352, you choose how it is derived relative to your Nostr key. This controls the link between your social identity and your payment identity.
-
-| Mode | How the SP address is derived | Recovery | Trade-off |
-|------|-------------------------------|----------|-----------|
-| **Social** | Directly from your Nostr public key | Automatic from nsec | Address is permanently computable from your npub by anyone |
-| **Deterministic** | From your nsec + an index number (1, 2, 3...) | Automatic from nsec + index | Not computable from npub alone; scan key is still root-equivalent to nsec |
-| **Independent** | From a completely separate keypair | Requires a separate backup | Maximum separation; losing the payment key loses access to received UTXOs |
-
-**Social** is the simplest and the default. Your SP address is already public knowledge from your npub - NIP-352 just makes it explicit to clients that support the discovery protocol.
-
-**Deterministic** gives you a payment identity that is separate from your social identity but still recoverable from your single nsec. Use "New identity" to rotate to the next index and publish a new event. Old indexes remain scannable - keep track of which ones received funds.
-
-**Independent** gives maximum separation. Generate a dedicated payment keypair in the Wallet screen, then publish its SP address under your social npub via NIP-352. Senders discover it from your profile; the payment keypair has no mathematical link to your Nostr key. Back up the payment key separately.
-
-The practical rule: use Social if your npub is already your public identity. Use Deterministic if you want payment rotation from a single seed. Use Independent if you are prepared to manage two key backups.
+Senders use any wallet that supports BIP-352; they do not need to know about Nostr at all.
 
 ---
 
 ## Testing with a burner account
 
-The safest way to verify the full flow (derive, receive, scan, sweep) without risking real funds or linking it to your main identity.
+The safest way to verify the full flow (receive, scan, sweep) without risking real funds or linking it to your main identity.
 
 ### What you need
 
@@ -302,26 +291,21 @@ The safest way to verify the full flow (derive, receive, scan, sweep) without ri
 - A BIP-352-compatible sender wallet (Cake Wallet on mobile, or silentpayments.xyz/send for a web-based test)
 - A small amount of mainnet Bitcoin to send (1000-5000 sat is enough; stay above the dust limit)
 
-Testnet is not recommended - the NSP index at silentpayments.xyz indexes mainnet only. If you run your own index you can use signet.
+Testnet is not recommended - the index at silentpayments.xyz covers mainnet only. If you run your own index you can use signet.
 
 ### Step-by-step
 
-**1. Generate a burner Nostr keypair**
+**1. Make a burner account**
 
-```bash
-# requires nostr-tools
-npx nostr-tools@latest genkey
-```
+In Nostru, open the account menu, press **Add account** and make a new account. Do NOT post anything from it. Write down the block height right now - this is your birthday height.
 
-This prints an `nsec1...` and its corresponding `npub1...`. Write down the block height right now - this is your birthday height.
+**2. Turn on Silent Payments**
 
-**2. Load the burner keypair in Nostru**
+Do [Step 2](#step-2---turn-on-silent-payments) with the burner account, and save its payment key.
 
-Open the extension, click "Add account", paste the `nsec`. Do NOT post anything from this account. The goal is a clean slate.
+**3. Copy the address**
 
-**3. Get the SP address**
-
-Open the Wallet screen or your own profile card. The `sp1...` address appears automatically, computed from the burner npub.
+Press **Copy** next to the `sp1...` address. Do not put it on the profile.
 
 **4. Send to the SP address**
 
@@ -331,7 +315,7 @@ From a BIP-352-compatible wallet, send to the `sp1...` address. Record:
 
 **5. Scan**
 
-In the Wallet screen, set **Birthday height** to the block height from step 1. Click **Scan for payments** (uses the default SP index). If the index is unavailable, try **Scan via Esplora** or **Scan via Frigate** — see [Scanning backends](#scanning-backends).
+In the Wallet screen, set **Birthday height** to the block height from step 1 and **Tip height (opt)** to the current block. Click **Scan for payments** (uses the default SP index). If the index is unavailable, use **Check tx** with the txid, or **Scan via Esplora** — see [Scanning backends](#scanning-backends).
 
 **6. Sweep**
 
@@ -341,28 +325,27 @@ Enter any destination address (your main wallet, a fresh address, a faucet retur
 
 | Check | What it validates |
 |-------|------------------|
-| sp1 address derived from burner npub | deriveScanPriv / deriveSpendPub math is correct |
+| Nostru shows the sp1 address | The payment key was made, saved and turned into an address |
 | Sender uses standard BIP-352 wallet | Nostru sp1 addresses are compatible with the broader ecosystem |
 | Scan finds the UTXO | Native host ECDH, index server query, and key derivation all work end to end |
 | Sweep broadcasts and confirms | BIP-341 P2TR signing and Schnorr signature are correct |
 
 ### Notes
 
-- The burner keypair can be discarded after the test. Do not reuse it.
-- If scan finds nothing, verify the birthday height is at or before the confirmation block, and that the native host is running (`python3 install.py --verify`). If the SP index is unavailable, try **Scan via Esplora** or **Scan via Frigate**.
+- Keep the burner payment key until the money has been moved. Do not reuse the account.
+- If scan finds nothing, check that the birthday height is at or before the confirmation block and the tip height after it, and that the native host is running (`python3 install.py --verify`). If the SP index is unavailable, use **Check tx** or **Scan via Esplora**.
 - The index server sees your IP and scan range but not your private key or which UTXO is yours.
 
 ---
 
 ## Scanning backends
 
-Three methods are available for detecting incoming Silent Payments. In all three, the scan private key stays on your device.
+Two methods find incoming Silent Payments in a range of blocks, and **Check tx** looks at one transaction, read from mempool.space. In all of them, the scan private key stays on your device.
 
 | Backend | Protocol | Best for |
 |---------|----------|---------|
 | **SP index** | REST HTTP | Default; fast; requires a BIP-352 index server |
 | **Esplora** | REST HTTP | No dedicated index; fetches raw blocks locally; max 20 blocks per run |
-| **Frigate** | TCP / TLS (Electrum JSON-RPC) | Full history; large ranges; requires a Frigate server |
 
 ### SP index
 
@@ -373,16 +356,6 @@ The default is `https://silentpayments.xyz/api`. The server returns pre-computed
 ### Esplora
 
 Fetches raw transactions from a public or self-hosted Esplora API (`https://mempool.space` by default) and computes tweaks locally. No dedicated SP index required. Limited to 20 blocks per scan to stay within API rate limits.
-
-### Frigate
-
-[Frigate](https://github.com/sparrowwallet/frigate) is a BIP-352-aware Electrum server. It streams `input_hash × A_sum` tweak keys over Electrum JSON-RPC; the local host performs ECDH and P2TR output matching. Your scan key is never sent to the server.
-
-**Connection format:**
-- TLS: `ssl://host:50002`
-- Plain TCP: `tcp://host:50001`
-
-To run your own Frigate server, see [github.com/sparrowwallet/frigate](https://github.com/sparrowwallet/frigate).
 
 ---
 
@@ -397,7 +370,7 @@ Default relays are listed in `src/core/ndk/config.ts`. You can add or remove rel
 | Permission | Why |
 |------------|-----|
 | `storage` | Save accounts, relays, blocks, mutes, NWC URI |
-| `sidePanel` | Open as browser sidebar or new tab |
+| `sidePanel` | Open in the browser side panel |
 | `nativeMessaging` | Connect to `nostru.sp` local host for Silent Payment scan/sweep |
 | `notifications` | System notifications for mentions, zaps, DMs |
 | `alarms` | Background polling every 5 minutes |
@@ -420,7 +393,8 @@ npm test             # vitest unit tests
 
 ## Security notes
 
-- **nsec never leaves the browser.** The raw private key is stored in `chrome.storage.session` (memory only, cleared on browser close) and accessed only by the background service worker.
+- **nsec never goes over the network.** Each account is saved encrypted with its own password (NIP-49, `ncryptsec`). The unlocked key is held in `chrome.storage.session` (memory only, cleared when you lock Nostru or close the browser).
+- **The payment key is saved encrypted** (AES-GCM, with a key made from your nsec), so it opens only while the account is unlocked. On another computer the nsec does not bring it back: you need the `nostrupay1...` text that you saved.
 - **scan_priv and spend_priv are derived on demand** and passed only to the native host via stdin. They are never written to disk, never logged, never included in any network request.
 - **The native host is sandboxed.** Chrome Native Messaging limits the host to communicating only with extensions that list its name in `allowed_origins`. The host binary path and the allowed extension ID are set at install time.
 - **No secrets in this repository.** Setup docs use placeholders; tests use generated throwaway keys.
@@ -430,32 +404,32 @@ npm test             # vitest unit tests
 
 ## How not to dox yourself
 
-Silent Payments break on-chain analysis: two payments to the same npub produce unrelated outputs on-chain. But the mapping from your npub to your SP address is public, deterministic, and permanent - not on the blockchain, but at the identity layer. If your npub is your public social identity, every sender who looks up your profile already knows they are paying *you*.
+Silent Payments break on-chain analysis: two payments to the same address produce unrelated outputs on-chain. But an address on your profile is public. Everyone who finds it there knows they are paying *you*, and they can keep it for as long as they like.
 
 These are the practical risks and what to do about each:
 
 | Risk | What leaks | Mitigation |
 |------|-----------|-----------|
-| **npub is your payment identity** | Your SP address is computable from your npub by anyone. A real name, NIP-05 domain, or photo in your kind:0 profile links your Bitcoin receiving address to that identity permanently. | Publish only what you are comfortable having linked to your SP address forever. |
+| **Address on your profile** | It stands next to your name, picture and NIP-05 domain. | Press **Put on my profile** only if you want that. Otherwise send the address directly to the people who pay you. |
+| **Older address from your npub** | Anyone can still compute it, so money sent there is tied to your npub. | Give people only the new address. |
 | **Relay IP exposure** | Every relay logs your IP alongside your npub. Multiple operators can correlate you across sessions. | Route relay traffic through Tor or a VPN before connecting. |
 | **SP index server** | The index server (default: silentpayments.xyz) sees your IP and your scan range (birthday block to tip). It does not see your private key or which UTXOs are yours. | Self-host an index, or route requests through Tor. Set a custom server URL in the Wallet screen. |
-| **Transaction broadcast** | The built-in broadcast sends the raw transaction to mempool.space - that endpoint sees your IP and the transaction. | Use your own Bitcoin node, or copy the raw TX and submit it through Tor via a separate tool. |
+| **Transaction broadcast and lookups** | **Broadcast**, **Check tx** and **Find it for me** ask mempool.space, which sees your IP and the transaction or block that you ask about. | Use your own Bitcoin node, or copy the raw TX and submit it through Tor via a separate tool. |
+| **Search** | The search relays see your IP and the words you search for. | Use Tor or a VPN, or do not search for private things. |
 | **NWC URI** | Your `nostrwalletconnect://` URI is a bearer credential. Anyone who gets it can drain your wallet up to the configured spend limit. | Never post it, screenshot it, or paste it in a shared document. Treat it with the same care as your nsec. |
-| **Kind:0 metadata is permanent** | Name, picture, NIP-05, and bio are published to relays and permanently tied to your npub - and therefore to your SP address. | Audit your profile before sharing your sp1 address publicly. |
+| **Kind:0 metadata is permanent** | Name, picture, NIP-05, and bio are published to relays and permanently tied to your npub - and to the address, if you put one on your profile. | Audit your profile before you put the address on it. |
 
 **Separation of identities**
 
-For higher privacy, use a dedicated keypair for payments:
+The payment key is already separate from your Nostr key. For more privacy:
 
-1. Generate a second keypair (`nsec2`) that you never attach to a public profile and never use for social notes.
-2. Derive its SP address and share only that with specific senders.
-3. Use Nostru with `nsec2` solely for scanning and sweeping.
-
-The SP address derived from `nsec2` is completely separate from your social npub. Senders need the payment npub or the sp1 address directly - they cannot find it from your public profile.
+1. Do not put the address on your profile; send it only to the people who pay you.
+2. For another group of people, make a second account that you never use for social notes, and turn on Silent Payments there. It gets its own payment key.
+3. Do not sweep money from both to the same Bitcoin address, because that links them.
 
 **What you cannot undo**
 
-The npub-to-SP-address mapping is deterministic and permanent. If you have already published your npub widely, every sender can already compute your SP address and will be able to do so permanently. There is no rotation mechanism short of rotating the npub itself.
+Relays and people can keep an address after you remove it from your profile, and the older address can always be computed from your npub. Money sent to either still reaches you, so keep every payment key that you have used.
 
 ---
 
