@@ -346,6 +346,8 @@ Os relays padrao estao listados em `src/core/ndk/config.ts`. Voce pode adicionar
 | `nativeMessaging` | Conectar ao host local `nostru.sp` para varredura/sweep Silent Payment |
 | `notifications` | Notificacoes do sistema para mencoes, zaps e DMs |
 | `alarms` | Sondagem em segundo plano a cada 5 minutos |
+| `scripting` | Colocar o codigo de login nas paginas, apenas enquanto **Sign in to websites with Nostru** esta ligado |
+| `idle` | Bloquear o Nostru quando ninguem usa o computador |
 | `windows` | Abrir popup de aprovacao NIP-07 |
 | `host_permissions: https://*/*` | Resolucao LNURL, NWC, obtencao de faturas Lightning |
 
@@ -354,7 +356,7 @@ Os relays padrao estao listados em `src/core/ndk/config.ts`. Voce pode adicionar
 ## Compilar a partir do codigo-fonte
 
 ```bash
-npm install
+npm ci
 npm run build        # build de producao -> dist/chrome-mv3/
 npm run dev          # modo dev com HMR
 npm test             # testes unitarios vitest
@@ -369,6 +371,9 @@ Carregue `dist/chrome-mv3/` como extensao desempacotada no Chrome.
 ## Notas de seguranca
 
 - **O nsec nunca passa pela rede.** Cada conta e salva cifrada com sua propria senha (NIP-49, `ncryptsec`). A chave desbloqueada fica em `chrome.storage.session` (apenas memoria, apagada ao bloquear o Nostru ou fechar o navegador).
+- **Os sites ficam de fora ate voce deixar.** Nenhuma pagina contem codigo do Nostru ate voce ligar **Settings**, **Connected sites**, **Sign in to websites with Nostru**. Depois disso, cada site ainda pergunta.
+- **O Nostru se bloqueia sozinho** apos 15 minutos sem uso e quando a tela do computador e bloqueada. Mude o tempo em **Settings**, **Lock Nostru after**. Uma busca de pagamentos em andamento pode terminar antes.
+- **O link da carteira e salvo cifrado** com uma chave feita a partir do seu nsec, entao so abre enquanto a conta esta desbloqueada.
 - **A chave de pagamento e salva cifrada** (AES-GCM, com uma chave feita a partir do seu nsec), entao so abre enquanto a conta esta desbloqueada. Em outro computador o nsec nao a recupera: voce precisa do texto `nostrupay1...` que guardou.
 - **scan_priv e spend_priv sao derivados sob demanda** e passados apenas ao host nativo via stdin. Nunca sao gravados em disco, nunca registrados em log, nunca incluidos em nenhuma requisicao de rede.
 - **O host nativo e sandboxed.** O Chrome Native Messaging limita o host a se comunicar apenas com extensoes que listam seu nome em `allowed_origins`. O caminho do binario do host e o ID de extensao permitido sao definidos no momento da instalacao.

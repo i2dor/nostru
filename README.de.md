@@ -346,6 +346,8 @@ Standard-Relays sind in `src/core/ndk/config.ts` aufgelistet. Du kannst Relays i
 | `nativeMessaging` | Verbindung zum lokalen Host `nostru.sp` fuer Silent-Payment-Scan/-Sweep |
 | `notifications` | Systembenachrichtigungen fuer Erwaehungen, Zaps und DMs |
 | `alarms` | Hintergrundabfrage alle 5 Minuten |
+| `scripting` | Setzt den Anmeldecode in Webseiten ein, nur solange **Sign in to websites with Nostru** an ist |
+| `idle` | Sperrt Nostru, wenn niemand den Computer benutzt |
 | `windows` | NIP-07-Genehmigungspopup oeffnen |
 | `host_permissions: https://*/*` | LNURL-Aufloesung, NWC, Lightning-Rechnungsabruf |
 
@@ -354,7 +356,7 @@ Standard-Relays sind in `src/core/ndk/config.ts` aufgelistet. Du kannst Relays i
 ## Aus dem Quellcode erstellen
 
 ```bash
-npm install
+npm ci
 npm run build        # Produktions-Build -> dist/chrome-mv3/
 npm run dev          # Dev-Modus mit HMR
 npm test             # Vitest-Einheitentests
@@ -369,6 +371,9 @@ Lade `dist/chrome-mv3/` als entpackte Erweiterung in Chrome.
 ## Sicherheitshinweise
 
 - **Der nsec geht nie ueber das Netzwerk.** Jedes Konto wird mit seinem eigenen Passwort verschluesselt gespeichert (NIP-49, `ncryptsec`). Der entsperrte Schluessel liegt in `chrome.storage.session` (nur Speicher, geloescht, wenn du Nostru sperrst oder den Browser schliesst).
+- **Websites bleiben draussen, bis du sie hereinlaesst.** Keine Seite enthaelt Code von Nostru, bis du **Settings**, **Connected sites**, **Sign in to websites with Nostru** einschaltest. Auch danach fragt dich jede Website.
+- **Nostru sperrt sich selbst** nach 15 Minuten ohne Benutzung und wenn der Bildschirm des Computers gesperrt wird. Die Zeit aenderst du unter **Settings**, **Lock Nostru after**. Eine laufende Zahlungssuche darf erst fertig werden.
+- **Die Wallet-Verbindung wird verschluesselt gespeichert**, mit einem Schluessel aus deinem nsec. Sie oeffnet sich nur, solange das Konto entsperrt ist.
 - **Der Zahlungsschluessel wird verschluesselt gespeichert** (AES-GCM, mit einem Schluessel aus deinem nsec) und oeffnet sich also nur, solange das Konto entsperrt ist. Auf einem anderen Computer stellt der nsec ihn nicht wieder her: Du brauchst den Text `nostrupay1...`, den du gesichert hast.
 - **scan_priv und spend_priv werden auf Anfrage abgeleitet** und nur ueber stdin an den nativen Host weitergegeben. Sie werden niemals auf die Festplatte geschrieben, niemals geloggt, niemals in einer Netzwerkanfrage uebertragen.
 - **Der native Host ist sandboxed.** Chrome Native Messaging beschraenkt den Host darauf, nur mit Erweiterungen zu kommunizieren, die seinen Namen in `allowed_origins` auflisten. Der Host-Binaerpfad und die erlaubte Erweiterungs-ID werden bei der Installation festgelegt.

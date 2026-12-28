@@ -346,6 +346,8 @@ Relay-urile implicite sunt listate in `src/core/ndk/config.ts`. Poti adauga sau 
 | `nativeMessaging` | Conectarea la host-ul local `nostru.sp` pentru scanare/sweep Silent Payment |
 | `notifications` | Notificari de sistem pentru mentiuni, zaps si DM-uri |
 | `alarms` | Sondare in fundal la fiecare 5 minute |
+| `scripting` | Pune codul de autentificare in pagini, numai cat timp **Sign in to websites with Nostru** este pornit |
+| `idle` | Blocheaza Nostru cand nimeni nu foloseste calculatorul |
 | `windows` | Deschiderea popup-ului de aprobare NIP-07 |
 | `host_permissions: https://*/*` | Rezolvare LNURL, NWC, obtinere facturi Lightning |
 
@@ -354,7 +356,7 @@ Relay-urile implicite sunt listate in `src/core/ndk/config.ts`. Poti adauga sau 
 ## Compilare din sursa
 
 ```bash
-npm install
+npm ci
 npm run build        # build de productie -> dist/chrome-mv3/
 npm run dev          # mod dev cu HMR
 npm test             # teste unitare vitest
@@ -369,6 +371,9 @@ Incarca `dist/chrome-mv3/` ca extensie neimpachetata in Chrome.
 ## Note de securitate
 
 - **nsec nu trece niciodata prin retea.** Fiecare cont este salvat criptat cu propria parola (NIP-49, `ncryptsec`). Cheia deblocata sta in `chrome.storage.session` (numai memorie, stearsa cand blochezi Nostru sau inchizi browserul).
+- **Site-urile raman afara pana le dai voie.** Nicio pagina nu contine cod Nostru pana nu pornesti **Settings**, **Connected sites**, **Sign in to websites with Nostru**. Si dupa aceea, fiecare site te intreaba.
+- **Nostru se blocheaza singur** dupa 15 minute fara activitate si cand se blocheaza ecranul calculatorului. Timpul se schimba in **Settings**, **Lock Nostru after**. O scanare de plati in curs se poate termina intai.
+- **Legatura cu portofelul este salvata criptat**, cu o cheie facuta din nsec-ul tau, deci se deschide numai cat timp contul este deblocat.
 - **Cheia de plata este salvata criptat** (AES-GCM, cu o cheie facuta din nsec), deci se deschide doar cat timp contul este deblocat. Pe alt calculator nsec-ul nu o aduce inapoi: ai nevoie de textul `nostrupay1...` pe care l-ai salvat.
 - **scan_priv si spend_priv sunt derivate la cerere** si transmise numai host-ului nativ via stdin. Nu sunt niciodata scrise pe disc, niciodata inregistrate in log-uri, niciodata incluse in nicio cerere de retea.
 - **Host-ul nativ este sandboxat.** Chrome Native Messaging limiteaza host-ul sa comunice numai cu extensii care listeaza numele sau in `allowed_origins`. Calea binarului host si ID-ul extensiei permise sunt setate la momentul instalarii.

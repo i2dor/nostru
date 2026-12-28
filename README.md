@@ -22,7 +22,7 @@ A browser extension (Chrome MV3) that connects your Nostr identity to the Bitcoi
 ```bash
 git clone https://github.com/i2dor/nostru
 cd nostru
-npm install
+npm ci
 npm run build   # output → dist/chrome-mv3/
 ```
 
@@ -374,6 +374,8 @@ Default relays are listed in `src/core/ndk/config.ts`. You can add or remove rel
 | `nativeMessaging` | Connect to `nostru.sp` local host for Silent Payment scan/sweep |
 | `notifications` | System notifications for mentions, zaps, DMs |
 | `alarms` | Background polling every 5 minutes |
+| `scripting` | Put the sign-in code in web pages, only while **Sign in to websites with Nostru** is on |
+| `idle` | Lock Nostru when nobody uses the computer |
 | `windows` | Open NIP-07 approval popup |
 | `host_permissions: https://*/*` | LNURL resolution, NWC, Lightning invoice fetch |
 
@@ -382,7 +384,7 @@ Default relays are listed in `src/core/ndk/config.ts`. You can add or remove rel
 ## Building from source
 
 ```bash
-npm install
+npm ci
 npm run build        # production build -> dist/chrome-mv3/
 npm run zip          # production build + zip -> dist/nostru-<version>-chrome.zip
 npm run dev          # HMR dev mode
@@ -394,6 +396,9 @@ npm test             # vitest unit tests
 ## Security notes
 
 - **nsec never goes over the network.** Each account is saved encrypted with its own password (NIP-49, `ncryptsec`). The unlocked key is held in `chrome.storage.session` (memory only, cleared when you lock Nostru or close the browser).
+- **Websites are kept out until you let them in.** No page holds code from Nostru until you turn on **Settings**, **Connected sites**, **Sign in to websites with Nostru**. After that, each site still asks you.
+- **Nostru locks itself** after 15 minutes without use and when the computer's screen locks. Change the time in **Settings**, **Lock Nostru after**. A running payment scan may finish first.
+- **The wallet link is saved encrypted** with a key made from your nsec, so it opens only while the account is unlocked.
 - **The payment key is saved encrypted** (AES-GCM, with a key made from your nsec), so it opens only while the account is unlocked. On another computer the nsec does not bring it back: you need the `nostrupay1...` text that you saved.
 - **scan_priv and spend_priv are derived on demand** and passed only to the native host via stdin. They are never written to disk, never logged, never included in any network request.
 - **The native host is sandboxed.** Chrome Native Messaging limits the host to communicating only with extensions that list its name in `allowed_origins`. The host binary path and the allowed extension ID are set at install time.
