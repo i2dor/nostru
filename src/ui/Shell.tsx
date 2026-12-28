@@ -14,6 +14,7 @@ import {
   IconSettings,
   IconUserPlus,
   IconFileSearch,
+  IconExternalLink,
 } from '@tabler/icons-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isFindShortcut } from '../core/find/findText';
@@ -36,6 +37,7 @@ import { NotificationsScreen } from './screens/NotificationsScreen';
 import { SearchScreen } from './screens/SearchScreen';
 import { BookmarksScreen } from './screens/BookmarksScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
+import { FollowSuggestions } from './screens/FollowSuggestions';
 import { HelpScreen } from './screens/HelpScreen';
 import { EventRefView } from './screens/EventRefView';
 import { ArticleView } from './screens/ArticleView';
@@ -45,8 +47,10 @@ import { FeedView } from './feed/FeedView';
 import { truncateNpub, encodePubkey } from '../core/keys';
 import { getTheme, applyTheme } from '../core/store/theme';
 import { getWideLayout, setWideLayout } from '../core/store/settings';
+import { isNewAccount, clearNewAccount } from '../core/store/newAccount';
+import { openInTab } from '../core/openPages';
 
-type MainView = 'app' | 'permissions' | 'settings' | 'wallet' | 'addAccount' | 'help';
+type MainView = 'app' | 'permissions' | 'settings' | 'wallet' | 'addAccount' | 'help' | 'suggestions';
 
 function AccountSwitcher({ onNavigate }: { onNavigate: (view: MainView) => void }) {
   const { session, switchAccount, lock, deleteAccount } = useAccount();
@@ -178,6 +182,26 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
     }
   }, [pubkey, mainView]);
 
+  const [isNew, setIsNew] = useState(false);
+  useEffect(() => {
+    let current = true;
+    setIsNew(false);
+    isNewAccount(pubkey).then(yes => {
+      if (!current || !yes) return;
+      setIsNew(true);
+      setMainView('suggestions');
+    }).catch(() => { /* the empty feed offers the same screen */ });
+    return () => { current = false; };
+  }, [pubkey]);
+
+  const closeOverlay = () => {
+    if (mainView === 'suggestions') {
+      setIsNew(false);
+      void clearNewAccount(pubkey);
+    }
+    setMainView('app');
+  };
+
   useEffect(() => {
     if (!narrow) return; // in a tab Chrome's own find works, in the side panel it does not
     const mac = /mac/i.test(navigator.platform);
@@ -214,11 +238,12 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
     wallet: 'Wallet',
     addAccount: 'Add account',
     help: 'Help & docs',
+    suggestions: 'People to follow',
   };
 
   const headerLeft = showBack ? (
     <button
-      onClick={() => { if (isOverlay) setMainView('app'); else pop(); }}
+      onClick={() => { if (isOverlay) closeOverlay(); else pop(); }}
       className="flex items-center gap-1 text-sm text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 transition-colors"
     >
       <IconArrowLeft size={16} />
@@ -250,6 +275,16 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
                   <IconFileSearch size={16} />
                 </button>
               )}
+              {narrow && (
+                <button
+                  onClick={() => void openInTab()}
+                  className="text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 transition-colors"
+                  aria-label="Open in a tab"
+                  title="Open in a tab"
+                >
+                  <IconExternalLink size={16} />
+                </button>
+              )}
               <AccountSwitcher onNavigate={handleNavigate} />
             </div>
           )
@@ -277,6 +312,8 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
             <WalletScreen />
           ) : mainView === 'addAccount' ? (
             <OnboardingScreen />
+          ) : mainView === 'suggestions' ? (
+            <FollowSuggestions key={pubkey} pubkey={pubkey} isNew={isNew} onDone={closeOverlay} />
           ) : null}
         </div>
       )}
@@ -324,7 +361,7 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
         ))}
       </nav>
       <main className={`flex-1 overflow-hidden ${isOverlay || current.view !== 'feed' ? 'hidden' : ''}`}>
-        <div className={`h-full ${activeTab !== 0 ? 'hidden' : ''}`}><FeedView pubkey={pubkey} /></div>
+        <div className={`h-full ${activeTab !== 0 ? 'hidden' : ''}`}><FeedView pubkey={pubkey} onFindPeople={() => setMainView('suggestions')} /></div>
         <div className={`h-full ${activeTab !== 1 ? 'hidden' : ''}`}><NotificationsScreen /></div>
         <div className={`h-full ${activeTab !== 2 ? 'hidden' : ''}`}><MessagesScreen /></div>
         <div className={`h-full ${activeTab !== 3 ? 'hidden' : ''}`}><SearchScreen /></div>

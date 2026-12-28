@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { computeWot, WOT_MAX } from './wot';
+import { computeWot, globalFilters, WOT_MAX } from './wot';
 
 const ME = 'aaaa0000aaaa0000aaaa0000aaaa0000aaaa0000aaaa0000aaaa0000aaaa0000';
 const A = 'bbbb1111bbbb1111bbbb1111bbbb1111bbbb1111bbbb1111bbbb1111bbbb1111';
@@ -69,5 +69,15 @@ describe('computeWot', () => {
     const fof = new Map([[A, bigList]]);
     const result = computeWot(ME, myFollows, fof, MUTED, BLOCKED);
     expect(result.length).toBeLessThanOrEqual(WOT_MAX);
+  });
+});
+
+describe('globalFilters for someone who follows nobody', () => {
+  const A = 'a'.repeat(64);
+
+  it('asks for popular accounts, never for everything', () => {
+    expect(globalFilters('no-follows', [], null)).toBe(null);
+    expect(globalFilters('no-follows', [], [A])).toEqual([{ kinds: [1, 6, 30023], authors: [A], limit: 50 }]);
+    expect(globalFilters('all', [], [A])).toEqual([{ kinds: [1], limit: 50 }]);
   });
 });

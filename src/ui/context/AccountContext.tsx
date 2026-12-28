@@ -22,6 +22,7 @@ import {
   type AccountsStore,
 } from '../../core/store';
 import { runMigrationIfNeeded } from '../../core/store/migration';
+import { markNewAccount } from '../../core/store/newAccount';
 
 const SESSION_STORAGE_KEY = 'nostru:session';
 const ACCOUNTS_KEY = 'nostru:accounts';
@@ -182,6 +183,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   const createAccount = useCallback(async (privkey: Uint8Array, password: string) => {
     const { pubkey, ncryptsec } = buildEncryptedAccount(privkey, password);
     const store = await upsertAccount({ pubkey, ncryptsec }, true);
+    await markNewAccount(pubkey);
     dispatch({ type: 'STORE_UPDATED', store });
     await saveSession(pubkey, privkey);
     await runMigrationIfNeeded(pubkey);

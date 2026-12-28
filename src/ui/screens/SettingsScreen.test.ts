@@ -3,7 +3,7 @@ import { describe, it, expect, vi } from 'vitest';
 vi.mock('../feed/hooks', () => ({ useBlocks: vi.fn(() => []), useMutes: vi.fn(() => []), useProfile: vi.fn(() => ({})) }));
 vi.mock('../../core/ndk', () => ({ useNDK: vi.fn(() => ({ ndk: null, connected: false })) }));
 vi.mock('../../core/store/relays', () => ({ getSavedRelays: vi.fn(() => Promise.resolve([])), saveRelays: vi.fn(), type: {} }));
-vi.mock('../../core/store/settings', () => ({ getNewTabOverride: vi.fn(() => Promise.resolve(false)), setNewTabOverride: vi.fn() }));
+vi.mock('../../core/store/settings', () => ({ getOpenIn: vi.fn(() => Promise.resolve('panel')), setOpenIn: vi.fn() }));
 vi.mock('../../core/store/theme', () => ({ setTheme: vi.fn(), applyTheme: vi.fn() }));
 vi.mock('../../core/store/spamFilter', () => ({ getSpamFilterEnabled: vi.fn(async () => true), setSpamFilterEnabled: vi.fn() }));
 

@@ -91,8 +91,10 @@ export function buildGlobalFilters(entries: string[]): NDKFilter[] {
   return out;
 }
 
-// null = ask nothing yet. Unfiltered posts are asked for only in 'all' and 'no-follows'.
-export function globalFilters(mode: GlobalMode, entries: string[]): NDKFilter[] | null {
+// null = ask nothing yet. Unfiltered posts are asked for only in 'all'.
+// popular: the accounts shown to someone who follows nobody, null while they load
+export function globalFilters(mode: GlobalMode, entries: string[], popular: string[] | null): NDKFilter[] | null {
   if (mode === 'loading' || mode === 'retry') return null;
+  if (mode === 'no-follows') return popular && buildGlobalFilters(popular);
   return buildGlobalFilters(mode === 'wot' || mode === 'building' ? entries : []);
 }

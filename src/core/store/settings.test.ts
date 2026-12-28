@@ -11,24 +11,26 @@ vi.stubGlobal('chrome', {
   },
 });
 
-import { getNewTabOverride, setNewTabOverride, getWideLayout } from './settings';
+import { getOpenIn, setOpenIn, getWideLayout, setWideLayout } from './settings';
 
 beforeEach(() => {
   delete memStore['settings'];
 });
 
-describe('newTabOverride', () => {
-  it('defaults to false', async () => {
-    expect(await getNewTabOverride()).toBe(false);
-  });
-
-  it('persists true after setNewTabOverride', async () => {
-    await setNewTabOverride(true);
-    expect(await getNewTabOverride()).toBe(true);
-  });
-
-  it('does not affect wideLayout', async () => {
-    await setNewTabOverride(true);
+describe('openIn', () => {
+  it('is the side panel until changed', async () => {
+    expect(await getOpenIn()).toBe('panel');
+    await setOpenIn('tab');
+    expect(await getOpenIn()).toBe('tab');
     expect(await getWideLayout()).toBe(false);
+  });
+
+  it('is a tab for whoever had the old new-tab setting on, until they choose', async () => {
+    memStore['settings'] = { newTabOverride: true };
+    expect(await getOpenIn()).toBe('tab');
+    await setWideLayout(true);
+    expect(await getOpenIn()).toBe('tab');
+    await setOpenIn('panel');
+    expect(await getOpenIn()).toBe('panel');
   });
 });

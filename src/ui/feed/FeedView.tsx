@@ -7,7 +7,7 @@ import { ArticleCard } from '../components/ArticleCard';
 import { Composer } from '../components/Composer';
 import {
   useFeed, useFollows, useBlocks, useMutes, useProfile,
-  useWot, useCollect, useConfiguredRelays, useStoredFlag,
+  useWot, usePopular, useCollect, useConfiguredRelays, useStoredFlag,
 } from './hooks';
 import { encodePubkey, truncateNpub } from '../../core/keys';
 import { isSpam } from '../../core/feed/spamFilter';
@@ -20,6 +20,14 @@ function Spinner() {
     <div className="flex justify-center py-8">
       <div className="w-5 h-5 rounded-full border-2 border-accent border-t-transparent animate-spin" />
     </div>
+  );
+}
+
+function FindPeopleButton({ onClick }: { onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} className="rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent/90">
+      Find people to follow
+    </button>
   );
 }
 
@@ -90,12 +98,13 @@ function EventCard({ event, onQuote }: { event: NDKEvent; onQuote?: (url: string
   return <NoteCard event={event} onQuote={onQuote} />;
 }
 
-function FollowingFeed({ follows, followsUncertain, retryFollows, optimistic, onQuote }: {
+function FollowingFeed({ follows, followsUncertain, retryFollows, optimistic, onQuote, onFindPeople }: {
   follows: string[] | null;
   followsUncertain: boolean;
   retryFollows: () => void;
   optimistic: NDKEvent[];
   onQuote?: (url: string, eventId: string) => void;
+  onFindPeople: () => void;
 }) {
   const blocks = useBlocks();
   const mutes = useMutes();
@@ -127,7 +136,12 @@ function FollowingFeed({ follows, followsUncertain, retryFollows, optimistic, on
     );
   }
   if ((follows?.length ?? 0) === 0 && optimistic.length === 0) {
-    return <EmptyState text="You are not following anyone yet." />;
+    return (
+      <div className="text-center pb-12">
+        <EmptyState text="You are not following anyone yet." />
+        <FindPeopleButton onClick={onFindPeople} />
+      </div>
+    );
   }
   if (!eose && events.length === 0 && optimistic.length === 0) return <Spinner />;
   if (all.length === 0) return <EmptyState text="No recent notes from people you follow." />;
@@ -167,7 +181,8 @@ function GlobalFeed({ pubkey, follows, followsUncertain, retryFollows, optimisti
     entries,
   });
 
-  const filters = globalFilters(mode, entries);
+  const popular = usePopular(mode === 'no-follows');
+  const filters = globalFilters(mode, entries, popular);
   const configured = useConfiguredRelays();
   const update = useCollect(filters, configured, 15000);
 
@@ -212,7 +227,10 @@ function GlobalFeed({ pubkey, follows, followsUncertain, retryFollows, optimisti
     <div>
       {mode === 'no-follows' && (
         <div className={BANNER}>
-          <span className="text-zinc-500 dark:text-zinc-400">Follow a few people to build your network</span>
+          <span className="text-zinc-500 dark:text-zinc-400">Posts from popular accounts, until you follow someone</span>
+          <button onClick={() => setShowAll(true)} className="text-accent hover:underline">
+            Show everything
+          </button>
         </div>
       )}
       {mode === 'building' && (
@@ -245,7 +263,7 @@ function GlobalFeed({ pubkey, follows, followsUncertain, retryFollows, optimisti
 
 type Tab = 'following' | 'global';
 
-export function FeedView({ pubkey }: { pubkey: string }) {
+export function FeedView({ pubkey, onFindPeople }: { pubkey: string; onFindPeople: () => void }) {
   const [tab, setTab] = useState<Tab>('following');
   const [optimistic, setOptimistic] = useState<NDKEvent[]>([]);
   const [quoteText, setQuoteText] = useState('');
@@ -294,6 +312,7 @@ export function FeedView({ pubkey }: { pubkey: string }) {
       <div className="flex-1 overflow-y-auto">
         {tab === 'following'
           ? <FollowingFeed
+              onFindPeople={onFindPeople}
               follows={follows}
               followsUncertain={followsUncertain}
               retryFollows={retryFollows}

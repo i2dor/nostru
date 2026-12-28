@@ -13,6 +13,11 @@ function nextTs(oldTs: number | undefined): number {
 interface FollowOptions { force?: boolean }
 
 export async function follow(ndk: NDK, targetPubkey: string, options?: FollowOptions): Promise<void> {
+  return followAll(ndk, [targetPubkey], options);
+}
+
+// One new list for all of them
+export async function followAll(ndk: NDK, targets: string[], options?: FollowOptions): Promise<void> {
   const work = followSerial.then(async () => {
     const user = await ndk.signer!.user();
     const result = await fetchLatestEvent(ndk, { kinds: [3], authors: [user.pubkey] });
@@ -24,12 +29,13 @@ export async function follow(ndk: NDK, targetPubkey: string, options?: FollowOpt
     const tags = existing?.tags ?? [];
 
     // NIP-02: p-tags may carry petname (pos 2) and relay hint (pos 3) - preserve them
-    if (tags.some(t => t[0] === 'p' && t[1] === targetPubkey)) return;
+    const missing = [...new Set(targets)].filter(pk => !tags.some(t => t[0] === 'p' && t[1] === pk));
+    if (missing.length === 0) return;
 
     const ev = new NDKEvent(ndk, {
       kind: 3,
       content: existing?.content ?? '',
-      tags: [...tags, ['p', targetPubkey]],
+      tags: [...tags, ...missing.map(pk => ['p', pk])],
       created_at: nextTs(existing?.created_at),
     });
     await ev.sign();

@@ -1,16 +1,20 @@
 const KEY = 'settings';
 
+export type OpenIn = 'panel' | 'tab';
+
 interface AppSettings {
   wideLayout: boolean;
-  newTabOverride: boolean;
+  openIn: OpenIn;
   wotEnabled: boolean;
 }
 
-const DEFAULTS: AppSettings = { wideLayout: false, newTabOverride: false, wotEnabled: true };
+const DEFAULTS: AppSettings = { wideLayout: false, openIn: 'panel', wotEnabled: true };
 
 async function load(): Promise<AppSettings> {
   const result = await chrome.storage.local.get(KEY);
-  return { ...DEFAULTS, ...(result[KEY] as Partial<AppSettings> | undefined) };
+  const { newTabOverride, ...stored } = (result[KEY] ?? {}) as Partial<AppSettings> & { newTabOverride?: boolean };
+  // Older versions could take the place of Chrome's new tab. Whoever had that on gets Nostru in a tab.
+  return { ...DEFAULTS, ...(newTabOverride ? { openIn: 'tab' as const } : {}), ...stored };
 }
 
 async function save(patch: Partial<AppSettings>): Promise<void> {
@@ -26,12 +30,12 @@ export async function setWideLayout(value: boolean): Promise<void> {
   await save({ wideLayout: value });
 }
 
-export async function getNewTabOverride(): Promise<boolean> {
-  return (await load()).newTabOverride;
+export async function getOpenIn(): Promise<OpenIn> {
+  return (await load()).openIn;
 }
 
-export async function setNewTabOverride(value: boolean): Promise<void> {
-  await save({ newTabOverride: value });
+export async function setOpenIn(value: OpenIn): Promise<void> {
+  await save({ openIn: value });
 }
 
 export async function getWotEnabled(): Promise<boolean> {

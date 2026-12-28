@@ -5,6 +5,8 @@ import { getDecision, rememberDecision, removeOldPermissions } from '../src/core
 import type { ApprovalResult, PendingApproval, BridgeNip07Request } from '../src/core/nip07/types';
 import { resolveScanKeys, type PaymentMode } from '../src/core/sp/scanKeys';
 import { sessionKeyForActive, requireConsistentSession } from '../src/core/keys/session';
+import { getOpenIn } from '../src/core/store/settings';
+import { openInTab, openWelcome } from '../src/core/openPages';
 import { runMigrationIfNeeded } from '../src/core/store/migration';
 
 interface SpRequest {
@@ -218,10 +220,19 @@ async function checkNotifications(): Promise<void> {
   }
 }
 
+// What a click on the icon opens. With the side panel, Chrome opens it and onClicked does not fire.
+async function applyOpenIn(): Promise<void> {
+  await chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: (await getOpenIn()) === 'panel' });
+}
+
 // --- background entrypoint ---
 
 export default defineBackground(() => {
-  chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
+  applyOpenIn().catch(() => { /* Chrome keeps the last choice */ });
+  chrome.storage.local.onChanged.addListener(changes => {
+    if ('settings' in changes) applyOpenIn().catch(() => { /* Chrome keeps the last choice */ });
+  });
+  chrome.action.onClicked.addListener(() => { void openInTab(); });
 
   // NIP-07 message handler
   chrome.runtime.onMessage.addListener(
@@ -289,7 +300,8 @@ export default defineBackground(() => {
   });
 
   // Trigger first check immediately after install/update
-  chrome.runtime.onInstalled.addListener(() => {
+  chrome.runtime.onInstalled.addListener(({ reason }) => {
+    if (reason === chrome.runtime.OnInstalledReason.INSTALL) void openWelcome();
     chrome.alarms.create(ALARM_NAME, {
       delayInMinutes: 1,
       periodInMinutes: POLL_INTERVAL_MINUTES,

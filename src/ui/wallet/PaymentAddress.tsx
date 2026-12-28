@@ -45,6 +45,7 @@ function PaymentKeyRow({ paymentKey }: { paymentKey: string }) {
   const text = encodePaymentKey(paymentKey);
   return (
     <div className="space-y-1">
+      <p className="text-xs font-medium text-red-500">This is a secret key, not an address. Never give it to anyone.</p>
       <p className="text-xs font-mono break-all">{shown ? text : `${text.slice(0, 10)}${'•'.repeat(12)}`}</p>
       <div className="flex items-center gap-3">
         <button type="button" onClick={() => setShown(s => !s)} className={linkClass}>{shown ? 'Hide' : 'Show'}</button>

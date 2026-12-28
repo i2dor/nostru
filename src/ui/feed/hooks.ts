@@ -8,6 +8,7 @@ import {
   cleanPubkeys, collectFollowLists, computeWot, isWotDefinitive,
   thirdCircleSources,
 } from '../../core/feed/wot';
+import { loadPopular } from '../../core/feed/popular';
 import { getWotCache, saveWotCache, isWotStale, hashFollows, WOT_VERSION } from '../../core/store/wot';
 import { getBlocks } from '../../core/store/blocks';
 import { getMutes } from '../../core/store/mutes';
@@ -205,6 +206,20 @@ export function useWot(pubkey: string, follows: string[] | null, enabled: boolea
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ndk, key]);
   return state && state.key === key ? state : { entries: [], building: true };
+}
+
+// Popular accounts, for someone who follows nobody yet. null while they load.
+export function usePopular(enabled: boolean): string[] | null {
+  const { ndk } = useNDK();
+  const relayUrls = useConfiguredRelays();
+  const [popular, setPopular] = useState<string[] | null>(null);
+  useEffect(() => {
+    if (!ndk || !enabled || !relayUrls?.length) return;
+    let cancelled = false;
+    void loadPopular(ndk, relayUrls).then(list => { if (!cancelled) setPopular(list); });
+    return () => { cancelled = true; };
+  }, [ndk, enabled, relayUrls]);
+  return popular;
 }
 
 export function useNip05(identifier: string | undefined, pubkey: string): boolean | null {

@@ -13,7 +13,7 @@ import { publishMuteList, publishRelayList, resetRelayList } from '../../core/ev
 import { runListAction } from '../../core/events/listAction';
 import { useListActionConfirm } from '../context/ListActionContext';
 import { encodePubkey, truncateNpub } from '../../core/keys';
-import { getNewTabOverride, setNewTabOverride, getWotEnabled, setWotEnabled } from '../../core/store/settings';
+import { getOpenIn, setOpenIn, getWotEnabled, setWotEnabled, type OpenIn } from '../../core/store/settings';
 import { getSpamFilterEnabled, setSpamFilterEnabled } from '../../core/store/spamFilter';
 
 interface RelayStatus {
@@ -209,7 +209,7 @@ export function SettingsScreen({ onOpenWallet, onOpenPermissions, onOpenHelp, na
   const [theme, setThemeState] = useState<Theme>(
     () => document.documentElement.classList.contains('dark') ? 'dark' : 'light',
   );
-  const [newTabOverrideState, setNewTabOverrideState] = useState(false);
+  const [openIn, setOpenInState] = useState<OpenIn>('panel');
   const [spamFilterState, setSpamFilterState] = useState(true);
   const [wotEnabledState, setWotEnabledState] = useState(true);
   const blocks = useBlocks();
@@ -219,7 +219,7 @@ export function SettingsScreen({ onOpenWallet, onOpenPermissions, onOpenHelp, na
 
   useEffect(() => {
     getSavedRelays().then(setRelays);
-    getNewTabOverride().then(setNewTabOverrideState);
+    getOpenIn().then(setOpenInState);
     getSpamFilterEnabled().then(setSpamFilterState);
     getWotEnabled().then(setWotEnabledState);
   }, []);
@@ -368,9 +368,9 @@ export function SettingsScreen({ onOpenWallet, onOpenPermissions, onOpenHelp, na
     });
   }, [ndk, selfPubkey, confirm]);
 
-  const handleNewTabOverrideChange = useCallback(async (v: boolean) => {
-    setNewTabOverrideState(v);
-    await setNewTabOverride(v);
+  const handleOpenInChange = useCallback(async (v: OpenIn) => {
+    setOpenInState(v);
+    await setOpenIn(v);
   }, []);
 
   const handleSpamFilterChange = useCallback(async (v: boolean) => {
@@ -403,21 +403,31 @@ export function SettingsScreen({ onOpenWallet, onOpenPermissions, onOpenHelp, na
             onClick={() => void onWideLayoutChange(!wideLayout)}
             className="flex items-center justify-between w-full py-2"
           >
-            <span className="text-sm">Wide layout (new tab)</span>
+            <span className="text-sm">Wide layout (in a tab)</span>
             <span className={`w-8 h-4 rounded-full transition-colors relative ${wideLayout ? 'bg-accent' : 'bg-zinc-300 dark:bg-zinc-600'}`}>
               <span className={`absolute top-0.5 w-3 h-3 rounded-full bg-white shadow transition-transform ${wideLayout ? 'translate-x-4' : 'translate-x-0.5'}`} />
             </span>
           </button>
         )}
-        <button
-          onClick={() => void handleNewTabOverrideChange(!newTabOverrideState)}
-          className="flex items-center justify-between w-full py-2"
-        >
-          <span className="text-sm">Override new tab page</span>
-          <span className={`w-8 h-4 rounded-full transition-colors relative ${newTabOverrideState ? 'bg-accent' : 'bg-zinc-300 dark:bg-zinc-600'}`}>
-            <span className={`absolute top-0.5 w-3 h-3 rounded-full bg-white shadow transition-transform ${newTabOverrideState ? 'translate-x-4' : 'translate-x-0.5'}`} />
-          </span>
-        </button>
+        <div className="flex items-center justify-between w-full py-2">
+          <div>
+            <span className="text-sm">Open Nostru in</span>
+            <p className="text-xs text-zinc-400 mt-0.5">What a click on the Nostru icon opens</p>
+          </div>
+          <div className="flex rounded-lg border border-zinc-200 dark:border-zinc-700 p-0.5 gap-0.5 shrink-0 ml-4">
+            {([['panel', 'Side panel'], ['tab', 'Tab']] as const).map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={openIn === value}
+                onClick={() => void handleOpenInChange(value)}
+                className={`px-2.5 py-1 rounded-md text-xs transition-colors ${openIn === value ? 'bg-accent text-white' : 'text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300'}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
       </section>
 
       <section className="px-4 py-4 border-b border-zinc-100 dark:border-zinc-800">

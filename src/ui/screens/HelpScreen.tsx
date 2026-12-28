@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { openWelcome } from '../../core/openPages';
 import { IconBook, IconBolt, IconScan, IconShield, IconKey, IconGitFork } from '@tabler/icons-react';
 
 type Section = 'start' | 'sp' | 'identity' | 'scan' | 'nwc' | 'contribute';
@@ -54,11 +55,23 @@ function StartSection({ onNavigate }: SectionProps) {
 
       <H2>First steps</H2>
       <ol className="list-decimal list-inside space-y-2 mb-3">
-        <Li><strong>Add your account</strong> - paste your nsec or generate a new one. Your key stays in browser session memory only and is cleared when the browser closes.</Li>
+        <Li><strong>Add your account</strong> - make a new one or import your nsec. Nostru saves the key encrypted with your password.</Li>
+        <Li><strong>Save your nsec</strong> - keep it somewhere safe outside the browser. If you lose it and the password, nobody can bring the account back.</Li>
+        <Li><strong>Follow a few people</strong> - your feed shows what they post. An empty feed has a button, <strong>Find people to follow</strong>.</Li>
         <Li><strong>Connect a wallet (optional)</strong> - paste a NWC URI in the Wallet screen to enable one-click Lightning zaps.</Li>
         <Li><strong>Install the native host (optional)</strong> - required only for Silent Payment scanning and sweep. See the Scanning section.</Li>
-        <Li><strong>Browse your feed</strong> - the outbox model fetches notes from your follows automatically.</Li>
       </ol>
+
+      <H2>Side panel or tab</H2>
+      <P>
+        The Nostru icon opens the side panel. To open a tab instead, go to <strong>Settings</strong>,{' '}
+        <strong>Appearance</strong>, <strong>Open Nostru in</strong>.
+      </P>
+      <P>
+        <button type="button" onClick={() => void openWelcome()} className="text-accent hover:underline font-medium">
+          Show the welcome page
+        </button>
+      </P>
 
       <H2>Your SP address</H2>
       <P>
@@ -120,6 +133,7 @@ function IdentitySection(_: SectionProps) {
 
       <H2>Save it</H2>
       <ul className="list-disc list-inside space-y-1 mb-3">
+        <Li>It is a secret, like your nsec. The address you give to people starts with <Code>sp1</Code>.</Li>
         <Li>It starts with <Code>nostrupay1</Code>. In the Wallet screen, press <strong>Payment key</strong> to see it again.</Li>
         <Li>Your nsec and your password do not bring it back. Without it, the money is lost.</Li>
         <Li>On another computer, press <strong>I already have a payment key</strong> and paste it.</Li>

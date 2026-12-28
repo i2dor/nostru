@@ -7,7 +7,7 @@ vi.mock('@nostr-dev-kit/ndk');
 vi.mock('./fetch', () => ({ fetchLatestEvent: vi.fn(), recordPublished: vi.fn() }));
 
 import { fetchLatestEvent } from './fetch';
-import { follow } from './follows';
+import { follow, followAll } from './follows';
 
 const SELF = 'self'.padEnd(64, '0');
 const TARGET_A = 'aaaa'.padEnd(64, '0');
@@ -101,5 +101,25 @@ describe('follow - two simultaneous follows serialized (correction 2)', () => {
     // Second published: sees updated list from relay, adds TARGET_B
     const second = vi.mocked(NDKEvent).mock.results[1].value as { tags: string[][] };
     expect(second.tags.some(t => t[0] === 'p' && t[1] === TARGET_B)).toBe(true);
+  });
+});
+
+describe('followAll', () => {
+  beforeEach(() => { vi.clearAllMocks(); });
+
+  it('publishes one list with everyone new, and keeps the rest', async () => {
+    const ndk = makeNdk(foundWith([['p', TARGET_A, '', 'Alice']]));
+    await followAll(ndk, [TARGET_A, TARGET_B, TARGET_B]);
+    expect(vi.mocked(NDKEvent)).toHaveBeenCalledTimes(1);
+    const ev = vi.mocked(NDKEvent).mock.results[0].value as { tags: string[][] };
+    expect(ev.tags).toEqual([['p', TARGET_A, '', 'Alice'], ['p', TARGET_B]]);
+  });
+
+  it('starts a list only when told to', async () => {
+    const ndk = makeNdk({ status: 'not_found', responded: 3, total: 3 });
+    await expect(followAll(ndk, [TARGET_A])).rejects.toThrow();
+    expect(vi.mocked(NDKEvent)).not.toHaveBeenCalled();
+    await followAll(ndk, [TARGET_A], { force: true });
+    expect(vi.mocked(NDKEvent)).toHaveBeenCalledTimes(1);
   });
 });
