@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import {
   IconWallet, IconUnlink, IconBolt, IconScan,
   IconAlertTriangle, IconLoader2, IconBroadcast, IconChevronDown, IconChevronUp,
@@ -11,6 +11,7 @@ import { InfoTip } from '../components/InfoTip';
 import { CopyButton } from '../components/CopyButton';
 import { PaymentAddress } from '../wallet/PaymentAddress';
 import { useSpKeys } from '../wallet/useSpKeys';
+import { newestBlock, scanParts } from '../../core/sp/scanRange';
 
 // ── NWC Wallet ────────────────────────────────────────────────────────────
 
@@ -135,6 +136,8 @@ function SpSection() {
   const [tip, setTip] = useState('');
   const [scanning, setScanning] = useState(false);
   const [scanErr, setScanErr] = useState('');
+  const [progress, setProgress] = useState('');
+  const stopScan = useRef(false);
   const [txid, setTxid] = useState('');
   const [scanningTx, setScanningTx] = useState(false);
   const [scanTxErr, setScanTxErr] = useState('');
@@ -162,7 +165,7 @@ function SpSection() {
   const paymentIndex = source?.index;
   const since = paymentMode === 'independent' && paymentIndex === 1 ? sp?.settings.since : undefined;
   const currentKey = sp?.key;
-  useEffect(() => { setUtxos([]); setSweepResult(null); }, [currentKey]); // the list of keys has moved
+  useEffect(() => { stopScan.current = true; setUtxos([]); setSweepResult(null); setProgress(''); }, [currentKey]); // the list of keys has moved
   const canScan = !!sp && (sp.settings.on || checkOld);
   const busy = scanning || scanningTx || scanningEsplora || sweeping;
 
@@ -179,30 +182,38 @@ function SpSection() {
     }).catch(() => setStatus('not-installed'));
   }, []);
 
+  // In parts, so that the whole range is covered and what was found shows on the way
   const handleScan = useCallback(async () => {
     setScanErr('');
+    setProgress('');
     setUtxos([]);
     setSweepResult(null);
+    const from = parseInt(birthday, 10);
+    if (!(from > 0)) { setScanErr('Fill in the birthday height, or press "Find it for me".'); return; }
+    stopScan.current = false;
     setScanning(true);
+    let next = from;
     try {
-      const res = await sendToBackground({
-        type:          'sp:scan',
-        server,
-        birthdayHeight: birthday ? parseInt(birthday, 10) : 0,
-        tipHeight:      tip      ? parseInt(tip, 10)      : 0,
-        paymentMode,
-        paymentIndex,
-      });
-      if (res?.error) { setScanErr(res.error); return; }
-      const data = res?.result as { status: string; utxos?: SpUtxo[]; error?: string };
-      if (data?.status === 'ok') setUtxos(data.utxos ?? []);
-      else setScanErr(data?.error ?? 'Unexpected response from native host');
+      const to = tip ? parseInt(tip, 10) : await newestBlock(explorer.trim() || 'https://mempool.space');
+      if (to < from) throw new Error(`The tip height (${to}) is lower than the birthday height (${from}).`);
+      for (const [birthdayHeight, tipHeight] of scanParts(from, to)) {
+        if (stopScan.current) { setProgress(`Stopped. Searched up to block ${birthdayHeight - 1} of ${to}.`); return; }
+        next = birthdayHeight;
+        setProgress(`Searching blocks ${birthdayHeight} to ${tipHeight} of ${to}...`);
+        const res = await sendToBackground({ type: 'sp:scan', server, birthdayHeight, tipHeight, paymentMode, paymentIndex });
+        const data = res?.result as { status: string; utxos?: SpUtxo[]; error?: string } | undefined;
+        if (res?.error || data?.status !== 'ok') throw new Error(res?.error ?? data?.error ?? 'Unexpected response from native host');
+        const found = data.utxos ?? [];
+        if (found.length > 0) setUtxos(old => [...old, ...found]);
+      }
+      setProgress(`Searched up to block ${to}.`);
     } catch (e) {
+      setProgress(next > from ? `Searched up to block ${next - 1}. To go on, use ${next} as the birthday height.` : '');
       setScanErr(e instanceof Error ? e.message : 'Scan failed');
     } finally {
       setScanning(false);
     }
-  }, [server, birthday, tip, paymentMode, paymentIndex]);
+  }, [server, explorer, birthday, tip, paymentMode, paymentIndex]);
 
   const handleScanTx = useCallback(async () => {
     setScanTxErr('');
@@ -473,7 +484,7 @@ function SpSection() {
                   {discoverErr && <p className="text-xs text-red-500 mt-0.5">{discoverErr}</p>}
                 </div>
                 <div className="flex-1">
-                  <label className="flex items-center gap-1 text-xs text-zinc-400 mb-1">Tip height (opt) <InfoTip text="Stop scanning at this block height. Leave blank to scan to the current chain tip. Useful to limit scan time or reproduce a scan at a specific point in history." /></label>
+                  <label className="flex items-center gap-1 text-xs text-zinc-400 mb-1">Tip height (opt) <InfoTip text="The block where the search ends. Leave it empty to search up to the newest block." /></label>
                   <input
                     type="number"
                     value={tip}
@@ -492,6 +503,12 @@ function SpSection() {
                   ? <><IconLoader2 size={14} className="animate-spin" /> Scanning...</>
                   : <><IconScan size={14} /> Scan for payments</>}
               </button>
+              {(progress || scanning) && (
+                <div className="flex items-center justify-between gap-3 text-xs text-zinc-500">
+                  <span>{progress || 'Starting...'}</span>
+                  {scanning && <button type="button" onClick={() => { stopScan.current = true; }} className="shrink-0 text-accent hover:underline">Stop</button>}
+                </div>
+              )}
               {scanErr && <p className="text-xs text-red-500">{scanErr}</p>}
               <button
                 onClick={() => void handleScanEsplora()}

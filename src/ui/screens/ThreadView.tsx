@@ -106,7 +106,7 @@ export function ThreadView({ event }: { event: NDKEvent }) {
 
       {parentChain.map((ancestor, i) => (
         <div key={ancestor.id}>
-          <NoteCard event={ancestor} />
+          <NoteCard event={ancestor} showDeleted />
           {i < parentChain.length - 1 && <ThreadConnector />}
         </div>
       ))}
@@ -114,7 +114,7 @@ export function ThreadView({ event }: { event: NDKEvent }) {
       {parentChain.length > 0 && <ThreadConnector />}
 
       <div className="border-l-2 border-accent/30">
-        <NoteCard event={event} />
+        <NoteCard event={event} showDeleted />
       </div>
 
       <div className="border-b border-zinc-100 dark:border-zinc-800 p-3 space-y-2 bg-zinc-50 dark:bg-zinc-900/50">

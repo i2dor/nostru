@@ -1,12 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { NDKEvent } from '@nostr-dev-kit/ndk';
+import { NDKEvent, NDKRelaySet } from '@nostr-dev-kit/ndk';
 import type NDK from '@nostr-dev-kit/ndk';
 import type { FetchResult } from './fetch';
 
 vi.mock('@nostr-dev-kit/ndk');
 vi.mock('./fetch', () => ({ fetchLatestEvent: vi.fn(), recordPublished: vi.fn() }));
 
-import { publishDeletion, publishProfile } from './publish';
+import { publishDeletion, publishProfile, relaysHolding } from './publish';
 import { fetchLatestEvent } from './fetch';
 
 type FakeEvent = {
@@ -66,6 +66,17 @@ describe('publishDeletion', () => {
     publishMock.mockImplementation(() => { order.push('publish'); return Promise.resolve(); });
     await publishDeletion(makeNdk(), 'abc123', 1);
     expect(order).toEqual(['sign', 'publish']);
+  });
+
+  it('sends the request to the relays in use and to those that had the post', async () => {
+    const ndk = { pool: { relays: new Map([['a', { url: 'wss://a' }], ['b', { url: 'wss://b' }]]) } } as unknown as NDK;
+    const urls = relaysHolding(ndk, { onRelays: [{ url: 'wss://b' }, { url: 'wss://c' }] } as unknown as NDKEvent);
+    expect(urls).toEqual(['wss://a', 'wss://b', 'wss://c']);
+    const relaySet = {} as NDKRelaySet;
+    vi.mocked(NDKRelaySet.fromRelayUrls).mockReturnValue(relaySet);
+    await publishDeletion(ndk, 'abc123', 1, urls);
+    expect(NDKRelaySet.fromRelayUrls).toHaveBeenCalledWith(urls, ndk);
+    expect(publishMock).toHaveBeenCalledWith(relaySet);
   });
 });
 

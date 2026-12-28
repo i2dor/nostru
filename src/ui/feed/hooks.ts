@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNDK } from '../../core/ndk';
 import { verifyNip05 } from '../../core/events/nip05';
 import { fetchLatestEvent, onPublished } from '../../core/events/fetch';
+import { addressOf, isDeletedBy } from '../../core/events/deletion';
 import { collect, type CollectUpdate } from '../../core/events/collect';
 import {
   cleanPubkeys, collectFollowLists, computeWot, isWotDefinitive,
@@ -14,6 +15,7 @@ import { getBlocks } from '../../core/store/blocks';
 import { getMutes } from '../../core/store/mutes';
 import { getPins } from '../../core/store/pins';
 import { getBookmarks } from '../../core/store/bookmarks';
+import { getDeletedNotes } from '../../core/store/deletedNotes';
 import { getSavedRelays } from '../../core/store/relays';
 import { useAccount } from '../context/AccountContext';
 
@@ -237,16 +239,28 @@ export function useNip05(identifier: string | undefined, pubkey: string): boolea
   return verified;
 }
 
-export function useNoteStats(eventId: string): { likes: number; reposts: number; zaps: number } {
+export function useNoteStats(note: NDKEvent): { likes: number; reposts: number; zaps: number; deleted: boolean } {
   const { events } = useFeed(
-    { kinds: [6, 7, 9735] as number[], '#e': [eventId] },
-    !!eventId,
+    { kinds: [5, 6, 7, 9735] as number[], '#e': [note.id] },
+    !!note.id,
   );
   return useMemo(() => ({
     likes: events.filter(e => e.kind === 7).length,
     reposts: events.filter(e => e.kind === 6).length,
     zaps: events.filter(e => e.kind === 9735).length,
-  }), [events]);
+    deleted: isDeletedBy(note, events),
+  }), [events, note]);
+}
+
+// For posts shown without their likes: quotes and articles
+export function useDeleted(post: NDKEvent | null): boolean {
+  const address = post && addressOf(post);
+  const { events } = useFeed(
+    { kinds: [5], authors: [post?.pubkey ?? ''], ...(address ? { '#a': [address] } : { '#e': [post?.id ?? ''] }) },
+    !!post,
+  );
+  const mine = useDeletedNotes();
+  return !!post && (mine.has(post.id) || isDeletedBy(post, events));
 }
 
 function useStorageSet(storageKey: string, loader: (pk: string) => Promise<string[]>, pubkey: string | null): Set<string> {
@@ -291,6 +305,10 @@ export function useMutes(): Set<string> {
 export function usePins(): Set<string> {
   const pk = useActivePubkey();
   return useStorageSet(pk ? `pins:${pk}` : '', getPins, pk);
+}
+export function useDeletedNotes(): Set<string> {
+  const pk = useActivePubkey();
+  return useStorageSet(pk ? `deletedNotes:${pk}` : '', getDeletedNotes, pk);
 }
 export function useBookmarks(): Set<string> {
   const pk = useActivePubkey();

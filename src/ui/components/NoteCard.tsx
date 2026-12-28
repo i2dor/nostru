@@ -4,23 +4,25 @@ import { nip19 } from 'nostr-tools';
 import {
   IconArrowForwardUp, IconRepeat, IconHeart, IconBolt,
   IconRosetteDiscountCheckFilled, IconBookmark, IconBookmarkFilled,
-  IconDots, IconPin, IconAlertTriangle, IconTrash, IconBlockquote,
+  IconDots, IconPin, IconPencil, IconAlertTriangle, IconTrash, IconBlockquote,
   IconX, IconDownload, IconArrowUpRight,
 } from '@tabler/icons-react';
 import { encodePubkey, truncateNpub } from '../../core/keys';
-import { useProfile, useNip05, useNoteStats, useBookmarks, useMutes, usePins } from '../feed/hooks';
+import { useProfile, useNip05, useNoteStats, useBookmarks, useMutes, usePins, useDeleted, useDeletedNotes } from '../feed/hooks';
 import { useNDK } from '../../core/ndk';
 import { useAccount } from '../context/AccountContext';
 import { publishLike, publishRepost } from '../../core/events/reactions';
-import { publishDeletion } from '../../core/events/publish';
+import { publishDeletion, publishNote, relaysHolding } from '../../core/events/publish';
 import { publishBookmarkList, publishMuteList, publishPinList } from '../../core/events/lists';
 import { runListAction } from '../../core/events/listAction';
 import { addBookmark, removeBookmark } from '../../core/store/bookmarks';
 import { addMute, removeMute } from '../../core/store/mutes';
 import { addPin, removePin } from '../../core/store/pins';
+import { addDeletedNote } from '../../core/store/deletedNotes';
 import { useListActionConfirm } from '../context/ListActionContext';
 import { useNav } from '../context/NavContext';
 import { ZapModal } from './ZapModal';
+import { RewriteNote } from './RewriteNote';
 
 const IMAGE_EXT = /\.(jpg|jpeg|png|gif|webp|avif|bmp|svg)(\?[^)\s]*)?$/i;
 const VIDEO_EXT = /\.(mp4|webm|mov|m4v|ogv|avi)(\?[^)\s]*)?$/i;
@@ -141,9 +143,11 @@ function EmbeddedNote({ eventId }: { eventId: string }) {
     ndk.fetchEvent(eventId).then(e => { if (!cancelled) setEv(e); });
     return () => { cancelled = true; };
   }, [ndk, eventId]);
+  const gone = useDeleted(ev);
   const authorProfile = useProfile(ev?.pubkey ?? '');
   const authorName = ev ? (authorProfile?.displayName ?? authorProfile?.name ?? truncateNpub(encodePubkey(ev.pubkey))) : null;
   if (!ev) return <span className="inline-block text-xs text-zinc-400 italic">loading note...</span>;
+  if (gone) return <p className="text-xs italic text-zinc-400">This post was deleted by its author.</p>;
   return (
     <div className="mt-1 rounded-xl border border-zinc-200 dark:border-zinc-700 px-3 py-2 text-sm space-y-1">
       <div className="flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400 font-medium">
@@ -318,7 +322,12 @@ function StatCount({ n }: { n: number }) {
   return <span className="text-xs tabular-nums">{n}</span>;
 }
 
-export function NoteCard({ event, pinned = false, onQuote }: { event: NDKEvent; pinned?: boolean; onQuote?: (url: string, eventId: string) => void }) {
+export function NoteCard({ event, pinned = false, showDeleted = false, onQuote }: {
+  event: NDKEvent;
+  pinned?: boolean;
+  showDeleted?: boolean; // says that the post is gone, where a gap would puzzle the reader
+  onQuote?: (url: string, eventId: string) => void;
+}) {
   const ts = event.created_at ?? 0;
   const { ndk } = useNDK();
   const { push } = useNav();
@@ -328,7 +337,8 @@ export function NoteCard({ event, pinned = false, onQuote }: { event: NDKEvent; 
 
   const profile = useProfile(event.pubkey);
   const verified = useNip05(profile?.nip05 ?? undefined, event.pubkey);
-  const stats = useNoteStats(event.id);
+  const stats = useNoteStats(event);
+  const deletedNotes = useDeletedNotes();
   const bookmarks = useBookmarks();
   const mutes = useMutes();
   const pins = usePins();
@@ -344,6 +354,9 @@ export function NoteCard({ event, pinned = false, onQuote }: { event: NDKEvent; 
   const [menuOpen, setMenuOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleted, setDeleted] = useState(false);
+  const [rewriting, setRewriting] = useState(false);
+  const [newVersion, setNewVersion] = useState<NDKEvent | null>(null);
+  const [oldRemains, setOldRemains] = useState(false);
   const [cwRevealed, setCwRevealed] = useState(false);
   const [lightboxUrl, setLightboxUrl] = useState('');
   const [actionError, setActionError] = useState('');
@@ -446,13 +459,31 @@ export function NoteCard({ event, pinned = false, onQuote }: { event: NDKEvent; 
     await navigator.clipboard.writeText(nip19.noteEncode(event.id));
   }, [event.id]);
 
+  const requestDeletion = useCallback(async () => {
+    if (!ndk || !selfPubkey) throw new Error('locked');
+    await publishDeletion(ndk, event.id, event.kind ?? 1, relaysHolding(ndk, event));
+    await addDeletedNote(selfPubkey, event.id);
+  }, [ndk, selfPubkey, event]);
+
   const handleDelete = useCallback(async () => {
-    if (!ndk) return;
     setMenuOpen(false);
     setConfirmDelete(false);
     setDeleted(true);
-    await publishDeletion(ndk, event.id, event.kind ?? 1).catch(() => { setDeleted(false); setActionError('Could not delete post'); });
-  }, [ndk, event.id, event.kind]);
+    await requestDeletion().catch(() => { setDeleted(false); setActionError('Could not delete post'); });
+  }, [requestDeletion]);
+
+  const deleteOldVersion = useCallback(async () => {
+    setOldRemains(false);
+    await requestDeletion().catch(() => setOldRemains(true));
+  }, [requestDeletion]);
+
+  // The old post goes only after the new one is out, and the new one stays where the old one was: same thread, same tags
+  const handleRewrite = useCallback(async (text: string) => {
+    if (!ndk) throw new Error('locked');
+    setNewVersion(await publishNote(ndk, text, event.tags.map(t => [...t])));
+    setRewriting(false);
+    await deleteOldVersion();
+  }, [ndk, event, deleteOldVersion]);
 
   const handleLightboxRepost = useCallback(async () => {
     if (!ndk || reposted) return;
@@ -475,7 +506,18 @@ export function NoteCard({ event, pinned = false, onQuote }: { event: NDKEvent; 
     }
   }, [lightboxUrl]);
 
-  if (deleted) return null;
+  if (newVersion) {
+    return (
+      <p className="flex items-center gap-3 px-4 py-3 border-b border-zinc-100 dark:border-zinc-800 text-xs text-zinc-500">
+        <span className="flex-1">{oldRemains ? 'The new version is published, but the old post could not be deleted.' : 'The new version is published.'}</span>
+        {oldRemains && <button onClick={() => void deleteOldVersion()} className="text-accent hover:underline">Try again</button>}
+        <button onClick={() => push({ view: 'thread', event: newVersion })} className="text-accent hover:underline">Open it</button>
+      </p>
+    );
+  }
+  if (deleted || stats.deleted || deletedNotes.has(event.id)) {
+    return showDeleted ? <p className="px-4 py-3 text-xs italic text-zinc-400">This post was deleted by its author.</p> : null;
+  }
 
   const totalLikes = stats.likes + (liked ? 1 : 0);
   const totalReposts = stats.reposts + (reposted ? 1 : 0);
@@ -500,7 +542,9 @@ export function NoteCard({ event, pinned = false, onQuote }: { event: NDKEvent; 
             <span className="text-xs text-zinc-400 shrink-0 ml-auto">{relativeTime(ts)}</span>
           </div>
 
-          {contentWarning && !cwRevealed ? (
+          {rewriting ? (
+            <RewriteNote text={event.content} onPublish={handleRewrite} onCancel={() => setRewriting(false)} />
+          ) : contentWarning && !cwRevealed ? (
             <div className="rounded-lg border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-900/20 px-3 py-2 space-y-1">
               <div className="flex items-center gap-1.5 text-amber-600 dark:text-amber-400 text-xs font-medium">
                 <IconAlertTriangle size={13} />
@@ -556,10 +600,17 @@ export function NoteCard({ event, pinned = false, onQuote }: { event: NDKEvent; 
                         {isPinned ? 'Unpin from profile' : 'Pin to profile'}
                       </button>
                     )}
+                    {isSelfNote && event.kind === 1 && (
+                      <button onClick={e => { e.stopPropagation(); setMenuOpen(false); setRewriting(true); }}
+                        className="w-full text-left px-3 py-1.5 text-xs hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors flex items-center gap-2">
+                        <IconPencil size={12} />
+                        Delete and rewrite
+                      </button>
+                    )}
                     {isSelfNote && (
                       confirmDelete ? (
                         <div className="px-3 py-1.5 text-xs flex items-center gap-2" onClick={e => e.stopPropagation()}>
-                          <span className="flex-1 text-red-500">Delete?</span>
+                          <span className="flex-1 text-red-500">Delete?<span className="block text-[10px] text-zinc-400">Some relays and apps may keep a copy.</span></span>
                           <button onClick={e => { e.stopPropagation(); void handleDelete(); }}
                             className="text-red-500 hover:text-red-600 font-medium">Yes</button>
                           <button onClick={e => { e.stopPropagation(); setConfirmDelete(false); }}

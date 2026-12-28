@@ -1,5 +1,5 @@
 import type NDK from '@nostr-dev-kit/ndk';
-import { NDKEvent } from '@nostr-dev-kit/ndk';
+import { NDKEvent, NDKRelaySet } from '@nostr-dev-kit/ndk';
 import { fetchLatestEvent, recordPublished } from './fetch';
 import { ListNotFoundError, UncertainRelaysError } from './lists';
 
@@ -18,13 +18,21 @@ export async function publishNote(ndk: NDK, content: string, tags: string[][] = 
   return event;
 }
 
-export async function publishDeletion(ndk: NDK, eventId: string, eventKind: number): Promise<void> {
+// Every relay in use, plus the ones that handed us the post: each keeps its own copy
+export function relaysHolding(ndk: NDK, event: NDKEvent): string[] {
+  const urls = new Set(Array.from(ndk.pool.relays.values(), r => r.url));
+  for (const relay of event.onRelays ?? []) urls.add(relay.url);
+  return Array.from(urls);
+}
+
+export async function publishDeletion(ndk: NDK, eventId: string, eventKind: number, relayUrls: string[] = []): Promise<void> {
   const event = new NDKEvent(ndk);
   event.kind = 5;
   event.content = '';
   event.tags = [['e', eventId], ['k', String(eventKind)]];
   await event.sign();
-  await event.publish();
+  if (relayUrls.length > 0) await event.publish(NDKRelaySet.fromRelayUrls(relayUrls, ndk));
+  else await event.publish();
 }
 
 interface PublishProfileOptions { force?: boolean }

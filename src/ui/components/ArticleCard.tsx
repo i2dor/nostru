@@ -1,5 +1,5 @@
 import type { NDKEvent } from '@nostr-dev-kit/ndk';
-import { useProfile } from '../feed/hooks';
+import { useDeleted, useProfile } from '../feed/hooks';
 import { encodePubkey, truncateNpub } from '../../core/keys';
 import { useNav } from '../context/NavContext';
 import { relativeTime } from './NoteCard';
@@ -11,6 +11,7 @@ function getTag(event: NDKEvent, name: string): string {
 export function ArticleCard({ event }: { event: NDKEvent }) {
   const { push } = useNav();
   const profile = useProfile(event.pubkey);
+  const deleted = useDeleted(event);
   const name = profile?.displayName ?? profile?.name ?? truncateNpub(encodePubkey(event.pubkey));
 
   const title = getTag(event, 'title') || 'Untitled';
@@ -18,6 +19,8 @@ export function ArticleCard({ event }: { event: NDKEvent }) {
   const summary = getTag(event, 'summary') || event.content.slice(0, 200).replace(/[#*`[\]]/g, '');
   const publishedAt = getTag(event, 'published_at');
   const ts = publishedAt ? parseInt(publishedAt, 10) : (event.created_at ?? 0);
+
+  if (deleted) return null;
 
   return (
     <article
