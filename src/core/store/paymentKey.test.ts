@@ -1,69 +1,83 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { encodePaymentKey, generatePaymentPriv, loadPaymentKeys, parsePaymentKey, setPaymentKey } from './paymentKey';
 
-// Mock chrome.storage.local
-const store: Record<string, unknown> = {};
+let store: Record<string, unknown> = {};
 vi.stubGlobal('chrome', {
   storage: {
     local: {
-      get: vi.fn(async (key: string) => ({ [key]: store[key] })),
-      set: vi.fn(async (items: Record<string, unknown>) => { Object.assign(store, items); }),
-      remove: vi.fn(async (key: string) => { delete store[key]; }),
+      get: async (keys: string[]) => Object.fromEntries(keys.filter(k => k in store).map(k => [k, structuredClone(store[k])])),
+      set: async (items: Record<string, unknown>) => { Object.assign(store, structuredClone(items)); },
     },
   },
 });
 
-import { generatePaymentPriv, paymentPubHex, savePaymentKey, loadPaymentKey, clearPaymentKey } from './paymentKey';
+const PUB = 'a'.repeat(64);
+const SOCIAL = 'b'.repeat(64);
+const ORDER = 'fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141';
 
-const SOCIAL_PUB = 'a'.repeat(64);
-const SOCIAL_PRIV = 'b'.repeat(64);
-const SOCIAL_PRIV2 = 'c'.repeat(64);
-
-beforeEach(() => { Object.keys(store).forEach(k => delete store[k]); });
+beforeEach(() => { store = {}; });
 
 describe('generatePaymentPriv', () => {
-  it('returns a 64-char hex string', () => {
-    const priv = generatePaymentPriv();
-    expect(priv).toMatch(/^[0-9a-f]{64}$/);
-  });
-
-  it('generates unique keys on each call', () => {
-    expect(generatePaymentPriv()).not.toBe(generatePaymentPriv());
+  it('returns a new 64-char hex key each time', () => {
+    const key = generatePaymentPriv();
+    expect(key).toMatch(/^[0-9a-f]{64}$/);
+    expect(generatePaymentPriv()).not.toBe(key);
   });
 });
 
-describe('paymentPubHex', () => {
-  it('returns a 64-char x-only pubkey hex', () => {
-    const pub = paymentPubHex(generatePaymentPriv());
-    expect(pub).toMatch(/^[0-9a-f]{64}$/);
+describe('encodePaymentKey and parsePaymentKey', () => {
+  it('gives back the same key, also from hex, capitals and spaces', () => {
+    const key = generatePaymentPriv();
+    const text = encodePaymentKey(key);
+    expect(text.startsWith('nostrupay1')).toBe(true);
+    expect(parsePaymentKey(text, SOCIAL)).toBe(key);
+    expect(parsePaymentKey(`  ${text.toUpperCase()}\n`, SOCIAL)).toBe(key);
+    expect(parsePaymentKey(key, SOCIAL)).toBe(key);
   });
 
-  it('is deterministic for the same private key', () => {
-    const priv = generatePaymentPriv();
-    expect(paymentPubHex(priv)).toBe(paymentPubHex(priv));
+  it('finds a typo', () => {
+    const text = encodePaymentKey(generatePaymentPriv());
+    const typo = text.slice(0, -1) + (text.endsWith('q') ? 'p' : 'q');
+    expect(() => parsePaymentKey(typo, SOCIAL)).toThrow('typo');
+  });
+
+  it('refuses a Nostr key', () => {
+    expect(() => parsePaymentKey('nsec1abc', SOCIAL)).toThrow('Nostr key');
+    expect(() => parsePaymentKey(SOCIAL, SOCIAL)).toThrow('Nostr key');
+  });
+
+  it('refuses text that is not a key', () => {
+    for (const bad of ['', 'hello', '0'.repeat(64), ORDER, 'f'.repeat(64), 'a'.repeat(63)]) {
+      expect(() => parsePaymentKey(bad, SOCIAL), bad).toThrow('Not a');
+    }
   });
 });
 
-describe('savePaymentKey + loadPaymentKey', () => {
-  it('roundtrips the payment privkey', async () => {
-    const payPriv = generatePaymentPriv();
-    await savePaymentKey(SOCIAL_PUB, payPriv, SOCIAL_PRIV);
-    expect(await loadPaymentKey(SOCIAL_PUB, SOCIAL_PRIV)).toBe(payPriv);
+describe('setPaymentKey and loadPaymentKeys', () => {
+  const [one, two] = ['1', '2'].map(d => d.padStart(64, '0'));
+
+  it('saves the key encrypted and reads it back', async () => {
+    await setPaymentKey(PUB, one, SOCIAL);
+    expect(JSON.stringify(store).includes(one)).toBe(false);
+    expect(await loadPaymentKeys(PUB, SOCIAL)).toEqual([one]);
+    expect(await loadPaymentKeys('other', SOCIAL)).toEqual([]);
+    expect(await loadPaymentKeys(PUB, 'c'.repeat(64))).toEqual([]);
   });
 
-  it('returns null when no key stored', async () => {
-    expect(await loadPaymentKey(SOCIAL_PUB, SOCIAL_PRIV)).toBeNull();
+  it('keeps every key that was replaced, without doubles', async () => {
+    await setPaymentKey(PUB, one, SOCIAL);
+    await setPaymentKey(PUB, two, SOCIAL);
+    expect(await loadPaymentKeys(PUB, SOCIAL)).toEqual([two, one]);
+    await setPaymentKey(PUB, two, SOCIAL);
+    expect(await loadPaymentKeys(PUB, SOCIAL)).toEqual([two, one]);
+    await setPaymentKey(PUB, one, SOCIAL);
+    expect(await loadPaymentKeys(PUB, SOCIAL)).toEqual([one, two]);
   });
 
-  it('returns null when decrypted with a different social privkey', async () => {
-    await savePaymentKey(SOCIAL_PUB, generatePaymentPriv(), SOCIAL_PRIV);
-    expect(await loadPaymentKey(SOCIAL_PUB, SOCIAL_PRIV2)).toBeNull();
-  });
-});
-
-describe('clearPaymentKey', () => {
-  it('removes the stored key so loadPaymentKey returns null', async () => {
-    await savePaymentKey(SOCIAL_PUB, generatePaymentPriv(), SOCIAL_PRIV);
-    await clearPaymentKey(SOCIAL_PUB);
-    expect(await loadPaymentKey(SOCIAL_PUB, SOCIAL_PRIV)).toBeNull();
+  it('keeps a stored key that it cannot read', async () => {
+    store[`nostru:paykey:${PUB}`] = 'damaged';
+    await setPaymentKey(PUB, one, SOCIAL);
+    expect(store[`nostru:paykeyOld:${PUB}`]).toEqual(['damaged']);
+    expect(await loadPaymentKeys(PUB, SOCIAL)).toEqual([one]);
   });
 });

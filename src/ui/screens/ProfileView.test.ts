@@ -10,8 +10,7 @@ vi.mock('../context/NavContext', () => ({ useNav: vi.fn(() => ({ push: vi.fn() }
 vi.mock('../context/WalletContext', () => ({ useWallet: vi.fn(() => ({ isConnected: false })) }));
 vi.mock('../../core/events/nip352', () => ({ fetchNip352Address: vi.fn(() => Promise.resolve(null)) }));
 vi.mock('qrcode', () => ({ default: { toDataURL: vi.fn(() => Promise.resolve('data:image/png;base64,')) } }));
-vi.mock('../../core/nsp', () => ({ deriveNspAddress: vi.fn(() => null) }));
-vi.mock('../../core/store/customSp', () => ({ getCustomSpAddress: vi.fn(() => Promise.resolve(null)) }));
+vi.mock('../../core/nsp', () => ({ isSpAddress: vi.fn(() => false) }));
 vi.mock('../feed/hooks', () => ({
   useProfile: vi.fn(() => null),
   useFollows: vi.fn(() => []),

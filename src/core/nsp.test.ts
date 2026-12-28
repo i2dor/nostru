@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { secp256k1 } from '@noble/curves/secp256k1.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
-import { deriveNspAddress, deriveScanPriv, deriveSpendPriv, deriveSpendPub, derivePaymentPriv } from './nsp';
+import { deriveNspAddress, deriveScanPriv, deriveSpendPriv, deriveSpendPub, derivePaymentPriv, isSpAddress } from './nsp';
 
 // x-only pubkeys (32-byte hex, BIP-340 / Nostr style)
 // PRIV_1 = scalar 1 => public key is G (even Y, so 02 prefix applies)
@@ -125,5 +125,16 @@ describe('derivePaymentPriv', () => {
 
   it('differs across accounts at same index', () => {
     expect(derivePaymentPriv(PRIV_1, 1)).not.toBe(derivePaymentPriv(PRIV_2, 1));
+  });
+});
+
+describe('isSpAddress', () => {
+  it('accepts a real address and refuses anything else', () => {
+    const good = deriveNspAddress(PUB_G);
+    expect(isSpAddress(good)).toBe(true);
+    const typo = good.slice(0, -1) + (good.endsWith('q') ? 'p' : 'q');
+    for (const bad of ['', 'sp1qqtest', typo, good + 'q', 'bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4', 'javascript:alert(1)']) {
+      expect(isSpAddress(bad), bad).toBe(false);
+    }
   });
 });

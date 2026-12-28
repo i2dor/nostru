@@ -6,7 +6,7 @@ type Section = 'start' | 'sp' | 'identity' | 'scan' | 'nwc' | 'contribute';
 const SECTIONS: { id: Section; icon: typeof IconBook; label: string }[] = [
   { id: 'start',      icon: IconBook,     label: 'Getting started' },
   { id: 'sp',         icon: IconKey,      label: 'Silent Payments' },
-  { id: 'identity',   icon: IconShield,   label: 'Payment identity' },
+  { id: 'identity',   icon: IconShield,   label: 'Payment key' },
   { id: 'scan',       icon: IconScan,     label: 'Scanning' },
   { id: 'nwc',        icon: IconBolt,     label: 'NWC wallet' },
   { id: 'contribute', icon: IconGitFork,  label: 'Contribute' },
@@ -48,8 +48,8 @@ function StartSection({ onNavigate }: SectionProps) {
       <H2>What is Nostru?</H2>
       <P>
         Nostru is a Chrome extension that combines a Nostr social client with a Bitcoin
-        Silent Payment (NSP) receiver. One secp256k1 keypair is your Nostr identity and
-        your Bitcoin payment address - no setup, no address exchange.
+        Silent Payment receiver. Your Nostr key is your identity. Payments use a key of their
+        own and are off until you turn them on.
       </P>
 
       <H2>First steps</H2>
@@ -62,17 +62,13 @@ function StartSection({ onNavigate }: SectionProps) {
 
       <H2>Your SP address</H2>
       <P>
-        Your Silent Payment address (<Code>sp1...</Code>) appears on your own profile card
-        and in the Wallet screen. You can share it with anyone - senders use any
-        BIP-352-compatible wallet, they do not need Nostru.
+        Open the Wallet screen, then <strong>Silent Payments</strong>, and press{' '}
+        <strong>Turn on Silent Payments</strong>. Nostru makes a payment key, asks you to save it, and
+        shows your address (<Code>sp1...</Code>). Senders can use any wallet that supports Silent Payments.
       </P>
       <P>
-        By default (Social mode), anyone who knows your npub can compute your SP address
-        without asking you. To avoid this, publish a separate address using
-        Deterministic or Independent mode via the Wallet screen - those addresses are
-        not computable from your npub alone. See{' '}
-        <NavLink label="Payment identity" onNavigate={onNavigate} target="identity" />{' '}
-        for how to choose.
+        Others see the address on your profile only after you press <strong>Put on my profile</strong>. See{' '}
+        <NavLink label="Payment key" onNavigate={onNavigate} target="identity" /> for how to keep it safe.
       </P>
     </>
   );
@@ -88,30 +84,26 @@ function SpSection(_: SectionProps) {
         no clustering, no link between two payments to the same address.
       </P>
       <P>
-        Nostr keypairs use the same elliptic curve (secp256k1) as Bitcoin. Nostru derives
-        your scan and spend keys from your nsec using tagged hashes, so your social
-        identity becomes your Bitcoin receiver identity - no second key needed.
+        Nostru looks for them on your computer, and your keys stay there.
       </P>
 
       <H2>What you can do</H2>
       <ul className="list-disc list-inside space-y-1 mb-3">
-        <Li>View any Nostr profile and see their derived SP address instantly</Li>
-        <Li>Share your own SP address from the Wallet screen or your profile</Li>
+        <Li>See the address of anyone who put one on their profile</Li>
+        <Li>Give your own address to anyone from the Wallet screen</Li>
         <Li>Scan for incoming payments locally (native host required)</Li>
         <Li>Sweep received UTXOs to any Bitcoin address</Li>
-        <Li>Publish your address via NIP-352 so senders can discover it from your npub</Li>
+        <Li>Put your address on your profile, or take it off again</Li>
       </ul>
 
       <H2>Privacy trade-offs</H2>
       <P>
-        The npub-to-SP-address mapping is public and permanent. If your npub is your
-        public identity, every sender can compute your SP address from your profile.
-        Multiple payments to you are unlinkable on-chain, but the link between your npub
-        and your SP address is not on-chain - it is at the identity layer.
+        An address on your profile tells everyone that you accept Bitcoin there. Nobody can see on the
+        blockchain what you received. Without it on your profile, only the people you give it to can pay you.
       </P>
       <P>
-        To separate payment identity from social identity, use Deterministic or
-        Independent mode and publish via NIP-352. See the Payment identity section.
+        Relays may keep an old address after you remove it, so payments can still arrive there. Nostru keeps
+        the key and can still find them.
       </P>
     </>
   );
@@ -120,61 +112,24 @@ function SpSection(_: SectionProps) {
 function IdentitySection(_: SectionProps) {
   return (
     <>
-      <H2>Three modes</H2>
+      <H2>A key only for payments</H2>
       <P>
-        When you publish your SP address via NIP-352, you choose which key it is derived
-        from. This controls the link between your social identity and your payment
-        identity.
+        Your payment address comes from a payment key that has nothing to do with your Nostr key. Someone who
+        gets your nsec cannot find or spend your payments with it.
       </P>
 
-      <H2>Social</H2>
-      <P>
-        Your SP address is derived directly from your Nostr public key. Anyone who knows
-        your npub can compute it without querying any relay. This is the default and
-        simplest option.
-      </P>
+      <H2>Save it</H2>
       <ul className="list-disc list-inside space-y-1 mb-3">
-        <Li>No extra keys to manage</Li>
-        <Li>Recovery: automatic from your nsec</Li>
-        <Li>Trade-off: payment address is permanently and publicly linked to your npub</Li>
+        <Li>It starts with <Code>nostrupay1</Code>. In the Wallet screen, press <strong>Payment key</strong> to see it again.</Li>
+        <Li>Your nsec and your password do not bring it back. Without it, the money is lost.</Li>
+        <Li>On another computer, press <strong>I already have a payment key</strong> and paste it.</Li>
       </ul>
 
-      <H2>Deterministic (Det.)</H2>
+      <H2>Older addresses</H2>
       <P>
-        Your SP address is derived from your nsec plus an index number (1, 2, 3...).
-        The result is a different keypair for each index, not computable from your npub
-        alone. Senders discover the address by querying your NIP-352 event on relays.
-      </P>
-      <ul className="list-disc list-inside space-y-1 mb-3">
-        <Li>Recovery: automatic from your nsec + the index number</Li>
-        <Li>Rotation: increment the index and publish a new NIP-352 event</Li>
-        <Li>Trade-off: if someone knows your nsec they can derive all your payment keys</Li>
-      </ul>
-      <P>
-        Use <strong>New identity</strong> to increment the index and get a fresh address.
-        Old addresses at lower indexes remain scannable - keep track of which ones
-        received funds.
-      </P>
-
-      <H2>Independent (Indep.)</H2>
-      <P>
-        Your SP address is derived from a completely separate keypair that has no
-        mathematical relationship to your Nostr key. Generate it in the Wallet screen.
-        Senders discover it via your NIP-352 event.
-      </P>
-      <ul className="list-disc list-inside space-y-1 mb-3">
-        <Li>Maximum separation between social and payment identity</Li>
-        <Li>Recovery: requires a separate backup of the payment key - back it up!</Li>
-        <Li>Rotation: generate a new keypair and publish a new NIP-352 event</Li>
-        <Li>Trade-off: losing the payment key means losing access to received UTXOs</Li>
-      </ul>
-
-      <H2>Which to choose</H2>
-      <P>
-        <strong>Social</strong> if you want simplicity and your npub is already public.
-        <strong> Det.</strong> if you want a separate payment identity but recover from
-        one seed. <strong>Indep.</strong> if you want maximum key separation and are
-        prepared to manage two backups.
+        Earlier versions showed an address worked out from your npub, or a numbered one
+        (&quot;Det.&quot;). In the Wallet screen, choose the old address under <strong>Look for payments to</strong>{' '}
+        to find and move that money. Every payment key you replace stays in the same list.
       </P>
     </>
   );
@@ -197,13 +152,11 @@ function ScanSection(_: SectionProps) {
 
       <H2>Birthday height</H2>
       <P>
-        The block height when you first used this SP address. Scanning starts from this
-        height. Set it too early and the scan takes longer; set it too late and you miss
-        payments. Write it down the first time you share your SP address.
+        The block where the search starts. Too early only takes longer; too late misses payments.
       </P>
       <P>
-        Use <strong>Discover from relays</strong> to auto-detect your birthday height
-        from your first published NIP-352 event.
+        <strong>Find it for me</strong> uses the day your payment key was made here, or your oldest post on
+        your relays.
       </P>
 
       <H2>Scan backends</H2>

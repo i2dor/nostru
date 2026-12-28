@@ -3,10 +3,10 @@ import { resolveScanKeys } from './scanKeys';
 import { deriveScanPriv, deriveSpendPriv, deriveSpendPub, derivePaymentPriv, privToXonlyPubHex } from '../nsp';
 
 vi.mock('../store/paymentKey', () => ({
-  loadPaymentKey: vi.fn(),
+  loadPaymentKeys: vi.fn(),
 }));
 
-import { loadPaymentKey } from '../store/paymentKey';
+import { loadPaymentKeys } from '../store/paymentKey';
 
 // Minimal valid secp256k1 private key (scalar 1 - only for tests, never real use)
 const SOCIAL_PRIV = '0000000000000000000000000000000000000000000000000000000000000001';
@@ -65,7 +65,7 @@ describe('resolveScanKeys - deterministic', () => {
 describe('resolveScanKeys - independent', () => {
   it('uses the loaded payment privkey', async () => {
     const payPriv = '0000000000000000000000000000000000000000000000000000000000000002';
-    vi.mocked(loadPaymentKey).mockResolvedValueOnce(payPriv);
+    vi.mocked(loadPaymentKeys).mockResolvedValueOnce([payPriv]);
     const keys = await resolveScanKeys('independent', SOCIAL_PRIV, SOCIAL_PUB);
     expect(keys.scanPriv).toBe(deriveScanPriv(payPriv));
     expect(keys.spendPub).toBe(deriveSpendPub(privToXonlyPubHex(payPriv)));
@@ -73,7 +73,14 @@ describe('resolveScanKeys - independent', () => {
   });
 
   it('throws when no independent payment key is stored', async () => {
-    vi.mocked(loadPaymentKey).mockResolvedValueOnce(null);
-    await expect(resolveScanKeys('independent', SOCIAL_PRIV, SOCIAL_PUB)).rejects.toThrow('No independent payment key');
+    vi.mocked(loadPaymentKeys).mockResolvedValueOnce([]);
+    await expect(resolveScanKeys('independent', SOCIAL_PRIV, SOCIAL_PUB)).rejects.toThrow('No such payment key');
+  });
+
+  it('index 2 is the key used before the current one', async () => {
+    const [now, before] = ['2', '3'].map(d => d.padStart(64, '0'));
+    vi.mocked(loadPaymentKeys).mockResolvedValue([now, before]);
+    expect((await resolveScanKeys('independent', SOCIAL_PRIV, SOCIAL_PUB, 2)).spendPriv).toBe(deriveSpendPriv(before));
+    await expect(resolveScanKeys('independent', SOCIAL_PRIV, SOCIAL_PUB, 3)).rejects.toThrow('No such payment key');
   });
 });

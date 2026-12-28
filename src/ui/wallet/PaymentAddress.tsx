@@ -1,0 +1,202 @@
+import { useEffect, useState } from 'react';
+import { IconAlertTriangle, IconLoader2 } from '@tabler/icons-react';
+import { useNDK } from '../../core/ndk';
+import { fetchNip352Address, publishNip352Address } from '../../core/events/nip352';
+import { isSpAddress, privToXonlyPubHex } from '../../core/nsp';
+import { getCustomSpAddress, setCustomSpAddress } from '../../core/store/customSp';
+import { encodePaymentKey, parsePaymentKey } from '../../core/store/paymentKey';
+import { addressOf } from '../../core/sp/sources';
+import { CopyButton } from '../components/CopyButton';
+import type { SpKeys } from './useSpKeys';
+
+const Field = 'input';
+const linkClass = 'text-xs text-accent hover:underline disabled:opacity-40';
+const mainClass = 'w-full py-2 rounded-lg bg-accent text-white text-sm font-medium hover:bg-accent/90 disabled:opacity-50 transition-colors';
+const fieldClass = 'w-full px-2 py-1.5 text-xs font-mono rounded border border-zinc-200 dark:border-zinc-700 bg-transparent focus:outline-none focus:ring-1 focus:ring-accent';
+
+const short = (text: string) => `${text.slice(0, 14)}...${text.slice(-6)}`;
+
+function TextForm({ label, action, onSubmit, onCancel }: {
+  label: string; action: string; onSubmit: (text: string) => Promise<void>; onCancel: () => void;
+}) {
+  const [text, setText] = useState('');
+  const [error, setError] = useState('');
+  const submit = async () => {
+    setError('');
+    try { await onSubmit(text); } catch (e) { setError(e instanceof Error ? e.message : 'Could not save'); }
+  };
+  return (
+    <div className="space-y-2">
+      <label className="block text-xs text-zinc-500">
+        {label}
+        <Field value={text} onChange={e => setText(e.target.value)} autoComplete="off" spellCheck={false} className={`mt-1 ${fieldClass}`} />
+      </label>
+      {error && <p className="text-xs text-red-500">{error}</p>}
+      <div className="flex gap-3">
+        <button type="button" onClick={() => void submit()} disabled={!text.trim()} className={linkClass}>{action}</button>
+        <button type="button" onClick={onCancel} className="text-xs text-zinc-500 hover:underline">Cancel</button>
+      </div>
+    </div>
+  );
+}
+
+function PaymentKeyRow({ paymentKey }: { paymentKey: string }) {
+  const [shown, setShown] = useState(false);
+  const text = encodePaymentKey(paymentKey);
+  return (
+    <div className="space-y-1">
+      <p className="text-xs font-mono break-all">{shown ? text : `${text.slice(0, 10)}${'•'.repeat(12)}`}</p>
+      <div className="flex items-center gap-3">
+        <button type="button" onClick={() => setShown(s => !s)} className={linkClass}>{shown ? 'Hide' : 'Show'}</button>
+        <CopyButton text={text} label="Copy payment key" />
+      </div>
+    </div>
+  );
+}
+
+export function PaymentAddress({ pubkey, sp }: { pubkey: string; sp: SpKeys }) {
+  const { ndk } = useNDK();
+  const [custom, setCustom] = useState<string | null>(null);
+  const [form, setForm] = useState<'key' | 'custom' | null>(null);
+  const [showKey, setShowKey] = useState(false);
+  const [published, setPublished] = useState<string | null | undefined>(undefined); // undefined = not known yet
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => { void getCustomSpAddress(pubkey).then(setCustom); }, [pubkey]);
+
+  useEffect(() => {
+    if (!ndk) return;
+    let active = true;
+    fetchNip352Address(ndk, pubkey).then(a => { if (active) setPublished(a); }).catch(() => { /* stays unknown */ });
+    return () => { active = false; };
+  }, [ndk, pubkey]);
+
+  const { settings, key } = sp;
+  const address = custom ?? (key ? addressOf(key) : null);
+
+  const run = async (work: () => Promise<void>) => {
+    setBusy(true);
+    setError('');
+    try { await work(); } catch (e) { setError(e instanceof Error ? e.message : 'Something went wrong'); } finally { setBusy(false); }
+  };
+
+  const publish = (value: string | null) => run(async () => {
+    if (!ndk) throw new Error('Not connected to relays yet');
+    await publishNip352Address(ndk, value, 'mainnet', value && !custom && key ? privToXonlyPubHex(key) : undefined);
+    setPublished(value);
+  });
+
+  const saveCustom = async (text: string | null) => {
+    if (text !== null && !isSpAddress(text)) throw new Error('Not a Silent Payment address. It starts with sp1.');
+    await setCustomSpAddress(pubkey, text);
+    setCustom(text);
+    setForm(null);
+  };
+
+  const keyForm = (
+    <TextForm
+      label="Payment key (nostrupay1...)"
+      action="Use this key"
+      onCancel={() => setForm(null)}
+      onSubmit={async text => { await sp.turnOn(parsePaymentKey(text, sp.socialPrivHex)); setForm(null); }}
+    />
+  );
+  const errorLine = error && <p className="text-xs text-red-500">{error}</p>;
+  const removeButton = (
+    <button type="button" onClick={() => void publish(null)} disabled={busy || !ndk} className={linkClass}>Remove from profile</button>
+  );
+
+  if (!settings.on) {
+    return (
+      <div className="space-y-3">
+        <p className="text-xs text-zinc-500 leading-relaxed">
+          Receive Bitcoin without showing your payments to others. The address uses its own payment key, separate from
+          your Nostr key.
+        </p>
+        <button type="button" onClick={() => void run(() => sp.turnOn())} disabled={busy} className={mainClass}>
+          Turn on Silent Payments
+        </button>
+        {form === 'key' ? keyForm : (
+          <button type="button" onClick={() => setForm('key')} className={linkClass}>I already have a payment key</button>
+        )}
+        {published && (
+          <div className="space-y-1">
+            <p className="text-xs text-amber-600 dark:text-amber-400">
+              An address is still on your profile: <span className="font-mono">{short(published)}</span>
+            </p>
+            {removeButton}
+          </div>
+        )}
+        {errorLine}
+      </div>
+    );
+  }
+
+  if (!settings.saved && key) {
+    return (
+      <div className="space-y-3 p-3 rounded-lg bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800">
+        <p className="flex gap-1.5 text-xs font-medium text-amber-700 dark:text-amber-400">
+          <IconAlertTriangle size={14} className="shrink-0" />
+          Save your payment key first
+        </p>
+        <p className="text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed">
+          Only this key can spend the money sent to your address. Your nsec and your password do not bring it back. Keep
+          it where you keep your nsec.
+        </p>
+        <PaymentKeyRow paymentKey={key} />
+        <button type="button" onClick={() => void run(() => sp.change({ saved: true }))} disabled={busy} className={mainClass}>
+          I saved it, show my address
+        </button>
+        {errorLine}
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-3">
+      {address && (
+        <div className="flex items-center gap-2 p-2 rounded-lg bg-zinc-50 dark:bg-zinc-800/50">
+          <span className="text-xs font-mono text-zinc-500 truncate flex-1" title={address}>{short(address)}</span>
+          {custom && <span className="text-[10px] text-amber-500 shrink-0">from another wallet</span>}
+          <CopyButton text={address} />
+        </div>
+      )}
+
+      <div className="space-y-1">
+        {published === undefined && <p className="text-xs text-zinc-400">Checking your profile...</p>}
+        {published === null && <p className="text-xs text-zinc-500">Not on your profile. Only people you give it to can pay you.</p>}
+        {published && published === address && <p className="text-xs text-green-600 dark:text-green-400">On your profile: anyone can pay you.</p>}
+        {published && published !== address && (
+          <p className="text-xs text-amber-600 dark:text-amber-400">
+            Your profile shows another address: <span className="font-mono">{short(published)}</span>
+          </p>
+        )}
+        <div className="flex items-center gap-3">
+          {address && published !== address && (
+            <button type="button" onClick={() => void publish(address)} disabled={busy || !ndk} className={linkClass}>Put on my profile</button>
+          )}
+          {published && removeButton}
+          {busy && <IconLoader2 size={12} className="animate-spin text-zinc-400" />}
+        </div>
+      </div>
+      {errorLine}
+
+      {showKey && key && <PaymentKeyRow paymentKey={key} />}
+      {form === 'key' && keyForm}
+      {form === 'custom' && (
+        <TextForm label="Address from another wallet (sp1...)" action="Use this address" onCancel={() => setForm(null)} onSubmit={t => saveCustom(t.trim())} />
+      )}
+      {custom && <p className="text-xs text-zinc-400">Look for payments to this address in the other wallet, not here.</p>}
+
+      <div className="flex flex-wrap gap-x-3 gap-y-1">
+        {key && <button type="button" onClick={() => setShowKey(s => !s)} className={linkClass}>{showKey ? 'Close payment key' : 'Payment key'}</button>}
+        <button type="button" onClick={() => setForm('key')} className={linkClass}>Use another payment key</button>
+        {custom
+          ? <button type="button" onClick={() => void run(() => saveCustom(null))} className={linkClass}>Use my own address</button>
+          : <button type="button" onClick={() => setForm('custom')} className={linkClass}>Use another wallet's address</button>}
+        <button type="button" onClick={() => void run(() => sp.change({ on: false }))} disabled={busy} className={linkClass}>Turn off</button>
+      </div>
+    </div>
+  );
+}

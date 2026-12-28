@@ -1,5 +1,5 @@
 import { deriveScanPriv, deriveSpendPriv, deriveSpendPub, derivePaymentPriv, privToXonlyPubHex } from '../nsp';
-import { loadPaymentKey } from '../store/paymentKey';
+import { loadPaymentKeys } from '../store/paymentKey';
 
 export type PaymentMode = 'social' | 'deterministic' | 'independent';
 
@@ -25,8 +25,9 @@ export async function resolveScanKeys(
   }
 
   if (mode === 'independent') {
-    const payPriv = await loadPaymentKey(socialPubkeyHex, socialPrivHex);
-    if (!payPriv) throw new Error('No independent payment key - generate one in the Wallet tab');
+    // index 1 is the key in use, then the ones before it
+    const payPriv = (await loadPaymentKeys(socialPubkeyHex, socialPrivHex))[index - 1];
+    if (!payPriv) throw new Error('No such payment key on this account');
     return {
       scanPriv:  deriveScanPriv(payPriv),
       spendPub:  deriveSpendPub(privToXonlyPubHex(payPriv)),

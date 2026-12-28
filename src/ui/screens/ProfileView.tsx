@@ -15,8 +15,7 @@ import {
   IconQrcode,
 } from '@tabler/icons-react';
 import QRCode from 'qrcode';
-import { deriveNspAddress } from '../../core/nsp';
-import { getCustomSpAddress } from '../../core/store/customSp';
+import { isSpAddress } from '../../core/nsp';
 import { fetchNip352Address } from '../../core/events/nip352';
 import { zapInvoiceFromEvent, type NDKEvent } from '@nostr-dev-kit/ndk';
 import { useNDK } from '../../core/ndk';
@@ -171,15 +170,11 @@ function QrModal({ value, onClose }: { value: string; onClose: () => void }) {
   );
 }
 
-function NspRow({ pubkey, overrideAddress }: { pubkey: string; overrideAddress?: string | null }) {
+// Only an address that the profile's owner published. One worked out from the npub may never be looked at.
+function SpAddressRow({ address }: { address: string | null }) {
   const [copied, setCopied] = useState(false);
   const [qrOpen, setQrOpen] = useState(false);
-  const address = useMemo(() => {
-    if (overrideAddress) return overrideAddress;
-    try { return deriveNspAddress(pubkey); } catch { return null; }
-  }, [pubkey, overrideAddress]);
-
-  if (!address) return null;
+  if (!address || !isSpAddress(address)) return null;
 
   const handleCopy = () => {
     navigator.clipboard.writeText(address).then(() => {
@@ -376,17 +371,15 @@ export function ProfileView({ pubkey }: { pubkey: string }) {
   const [saveError, setSaveError] = useState('');
   const [profileError, setProfileError] = useState('');
   const [zapOpen, setZapOpen] = useState(false);
-  const [customSpAddress, setCustomSpAddressState] = useState<string | null>(null);
   const [nip352Address, setNip352Address] = useState<string | null>(null);
 
   useEffect(() => {
-    if (isSelf) getCustomSpAddress(pubkey).then(setCustomSpAddressState);
-  }, [isSelf, pubkey]);
-
-  useEffect(() => {
-    if (isSelf || !ndk) return;
-    fetchNip352Address(ndk, pubkey).then(setNip352Address).catch(() => { /* silent */ });
-  }, [isSelf, ndk, pubkey]);
+    setNip352Address(null);
+    if (!ndk) return;
+    let active = true;
+    fetchNip352Address(ndk, pubkey).then(a => { if (active) setNip352Address(a); }).catch(() => { /* silent */ });
+    return () => { active = false; };
+  }, [ndk, pubkey]);
   const [activeTab, setActiveTab] = useState<ProfileTab>('posts');
   const [editState, setEditState] = useState<EditState>({
     name: '', displayName: '', about: '', website: '', lud16: '', picture: '', banner: '', nip05: '',
@@ -801,7 +794,7 @@ export function ProfileView({ pubkey }: { pubkey: string }) {
                   <span className="text-zinc-400 ml-1">followers</span>
                 </button>
               </div>
-              <NspRow pubkey={pubkey} overrideAddress={isSelf ? customSpAddress : nip352Address} />
+              <SpAddressRow address={nip352Address} />
             </div>
           )}
         </div>

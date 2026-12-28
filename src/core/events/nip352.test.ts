@@ -73,6 +73,18 @@ describe('publishNip352Address', () => {
     await publishNip352Address({} as never, 'sp1qqtest', 'mainnet', 'abcd1234');
     expect(mockEvent.tags).toContainEqual(['payment_pubkey', 'abcd1234']);
   });
+
+  it('null publishes an event without an address, which takes the old one off', async () => {
+    const mockEvent = { sign: vi.fn().mockResolvedValue(undefined), publish: vi.fn().mockResolvedValue(undefined), tags: [] as string[][] };
+    const { NDKEvent } = await import('@nostr-dev-kit/ndk');
+    vi.mocked(NDKEvent).mockImplementationOnce((_ndk, init) => {
+      mockEvent.tags = (init as { tags: string[][] }).tags;
+      return mockEvent as never;
+    });
+    await publishNip352Address({} as never, null);
+    expect(mockEvent.publish).toHaveBeenCalled();
+    expect(mockEvent.tags).toEqual([['d', 'mainnet']]);
+  });
 });
 
 // ── fetchNip352Address ────────────────────────────────────────────────────────

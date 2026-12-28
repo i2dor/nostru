@@ -33,6 +33,19 @@ export function deriveNspAddress(pubkeyHex: string): string {
   return bech32m.encode('sp', [0, ...bech32m.toWords(payload)], 1000);
 }
 
+/** True for a well-formed mainnet sp1 address, whoever it belongs to. */
+export function isSpAddress(text: string): boolean {
+  try {
+    const { prefix, words } = bech32m.decode(text as `${string}1${string}`, 1023);
+    if (prefix !== 'sp' || words[0] !== 0) return false;
+    const payload = bech32m.fromWords(words.slice(1));
+    if (payload.length !== 66) return false;
+    secp256k1.Point.fromHex(bytesToHex(payload.slice(0, 33)));
+    secp256k1.Point.fromHex(bytesToHex(payload.slice(33)));
+    return true;
+  } catch { return false; }
+}
+
 // These are used only by background.ts when talking to the native host.
 // They are never stored, logged, or displayed - only passed in-memory.
 

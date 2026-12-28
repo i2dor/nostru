@@ -1,13 +1,15 @@
 import { NDKEvent, NDKKind } from '@nostr-dev-kit/ndk';
 import type NDK from '@nostr-dev-kit/ndk';
 
+// null takes the address off: the new event replaces the old one and holds none
 export async function publishNip352Address(
   ndk: NDK,
-  sp1Address: string,
+  sp1Address: string | null,
   network: 'mainnet' | 'signet' | 'testnet' = 'mainnet',
   paymentPubkeyHex?: string,
 ): Promise<void> {
-  const tags: string[][] = [['d', network], ['sp', sp1Address]];
+  const tags: string[][] = [['d', network]];
+  if (sp1Address) tags.push(['sp', sp1Address]);
   if (paymentPubkeyHex) tags.push(['payment_pubkey', paymentPubkeyHex]);
   const event = new NDKEvent(ndk, { kind: 30352 as NDKKind, content: '', tags });
   await event.sign();
