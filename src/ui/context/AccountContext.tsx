@@ -1,26 +1,30 @@
-import { createContext, useContext, useEffect, useReducer, useCallback, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useReducer, useCallback, useState, type ReactNode } from 'react';
 import {
-  generateKeypair,
-  derivePubkey,
   bytesToHex,
-  encryptKey,
   decryptKey,
+  derivePubkey,
   isNcryptsec,
   encodePubkey,
+  encodePrivkey,
   parsePrivkey,
+  buildEncryptedAccount,
+  reEncryptVerified,
 } from '../../core/keys';
 import {
   loadAccounts,
   upsertAccount,
   removeAccount,
   setActiveAccount,
+  loadAccountNames,
+  deleteAccountName,
   type Account,
+  type AccountNames,
   type AccountsStore,
 } from '../../core/store';
 
-// --- session cache (chrome.storage.session - in-memory, cleared on browser close) ---
-
 const SESSION_STORAGE_KEY = 'nostru:session';
+const ACCOUNTS_KEY = 'nostru:accounts';
+const NAMES_KEY = 'nostru:accountNames';
 
 function hexToBytes(hex: string): Uint8Array {
   const bytes = new Uint8Array(hex.length / 2);
@@ -93,23 +97,30 @@ export function accountReducer(state: Session, action: Action): Session {
 
 interface AccountContextValue {
   session: Session;
+  accountNames: AccountNames;
   unlock: (password: string) => Promise<void>;
   lock: () => void;
-  createAccount: (password: string) => Promise<void>;
+  createAccount: (privkey: Uint8Array, password: string) => Promise<void>;
   importKey: (input: string, password: string) => Promise<void>;
+  restoreAccount: (pubkey: string, ncryptsec: string, privkey: Uint8Array) => Promise<void>;
   switchAccount: (pubkey: string) => Promise<void>;
   deleteAccount: (pubkey: string) => Promise<void>;
+  changePassword: (oldPassword: string, newPassword: string) => Promise<void>;
+  revealNsec: (password: string) => Promise<string>;
+  exportNcryptsec: (password: string) => Promise<string>;
 }
 
 const Ctx = createContext<AccountContextValue | null>(null);
 
 export function AccountProvider({ children }: { children: ReactNode }) {
   const [session, dispatch] = useReducer(accountReducer, { status: 'loading' });
+  const [accountNames, setAccountNames] = useState<AccountNames>({});
 
   useEffect(() => {
     (async () => {
-      const [store, cached] = await Promise.all([loadAccounts(), restoreSession()]);
+      const [store, cached, names] = await Promise.all([loadAccounts(), restoreSession(), loadAccountNames()]);
       dispatch({ type: 'LOADED', store });
+      setAccountNames(names);
       if (cached) {
         const account = activeAccount(store);
         if (account && account.pubkey === cached.pubkey) {
@@ -117,6 +128,29 @@ export function AccountProvider({ children }: { children: ReactNode }) {
         }
       }
     })();
+  }, []);
+
+  // Cross-surface sync: propagate account changes and lock events across
+  // side panel / new-tab instances via chrome.storage.onChanged.
+  useEffect(() => {
+    const listener = (
+      changes: { [key: string]: chrome.storage.StorageChange },
+      areaName: string,
+    ) => {
+      if (areaName === 'local' && changes[ACCOUNTS_KEY]) {
+        loadAccounts().then(store => dispatch({ type: 'STORE_UPDATED', store }));
+      }
+      if (areaName === 'local' && changes[NAMES_KEY]) {
+        loadAccountNames().then(setAccountNames);
+      }
+      if (areaName === 'session' && changes[SESSION_STORAGE_KEY]) {
+        if (!changes[SESSION_STORAGE_KEY].newValue) {
+          dispatch({ type: 'LOCKED' });
+        }
+      }
+    };
+    chrome.storage.onChanged.addListener(listener);
+    return () => chrome.storage.onChanged.removeListener(listener);
   }, []);
 
   const unlock = useCallback(async (password: string) => {
@@ -131,11 +165,10 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     dispatch({ type: 'LOCKED' });
   }, []);
 
-  const createAccount = useCallback(async (password: string) => {
-    const { privkey, pubkey } = generateKeypair();
-    const ncryptsec = encryptKey(privkey, password);
-    const account: Account = { pubkey, ncryptsec };
-    const store = await upsertAccount(account, true);
+  // Accepts the pre-generated keypair so the saved key is always the displayed key.
+  const createAccount = useCallback(async (privkey: Uint8Array, password: string) => {
+    const { pubkey, ncryptsec } = buildEncryptedAccount(privkey, password);
+    const store = await upsertAccount({ pubkey, ncryptsec }, true);
     dispatch({ type: 'STORE_UPDATED', store });
     await saveSession(pubkey, privkey);
     dispatch({ type: 'UNLOCKED', privkey });
@@ -144,17 +177,32 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   const importKey = useCallback(async (input: string, password: string) => {
     const trimmed = input.trim();
     let privkey: Uint8Array;
+    let pubkey: string;
     let ncryptsec: string;
 
     if (isNcryptsec(trimmed)) {
-      privkey = decryptKey(trimmed, password);
+      try {
+        privkey = decryptKey(trimmed, password);
+      } catch (e) {
+        throw new Error(e instanceof Error && e.message === 'invalid tag' ? 'Wrong password' : 'Import failed');
+      }
+      pubkey = derivePubkey(privkey);
       ncryptsec = trimmed;
     } else {
       privkey = parsePrivkey(trimmed);
-      ncryptsec = encryptKey(privkey, password);
+      const built = buildEncryptedAccount(privkey, password);
+      pubkey = built.pubkey;
+      ncryptsec = built.ncryptsec;
     }
 
-    const pubkey = derivePubkey(privkey);
+    const store = await upsertAccount({ pubkey, ncryptsec }, true);
+    dispatch({ type: 'STORE_UPDATED', store });
+    await saveSession(pubkey, privkey);
+    dispatch({ type: 'UNLOCKED', privkey });
+  }, []);
+
+  // Saves a pre-computed {pubkey, ncryptsec} (produced by verifyAndReimport) and unlocks the session.
+  const restoreAccount = useCallback(async (pubkey: string, ncryptsec: string, privkey: Uint8Array) => {
     const account: Account = { pubkey, ncryptsec };
     const store = await upsertAccount(account, true);
     dispatch({ type: 'STORE_UPDATED', store });
@@ -169,12 +217,36 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const deleteAccount = useCallback(async (pubkey: string) => {
+    const isActive =
+      (session.status === 'locked' || session.status === 'unlocked') &&
+      session.account.pubkey === pubkey;
     const store = await removeAccount(pubkey);
+    await deleteAccountName(pubkey);
+    if (isActive) clearSession();
     dispatch({ type: 'STORE_UPDATED', store });
-  }, []);
+  }, [session]);
+
+  const changePassword = useCallback(async (oldPassword: string, newPassword: string) => {
+    if (session.status !== 'unlocked') throw new Error('Account not unlocked');
+    const newNcryptsec = reEncryptVerified(session.account.ncryptsec, oldPassword, newPassword, session.account.pubkey);
+    const store = await upsertAccount({ pubkey: session.account.pubkey, ncryptsec: newNcryptsec }, false);
+    dispatch({ type: 'STORE_UPDATED', store });
+  }, [session]);
+
+  const revealNsec = useCallback(async (password: string): Promise<string> => {
+    if (session.status !== 'unlocked') throw new Error('Account not unlocked');
+    decryptKey(session.account.ncryptsec, password); // verify password
+    return encodePrivkey(session.privkey);
+  }, [session]);
+
+  const exportNcryptsec = useCallback(async (password: string): Promise<string> => {
+    if (session.status !== 'unlocked') throw new Error('Account not unlocked');
+    decryptKey(session.account.ncryptsec, password); // verify password
+    return session.account.ncryptsec;
+  }, [session]);
 
   return (
-    <Ctx.Provider value={{ session, unlock, lock, createAccount, importKey, switchAccount, deleteAccount }}>
+    <Ctx.Provider value={{ session, accountNames, unlock, lock, createAccount, importKey, restoreAccount, switchAccount, deleteAccount, changePassword, revealNsec, exportNcryptsec }}>
       {children}
     </Ctx.Provider>
   );

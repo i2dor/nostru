@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState, useCallback, useRef, type ReactNode } from 'react';
 import { getNwcUri, setNwcUri, clearNwcUri } from '../../core/wallet/storage';
 import { NwcClient, parseNwcUri } from '../../core/wallet/nwc';
+import { checkBolt11Amount } from '../../core/wallet/bolt11';
 
 interface WalletContextValue {
   nwcUri: string | null;
@@ -8,7 +9,7 @@ interface WalletContextValue {
   isConnected: boolean;
   connect: (uri: string) => Promise<void>;
   disconnect: () => Promise<void>;
-  payInvoice: (bolt11: string) => Promise<string>; // returns preimage
+  payInvoice: (bolt11: string, expectedMsat: number) => Promise<string>; // returns preimage
 }
 
 const Ctx = createContext<WalletContextValue | null>(null);
@@ -65,8 +66,9 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     setBalance(null);
   }, []);
 
-  const payInvoice = useCallback(async (bolt11: string) => {
+  const payInvoice = useCallback(async (bolt11: string, expectedMsat: number) => {
     if (!clientRef.current) throw new Error('Wallet not connected');
+    checkBolt11Amount(bolt11, expectedMsat); // throws if amount mismatches or invoice is expired
     return clientRef.current.payInvoice(bolt11);
   }, []);
 

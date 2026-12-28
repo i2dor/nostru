@@ -210,7 +210,6 @@ function ScanSection(_: SectionProps) {
       <ul className="list-disc list-inside space-y-2 mb-3">
         <Li><strong>SP index</strong> - default. Fast. Queries a BIP-352 index server for pre-computed tweak data. The server sees your IP and scan range, not your key.</Li>
         <Li><strong>Esplora</strong> - no index needed. Fetches raw blocks locally. Limited to 20 blocks per run.</Li>
-        <Li><strong>Frigate</strong> - full history over Electrum JSON-RPC. Use for large ranges or when the SP index is unavailable.</Li>
       </ul>
 
       <H2>After scanning</H2>

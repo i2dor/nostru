@@ -1,5 +1,7 @@
 import { useEffect, useState, useCallback } from 'react';
-import { IconPlus, IconTrash, IconRefresh, IconSun, IconMoon, IconX, IconEyeOff, IconShieldOff, IconShieldCheck } from '@tabler/icons-react';
+import { IconPlus, IconTrash, IconRefresh, IconSun, IconMoon, IconX, IconEyeOff, IconShieldOff, IconShieldCheck, IconLock } from '@tabler/icons-react';
+import { PasswordInput } from '../components/PasswordInput';
+import { useAccount } from '../context/AccountContext';
 import { useNDK } from '../../core/ndk';
 import { DEFAULT_RELAYS } from '../../core/ndk/config';
 import { getSavedRelays, saveRelays, type RelayConfig } from '../../core/store/relays';
@@ -85,6 +87,102 @@ function RwToggle({ active, label, onClick }: { active: boolean; label: string; 
     >
       {label}
     </button>
+  );
+}
+
+type SecMode = 'changePassword' | 'exportNcryptsec' | 'revealNsec';
+
+function AccountSecuritySection() {
+  const { session, changePassword, revealNsec, exportNcryptsec } = useAccount();
+  const [mode, setMode] = useState<SecMode | null>(null);
+  const [oldPw, setOldPw] = useState('');
+  const [newPw, setNewPw] = useState('');
+  const [confirmPw, setConfirmPw] = useState('');
+  const [verifyPw, setVerifyPw] = useState('');
+  const [result, setResult] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState('');
+  const [isError, setIsError] = useState(false);
+
+  if (session.status !== 'unlocked') return null;
+
+  const close = () => {
+    setMode(null);
+    setOldPw(''); setNewPw(''); setConfirmPw('');
+    setVerifyPw(''); setResult(''); setMsg('');
+    setIsError(false); setBusy(false);
+  };
+
+  const handleChangePassword = async () => {
+    if (!oldPw) { setMsg('Enter old password'); setIsError(true); return; }
+    if (newPw.length < 8) { setMsg('New password must be at least 8 characters'); setIsError(true); return; }
+    if (newPw !== confirmPw) { setMsg('Passwords do not match'); setIsError(true); return; }
+    setMsg(''); setBusy(true);
+    try {
+      await changePassword(oldPw, newPw);
+      setMsg('Password changed'); setIsError(false);
+      setTimeout(close, 2000);
+    } catch (e) { setMsg(e instanceof Error && e.message === 'invalid tag' ? 'Wrong password' : 'Failed to change password'); setIsError(true); }
+    finally { setBusy(false); }
+  };
+
+  const handleExport = async () => {
+    if (!verifyPw) { setMsg('Enter your password'); setIsError(true); return; }
+    setMsg(''); setBusy(true);
+    try { setResult(await exportNcryptsec(verifyPw)); }
+    catch (e) { setMsg(e instanceof Error && e.message === 'invalid tag' ? 'Wrong password' : 'Export failed'); setIsError(true); }
+    finally { setBusy(false); }
+  };
+
+  const handleReveal = async () => {
+    if (!verifyPw) { setMsg('Enter your password'); setIsError(true); return; }
+    setMsg(''); setBusy(true);
+    try { setResult(await revealNsec(verifyPw)); }
+    catch (e) { setMsg(e instanceof Error && e.message === 'invalid tag' ? 'Wrong password' : 'Reveal failed'); setIsError(true); }
+    finally { setBusy(false); }
+  };
+
+  return (
+    <section className="px-4 py-4 border-b border-zinc-100 dark:border-zinc-800">
+      <h2 className="text-xs font-semibold text-zinc-400 uppercase tracking-wide mb-3">Account security</h2>
+      {mode === null ? (
+        <div className="space-y-0.5">
+          <button onClick={() => setMode('changePassword')} className="flex items-center gap-2 w-full py-2 text-sm text-left"><IconLock size={14} className="text-zinc-400 shrink-0" />Change password</button>
+          <button onClick={() => setMode('exportNcryptsec')} className="flex items-center gap-2 w-full py-2 text-sm text-left"><IconLock size={14} className="text-zinc-400 shrink-0" />Export encrypted key (ncryptsec)</button>
+          <button onClick={() => setMode('revealNsec')} className="flex items-center gap-2 w-full py-2 text-sm text-left"><IconEyeOff size={14} className="text-zinc-400 shrink-0" />Reveal secret key (nsec)</button>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          <button onClick={close} className="text-xs text-accent hover:underline">&larr; Back</button>
+          {mode === 'changePassword' ? (
+            <>
+              <PasswordInput label="Old password" value={oldPw} onChange={setOldPw} />
+              <PasswordInput label="New password" value={newPw} onChange={setNewPw} placeholder="Min. 8 characters" />
+              <PasswordInput label="Confirm new password" value={confirmPw} onChange={setConfirmPw} />
+              {msg && <p className={`text-xs ${isError ? 'text-red-500' : 'text-green-600 dark:text-green-400'}`}>{msg}</p>}
+              <button onClick={() => void handleChangePassword()} disabled={busy} className="w-full py-2 rounded-lg bg-accent text-white text-xs font-medium hover:bg-accent/90 disabled:opacity-50 transition-colors">
+                {busy ? 'Encrypting...' : 'Change password'}
+              </button>
+            </>
+          ) : result ? (
+            <>
+              <p className="text-xs font-mono break-all select-all border border-zinc-200 dark:border-zinc-700 rounded-lg px-3 py-2 bg-zinc-50 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300">{result}</p>
+              {mode === 'revealNsec' && <p className="text-xs text-amber-600 dark:text-amber-400">Keep this secret. Anyone with this key controls your account.</p>}
+              <button onClick={() => { void navigator.clipboard.writeText(result); }} className="w-full py-2 rounded-lg border border-zinc-200 dark:border-zinc-700 text-xs hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors">Copy</button>
+            </>
+          ) : (
+            <>
+              {mode === 'revealNsec' && <p className="text-xs text-amber-600 dark:text-amber-400">Your secret key gives full control over your account. Never share it.</p>}
+              <PasswordInput label="Password" value={verifyPw} onChange={setVerifyPw} placeholder="Your account password" />
+              {msg && <p className="text-xs text-red-500">{msg}</p>}
+              <button onClick={() => void (mode === 'exportNcryptsec' ? handleExport() : handleReveal())} disabled={busy} className="w-full py-2 rounded-lg bg-accent text-white text-xs font-medium hover:bg-accent/90 disabled:opacity-50 transition-colors">
+                {busy ? 'Verifying...' : mode === 'exportNcryptsec' ? 'Show ncryptsec' : 'Show nsec'}
+              </button>
+            </>
+          )}
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -233,6 +331,7 @@ export function SettingsScreen({ onOpenWallet, onOpenPermissions, onOpenHelp, na
 
   return (
     <div className="flex-1 overflow-y-auto">
+      <AccountSecuritySection />
       <section className="px-4 py-4 border-b border-zinc-100 dark:border-zinc-800">
         <h2 className="text-xs font-semibold text-zinc-400 uppercase tracking-wide mb-3">Appearance</h2>
         <button

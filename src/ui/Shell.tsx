@@ -16,6 +16,8 @@ import {
 } from '@tabler/icons-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AccountProvider, useAccount, useNpub, usePrivkey } from './context/AccountContext';
+import { useProfile } from './feed/hooks';
+import { saveAccountName, normalizeAccountName } from '../core/store';
 import { NDKProvider } from '../core/ndk';
 import { NavProvider, useNav } from './context/NavContext';
 import { OnboardingScreen } from './screens/OnboardingScreen';
@@ -280,12 +282,23 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
   );
 }
 
+// Syncs the NDK relay profile's displayName into the separate names store (once per change).
+function ActiveProfileSync({ pubkey }: { pubkey: string }) {
+  const profile = useProfile(pubkey);
+  const name = normalizeAccountName(profile?.displayName, profile?.name);
+  useEffect(() => {
+    if (name) void saveAccountName(pubkey, name);
+  }, [pubkey, name]);
+  return null;
+}
+
 function MainView({ narrow }: { narrow: boolean }) {
   const { session } = useAccount();
   if (session.status !== 'unlocked') return null;
 
   return (
     <NavProvider>
+      <ActiveProfileSync pubkey={session.account.pubkey} />
       <MainContent narrow={narrow} pubkey={session.account.pubkey} />
     </NavProvider>
   );

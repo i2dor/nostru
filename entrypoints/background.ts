@@ -2,15 +2,15 @@ import { executeNip07 } from '../src/core/nip07/execute';
 import { getPermission } from '../src/core/store/permissions';
 import type { NIP07Method, ApprovalResult, PendingApproval, BridgeNip07Request } from '../src/core/nip07/types';
 import { resolveScanKeys, type PaymentMode } from '../src/core/sp/scanKeys';
+import { sessionKeyForActive, requireConsistentSession } from '../src/core/keys/session';
 
 interface SpRequest {
-  type: 'sp:identify' | 'sp:scan' | 'sp:scan_tx' | 'sp:scan_esplora' | 'sp:scan_frigate' | 'sp:sweep';
+  type: 'sp:identify' | 'sp:scan' | 'sp:scan_tx' | 'sp:scan_esplora' | 'sp:sweep';
   server?: string;
   birthdayHeight?: number;
   tipHeight?: number;
   txid?: string;
   explorer?: string;
-  frigateServer?: string;
   utxos?: unknown[];
   destination?: string;
   feeRate?: number;
@@ -66,9 +66,12 @@ async function getActivePubkey(): Promise<string | null> {
 }
 
 async function getActivePrivHex(): Promise<string | null> {
-  const data = await chrome.storage.session.get('nostru:session');
-  const s = data['nostru:session'] as { hex: string } | undefined;
-  return s?.hex ?? null;
+  const [sessionData, activePubkey] = await Promise.all([
+    chrome.storage.session.get('nostru:session'),
+    getActivePubkey(),
+  ]);
+  const s = sessionData['nostru:session'] as { pubkey: string; hex: string } | undefined;
+  return sessionKeyForActive(s, activePubkey ?? undefined);
 }
 
 async function getSavedRelays(): Promise<string[]> {
@@ -242,7 +245,7 @@ export default defineBackground(() => {
         }
       }
 
-      if (msg.type === 'sp:identify' || msg.type === 'sp:scan' || msg.type === 'sp:scan_tx' || msg.type === 'sp:scan_esplora' || msg.type === 'sp:scan_frigate' || msg.type === 'sp:sweep') {
+      if (msg.type === 'sp:identify' || msg.type === 'sp:scan' || msg.type === 'sp:scan_tx' || msg.type === 'sp:scan_esplora' || msg.type === 'sp:sweep') {
         handleSpRequest(msg as SpRequest)
           .then(result => sendResponse({ result }))
           .catch((err: unknown) =>
@@ -357,19 +360,6 @@ async function handleSpRequest(req: SpRequest): Promise<unknown> {
     });
   }
 
-  if (req.type === 'sp:scan_frigate') {
-    const pubkey = await getActivePubkey();
-    if (!pubkey) throw new Error('No active account');
-    const keys = await resolveScanKeys(req.paymentMode, privHex, pubkey, req.paymentIndex);
-    return callNativeHost({
-      action:          'scan_frigate',
-      scan_priv:       keys.scanPriv,
-      spend_pub:       keys.spendPub,
-      birthday_height: req.birthdayHeight ?? 0,
-      server:          req.frigateServer ?? '',
-    });
-  }
-
   if (req.type === 'sp:sweep') {
     const pubkey = await getActivePubkey();
     if (!pubkey) throw new Error('No active account');
@@ -409,12 +399,18 @@ async function handleNip07(msg: BridgeNip07Request): Promise<unknown> {
     return Object.fromEntries((raw as string[]).map(u => [u, { read: true, write: true }]));
   }
 
+  const preApprovalPubkey = await getActivePubkey();
   const privHex = await getActivePrivHex();
-  if (!privHex) throw new Error('Wallet locked - unlock Nostru first');
+  if (!privHex || !preApprovalPubkey) throw new Error('Wallet locked - unlock Nostru first');
 
   if (perm !== 'allow') {
     const approved = await promptApproval(msg.id, msg.origin, msg.method);
     if (!approved) throw new Error('User denied');
+    // Re-read after the potentially long approval wait (up to 2 min).
+    const postPrivHex = await getActivePrivHex();
+    const postPubkey = await getActivePubkey();
+    const confirmedHex = requireConsistentSession(preApprovalPubkey, postPrivHex, postPubkey);
+    return executeNip07(msg.method, msg.params, confirmedHex);
   }
 
   return executeNip07(msg.method, msg.params, privHex);

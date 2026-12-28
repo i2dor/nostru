@@ -7,6 +7,7 @@ import { encodePubkey, truncateNpub } from '../../core/keys';
 import { useWallet } from '../context/WalletContext';
 import { resolveLud16, fetchInvoice } from '../../core/wallet/lnurl';
 import { buildZapRequest } from '../../core/wallet/zap';
+import { checkBolt11Amount } from '../../core/wallet/bolt11';
 import { DEFAULT_RELAYS } from '../../core/ndk/config';
 
 const PRESET_AMOUNTS = [21, 100, 500, 1_000, 5_000];
@@ -33,6 +34,14 @@ export function ZapModal({ event, onClose }: { event: NDKEvent; onClose: () => v
       const lnurlParams = await resolveLud16(lud16);
       const amountMsats = amountSats * 1000;
 
+      // Validate amount against LNURL limits before fetching invoice
+      if (amountMsats < lnurlParams.minSendable) {
+        throw new Error(`Amount too small (min ${lnurlParams.minSendable / 1000} sats)`);
+      }
+      if (amountMsats > lnurlParams.maxSendable) {
+        throw new Error(`Amount too large (max ${lnurlParams.maxSendable / 1000} sats)`);
+      }
+
       let zapRequestJson: string | undefined;
       if (lnurlParams.allowsNostr && lnurlParams.nostrPubkey && ndk) {
         zapRequestJson = await buildZapRequest(ndk, {
@@ -47,8 +56,11 @@ export function ZapModal({ event, onClose }: { event: NDKEvent; onClose: () => v
 
       const bolt11 = await fetchInvoice(lnurlParams.callback, amountMsats, zapRequestJson);
 
+      // Verify the returned invoice amount matches what we requested before paying or showing it
+      checkBolt11Amount(bolt11, amountMsats);
+
       if (isConnected) {
-        await payInvoice(bolt11);
+        await payInvoice(bolt11, amountMsats);
         setState('paid');
       } else {
         setInvoice(bolt11);
