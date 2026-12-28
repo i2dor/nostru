@@ -48,7 +48,7 @@ export async function deleteAccountEffects(pubkey: string, isActive: boolean): P
   await removeAccount(pubkey);
   await deleteAccountName(pubkey);
   const perAccountKeys = [
-    'mutes', 'blocks', 'bookmarks', 'pins', 'nwcUri', 'notif_last_seen', 'composer_draft', 'wot',
+    'mutes', 'blocks', 'bookmarks', 'pins', 'nwcUri', 'notif_last_seen', 'composer_draft', 'wot', 'nip07Permissions',
   ].map(k => `${k}:${pubkey}`);
   await chrome.storage.local.remove(perAccountKeys);
 }

@@ -1,6 +1,8 @@
 import { executeNip07 } from '../src/core/nip07/execute';
-import { getPermission } from '../src/core/store/permissions';
-import type { NIP07Method, ApprovalResult, PendingApproval, BridgeNip07Request } from '../src/core/nip07/types';
+import { ApprovalQueue } from '../src/core/nip07/approvalQueue';
+import { actionFor, previewFor, siteOrigin } from '../src/core/nip07/policy';
+import { getDecision, rememberDecision, removeOldPermissions } from '../src/core/store/permissions';
+import type { ApprovalResult, PendingApproval, BridgeNip07Request } from '../src/core/nip07/types';
 import { resolveScanKeys, type PaymentMode } from '../src/core/sp/scanKeys';
 import { sessionKeyForActive, requireConsistentSession } from '../src/core/keys/session';
 import { runMigrationIfNeeded } from '../src/core/store/migration';
@@ -20,11 +22,6 @@ interface SpRequest {
 }
 
 type IncomingMessage = BridgeNip07Request | ApprovalResult | SpRequest;
-
-const pendingApprovals = new Map<string, {
-  resolve: (approved: boolean) => void;
-  reject: (e: Error) => void;
-}>();
 
 // --- notification system ---
 
@@ -228,9 +225,9 @@ export default defineBackground(() => {
 
   // NIP-07 message handler
   chrome.runtime.onMessage.addListener(
-    (msg: IncomingMessage, _sender, sendResponse) => {
+    (msg: IncomingMessage, sender, sendResponse) => {
       if (msg.type === 'nip07-request') {
-        handleNip07(msg as BridgeNip07Request)
+        handleNip07(msg as BridgeNip07Request, sender)
           .then(result => sendResponse({ result }))
           .catch((err: unknown) =>
             sendResponse({ error: err instanceof Error ? err.message : 'Unknown error' }),
@@ -238,14 +235,14 @@ export default defineBackground(() => {
         return true;
       }
 
+      if (!isOwnPage(sender)) return;
+
       if (msg.type === 'nip07-approval-result') {
-        const approval = msg as ApprovalResult;
-        const p = pendingApprovals.get(approval.requestId);
-        if (p) {
-          pendingApprovals.delete(approval.requestId);
-          if (approval.approved) p.resolve(true);
-          else p.reject(new Error('User denied'));
-        }
+        const { requestId, approved, remember } = msg as ApprovalResult;
+        approvals.answer(requestId, approved === true, remember === true)
+          .then(() => sendResponse({ result: true }))
+          .catch(() => sendResponse({ error: 'Could not save the answer' }));
+        return true;
       }
 
       if (msg.type === 'sp:identify' || msg.type === 'sp:scan' || msg.type === 'sp:scan_tx' || msg.type === 'sp:scan_esplora' || msg.type === 'sp:sweep') {
@@ -258,6 +255,15 @@ export default defineBackground(() => {
       }
     },
   );
+
+  chrome.windows.onRemoved.addListener(windowId => {
+    const requestId = approvalWindows.get(windowId);
+    if (requestId === undefined) return;
+    approvalWindows.delete(windowId);
+    approvals.windowClosed(requestId);
+  });
+
+  removeOldPermissions().catch(() => { /* retried at the next start */ });
 
   // Notification alarm: create if not already scheduled
   chrome.alarms.get(ALARM_NAME, existing => {
@@ -379,64 +385,81 @@ async function handleSpRequest(req: SpRequest): Promise<unknown> {
   throw new Error('Unknown sp action');
 }
 
-async function handleNip07(msg: BridgeNip07Request): Promise<unknown> {
-  const perm = await getPermission(msg.origin);
-  if (perm === 'deny') throw new Error('Permission denied for this site');
+const approvalWindows = new Map<number, string>();
+let approvalKeepalive: ReturnType<typeof setInterval> | undefined;
 
-  // getPublicKey and getRelays don't need the private key
-  if (msg.method === 'getPublicKey') {
-    const pubkey = await getActivePubkey();
-    if (!pubkey) throw new Error('No active account');
-    return pubkey;
-  }
-  if (msg.method === 'getRelays') {
-    const data = await chrome.storage.local.get('relays');
-    const raw = data.relays;
-    if (!raw || !Array.isArray(raw) || raw.length === 0) return {};
-    if (typeof raw[0] === 'object') {
-      return Object.fromEntries(
-        (raw as { url: string; read: boolean; write: boolean }[]).map(r => [r.url, { read: r.read, write: r.write }]),
-      );
+const approvals = new ApprovalQueue({
+  decide: r => getDecision(r.pubkey, r.origin, r.action),
+  remember: (r, decision) => rememberDecision(r.pubkey, r.origin, r.action, decision),
+  open: async r => {
+    const { id: requestId, ...rest } = r;
+    const pending: PendingApproval = { requestId, ...rest };
+    await chrome.storage.session.set({ [`nip07-pending-${requestId}`]: pending });
+    const url = `${chrome.runtime.getURL('approval.html')}?requestId=${encodeURIComponent(requestId)}`;
+    const win = await chrome.windows.create({ url, type: 'popup', width: 420, height: 520, focused: true });
+    if (win?.id === undefined) throw new Error('Could not open the approval window');
+    approvalWindows.set(win.id, requestId);
+    // Chrome may stop an idle service worker after 30 s, and the request would be lost
+    clearInterval(approvalKeepalive);
+    approvalKeepalive = setInterval(() => {
+      chrome.storage.session.set({ _ka: Date.now() }).catch(() => { /* ignore */ });
+    }, 20_000);
+  },
+  close: requestId => {
+    clearInterval(approvalKeepalive);
+    void chrome.storage.session.remove(`nip07-pending-${requestId}`);
+    for (const [windowId, id] of approvalWindows) {
+      if (id !== requestId) continue;
+      approvalWindows.delete(windowId);
+      chrome.windows.remove(windowId).catch(() => { /* already closed */ });
     }
-    // Old format: string[]
-    return Object.fromEntries((raw as string[]).map(u => [u, { read: true, write: true }]));
-  }
+  },
+});
 
-  const preApprovalPubkey = await getActivePubkey();
-  const privHex = await getActivePrivHex();
-  if (!privHex || !preApprovalPubkey) throw new Error('Wallet locked - unlock Nostru first');
-
-  if (perm !== 'allow') {
-    const approved = await promptApproval(msg.id, msg.origin, msg.method);
-    if (!approved) throw new Error('User denied');
-    // Re-read after the potentially long approval wait (up to 2 min).
-    const postPrivHex = await getActivePrivHex();
-    const postPubkey = await getActivePubkey();
-    const confirmedHex = requireConsistentSession(preApprovalPubkey, postPrivHex, postPubkey);
-    return executeNip07(msg.method, msg.params, confirmedHex);
-  }
-
-  return executeNip07(msg.method, msg.params, privHex);
+// Only Nostru's own pages may answer an approval or use the wallet. A web page's content script may not.
+function isOwnPage(sender: chrome.runtime.MessageSender): boolean {
+  return sender.id === chrome.runtime.id && (sender.url ?? '').startsWith(chrome.runtime.getURL(''));
 }
 
-async function promptApproval(
-  requestId: string,
-  origin: string,
-  method: NIP07Method,
-): Promise<boolean> {
-  const pending: PendingApproval = { requestId, origin, method };
-  await chrome.storage.session.set({ [`nip07-pending-${requestId}`]: pending });
+async function relaysForSite(): Promise<Record<string, { read: boolean; write: boolean }>> {
+  const data = await chrome.storage.local.get(RELAYS_KEY);
+  const raw = data[RELAYS_KEY];
+  if (!raw || !Array.isArray(raw) || raw.length === 0) return {};
+  if (typeof raw[0] === 'object') {
+    return Object.fromEntries(
+      (raw as { url: string; read: boolean; write: boolean }[]).map(r => [r.url, { read: r.read, write: r.write }]),
+    );
+  }
+  // Old format: string[]
+  return Object.fromEntries((raw as string[]).map(u => [u, { read: true, write: true }]));
+}
 
-  const url = `${chrome.runtime.getURL('approval.html')}?requestId=${encodeURIComponent(requestId)}`;
-  await chrome.windows.create({ url, type: 'popup', width: 420, height: 320, focused: true });
+async function handleNip07(msg: BridgeNip07Request, sender: chrome.runtime.MessageSender): Promise<unknown> {
+  const origin = siteOrigin(sender.origin ?? sender.url);
+  if (!origin) throw new Error('This page cannot use Nostru');
+  const action = actionFor(msg.method, msg.params);
 
-  return new Promise((resolve, reject) => {
-    pendingApprovals.set(requestId, { resolve, reject });
-    setTimeout(() => {
-      if (pendingApprovals.has(requestId)) {
-        pendingApprovals.delete(requestId);
-        reject(new Error('Permission request timed out'));
-      }
-    }, 120_000);
+  const pubkey = await getActivePubkey();
+  if (!pubkey) throw new Error('No active account');
+  // The public key and the relays need no private key
+  const needsKey = action !== 'identity';
+  if (needsKey && !(await getActivePrivHex())) throw new Error('Wallet locked - unlock Nostru first');
+
+  await approvals.ask({
+    id: crypto.randomUUID(),
+    origin,
+    pubkey,
+    method: msg.method,
+    action,
+    preview: previewFor(msg.method, msg.params),
   });
+
+  // Read again: the approval may have taken minutes
+  const pubkeyNow = await getActivePubkey();
+  if (needsKey) {
+    const privHex = requireConsistentSession(pubkey, await getActivePrivHex(), pubkeyNow);
+    return executeNip07(msg.method, msg.params, privHex);
+  }
+  if (pubkeyNow !== pubkey) throw new Error('Account changed during approval');
+  return msg.method === 'getPublicKey' ? pubkey : relaysForSite();
 }

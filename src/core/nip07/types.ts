@@ -1,3 +1,5 @@
+import type { SignerAction } from './policy';
+
 export type NIP07Method =
   | 'getPublicKey'
   | 'signEvent'
@@ -26,7 +28,6 @@ export interface WindowNip07Response {
 export interface BridgeNip07Request {
   type: 'nip07-request';
   id: string;
-  origin: string;
   method: NIP07Method;
   params?: unknown;
 }
@@ -35,10 +36,22 @@ export interface ApprovalResult {
   type: 'nip07-approval-result';
   requestId: string;
   approved: boolean;
+  remember: boolean;
+}
+
+export interface RequestPreview {
+  content?: string;
+  cut?: boolean;
+  tags?: string[];
+  moreTags?: number;
+  peer?: string;
 }
 
 export interface PendingApproval {
   requestId: string;
   origin: string;
+  pubkey: string;
   method: NIP07Method;
+  action: SignerAction;
+  preview: RequestPreview;
 }

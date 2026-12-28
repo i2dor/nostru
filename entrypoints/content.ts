@@ -29,7 +29,7 @@ export default defineContentScript({
       }
 
       chrome.runtime
-        .sendMessage({ type: 'nip07-request', id, origin: window.location.origin, method, params })
+        .sendMessage({ type: 'nip07-request', id, method, params })
         .then((resp: unknown) => {
           const r = resp as { result?: unknown; error?: string } | null;
           window.postMessage(

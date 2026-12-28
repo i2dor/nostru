@@ -1,44 +1,37 @@
 import { useEffect, useState } from 'react';
-import { IconShieldCheck, IconShieldX } from '@tabler/icons-react';
-import { setPermission } from '../../core/store/permissions';
-import type { PendingApproval } from '../../core/nip07/types';
+import { IconAlertTriangle, IconCheck, IconShieldCheck, IconShieldX } from '@tabler/icons-react';
+import { actionLabel, canRemember, isPlainHttp } from '../../core/nip07/policy';
+import type { ApprovalResult, PendingApproval } from '../../core/nip07/types';
+import { encodePubkey, truncateNpub } from '../../core/keys';
 
-const METHOD_LABEL: Record<string, string> = {
-  getPublicKey: 'Read your public key',
-  signEvent: 'Sign a Nostr event on your behalf',
-  getRelays: 'Read your relay list',
-  'nip04.encrypt': 'Encrypt a message (NIP-04)',
-  'nip04.decrypt': 'Decrypt a message (NIP-04)',
-  'nip44.encrypt': 'Encrypt a message (NIP-44)',
-  'nip44.decrypt': 'Decrypt a message (NIP-44)',
-};
+const ARM_DELAY_MS = 700; // windows can follow each other: a double click must not approve the next one
 
 export function ApprovalScreen() {
   const [pending, setPending] = useState<PendingApproval | null>(null);
   const [loading, setLoading] = useState(true);
+  const [remember, setRemember] = useState(false);
+  const [armed, setArmed] = useState(false);
+  const [error, setError] = useState('');
 
   useEffect(() => {
     const requestId = new URLSearchParams(location.search).get('requestId');
     if (!requestId) { setLoading(false); return; }
-    chrome.storage.session
-      .get(`nip07-pending-${requestId}`)
-      .then(data => {
-        const req = data[`nip07-pending-${requestId}`] as PendingApproval | undefined;
-        if (req) setPending(req);
-        setLoading(false);
-      });
+    const key = `nip07-pending-${requestId}`;
+    void chrome.storage.session.get(key).then(data => {
+      const request = data[key] as PendingApproval | undefined;
+      if (request) {
+        setPending(request);
+        setRemember(request.action === 'identity' && !isPlainHttp(request.origin));
+      }
+      setLoading(false);
+    });
   }, []);
 
-  async function respond(approved: boolean, remember: boolean) {
+  useEffect(() => {
     if (!pending) return;
-    if (remember) await setPermission(pending.origin, approved ? 'allow' : 'deny');
-    await chrome.runtime.sendMessage({
-      type: 'nip07-approval-result',
-      requestId: pending.requestId,
-      approved,
-    });
-    window.close();
-  }
+    const timer = setTimeout(() => setArmed(true), ARM_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [pending]);
 
   if (loading) {
     return (
@@ -56,6 +49,20 @@ export function ApprovalScreen() {
     );
   }
 
+  const { origin, pubkey, action, preview } = pending;
+  const rememberable = canRemember(action);
+
+  async function respond(approved: boolean) {
+    if (!pending) return;
+    setArmed(false);
+    const answer: ApprovalResult = {
+      type: 'nip07-approval-result', requestId: pending.requestId, approved, remember: rememberable && remember,
+    };
+    const reply = await chrome.runtime.sendMessage(answer).catch(() => null) as { result?: boolean } | null;
+    if (reply?.result) window.close();
+    else { setError('Could not save your answer. Try again.'); setArmed(true); }
+  }
+
   return (
     <div className="flex flex-col h-screen bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 p-5 gap-4">
       <div className="flex items-center gap-3">
@@ -63,41 +70,78 @@ export function ApprovalScreen() {
           <IconShieldCheck size={20} className="text-accent" />
         </div>
         <div className="min-w-0">
-          <p className="font-medium text-sm">Permission request</p>
-          <p className="text-xs text-zinc-400 truncate">{pending.origin}</p>
+          <p className="font-medium text-sm break-all">{origin}</p>
+          <p className="text-xs text-zinc-400 font-mono">asks as {truncateNpub(encodePubkey(pubkey))}</p>
         </div>
       </div>
 
-      <div className="flex-1 bg-zinc-50 dark:bg-zinc-900 rounded-xl p-4">
-        <p className="text-xs text-zinc-400 uppercase tracking-wide font-medium mb-1">Requested action</p>
-        <p className="text-sm text-zinc-800 dark:text-zinc-200">
-          {METHOD_LABEL[pending.method] ?? pending.method}
-        </p>
+      <div className="flex-1 min-h-0 overflow-y-auto bg-zinc-50 dark:bg-zinc-900 rounded-xl p-4 space-y-2">
+        <p className="text-sm font-medium">{actionLabel(action)}</p>
+        {action === 'decrypt' && (
+          <p className="flex gap-1.5 text-xs text-amber-600 dark:text-amber-400">
+            <IconAlertTriangle size={14} className="shrink-0" />
+            If you remember this, the site can read all your private messages.
+          </p>
+        )}
+        {isPlainHttp(origin) && (
+          <p className="flex gap-1.5 text-xs text-amber-600 dark:text-amber-400">
+            <IconAlertTriangle size={14} className="shrink-0" />
+            This page is not secure (http). Someone on the same network could change what it asks.
+          </p>
+        )}
+        {preview.peer && (
+          <p className="text-xs text-zinc-500 font-mono">with {truncateNpub(encodePubkey(preview.peer))}</p>
+        )}
+        {preview.content && (
+          <p className="text-xs text-zinc-700 dark:text-zinc-300 whitespace-pre-wrap break-words">
+            {preview.content}{preview.cut ? '... (cut, the full text is longer)' : ''}
+          </p>
+        )}
+        {preview.tags?.map((tag, i) => (
+          <p key={i} className="text-[11px] text-zinc-500 font-mono break-all">{tag}</p>
+        ))}
+        {!!preview.moreTags && <p className="text-xs text-zinc-400">and {preview.moreTags} more tags</p>}
       </div>
+
+      {rememberable ? (
+        <button
+          type="button"
+          role="checkbox"
+          aria-checked={remember}
+          onClick={() => setRemember(r => !r)}
+          className="flex items-center gap-2 text-xs text-zinc-600 dark:text-zinc-300"
+        >
+          <span className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 ${remember ? 'bg-accent border-accent text-white' : 'border-zinc-300 dark:border-zinc-600'}`}>
+            {remember && <IconCheck size={12} />}
+          </span>
+          Remember this answer for this site and this action
+        </button>
+      ) : (
+        <p className="text-xs text-zinc-400">Nostru asks every time before this action.</p>
+      )}
+
+      {error && <p className="text-xs text-red-500">{error}</p>}
 
       <div className="grid grid-cols-2 gap-2">
         <button
-          onClick={() => respond(false, true)}
-          className="flex items-center justify-center gap-1.5 py-2.5 rounded-xl border border-zinc-200 dark:border-zinc-700 text-sm font-medium text-zinc-600 dark:text-zinc-400 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors"
+          type="button"
+          disabled={!armed}
+          onClick={() => void respond(false)}
+          className="flex items-center justify-center gap-1.5 py-2.5 rounded-xl border border-zinc-200 dark:border-zinc-700 text-sm font-medium text-zinc-600 dark:text-zinc-400 hover:bg-zinc-50 dark:hover:bg-zinc-800 disabled:opacity-50 transition-colors"
         >
           <IconShieldX size={15} />
           Deny
         </button>
         <button
-          onClick={() => respond(true, true)}
-          className="flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-accent text-white text-sm font-medium hover:bg-accent/90 transition-colors"
+          type="button"
+          disabled={!armed}
+          onClick={() => void respond(true)}
+          className="flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-accent text-white text-sm font-medium hover:bg-accent/90 disabled:opacity-50 transition-colors"
         >
           <IconShieldCheck size={15} />
           Allow
         </button>
       </div>
-
-      <button
-        onClick={() => respond(true, false)}
-        className="text-xs text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-300 text-center transition-colors"
-      >
-        Allow once (don't remember)
-      </button>
     </div>
   );
 }

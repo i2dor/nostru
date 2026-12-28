@@ -1,0 +1,96 @@
+import { describe, it, expect } from 'vitest';
+import { actionFor, actionLabel, canRemember, isPlainHttp, previewFor, siteOrigin } from './policy';
+
+const pk = 'a'.repeat(64);
+
+describe('actionFor', () => {
+  it('splits signing by event kind', () => {
+    expect(actionFor('signEvent', { event: { kind: 1 } })).toBe('sign:1');
+    expect(actionFor('signEvent', { event: { kind: 7 } })).toBe('sign:7');
+  });
+
+  it('refuses a missing or odd kind', () => {
+    for (const kind of [undefined, '1', 1.5, -1, 70000, NaN]) {
+      expect(() => actionFor('signEvent', { event: { kind } })).toThrow('invalid event kind');
+    }
+    expect(() => actionFor('signEvent', undefined)).toThrow('invalid event kind');
+  });
+
+  it('keeps identity, encrypt and decrypt apart', () => {
+    expect(actionFor('getPublicKey', undefined)).toBe('identity');
+    expect(actionFor('getRelays', undefined)).toBe('identity');
+    expect(actionFor('nip04.encrypt', {})).toBe('encrypt');
+    expect(actionFor('nip44.encrypt', {})).toBe('encrypt');
+    expect(actionFor('nip04.decrypt', {})).toBe('decrypt');
+    expect(actionFor('nip44.decrypt', {})).toBe('decrypt');
+  });
+
+  it('refuses an unknown method', () => {
+    expect(() => actionFor('exportKey' as 'getPublicKey', {})).toThrow('Unknown');
+  });
+});
+
+describe('canRemember', () => {
+  it('always asks before profile, follows, deletion, lists, relays, website sign-in and payment address', () => {
+    for (const kind of [0, 3, 5, 62, 10000, 10002, 10019, 10050, 27235, 30352]) {
+      expect(canRemember(`sign:${kind}`), String(kind)).toBe(false);
+    }
+  });
+
+  it('may remember the everyday actions', () => {
+    for (const a of ['identity', 'encrypt', 'decrypt', 'sign:1', 'sign:7', 'sign:22242'] as const) {
+      expect(canRemember(a), a).toBe(true);
+    }
+  });
+});
+
+describe('actionLabel', () => {
+  it('names known kinds and gives the number of the others', () => {
+    expect(actionLabel('sign:3')).toBe('Change who you follow');
+    expect(actionLabel('sign:31990')).toBe('Sign an event of kind 31990');
+  });
+});
+
+describe('previewFor', () => {
+  it('shows the text and the tags, both limited', () => {
+    const tags = Array.from({ length: 11 }, (_, i) => ['p', String(i)]);
+    const p = previewFor('signEvent', { event: { kind: 1, content: 'x'.repeat(1500), tags } });
+    expect(p.content).toHaveLength(1000);
+    expect(p.cut).toBe(true);
+    expect(p.tags).toHaveLength(8);
+    expect(p.tags?.[0]).toBe('p 0');
+    expect(p.moreTags).toBe(3);
+  });
+
+  it('shows the address a website sign-in is for', () => {
+    const p = previewFor('signEvent', { event: { kind: 27235, content: '', tags: [['u', 'https://other.example/login']] } });
+    expect(p.tags).toEqual(['u https://other.example/login']);
+  });
+
+  it('shows the other person only for a valid key, and never the text to encrypt', () => {
+    expect(previewFor('nip44.encrypt', { pubkey: pk.toUpperCase(), plaintext: 'secret' })).toEqual({ peer: pk });
+    expect(previewFor('nip44.decrypt', { pubkey: 'npub1x', ciphertext: 'c' })).toEqual({});
+    expect(previewFor('signEvent', null)).toEqual({ content: '', cut: false, tags: [], moreTags: 0 });
+  });
+});
+
+describe('siteOrigin', () => {
+  it('takes websites only', () => {
+    expect(siteOrigin('https://site.example')).toBe('https://site.example');
+    expect(siteOrigin('https://site.example/a?b=c')).toBe('https://site.example');
+    expect(siteOrigin('http://localhost:3000')).toBe('http://localhost:3000');
+    for (const o of [undefined, '', 'null', 'file:///tmp/a', 'chrome-extension://abc', 'data:,x']) {
+      expect(siteOrigin(o), String(o)).toBe(null);
+    }
+  });
+});
+
+describe('isPlainHttp', () => {
+  it('is true for http pages, except on this computer', () => {
+    expect(isPlainHttp('http://site.example')).toBe(true);
+    expect(isPlainHttp('http://umbrel.local:3000')).toBe(true);
+    for (const o of ['https://site.example', 'http://localhost:3000', 'http://127.0.0.1:8080']) {
+      expect(isPlainHttp(o), o).toBe(false);
+    }
+  });
+});

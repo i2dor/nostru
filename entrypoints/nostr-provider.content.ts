@@ -21,7 +21,8 @@ export default defineContentScript({
     });
 
     function request(method: string, params?: unknown): Promise<unknown> {
-      const id = crypto.randomUUID();
+      // crypto.randomUUID exists only on https pages
+      const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
       return new Promise((resolve, reject) => {
         pending.set(id, { resolve, reject });
         window.postMessage({ ext: 'nostru', type: 'nip07-request', id, method, params }, '*');
@@ -30,7 +31,7 @@ export default defineContentScript({
             pending.delete(id);
             reject(new Error('Nostru: request timed out'));
           }
-        }, 60_000);
+        }, 300_000); // the approval window may wait for the user
       });
     }
 
