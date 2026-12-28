@@ -382,23 +382,23 @@ function SpSection() {
           {canScan && status === 'not-installed' && (
             <div className="space-y-3 p-3 rounded-lg bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800">
               <p className="text-xs font-medium text-amber-700 dark:text-amber-400">
-                Native host not found. Install it to enable scanning.
+                To find payments, Nostru needs a small helper program on this computer. Chrome alone cannot search the blockchain. Install it once, in three steps:
               </p>
               <ol className="text-xs text-zinc-600 dark:text-zinc-400 space-y-1 list-decimal list-inside">
                 <li>
-                  Clone the repo:{' '}
+                  Open the Terminal and get the code:{' '}
                   <code className="font-mono text-[10px] bg-zinc-100 dark:bg-zinc-800 px-1 rounded">
                     git clone https://github.com/i2dor/nostru
                   </code>
                 </li>
                 <li>
-                  Run:{' '}
+                  Go to the folder of the helper:{' '}
                   <code className="font-mono text-[10px] bg-zinc-100 dark:bg-zinc-800 px-1 rounded">
                     cd nostru/tools/nostru-sp
                   </code>
                 </li>
                 <li>
-                  Install with your extension ID:
+                  Copy this line, paste it in the Terminal and press Enter:
                 </li>
               </ol>
               <div className="flex items-center gap-2">
@@ -420,7 +420,7 @@ function SpSection() {
                 }}
                 className="text-xs text-accent hover:underline"
               >
-                Re-check after installing
+                I installed it, check again
               </button>
             </div>
           )}

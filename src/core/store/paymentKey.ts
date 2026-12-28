@@ -1,39 +1,13 @@
 import { secp256k1 } from '@noble/curves/secp256k1.js';
-import { sha256 } from '@noble/hashes/sha2.js';
-import { bytesToHex, concatBytes, hexToBytes } from '@noble/hashes/utils.js';
+import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js';
 import { bech32 } from '@scure/base';
+import { seal, unseal } from '../keys/seal';
 
 // The key in use, and the ones used before it. Nothing here is ever deleted: money may still arrive on an old address.
 const CURRENT = 'nostru:paykey:';
 const OLD = 'nostru:paykeyOld:';
 const HRP = 'nostrupay';
-
-// AES-GCM key derived deterministically from social privkey - no extra password needed.
-// The social privkey is already a strong 256-bit secret, so SHA-256 is sufficient as KDF.
-function deriveAesBits(socialPrivHex: string): Uint8Array {
-  const label = new TextEncoder().encode('nostru:payment-key-v1');
-  return sha256(concatBytes(hexToBytes(socialPrivHex), label));
-}
-
-async function importAesKey(bits: Uint8Array): Promise<CryptoKey> {
-  return crypto.subtle.importKey('raw', bits as Uint8Array<ArrayBuffer>, 'AES-GCM', false, ['encrypt', 'decrypt']);
-}
-
-async function aesEncrypt(plain: string, socialPrivHex: string): Promise<string> {
-  const key = await importAesKey(deriveAesBits(socialPrivHex));
-  const iv = crypto.getRandomValues(new Uint8Array(12));
-  const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(plain));
-  return bytesToHex(iv) + bytesToHex(new Uint8Array(ct));
-}
-
-async function aesDecrypt(encHex: string, socialPrivHex: string): Promise<string | null> {
-  try {
-    const key = await importAesKey(deriveAesBits(socialPrivHex));
-    const bytes = hexToBytes(encHex) as Uint8Array<ArrayBuffer>;
-    const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes.slice(0, 12) }, key, bytes.slice(12));
-    return new TextDecoder().decode(pt);
-  } catch { return null; }
-}
+const LABEL = 'nostru:payment-key-v1';
 
 export function generatePaymentPriv(): string {
   const n = secp256k1.Point.Fn.ORDER;
@@ -72,7 +46,7 @@ async function readStored(pubkey: string): Promise<{ current?: string; old: stri
 // The key in use first, then the old ones, newest first
 export async function loadPaymentKeys(pubkey: string, socialPrivHex: string): Promise<string[]> {
   const { current, old } = await readStored(pubkey);
-  const keys = await Promise.all((current ? [current, ...old] : old).map(e => aesDecrypt(e, socialPrivHex)));
+  const keys = await Promise.all((current ? [current, ...old] : old).map(e => unseal(e, socialPrivHex, LABEL)));
   return keys.filter((k): k is string => k !== null);
 }
 
@@ -80,10 +54,10 @@ export async function loadPaymentKeys(pubkey: string, socialPrivHex: string): Pr
 export async function setPaymentKey(pubkey: string, privHex: string, socialPrivHex: string): Promise<void> {
   const { current, old } = await readStored(pubkey);
   const all = current ? [current, ...old] : old;
-  const plain = await Promise.all(all.map(e => aesDecrypt(e, socialPrivHex)));
+  const plain = await Promise.all(all.map(e => unseal(e, socialPrivHex, LABEL)));
   if (current && plain[0] === privHex) return;
   await chrome.storage.local.set({
-    [CURRENT + pubkey]: await aesEncrypt(privHex, socialPrivHex),
+    [CURRENT + pubkey]: await seal(privHex, socialPrivHex, LABEL),
     [OLD + pubkey]: all.filter((_, i) => plain[i] !== privHex),
   });
 }

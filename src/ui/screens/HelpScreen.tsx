@@ -59,8 +59,15 @@ function StartSection({ onNavigate }: SectionProps) {
         <Li><strong>Save your nsec</strong> - keep it somewhere safe outside the browser. If you lose it and the password, nobody can bring the account back.</Li>
         <Li><strong>Follow a few people</strong> - your feed shows what they post. An empty feed has a button, <strong>Find people to follow</strong>.</Li>
         <Li><strong>Connect a wallet (optional)</strong> - paste a NWC URI in the Wallet screen to enable one-click Lightning zaps.</Li>
-        <Li><strong>Install the native host (optional)</strong> - required only for Silent Payment scanning and sweep. See the Scanning section.</Li>
+        <Li><strong>Install the helper program (optional)</strong> - needed only to find and move Silent Payments. See the Scanning section.</Li>
       </ol>
+
+      <H2>Signing in to websites</H2>
+      <P>
+        Off at first, so that websites cannot see Nostru. To sign in to a site with your Nostr account, go to{' '}
+        <strong>Settings</strong>, <strong>Connected sites</strong> and turn on <strong>Sign in to websites with Nostru</strong>.
+        Then reload the page.
+      </P>
 
       <H2>Side panel or tab</H2>
       <P>

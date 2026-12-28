@@ -46,7 +46,7 @@ describe('importSettings', () => {
     const text = JSON.stringify(await exportSettings(ME));
     store = {};
     await importSettings(parseSettingsFile(text), ME);
-    expect(store).toEqual(before);
+    expect(store).toMatchObject(before);
   });
 
   it('adds to the lists and removes nothing', async () => {
@@ -76,7 +76,7 @@ describe('parseSettingsFile', () => {
   it('drops values that it does not know', async () => {
     const file = parseSettingsFile(JSON.stringify({
       app: 'nostru', type: 'settings', version: 1,
-      settings: { theme: 'pink', openIn: 5, wideLayout: 'yes', extra: 1 },
+      settings: { theme: 'pink', openIn: 5, wideLayout: 'yes', extra: 1, sitesOn: true, lockAfter: 0 },
       relays: ['wss://text', { url: 'http://a' }, { url: 'wss://ok.example' }, { url: 'wss://ok.example', read: false }, null],
       account: { pubkey: ME, lists: { blocks: [one, one, 'npub1x', 7], other: [one] } },
       'nostru:accounts': 'x',

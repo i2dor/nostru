@@ -16,7 +16,7 @@ import { publishMuteList, publishRelayList, resetRelayList } from '../../core/ev
 import { runListAction } from '../../core/events/listAction';
 import { useListActionConfirm } from '../context/ListActionContext';
 import { encodePubkey, truncateNpub } from '../../core/keys';
-import { getOpenIn, setOpenIn, getWotEnabled, setWotEnabled, type OpenIn } from '../../core/store/settings';
+import { getLockAfter, setLockAfter, type LockAfter, getOpenIn, setOpenIn, getWotEnabled, setWotEnabled, type OpenIn } from '../../core/store/settings';
 import { getSpamFilterEnabled, setSpamFilterEnabled } from '../../core/store/spamFilter';
 
 interface RelayStatus {
@@ -108,6 +108,8 @@ function AccountSecuritySection() {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
   const [isError, setIsError] = useState(false);
+  const [lockAfter, setLockAfterState] = useState<LockAfter>(15);
+  useEffect(() => { void getLockAfter().then(setLockAfterState); }, []);
 
   if (session.status !== 'unlocked') return null;
 
@@ -155,6 +157,23 @@ function AccountSecuritySection() {
           <button onClick={() => setMode('changePassword')} className="flex items-center gap-2 w-full py-2 text-sm text-left"><IconLock size={14} className="text-zinc-400 shrink-0" />Change password</button>
           <button onClick={() => setMode('exportNcryptsec')} className="flex items-center gap-2 w-full py-2 text-sm text-left"><IconLock size={14} className="text-zinc-400 shrink-0" />Export encrypted key (ncryptsec)</button>
           <button onClick={() => setMode('revealNsec')} className="flex items-center gap-2 w-full py-2 text-sm text-left"><IconEyeOff size={14} className="text-zinc-400 shrink-0" />Reveal secret key (nsec)</button>
+          <div className="pt-2">
+            <span className="text-sm">Lock Nostru after</span>
+            <p className="text-xs text-zinc-400 mt-0.5">When nobody uses the computer, or when its screen locks</p>
+            <div className="mt-2 flex rounded-lg border border-zinc-200 dark:border-zinc-700 p-0.5 gap-0.5">
+              {([[5, '5 min'], [15, '15 min'], [60, '1 hour'], [0, 'Never']] as const).map(([minutes, label]) => (
+                <button
+                  key={minutes}
+                  type="button"
+                  aria-pressed={lockAfter === minutes}
+                  onClick={() => { setLockAfterState(minutes); void setLockAfter(minutes); }}
+                  className={`flex-1 px-2 py-1 rounded-md text-xs transition-colors ${lockAfter === minutes ? 'bg-accent text-white' : 'text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300'}`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
       ) : (
         <div className="space-y-3">

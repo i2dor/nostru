@@ -1,5 +1,5 @@
 export default defineContentScript({
-  matches: ['<all_urls>'],
+  registration: 'runtime', // see src/core/sites.ts
   world: 'MAIN',
   runAt: 'document_start',
 

@@ -1,14 +1,17 @@
 const KEY = 'settings';
 
 export type OpenIn = 'panel' | 'tab';
+export type LockAfter = 5 | 15 | 60 | 0; // minutes without use, 0 is never
 
 interface AppSettings {
   wideLayout: boolean;
   openIn: OpenIn;
   wotEnabled: boolean;
+  sitesOn: boolean; // web pages may ask Nostru to sign in and to sign
+  lockAfter: LockAfter;
 }
 
-const DEFAULTS: AppSettings = { wideLayout: false, openIn: 'panel', wotEnabled: true };
+const DEFAULTS: AppSettings = { wideLayout: false, openIn: 'panel', wotEnabled: true, sitesOn: false, lockAfter: 15 };
 
 async function load(): Promise<AppSettings> {
   const result = await chrome.storage.local.get(KEY);
@@ -44,4 +47,21 @@ export async function getWotEnabled(): Promise<boolean> {
 
 export async function setWotEnabled(value: boolean): Promise<void> {
   await save({ wotEnabled: value });
+}
+
+export async function getSitesOn(): Promise<boolean> {
+  return (await load()).sitesOn === true;
+}
+
+export async function setSitesOn(value: boolean): Promise<void> {
+  await save({ sitesOn: value });
+}
+
+export async function getLockAfter(): Promise<LockAfter> {
+  const { lockAfter } = await load();
+  return ([5, 15, 60, 0] as const).find(m => m === lockAfter) ?? DEFAULTS.lockAfter;
+}
+
+export async function setLockAfter(value: LockAfter): Promise<void> {
+  await save({ lockAfter: value });
 }

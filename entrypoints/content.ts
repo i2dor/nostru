@@ -9,7 +9,7 @@ const ALLOWED_METHODS = new Set([
 ]);
 
 export default defineContentScript({
-  matches: ['<all_urls>'],
+  registration: 'runtime', // see src/core/sites.ts
 
   main() {
     window.addEventListener('message', (e: MessageEvent) => {

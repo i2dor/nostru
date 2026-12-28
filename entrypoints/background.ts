@@ -5,7 +5,9 @@ import { getDecision, rememberDecision, removeOldPermissions } from '../src/core
 import type { ApprovalResult, PendingApproval, BridgeNip07Request } from '../src/core/nip07/types';
 import { resolveScanKeys, type PaymentMode } from '../src/core/sp/scanKeys';
 import { sessionKeyForActive, requireConsistentSession } from '../src/core/keys/session';
-import { getOpenIn } from '../src/core/store/settings';
+import { getOpenIn, getSitesOn } from '../src/core/store/settings';
+import { applySites } from '../src/core/sites';
+import { lockIfIdle, watchIdle } from '../src/core/autoLock';
 import { openInTab, openWelcome } from '../src/core/openPages';
 import { runMigrationIfNeeded } from '../src/core/store/migration';
 
@@ -225,12 +227,34 @@ async function applyOpenIn(): Promise<void> {
   await chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: (await getOpenIn()) === 'panel' });
 }
 
+// --- automatic lock ---
+
+const LOCK_ALARM = 'lock-later';
+let scansRunning = 0;
+let lastScanEnd = 0;
+
+async function lockWhenIdle(): Promise<void> {
+  // A long scan runs in parts. The minute after each part belongs to it too.
+  const busy = scansRunning > 0 || Date.now() - lastScanEnd < 60_000;
+  if (await lockIfIdle(busy) === 'later') await chrome.alarms.create(LOCK_ALARM, { delayInMinutes: 1 });
+}
+
 // --- background entrypoint ---
 
 export default defineBackground(() => {
   applyOpenIn().catch(() => { /* Chrome keeps the last choice */ });
+  // Code that runs in web pages cannot read what Nostru saves
+  chrome.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' }).catch(() => { /* tried again at the next start */ });
+  applySites().catch(() => { /* tried again at the next start */ });
+  watchIdle().catch(() => { /* Chrome keeps the last interval */ });
+  chrome.idle.onStateChanged.addListener(state => {
+    if (state !== 'active') lockWhenIdle().catch(() => { /* tried again when the state changes */ });
+  });
   chrome.storage.local.onChanged.addListener(changes => {
-    if ('settings' in changes) applyOpenIn().catch(() => { /* Chrome keeps the last choice */ });
+    if (!('settings' in changes)) return;
+    applyOpenIn().catch(() => { /* Chrome keeps the last choice */ });
+    applySites().catch(() => { /* tried again at the next start */ });
+    watchIdle().catch(() => { /* Chrome keeps the last interval */ });
   });
   chrome.action.onClicked.addListener(() => { void openInTab(); });
 
@@ -257,11 +281,16 @@ export default defineBackground(() => {
       }
 
       if (msg.type === 'sp:identify' || msg.type === 'sp:scan' || msg.type === 'sp:scan_tx' || msg.type === 'sp:scan_esplora' || msg.type === 'sp:sweep') {
+        scansRunning++;
         handleSpRequest(msg as SpRequest)
           .then(result => sendResponse({ result }))
           .catch((err: unknown) =>
             sendResponse({ error: err instanceof Error ? err.message : String(err) }),
-          );
+          )
+          .finally(() => {
+            scansRunning--;
+            if (msg.type !== 'sp:identify') lastScanEnd = Date.now();
+          });
         return true;
       }
     },
@@ -290,6 +319,7 @@ export default defineBackground(() => {
     if (alarm.name === ALARM_NAME) {
       checkNotifications().catch(() => { /* silent failure */ });
     }
+    if (alarm.name === LOCK_ALARM) lockWhenIdle().catch(() => { /* tried again when the state changes */ });
   });
 
   // Open sidepanel when a notification is clicked
@@ -449,6 +479,8 @@ async function relaysForSite(): Promise<Record<string, { read: boolean; write: b
 async function handleNip07(msg: BridgeNip07Request, sender: chrome.runtime.MessageSender): Promise<unknown> {
   const origin = siteOrigin(sender.origin ?? sender.url);
   if (!origin) throw new Error('This page cannot use Nostru');
+  // A page that was open when the user turned this off still holds the code
+  if (!(await getSitesOn())) throw new Error('Nostru is turned off for websites');
   const action = actionFor(msg.method, msg.params);
 
   const pubkey = await getActivePubkey();
