@@ -224,7 +224,7 @@ Um den Schluessel spaeter wieder zu sehen, klicke auf **Payment key**.
 
 ### Schritt 3 - Nach Zahlungen scannen
 
-Waehle in **Wallet**, **Silent Payments** die Adresse unter **Look for payments to**. Setze **Birthday height**, den Block, bei dem die Suche beginnt (**Find it for me** fuellt ihn aus), und trage den aktuellen Block in **Tip height (opt)** ein. Dann waehle eine Methode:
+Waehle in **Wallet**, **Silent Payments** die Adresse unter **Look for payments to**. Setze **Birthday height**, den Block, bei dem die Suche beginnt (**Find it for me** fuellt ihn aus). Lass **Tip height (opt)** leer, um bis zum neuesten Block zu suchen; Nostru fragt den Esplora-Endpunkt nach dessen Nummer. Dann waehle eine Methode:
 
 | Methode | Feld | Schaltflaeche |
 |---------|------|---------------|
@@ -372,6 +372,7 @@ Lade `dist/chrome-mv3/` als entpackte Erweiterung in Chrome.
 - **Der Zahlungsschluessel wird verschluesselt gespeichert** (AES-GCM, mit einem Schluessel aus deinem nsec) und oeffnet sich also nur, solange das Konto entsperrt ist. Auf einem anderen Computer stellt der nsec ihn nicht wieder her: Du brauchst den Text `nostrupay1...`, den du gesichert hast.
 - **scan_priv und spend_priv werden auf Anfrage abgeleitet** und nur ueber stdin an den nativen Host weitergegeben. Sie werden niemals auf die Festplatte geschrieben, niemals geloggt, niemals in einer Netzwerkanfrage uebertragen.
 - **Der native Host ist sandboxed.** Chrome Native Messaging beschraenkt den Host darauf, nur mit Erweiterungen zu kommunizieren, die seinen Namen in `allowed_origins` auflisten. Der Host-Binaerpfad und die erlaubte Erweiterungs-ID werden bei der Installation festgelegt.
+- **Die Einstellungsdatei enthaelt keine Geheimnisse.** **Export settings** speichert deine Schalter, Relays und die Listen der blockierten, stummgeschalteten, gespeicherten und angehefteten Eintraege. Schluessel, Passwoerter, die Wallet-Verbindung und die Berechtigungen von Websites sind nie darin.
 - **Keine Geheimnisse in diesem Repository.** Setup-Dokumente verwenden Platzhalter; Tests verwenden generierte Wegwerf-Schluessel.
 - **Die Output-Unkorrelierbarkeit von BIP-352** bedeutet, dass selbst wenn der Indexserver kompromittiert wird, er nur erfaehrt, dass jemand einen Blockbereich gescannt hat - nicht welche Outputs dir gehoeren, da der ECDH-Schritt lokal erfolgt.
 

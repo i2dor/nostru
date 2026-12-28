@@ -248,7 +248,7 @@ To see the key again later, press **Payment key**.
 
 ### Step 3 - Scan for payments
 
-In **Wallet**, **Silent Payments**, choose the address under **Look for payments to**. Set **Birthday height**, the block where the search starts (**Find it for me** fills it in), and put the current block in **Tip height (opt)**. Then choose a method:
+In **Wallet**, **Silent Payments**, choose the address under **Look for payments to**. Set **Birthday height**, the block where the search starts (**Find it for me** fills it in). Leave **Tip height (opt)** empty to search up to the newest block; Nostru asks the Esplora endpoint for its number. Then choose a method:
 
 | Method | Field | Button |
 |---------|-------|--------|
@@ -397,6 +397,7 @@ npm test             # vitest unit tests
 - **The payment key is saved encrypted** (AES-GCM, with a key made from your nsec), so it opens only while the account is unlocked. On another computer the nsec does not bring it back: you need the `nostrupay1...` text that you saved.
 - **scan_priv and spend_priv are derived on demand** and passed only to the native host via stdin. They are never written to disk, never logged, never included in any network request.
 - **The native host is sandboxed.** Chrome Native Messaging limits the host to communicating only with extensions that list its name in `allowed_origins`. The host binary path and the allowed extension ID are set at install time.
+- **The settings file holds no secrets.** **Export settings** saves your switches, relays, and blocked, muted, saved and pinned lists. Keys, passwords, the wallet link and the permissions of sites are never in it.
 - **No secrets in this repository.** Setup docs use placeholders; tests use generated throwaway keys.
 - **BIP-352 output unlinkability** means that even if the index server is compromised, it learns only that someone scanned a block range - not which outputs belong to you, because the ECDH step happens locally.
 

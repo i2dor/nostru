@@ -224,7 +224,7 @@ Para ver a chave de novo mais tarde, clique em **Payment key**.
 
 ### Passo 3 - Varrer por pagamentos
 
-Em **Wallet**, **Silent Payments**, escolha o endereco em **Look for payments to**. Defina **Birthday height**, o bloco onde a busca comeca (**Find it for me** preenche), e coloque o bloco atual em **Tip height (opt)**. Depois escolha um metodo:
+Em **Wallet**, **Silent Payments**, escolha o endereco em **Look for payments to**. Defina **Birthday height**, o bloco onde a busca comeca (**Find it for me** preenche). Deixe **Tip height (opt)** vazio para buscar ate o bloco mais novo; o Nostru pergunta o numero dele ao endpoint Esplora. Depois escolha um metodo:
 
 | Metodo | Campo | Botao |
 |---------|-------|-------|
@@ -372,6 +372,7 @@ Carregue `dist/chrome-mv3/` como extensao desempacotada no Chrome.
 - **A chave de pagamento e salva cifrada** (AES-GCM, com uma chave feita a partir do seu nsec), entao so abre enquanto a conta esta desbloqueada. Em outro computador o nsec nao a recupera: voce precisa do texto `nostrupay1...` que guardou.
 - **scan_priv e spend_priv sao derivados sob demanda** e passados apenas ao host nativo via stdin. Nunca sao gravados em disco, nunca registrados em log, nunca incluidos em nenhuma requisicao de rede.
 - **O host nativo e sandboxed.** O Chrome Native Messaging limita o host a se comunicar apenas com extensoes que listam seu nome em `allowed_origins`. O caminho do binario do host e o ID de extensao permitido sao definidos no momento da instalacao.
+- **O arquivo de configuracoes nao contem segredos.** **Export settings** salva suas opcoes, relays e listas de bloqueados, silenciados, salvos e fixados. Chaves, senhas, o link da carteira e as permissoes dos sites nunca estao nele.
 - **Nao ha segredos neste repositorio.** Os documentos de configuracao usam marcadores de posicao; os testes usam chaves de teste geradas.
 - **A desvinculabilidade de saidas BIP-352** significa que, mesmo que o servidor de indice seja comprometido, ele aprende apenas que alguem varreu um intervalo de blocos - nao quais saidas pertencem a voce, pois a etapa ECDH ocorre localmente.
 

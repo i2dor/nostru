@@ -224,7 +224,7 @@ Para volver a ver la clave mas tarde, pulsa **Payment key**.
 
 ### Paso 3 - Escanear pagos
 
-En **Wallet**, **Silent Payments**, elige la direccion en **Look for payments to**. Indica **Birthday height**, el bloque donde empieza la busqueda (**Find it for me** lo rellena), y pon el bloque actual en **Tip height (opt)**. Luego elige un metodo:
+En **Wallet**, **Silent Payments**, elige la direccion en **Look for payments to**. Indica **Birthday height**, el bloque donde empieza la busqueda (**Find it for me** lo rellena). Deja **Tip height (opt)** vacio para buscar hasta el bloque mas nuevo; Nostru pregunta su numero al endpoint Esplora. Luego elige un metodo:
 
 | Metodo | Campo | Boton |
 |---------|-------|-------|
@@ -372,6 +372,7 @@ Carga `dist/chrome-mv3/` como extension sin empaquetar en Chrome.
 - **La clave de pago se guarda cifrada** (AES-GCM, con una clave hecha a partir de tu nsec), asi que solo se abre mientras la cuenta esta desbloqueada. En otro ordenador el nsec no la recupera: necesitas el texto `nostrupay1...` que guardaste.
 - **scan_priv y spend_priv se derivan bajo demanda** y se pasan unicamente al host nativo via stdin. Nunca se escriben en disco, nunca se registran, nunca se incluyen en ninguna solicitud de red.
 - **El host nativo esta en sandbox.** Chrome Native Messaging limita al host a comunicarse unicamente con extensiones que listen su nombre en `allowed_origins`. La ruta del binario del host y el ID de extension permitido se establecen en el momento de la instalacion.
+- **El archivo de ajustes no contiene secretos.** **Export settings** guarda tus opciones, relays y listas de bloqueados, silenciados, guardados y fijados. Las claves, las contrasenas, el enlace de la billetera y los permisos de los sitios nunca estan en el.
 - **No hay secretos en este repositorio.** Los documentos de configuracion usan marcadores de posicion; los tests usan claves de prueba generadas.
 - **La desvinculabilidad de outputs BIP-352** significa que incluso si el servidor de indice se ve comprometido, solo aprende que alguien escaneo un rango de bloques - no que outputs te pertenecen, porque el paso ECDH ocurre localmente.
 

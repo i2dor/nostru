@@ -224,7 +224,7 @@ Ca sa revezi cheia mai tarziu, apasa **Payment key**.
 
 ### Pasul 3 - Scanarea pentru plati
 
-In **Wallet**, **Silent Payments**, alege adresa la **Look for payments to**. Seteaza **Birthday height**, blocul de la care incepe cautarea (**Find it for me** il completeaza), si pune blocul curent in **Tip height (opt)**. Apoi alege o metoda:
+In **Wallet**, **Silent Payments**, alege adresa la **Look for payments to**. Seteaza **Birthday height**, blocul de la care incepe cautarea (**Find it for me** il completeaza). Lasa **Tip height (opt)** gol ca sa cauti pana la cel mai nou bloc; Nostru ii afla numarul de la Esplora endpoint. Apoi alege o metoda:
 
 | Metoda | Camp | Buton |
 |--------|------|-------|
@@ -372,6 +372,7 @@ Incarca `dist/chrome-mv3/` ca extensie neimpachetata in Chrome.
 - **Cheia de plata este salvata criptat** (AES-GCM, cu o cheie facuta din nsec), deci se deschide doar cat timp contul este deblocat. Pe alt calculator nsec-ul nu o aduce inapoi: ai nevoie de textul `nostrupay1...` pe care l-ai salvat.
 - **scan_priv si spend_priv sunt derivate la cerere** si transmise numai host-ului nativ via stdin. Nu sunt niciodata scrise pe disc, niciodata inregistrate in log-uri, niciodata incluse in nicio cerere de retea.
 - **Host-ul nativ este sandboxat.** Chrome Native Messaging limiteaza host-ul sa comunice numai cu extensii care listeaza numele sau in `allowed_origins`. Calea binarului host si ID-ul extensiei permise sunt setate la momentul instalarii.
+- **Fisierul de setari nu contine secrete.** **Export settings** salveaza optiunile, relay-urile si listele de conturi blocate, ignorate, salvate si fixate. Cheile, parolele, legatura cu portofelul si permisiunile site-urilor nu sunt niciodata in el.
 - **Nu exista secrete in acest depozitar.** Documentele de configurare folosesc substituenti; testele folosesc chei de test generate.
 - **Necorelabilitatea iesirilor BIP-352** inseamna ca, chiar daca serverul de index este compromis, acesta afla numai ca cineva a scanat un interval de blocuri - nu ce iesiri iti apartin, deoarece pasul ECDH se produce local.
 
