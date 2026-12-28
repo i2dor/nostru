@@ -220,13 +220,13 @@ function Lightbox({ url, onClose, onSave, onRepost }: {
             className="flex items-center gap-1.5 px-3 py-1.5 text-xs text-white bg-white/10 hover:bg-white/20 rounded-lg transition-colors">
             <IconDownload size={13} /> Save
           </button>
-          <button onClick={onClose}
+          <button onClick={onClose} aria-label="Close"
             className="flex items-center justify-center w-7 h-7 text-white bg-white/10 hover:bg-white/20 rounded-lg transition-colors">
             <IconX size={14} />
           </button>
         </div>
       </div>
-      <div className="flex-1 flex items-center justify-center p-4 overflow-hidden" onClick={e => e.stopPropagation()}>
+      <div className="flex-1 flex items-center justify-center p-4 overflow-hidden cursor-zoom-out">
         <img src={url} alt="" className="max-w-full max-h-full object-contain select-none" draggable={false} />
       </div>
     </div>

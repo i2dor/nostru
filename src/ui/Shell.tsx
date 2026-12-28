@@ -18,6 +18,7 @@ import {
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isFindShortcut } from '../core/find/findText';
 import { FindBar } from './components/FindBar';
+import { pauseHidden, pauseOthers } from '../core/media/playback';
 import { AccountProvider, useAccount, useNpub, usePrivkey } from './context/AccountContext';
 import { useProfile } from './feed/hooks';
 import { saveAccountName, normalizeAccountName } from '../core/store';
@@ -188,6 +189,16 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
   }, [narrow]);
+
+  useEffect(() => {
+    const onPlay = (e: Event) => pauseOthers(e.target, document.querySelectorAll<HTMLMediaElement>('video, audio'));
+    document.addEventListener('play', onPlay, true); // 'play' does not bubble
+    return () => document.removeEventListener('play', onPlay, true);
+  }, []);
+
+  useEffect(() => {
+    pauseHidden(document.querySelectorAll<HTMLMediaElement>('video, audio'), document.pictureInPictureElement);
+  }, [current, activeTab, mainView]);
 
   const handleWideLayoutChange = useCallback(async (value: boolean) => {
     setWideLayoutState(value);
