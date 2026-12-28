@@ -4,6 +4,7 @@ import type { NDKEvent } from '@nostr-dev-kit/ndk';
 import { useNDK } from '../../core/ndk';
 import { publishNote } from '../../core/events/publish';
 import { getDraft, saveDraft, clearDraft } from '../../core/store/draft';
+import { useAccount } from '../context/AccountContext';
 
 interface ComposerProps {
   onPublished: (event: NDKEvent) => void;
@@ -14,6 +15,8 @@ interface ComposerProps {
 
 export function Composer({ onPublished, quoteText, quoteEventId, onQuoteConsumed }: ComposerProps) {
   const { ndk } = useNDK();
+  const { session } = useAccount();
+  const selfPubkey = (session.status === 'unlocked' || session.status === 'locked') ? session.account.pubkey : null;
   const [open, setOpen] = useState(false);
   const [content, setContent] = useState('');
   const [hasDraft, setHasDraft] = useState(false);
@@ -24,8 +27,9 @@ export function Composer({ onPublished, quoteText, quoteEventId, onQuoteConsumed
   const quoteEventIdRef = useRef('');
 
   useEffect(() => {
-    getDraft().then(d => { if (d) setHasDraft(true); });
-  }, []);
+    if (!selfPubkey) return;
+    getDraft(selfPubkey).then(d => { if (d) setHasDraft(true); });
+  }, [selfPubkey]);
 
   useEffect(() => {
     if (!quoteText) return;
@@ -42,35 +46,36 @@ export function Composer({ onPublished, quoteText, quoteEventId, onQuoteConsumed
   }, [quoteText, quoteEventId, onQuoteConsumed]);
 
   const scheduleAutoSave = useCallback((text: string) => {
+    if (!selfPubkey) return;
     if (saveTimer.current) clearTimeout(saveTimer.current);
     saveTimer.current = setTimeout(() => {
-      saveDraft(text).then(() => setHasDraft(!!text));
+      saveDraft(selfPubkey, text).then(() => setHasDraft(!!text));
     }, 500);
-  }, []);
+  }, [selfPubkey]);
 
   const handleOpen = useCallback(async () => {
-    const draft = await getDraft();
+    const draft = selfPubkey ? await getDraft(selfPubkey) : '';
     setContent(draft);
     setOpen(true);
     setTimeout(() => textareaRef.current?.focus(), 0);
-  }, []);
+  }, [selfPubkey]);
 
   const handleCancel = useCallback(() => {
     if (saveTimer.current) clearTimeout(saveTimer.current);
-    saveDraft(content);
+    if (selfPubkey) void saveDraft(selfPubkey, content);
     setHasDraft(!!content);
     setOpen(false);
     setError('');
-  }, [content]);
+  }, [content, selfPubkey]);
 
   const handleDiscard = useCallback(async () => {
     if (saveTimer.current) clearTimeout(saveTimer.current);
-    await clearDraft();
+    if (selfPubkey) await clearDraft(selfPubkey);
     setContent('');
     setHasDraft(false);
     setOpen(false);
     setError('');
-  }, []);
+  }, [selfPubkey]);
 
   const handleContentChange = useCallback((text: string) => {
     setContent(text);
@@ -88,7 +93,7 @@ export function Composer({ onPublished, quoteText, quoteEventId, onQuoteConsumed
       quoteEventIdRef.current = '';
       onPublished(event);
       if (saveTimer.current) clearTimeout(saveTimer.current);
-      await clearDraft();
+      if (selfPubkey) await clearDraft(selfPubkey);
       setContent('');
       setHasDraft(false);
       setOpen(false);
@@ -97,7 +102,7 @@ export function Composer({ onPublished, quoteText, quoteEventId, onQuoteConsumed
     } finally {
       setBusy(false);
     }
-  }, [ndk, content, busy, onPublished]);
+  }, [ndk, content, busy, onPublished, selfPubkey]);
 
   if (!open) {
     return (

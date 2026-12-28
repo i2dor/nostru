@@ -1,18 +1,23 @@
-const KEY = 'blocks';
-
-export async function getBlocks(): Promise<string[]> {
-  const result = await chrome.storage.local.get(KEY);
-  return (result[KEY] as string[] | undefined) ?? [];
+function key(pubkey: string): string {
+  return `blocks:${pubkey}`;
 }
 
-export async function addBlock(pubkey: string): Promise<void> {
-  const list = await getBlocks();
-  if (!list.includes(pubkey)) {
-    await chrome.storage.local.set({ [KEY]: [...list, pubkey] });
+export async function getBlocks(pubkey: string): Promise<string[]> {
+  const k = key(pubkey);
+  const result = await chrome.storage.local.get(k);
+  return (result[k] as string[] | undefined) ?? [];
+}
+
+export async function addBlock(activePubkey: string, target: string): Promise<void> {
+  const list = await getBlocks(activePubkey);
+  const k = key(activePubkey);
+  if (!list.includes(target)) {
+    await chrome.storage.local.set({ [k]: [...list, target] });
   }
 }
 
-export async function removeBlock(pubkey: string): Promise<void> {
-  const list = await getBlocks();
-  await chrome.storage.local.set({ [KEY]: list.filter(p => p !== pubkey) });
+export async function removeBlock(activePubkey: string, target: string): Promise<void> {
+  const list = await getBlocks(activePubkey);
+  const k = key(activePubkey);
+  await chrome.storage.local.set({ [k]: list.filter(p => p !== target) });
 }

@@ -1,5 +1,11 @@
 import type NDK from '@nostr-dev-kit/ndk';
 import { NDKEvent } from '@nostr-dev-kit/ndk';
+import { fetchLatestEvent, recordPublished } from './fetch';
+import { ListNotFoundError, UncertainRelaysError } from './lists';
+
+function nextTs(oldTs: number | undefined): number {
+  return Math.max(Math.floor(Date.now() / 1000), (oldTs ?? 0) + 1);
+}
 
 export async function publishNote(ndk: NDK, content: string, tags: string[][] = []): Promise<NDKEvent> {
   const event = new NDKEvent(ndk, {
@@ -21,16 +27,56 @@ export async function publishDeletion(ndk: NDK, eventId: string, eventKind: numb
   await event.publish();
 }
 
+interface PublishProfileOptions { force?: boolean }
+
 export async function publishProfile(
   ndk: NDK,
   metadata: Record<string, string>,
+  options?: PublishProfileOptions,
 ): Promise<NDKEvent> {
+  const user = await ndk.signer!.user();
+  const pubkey = user.pubkey;
+
+  const result = await fetchLatestEvent(ndk, { kinds: [0], authors: [pubkey] });
+
+  if (result.status === 'uncertain') throw new UncertainRelaysError(result.responded, result.total);
+  if (result.status === 'not_found' && !options?.force) {
+    throw new ListNotFoundError(0, result.responded, result.total);
+  }
+
+  let existingContent: Record<string, unknown> = {};
+  let existingTags: string[][] = [];
+  let existingTs: number | undefined;
+
+  if (result.status === 'found') {
+    const parsed: unknown = JSON.parse(result.event.content);
+    // Reject non-object JSON (null, array, string) to avoid corrupt overwrites
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+      throw new Error('Invalid profile JSON: not an object');
+    }
+    existingContent = parsed as Record<string, unknown>;
+    existingTags = result.event.tags;
+    existingTs = result.event.created_at;
+  }
+
+  // Merge: start from existing, overwrite with new values, delete empty-string keys
+  const merged: Record<string, unknown> = { ...existingContent };
+  for (const [k, v] of Object.entries(metadata)) {
+    if (v === '') {
+      delete merged[k];
+    } else {
+      merged[k] = v;
+    }
+  }
+
   const event = new NDKEvent(ndk, {
     kind: 0,
-    content: JSON.stringify(metadata),
-    tags: [],
+    content: JSON.stringify(merged),
+    tags: existingTags,
+    created_at: nextTs(existingTs),
   });
   await event.sign();
   await event.publish();
+  recordPublished(pubkey, 0, event);
   return event;
 }

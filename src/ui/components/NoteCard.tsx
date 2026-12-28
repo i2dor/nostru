@@ -14,9 +14,11 @@ import { useAccount } from '../context/AccountContext';
 import { publishLike, publishRepost } from '../../core/events/reactions';
 import { publishDeletion } from '../../core/events/publish';
 import { publishBookmarkList, publishMuteList, publishPinList } from '../../core/events/lists';
-import { addBookmark, removeBookmark, getBookmarks } from '../../core/store/bookmarks';
-import { addMute, removeMute, getMutes } from '../../core/store/mutes';
-import { addPin, removePin, getPins } from '../../core/store/pins';
+import { runListAction } from '../../core/events/listAction';
+import { addBookmark, removeBookmark } from '../../core/store/bookmarks';
+import { addMute, removeMute } from '../../core/store/mutes';
+import { addPin, removePin } from '../../core/store/pins';
+import { useListActionConfirm } from '../context/ListActionContext';
 import { useNav } from '../context/NavContext';
 import { ZapModal } from './ZapModal';
 
@@ -344,6 +346,8 @@ export function NoteCard({ event, pinned = false, onQuote }: { event: NDKEvent; 
   const [deleted, setDeleted] = useState(false);
   const [cwRevealed, setCwRevealed] = useState(false);
   const [lightboxUrl, setLightboxUrl] = useState('');
+  const [actionError, setActionError] = useState('');
+  const confirm = useListActionConfirm();
 
   const contentWarning = event.tags.find(t => t[0] === 'content-warning');
   const name = profile?.displayName ?? profile?.name;
@@ -356,49 +360,86 @@ export function NoteCard({ event, pinned = false, onQuote }: { event: NDKEvent; 
   const handleLike = useCallback(async (e: React.MouseEvent) => {
     e.stopPropagation();
     if (!ndk || liked || liking) return;
+    setActionError('');
     setLiking(true); setLiked(true);
-    try { await publishLike(ndk, event); } catch { setLiked(false); } finally { setLiking(false); }
+    try { await publishLike(ndk, event); } catch { setLiked(false); setActionError('Could not send reaction'); } finally { setLiking(false); }
   }, [ndk, liked, liking, event]);
 
   const handleRepost = useCallback(async (e: React.MouseEvent) => {
     e.stopPropagation();
     if (!ndk || reposted) return;
     setReposted(true);
-    try { await publishRepost(ndk, event); } catch { setReposted(false); }
+    try { await publishRepost(ndk, event); } catch { setReposted(false); setActionError('Could not repost'); }
   }, [ndk, reposted, event]);
 
   const handleBookmark = useCallback(async (e: React.MouseEvent) => {
+    if (!selfPubkey) return;
     e.stopPropagation();
+    setActionError('');
     if (isBookmarked) {
-      await removeBookmark(event.id);
-      if (ndk) publishBookmarkList(ndk, (await getBookmarks())).catch(() => { /* silent */ });
+      await removeBookmark(selfPubkey, event.id);
+      if (ndk) await runListAction({
+        publish: (force) => publishBookmarkList(ndk, 'remove', event.id, force ? { force } : undefined),
+        confirm,
+        revert: () => { void addBookmark(selfPubkey, event.id); },
+        onError: setActionError,
+      });
     } else {
-      await addBookmark(event.id);
-      if (ndk) publishBookmarkList(ndk, (await getBookmarks())).catch(() => { /* silent */ });
+      await addBookmark(selfPubkey, event.id);
+      if (ndk) await runListAction({
+        publish: (force) => publishBookmarkList(ndk, 'add', event.id, force ? { force } : undefined),
+        confirm,
+        revert: () => { void removeBookmark(selfPubkey, event.id); },
+        onError: setActionError,
+      });
     }
-  }, [event.id, isBookmarked, ndk]);
+  }, [event.id, isBookmarked, ndk, selfPubkey, confirm]);
 
   const handleMuteToggle = useCallback(async () => {
+    if (!selfPubkey) return;
     setMenuOpen(false);
+    setActionError('');
     if (isMuted) {
-      await removeMute(event.pubkey);
-      if (ndk) publishMuteList(ndk, (await getMutes())).catch(() => { /* silent */ });
+      await removeMute(selfPubkey, event.pubkey);
+      if (ndk) await runListAction({
+        publish: (force) => publishMuteList(ndk, 'remove', event.pubkey, force ? { force } : undefined),
+        confirm,
+        revert: () => { void addMute(selfPubkey, event.pubkey); },
+        onError: setActionError,
+      });
     } else {
-      await addMute(event.pubkey);
-      if (ndk) publishMuteList(ndk, (await getMutes())).catch(() => { /* silent */ });
+      await addMute(selfPubkey, event.pubkey);
+      if (ndk) await runListAction({
+        publish: (force) => publishMuteList(ndk, 'add', event.pubkey, force ? { force } : undefined),
+        confirm,
+        revert: () => { void removeMute(selfPubkey, event.pubkey); },
+        onError: setActionError,
+      });
     }
-  }, [event.pubkey, isMuted, ndk]);
+  }, [event.pubkey, isMuted, ndk, selfPubkey, confirm]);
 
   const handlePinToggle = useCallback(async () => {
+    if (!selfPubkey) return;
     setMenuOpen(false);
+    setActionError('');
     if (isPinned) {
-      await removePin(event.id);
-      if (ndk) publishPinList(ndk, (await getPins())).catch(() => { /* silent */ });
+      await removePin(selfPubkey, event.id);
+      if (ndk) await runListAction({
+        publish: (force) => publishPinList(ndk, 'remove', event.id, force ? { force } : undefined),
+        confirm,
+        revert: () => { void addPin(selfPubkey, event.id); },
+        onError: setActionError,
+      });
     } else {
-      await addPin(event.id);
-      if (ndk) publishPinList(ndk, (await getPins())).catch(() => { /* silent */ });
+      await addPin(selfPubkey, event.id);
+      if (ndk) await runListAction({
+        publish: (force) => publishPinList(ndk, 'add', event.id, force ? { force } : undefined),
+        confirm,
+        revert: () => { void removePin(selfPubkey, event.id); },
+        onError: setActionError,
+      });
     }
-  }, [event.id, isPinned, ndk]);
+  }, [event.id, isPinned, ndk, selfPubkey, confirm]);
 
   const handleCopyId = useCallback(async () => {
     setMenuOpen(false);
@@ -410,7 +451,7 @@ export function NoteCard({ event, pinned = false, onQuote }: { event: NDKEvent; 
     setMenuOpen(false);
     setConfirmDelete(false);
     setDeleted(true);
-    await publishDeletion(ndk, event.id, event.kind ?? 1).catch(() => setDeleted(false));
+    await publishDeletion(ndk, event.id, event.kind ?? 1).catch(() => { setDeleted(false); setActionError('Could not delete post'); });
   }, [ndk, event.id, event.kind]);
 
   const handleLightboxRepost = useCallback(async () => {
@@ -562,6 +603,11 @@ export function NoteCard({ event, pinned = false, onQuote }: { event: NDKEvent; 
           </div>
         </div>
       </div>
+      {actionError && (
+        <p className="px-3 py-1 text-xs text-red-500" onClick={e => { e.stopPropagation(); setActionError(''); }}>
+          {actionError}
+        </p>
+      )}
       {zapOpen && <ZapModal event={event} onClose={() => setZapOpen(false)} />}
       {lightboxUrl && (
         <Lightbox

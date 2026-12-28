@@ -3,9 +3,10 @@ const KEY = 'settings';
 interface AppSettings {
   wideLayout: boolean;
   newTabOverride: boolean;
+  wotEnabled: boolean;
 }
 
-const DEFAULTS: AppSettings = { wideLayout: false, newTabOverride: false };
+const DEFAULTS: AppSettings = { wideLayout: false, newTabOverride: false, wotEnabled: true };
 
 async function load(): Promise<AppSettings> {
   const result = await chrome.storage.local.get(KEY);
@@ -31,4 +32,12 @@ export async function getNewTabOverride(): Promise<boolean> {
 
 export async function setNewTabOverride(value: boolean): Promise<void> {
   await save({ newTabOverride: value });
+}
+
+export async function getWotEnabled(): Promise<boolean> {
+  return (await load()).wotEnabled;
+}
+
+export async function setWotEnabled(value: boolean): Promise<void> {
+  await save({ wotEnabled: value });
 }

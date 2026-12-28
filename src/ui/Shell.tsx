@@ -13,8 +13,11 @@ import {
   IconShield,
   IconSettings,
   IconUserPlus,
+  IconFileSearch,
 } from '@tabler/icons-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { isFindShortcut } from '../core/find/findText';
+import { FindBar } from './components/FindBar';
 import { AccountProvider, useAccount, useNpub, usePrivkey } from './context/AccountContext';
 import { useProfile } from './feed/hooks';
 import { saveAccountName, normalizeAccountName } from '../core/store';
@@ -36,6 +39,7 @@ import { HelpScreen } from './screens/HelpScreen';
 import { EventRefView } from './screens/EventRefView';
 import { ArticleView } from './screens/ArticleView';
 import { WalletProvider } from './context/WalletContext';
+import { ListActionProvider } from './context/ListActionContext';
 import { FeedView } from './feed/FeedView';
 import { truncateNpub, encodePubkey } from '../core/keys';
 import { getTheme, applyTheme } from '../core/store/theme';
@@ -81,7 +85,16 @@ function AccountSwitcher({ onNavigate }: { onNavigate: (view: MainView) => void 
           {session.allAccounts.map(account => (
             <div key={account.pubkey} className="flex items-center group">
               <button
-                onClick={() => { switchAccount(account.pubkey); setOpen(false); setConfirmDelete(null); }}
+                onClick={() => {
+                  if (account.pubkey === session.account.pubkey) {
+                    push({ view: 'profile', pubkey: account.pubkey });
+                    setOpen(false);
+                  } else {
+                    void switchAccount(account.pubkey);
+                    setOpen(false);
+                    setConfirmDelete(null);
+                  }
+                }}
                 className={`flex-1 text-left px-3 py-2 text-xs font-mono hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors ${
                   account.pubkey === session.account.pubkey ? 'text-accent font-medium' : 'text-zinc-600 dark:text-zinc-400'
                 }`}
@@ -150,6 +163,8 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
   const [mainView, setMainView] = useState<MainView>('app');
   const [wideLayout, setWideLayoutState] = useState(false);
   const prevPubkeyRef = useRef(pubkey);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const [findKey, setFindKey] = useState(0);
 
   useEffect(() => {
     getWideLayout().then(setWideLayoutState);
@@ -161,6 +176,18 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
       if (mainView === 'addAccount') setMainView('app');
     }
   }, [pubkey, mainView]);
+
+  useEffect(() => {
+    if (!narrow) return; // in a tab Chrome's own find works, in the side panel it does not
+    const mac = /mac/i.test(navigator.platform);
+    const onKey = (e: KeyboardEvent) => {
+      if (!isFindShortcut(e, mac)) return;
+      e.preventDefault();
+      setFindKey(k => k + 1);
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [narrow]);
 
   const handleWideLayoutChange = useCallback(async (value: boolean) => {
     setWideLayoutState(value);
@@ -195,14 +222,29 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
   const widthCls = narrow || wideLayout ? 'w-full' : 'w-full max-w-2xl mx-auto';
 
   return (
-    <div className={`flex flex-col h-full ${widthCls}`}>
-      <header className="flex items-center justify-between px-4 py-3 border-b border-zinc-100 dark:border-zinc-800 shrink-0">
+    <div ref={rootRef} className={`flex flex-col h-full ${widthCls}`}>
+      <header data-find-ignore className="flex items-center justify-between px-4 py-3 border-b border-zinc-100 dark:border-zinc-800 shrink-0">
         {headerLeft}
         {isOverlay
           ? <span className="text-sm font-medium">{headerTitles[mainView] ?? ''}</span>
-          : <AccountSwitcher onNavigate={handleNavigate} />
+          : (
+            <div className="flex items-center gap-2">
+              {narrow && (
+                <button
+                  onClick={() => setFindKey(k => k + 1)}
+                  className="text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 transition-colors"
+                  aria-label="Find on this screen"
+                  title="Find on this screen"
+                >
+                  <IconFileSearch size={16} />
+                </button>
+              )}
+              <AccountSwitcher onNavigate={handleNavigate} />
+            </div>
+          )
         }
       </header>
+      {findKey > 0 && <FindBar rootRef={rootRef} focusKey={findKey} onClose={() => setFindKey(0)} />}
 
       {/* Overlay screens (settings / wallet / etc.) - unmount/remount is fine */}
       {isOverlay && (
@@ -253,7 +295,7 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
 
       {/* Always-mounted feed - hidden while any overlay or nav-stack view is shown.
           Keeping it mounted preserves tab selection and scroll position. */}
-      <nav className={`flex border-b border-zinc-100 dark:border-zinc-800 shrink-0 ${narrow ? 'justify-around' : 'gap-1 px-2'} ${isOverlay || current.view !== 'feed' ? 'hidden' : ''}`}>
+      <nav data-find-ignore className={`flex border-b border-zinc-100 dark:border-zinc-800 shrink-0 ${narrow ? 'justify-around' : 'gap-1 px-2'} ${isOverlay || current.view !== 'feed' ? 'hidden' : ''}`}>
         {NAV_ITEMS.map(({ icon: Icon, label }, i) => (
           <button
             key={label}
@@ -298,8 +340,10 @@ function MainView({ narrow }: { narrow: boolean }) {
 
   return (
     <NavProvider>
-      <ActiveProfileSync pubkey={session.account.pubkey} />
-      <MainContent narrow={narrow} pubkey={session.account.pubkey} />
+      <ListActionProvider>
+        <ActiveProfileSync pubkey={session.account.pubkey} />
+        <MainContent narrow={narrow} pubkey={session.account.pubkey} />
+      </ListActionProvider>
     </NavProvider>
   );
 }

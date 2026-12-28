@@ -14,32 +14,35 @@ vi.stubGlobal('chrome', { storage: { local: storageMock } });
 
 import { getDraft, saveDraft, clearDraft } from './draft';
 
-describe('draft store', () => {
+const PUBKEY = 'aaa';
+const KEY = `composer_draft:${PUBKEY}`;
+
+describe('draft store (per-account B3)', () => {
   beforeEach(() => { storageMock._reset(); vi.clearAllMocks(); });
 
   it('getDraft returns empty string when no draft saved', async () => {
     storageMock.get.mockResolvedValueOnce({});
-    expect(await getDraft()).toBe('');
+    expect(await getDraft(PUBKEY)).toBe('');
   });
 
-  it('saveDraft persists text to storage', async () => {
-    await saveDraft('hello world');
-    expect(storageMock.set).toHaveBeenCalledWith({ composer_draft: 'hello world' });
+  it('saveDraft persists text under per-account key', async () => {
+    await saveDraft(PUBKEY, 'hello world');
+    expect(storageMock.set).toHaveBeenCalledWith({ [KEY]: 'hello world' });
   });
 
   it('saveDraft removes key when text is empty', async () => {
-    await saveDraft('');
-    expect(storageMock.remove).toHaveBeenCalledWith('composer_draft');
+    await saveDraft(PUBKEY, '');
+    expect(storageMock.remove).toHaveBeenCalledWith(KEY);
     expect(storageMock.set).not.toHaveBeenCalled();
   });
 
-  it('clearDraft removes the key', async () => {
-    await clearDraft();
-    expect(storageMock.remove).toHaveBeenCalledWith('composer_draft');
+  it('clearDraft removes the per-account key', async () => {
+    await clearDraft(PUBKEY);
+    expect(storageMock.remove).toHaveBeenCalledWith(KEY);
   });
 
   it('getDraft returns previously saved text', async () => {
-    storageMock.get.mockResolvedValueOnce({ composer_draft: 'my draft' });
-    expect(await getDraft()).toBe('my draft');
+    storageMock.get.mockResolvedValueOnce({ [KEY]: 'my draft' });
+    expect(await getDraft(PUBKEY)).toBe('my draft');
   });
 });

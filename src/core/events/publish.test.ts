@@ -1,10 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { NDKEvent } from '@nostr-dev-kit/ndk';
 import type NDK from '@nostr-dev-kit/ndk';
+import type { FetchResult } from './fetch';
 
 vi.mock('@nostr-dev-kit/ndk');
+vi.mock('./fetch', () => ({ fetchLatestEvent: vi.fn(), recordPublished: vi.fn() }));
 
-import { publishDeletion } from './publish';
+import { publishDeletion, publishProfile } from './publish';
+import { fetchLatestEvent } from './fetch';
 
 type FakeEvent = {
   kind: number;
@@ -63,5 +66,106 @@ describe('publishDeletion', () => {
     publishMock.mockImplementation(() => { order.push('publish'); return Promise.resolve(); });
     await publishDeletion(makeNdk(), 'abc123', 1);
     expect(order).toEqual(['sign', 'publish']);
+  });
+});
+
+const SELF = 'self'.padEnd(64, '0');
+
+function makeProfileNdk(): NDK {
+  return { signer: { user: vi.fn().mockResolvedValue({ pubkey: SELF }) } } as unknown as NDK;
+}
+
+function mockFetch(result: FetchResult): void {
+  vi.mocked(fetchLatestEvent).mockResolvedValue(result);
+}
+
+function foundProfile(fields: Record<string, unknown>, tags: string[][] = []): FetchResult {
+  return {
+    status: 'found',
+    event: { content: JSON.stringify(fields), tags, created_at: 1000 } as unknown as import('@nostr-dev-kit/ndk').NDKEvent,
+  };
+}
+
+describe('[2d-13] publishProfile: change 1 of 5 fields; cleared field disappears', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(NDKEvent).mockImplementation((_ndk, props) => ({
+      ...(props ?? {}),
+      sign: vi.fn().mockResolvedValue(undefined),
+      publish: vi.fn().mockResolvedValue(undefined),
+    }) as unknown as NDKEvent);
+  });
+
+  it('[2d-13] changed field updated, cleared field removed, unchanged fields preserved', async () => {
+    mockFetch(foundProfile({ name: 'Alice', about: 'bio', website: 'https://a.com', lud16: 'ln@a.com', nip05: 'alice@a.com' }));
+    const ndk = makeProfileNdk();
+    await publishProfile(ndk, { name: 'Bob', about: '' }); // change name, clear about
+    const ev = vi.mocked(NDKEvent).mock.results[0].value as { content: string };
+    const content = JSON.parse(ev.content) as Record<string, string>;
+    expect(content.name).toBe('Bob');       // updated
+    expect(content.about).toBeUndefined();  // cleared
+    expect(content.website).toBe('https://a.com'); // unchanged
+    expect(content.lud16).toBe('ln@a.com'); // unchanged
+    expect(content.nip05).toBe('alice@a.com'); // unchanged
+  });
+});
+
+describe('[2d-14] publishProfile: uncertain + JSON invalid = zero publishes', () => {
+  beforeEach(() => { vi.clearAllMocks(); });
+
+  it('[2d-14] uncertain: throws UncertainRelaysError, no publish', async () => {
+    mockFetch({ status: 'uncertain', responded: 2, total: 7 });
+    const ndk = makeProfileNdk();
+    await expect(publishProfile(ndk, { name: 'x' })).rejects.toThrow();
+    expect(vi.mocked(NDKEvent)).not.toHaveBeenCalled();
+  });
+
+  it('JSON invalid content: throws, no publish', async () => {
+    vi.mocked(fetchLatestEvent).mockResolvedValue({
+      status: 'found',
+      event: { content: 'not-json', tags: [], created_at: 1000 } as unknown as import('@nostr-dev-kit/ndk').NDKEvent,
+    });
+    const ndk = makeProfileNdk();
+    await expect(publishProfile(ndk, { name: 'x' })).rejects.toThrow();
+    expect(vi.mocked(NDKEvent)).not.toHaveBeenCalled();
+  });
+
+  it('JSON is an array (not object): throws, no publish', async () => {
+    vi.mocked(fetchLatestEvent).mockResolvedValue({
+      status: 'found',
+      event: { content: '["a","b"]', tags: [], created_at: 1000 } as unknown as import('@nostr-dev-kit/ndk').NDKEvent,
+    });
+    const ndk = makeProfileNdk();
+    await expect(publishProfile(ndk, { name: 'x' })).rejects.toThrow();
+    expect(vi.mocked(NDKEvent)).not.toHaveBeenCalled();
+  });
+});
+
+describe('[2d-15] publishProfile, not_found: without force vs with force', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(NDKEvent).mockImplementation((_ndk, props) => ({
+      ...(props ?? {}),
+      sign: vi.fn().mockResolvedValue(undefined),
+      publish: vi.fn().mockResolvedValue(undefined),
+    }) as unknown as NDKEvent);
+  });
+
+  it('[2d-15] not_found without force: throws ListNotFoundError, no publish', async () => {
+    mockFetch({ status: 'not_found', responded: 2, total: 3 });
+    const ndk = makeProfileNdk();
+    await expect(publishProfile(ndk, { name: 'x' })).rejects.toThrow();
+    expect(vi.mocked(NDKEvent)).not.toHaveBeenCalled();
+  });
+
+  it('not_found with force: publishes with empty existing content', async () => {
+    mockFetch({ status: 'not_found', responded: 2, total: 3 });
+    const ndk = makeProfileNdk();
+    await publishProfile(ndk, { name: 'NewUser' }, { force: true });
+    expect(vi.mocked(NDKEvent)).toHaveBeenCalled();
+    const ev = vi.mocked(NDKEvent).mock.results[0].value as { content: string; kind: number };
+    expect(ev.kind).toBe(0);
+    const content = JSON.parse(ev.content) as Record<string, string>;
+    expect(content.name).toBe('NewUser');
   });
 });

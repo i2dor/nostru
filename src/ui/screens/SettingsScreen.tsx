@@ -8,10 +8,12 @@ import { getSavedRelays, saveRelays, type RelayConfig } from '../../core/store/r
 import { setTheme, applyTheme, type Theme } from '../../core/store/theme';
 import { useBlocks, useMutes, useProfile } from '../feed/hooks';
 import { removeBlock } from '../../core/store/blocks';
-import { removeMute, getMutes } from '../../core/store/mutes';
-import { publishMuteList, publishRelayList } from '../../core/events/lists';
+import { addMute, removeMute } from '../../core/store/mutes';
+import { publishMuteList, publishRelayList, resetRelayList } from '../../core/events/lists';
+import { runListAction } from '../../core/events/listAction';
+import { useListActionConfirm } from '../context/ListActionContext';
 import { encodePubkey, truncateNpub } from '../../core/keys';
-import { getNewTabOverride, setNewTabOverride } from '../../core/store/settings';
+import { getNewTabOverride, setNewTabOverride, getWotEnabled, setWotEnabled } from '../../core/store/settings';
 import { getSpamFilterEnabled, setSpamFilterEnabled } from '../../core/store/spamFilter';
 
 interface RelayStatus {
@@ -195,15 +197,21 @@ export function SettingsScreen({ onOpenWallet, onOpenPermissions, onOpenHelp, na
   onWideLayoutChange: (v: boolean) => Promise<void>;
 }) {
   const { ndk } = useNDK();
+  const { session: settingsSession } = useAccount();
+  const selfPubkey = (settingsSession.status === 'unlocked' || settingsSession.status === 'locked') ? settingsSession.account.pubkey : null;
   const [relays, setRelays] = useState<RelayConfig[]>([]);
   const [relayStatuses, setRelayStatuses] = useState<Map<string, RelayStatus>>(new Map());
   const [newRelay, setNewRelay] = useState('');
   const [addError, setAddError] = useState('');
+  const [relayError, setRelayError] = useState('');
+  const [listError, setListError] = useState('');
+  const confirm = useListActionConfirm();
   const [theme, setThemeState] = useState<Theme>(
     () => document.documentElement.classList.contains('dark') ? 'dark' : 'light',
   );
   const [newTabOverrideState, setNewTabOverrideState] = useState(false);
   const [spamFilterState, setSpamFilterState] = useState(true);
+  const [wotEnabledState, setWotEnabledState] = useState(true);
   const blocks = useBlocks();
   const mutes = useMutes();
   const blockedPubkeys = Array.from(blocks);
@@ -213,6 +221,7 @@ export function SettingsScreen({ onOpenWallet, onOpenPermissions, onOpenHelp, na
     getSavedRelays().then(setRelays);
     getNewTabOverride().then(setNewTabOverrideState);
     getSpamFilterEnabled().then(setSpamFilterState);
+    getWotEnabled().then(setWotEnabledState);
   }, []);
 
   useEffect(() => {
@@ -233,10 +242,23 @@ export function SettingsScreen({ onOpenWallet, onOpenPermissions, onOpenHelp, na
     return () => clearInterval(id);
   }, [ndk, relays]);
 
+  const handlePublishRelayList = useCallback(async () => {
+    if (!ndk) return;
+    setRelayError('');
+    const current = await getSavedRelays();
+    try {
+      await resetRelayList(ndk, current);
+      setRelayError('Relay list published');
+    } catch (err) {
+      setRelayError(err instanceof Error ? err.message : 'Could not publish relay list');
+    }
+  }, [ndk]);
+
   const handleAdd = useCallback(async () => {
     const trimmed = newRelay.trim();
     if (!trimmed) return;
     setAddError('');
+    setRelayError('');
     try {
       new URL(trimmed);
     } catch {
@@ -251,46 +273,69 @@ export function SettingsScreen({ onOpenWallet, onOpenPermissions, onOpenHelp, na
       setAddError('Already in list');
       return;
     }
-    const updated = [...relays, { url: trimmed, read: true, write: true }];
+    const newRelayCfg: RelayConfig = { url: trimmed, read: true, write: true };
+    const updated = [...relays, newRelayCfg];
     setRelays(updated);
     setNewRelay('');
     await saveRelays(updated);
     if (ndk) {
       ndk.addExplicitRelay(trimmed, undefined, true);
-      publishRelayList(ndk, updated).catch(() => {});
+      publishRelayList(ndk, 'add', newRelayCfg).catch(() => {
+        setRelayError('Saved on this device, not published');
+      });
     }
   }, [newRelay, relays, ndk]);
 
   const handleRemove = useCallback(async (url: string) => {
+    setRelayError('');
     const updated = relays.filter(r => r.url !== url);
     setRelays(updated);
     await saveRelays(updated);
     if (ndk) {
       ndk.pool.removeRelay(normalizeUrl(url));
-      publishRelayList(ndk, updated).catch(() => {});
+      publishRelayList(ndk, 'remove', { url, read: false, write: false }).catch(() => {
+        setRelayError('Saved on this device, not published');
+      });
     }
   }, [relays, ndk]);
 
   const handleToggleRead = useCallback(async (url: string) => {
+    setRelayError('');
+    const target = relays.find(r => r.url === url);
+    if (!target) return;
     const updated = relays.map(r => r.url === url ? { ...r, read: !r.read } : r);
+    const newCfg = { ...target, read: !target.read };
     setRelays(updated);
     await saveRelays(updated);
-    if (ndk) publishRelayList(ndk, updated).catch(() => {});
+    if (ndk) {
+      publishRelayList(ndk, 'update', newCfg).catch(() => {
+        setRelayError('Saved on this device, not published');
+      });
+    }
   }, [relays, ndk]);
 
   const handleToggleWrite = useCallback(async (url: string) => {
+    setRelayError('');
+    const target = relays.find(r => r.url === url);
+    if (!target) return;
     const updated = relays.map(r => r.url === url ? { ...r, write: !r.write } : r);
+    const newCfg = { ...target, write: !target.write };
     setRelays(updated);
     await saveRelays(updated);
-    if (ndk) publishRelayList(ndk, updated).catch(() => {});
+    if (ndk) {
+      publishRelayList(ndk, 'update', newCfg).catch(() => {
+        setRelayError('Saved on this device, not published');
+      });
+    }
   }, [relays, ndk]);
 
   const handleReset = useCallback(async () => {
+    setRelayError('');
     const defaults = DEFAULT_RELAYS.map(url => ({ url, read: true, write: true }));
     if (ndk) {
       ndk.pool.relays.forEach((_, url) => ndk.pool.removeRelay(url));
       for (const { url } of defaults) ndk.addExplicitRelay(url, undefined, true);
-      publishRelayList(ndk, defaults).catch(() => {});
+      resetRelayList(ndk, defaults).catch(() => setRelayError('Saved on this device, not published'));
     }
     setRelays(defaults);
     await saveRelays(defaults);
@@ -308,16 +353,20 @@ export function SettingsScreen({ onOpenWallet, onOpenPermissions, onOpenHelp, na
   }, [handleAdd]);
 
   const handleUnblock = useCallback(async (pubkey: string) => {
-    await removeBlock(pubkey);
-  }, []);
+    if (!selfPubkey) return;
+    await removeBlock(selfPubkey, pubkey);
+  }, [selfPubkey]);
 
   const handleUnmute = useCallback(async (pubkey: string) => {
-    await removeMute(pubkey);
-    if (ndk) {
-      const remaining = await getMutes();
-      publishMuteList(ndk, remaining).catch(() => {});
-    }
-  }, [ndk]);
+    if (!selfPubkey) return;
+    await removeMute(selfPubkey, pubkey);
+    if (ndk) await runListAction({
+      publish: (force) => publishMuteList(ndk, 'remove', pubkey, force ? { force } : undefined),
+      confirm,
+      revert: () => { void addMute(selfPubkey, pubkey); },
+      onError: setListError,
+    });
+  }, [ndk, selfPubkey, confirm]);
 
   const handleNewTabOverrideChange = useCallback(async (v: boolean) => {
     setNewTabOverrideState(v);
@@ -329,8 +378,13 @@ export function SettingsScreen({ onOpenWallet, onOpenPermissions, onOpenHelp, na
     await setSpamFilterEnabled(v);
   }, []);
 
+  const handleWotEnabledChange = useCallback(async (v: boolean) => {
+    setWotEnabledState(v);
+    await setWotEnabled(v);
+  }, []);
+
   return (
-    <div className="flex-1 overflow-y-auto">
+    <div className="h-full overflow-y-auto">
       <AccountSecuritySection />
       <section className="px-4 py-4 border-b border-zinc-100 dark:border-zinc-800">
         <h2 className="text-xs font-semibold text-zinc-400 uppercase tracking-wide mb-3">Appearance</h2>
@@ -368,6 +422,18 @@ export function SettingsScreen({ onOpenWallet, onOpenPermissions, onOpenHelp, na
 
       <section className="px-4 py-4 border-b border-zinc-100 dark:border-zinc-800">
         <h2 className="text-xs font-semibold text-zinc-400 uppercase tracking-wide mb-3">Feed</h2>
+        <button
+          onClick={() => void handleWotEnabledChange(!wotEnabledState)}
+          className="flex items-center justify-between w-full py-2"
+        >
+          <div>
+            <span className="text-sm">Web of trust filter</span>
+            <p className="text-xs text-zinc-400 mt-0.5">Shows people you follow, the people they follow, and one circle further</p>
+          </div>
+          <span className={`w-8 h-4 rounded-full transition-colors relative shrink-0 ml-4 ${wotEnabledState ? 'bg-accent' : 'bg-zinc-300 dark:bg-zinc-600'}`}>
+            <span className={`absolute top-0.5 w-3 h-3 rounded-full bg-white shadow transition-transform ${wotEnabledState ? 'translate-x-4' : 'translate-x-0.5'}`} />
+          </span>
+        </button>
         <button
           onClick={() => void handleSpamFilterChange(!spamFilterState)}
           className="flex items-center justify-between w-full py-2"
@@ -434,6 +500,18 @@ export function SettingsScreen({ onOpenWallet, onOpenPermissions, onOpenHelp, na
           </button>
         </div>
         {addError && <p className="text-xs text-red-500 mt-1">{addError}</p>}
+        {relayError && (
+          <div className="mt-1 flex items-center gap-2">
+            <p className="text-xs text-amber-600 dark:text-amber-400">{relayError}</p>
+            <button
+              type="button"
+              onClick={() => void handlePublishRelayList()}
+              className="text-xs text-purple-600 underline dark:text-purple-400"
+            >
+              Publish relay list
+            </button>
+          </div>
+        )}
       </section>
 
       <section className="px-4 py-4 border-b border-zinc-100 dark:border-zinc-800">
@@ -504,6 +582,7 @@ export function SettingsScreen({ onOpenWallet, onOpenPermissions, onOpenHelp, na
           </ul>
         </section>
       )}
+      {listError && <p className="px-4 py-1 text-xs text-red-500">{listError}</p>}
       <p className="px-4 py-4 text-[10px] text-zinc-300 dark:text-zinc-700">
         v{chrome.runtime.getManifest().version}
       </p>

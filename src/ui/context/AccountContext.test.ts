@@ -1,5 +1,77 @@
-import { describe, it, expect } from 'vitest';
-import { accountReducer } from './AccountContext';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+
+vi.mock('../../core/store', async (importOriginal) => {
+  const orig = await importOriginal<typeof import('../../core/store')>();
+  return {
+    ...orig,
+    removeAccount: vi.fn(async () => ({ accounts: [], activeId: null })),
+    deleteAccountName: vi.fn(async () => {}),
+    loadAccounts: vi.fn(async () => ({ accounts: [], activeId: null })),
+  };
+});
+
+import { accountReducer, deleteAccountEffects } from './AccountContext';
+import { removeAccount, deleteAccountName } from '../../core/store';
+
+const sessionRemoveMock = vi.fn(async () => {});
+const localRemoveMock = vi.fn(async () => {});
+vi.stubGlobal('chrome', {
+  storage: {
+    session: { remove: sessionRemoveMock },
+    local: { remove: localRemoveMock },
+  },
+});
+
+describe('[2d-08] deleteAccountEffects ordering', () => {
+  const PUB = 'ab'.repeat(32);
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('[2d-08] session cleared first (before removeAccount)', async () => {
+    const callOrder: string[] = [];
+    sessionRemoveMock.mockImplementation(async () => { callOrder.push('session'); });
+    vi.mocked(removeAccount).mockImplementation(async () => { callOrder.push('removeAccount'); return { accounts: [], activeId: null }; });
+    vi.mocked(deleteAccountName).mockImplementation(async () => { callOrder.push('deleteAccountName'); });
+    localRemoveMock.mockImplementation(async () => { callOrder.push('local'); });
+
+    await deleteAccountEffects(PUB, true);
+
+    expect(callOrder[0]).toBe('session');
+    expect(callOrder[1]).toBe('removeAccount');
+    expect(callOrder[2]).toBe('deleteAccountName');
+    expect(callOrder[3]).toBe('local');
+  });
+
+  it('[2d-08] account data removed: removeAccount and deleteAccountName called with pubkey', async () => {
+    await deleteAccountEffects(PUB, true);
+    expect(vi.mocked(removeAccount)).toHaveBeenCalledWith(PUB);
+    expect(vi.mocked(deleteAccountName)).toHaveBeenCalledWith(PUB);
+  });
+
+  it('[2d-08] nostru:paykey and identityIndex keys are NOT in removed local keys', async () => {
+    await deleteAccountEffects(PUB, true);
+    const calls = localRemoveMock.mock.calls as unknown as [string[]][];
+    const removedKeys = calls[0][0];
+    expect(removedKeys.some(k => k.startsWith('nostru:paykey'))).toBe(false);
+    expect(removedKeys.some(k => k.startsWith('identityIndex'))).toBe(false);
+  });
+
+  it('[2d-08] per-account keys ARE removed: mutes, blocks, bookmarks', async () => {
+    await deleteAccountEffects(PUB, true);
+    const calls = localRemoveMock.mock.calls as unknown as [string[]][];
+    const removedKeys = calls[0][0];
+    expect(removedKeys).toContain(`mutes:${PUB}`);
+    expect(removedKeys).toContain(`blocks:${PUB}`);
+    expect(removedKeys).toContain(`bookmarks:${PUB}`);
+  });
+
+  it('[2d-08] session not cleared when isActive=false', async () => {
+    await deleteAccountEffects(PUB, false);
+    expect(sessionRemoveMock).not.toHaveBeenCalled();
+  });
+});
 
 const MOCK_PRIVKEY = new Uint8Array(32).fill(1);
 
@@ -83,9 +155,7 @@ describe('accountReducer', () => {
   });
 
   // C: deleteAccount on active account -> STORE_UPDATED with that account removed
-  // The reducer reacts by locking (new active is undefined or different account).
   it('STORE_UPDATED with removed active account -> locks on first remaining account', () => {
-    // Simulate store after deleteAccount(ACCOUNT_A): only ACCOUNT_B remains, activeId = ACCOUNT_B
     const store = { accounts: [ACCOUNT_B], activeId: ACCOUNT_B.pubkey };
     const next = accountReducer(UNLOCKED_A, { type: 'STORE_UPDATED', store });
     expect(next.status).toBe('locked');

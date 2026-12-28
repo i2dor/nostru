@@ -22,10 +22,14 @@ import { zapInvoiceFromEvent, type NDKEvent } from '@nostr-dev-kit/ndk';
 import { useNDK } from '../../core/ndk';
 import { useProfile, useFollows, useFeed, useNip05, useBlocks, useMutes } from '../feed/hooks';
 import { addBlock, removeBlock } from '../../core/store/blocks';
-import { addMute, removeMute, getMutes } from '../../core/store/mutes';
-import { publishMuteList, fetchNip51List } from '../../core/events/lists';
+import { addMute, removeMute } from '../../core/store/mutes';
+import { publishMuteList, fetchNip51List, UncertainRelaysError } from '../../core/events/lists';
 import { follow, unfollow } from '../../core/events/follows';
 import { publishProfile } from '../../core/events/publish';
+import { fetchLatestEvent } from '../../core/events/fetch';
+import { runListAction } from '../../core/events/listAction';
+import { UncertainRelaysNotice } from '../components/ListNotFoundConfirm';
+import { useListActionConfirm } from '../context/ListActionContext';
 import { NoteCard } from '../components/NoteCard';
 import { ZapModal } from '../components/ZapModal';
 import { nip19 } from 'nostr-tools';
@@ -364,7 +368,13 @@ export function ProfileView({ pubkey }: { pubkey: string }) {
   const [muteBusy, setMuteBusy] = useState(false);
   const [pinnedEvents, setPinnedEvents] = useState<NDKEvent[]>([]);
   const [editing, setEditing] = useState(false);
+  const [editLoading, setEditLoading] = useState(false);
+  const [editUncertain, setEditUncertain] = useState<{ responded: number; total: number } | null>(null);
+  const [profileIsNew, setProfileIsNew] = useState(false);
+  const [baseEditState, setBaseEditState] = useState<EditState | null>(null);
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
+  const [profileError, setProfileError] = useState('');
   const [zapOpen, setZapOpen] = useState(false);
   const [customSpAddress, setCustomSpAddressState] = useState<string | null>(null);
   const [nip352Address, setNip352Address] = useState<string | null>(null);
@@ -392,44 +402,90 @@ export function ProfileView({ pubkey }: { pubkey: string }) {
   ];
 
   useEffect(() => {
-    if (followList !== null) setIsFollowing(followList.includes(pubkey));
-  }, [followList, pubkey]);
+    if (followList.list !== null) setIsFollowing(followList.list.includes(pubkey));
+  }, [followList.list, pubkey]);
 
-  const startEdit = useCallback(() => {
-    setEditState({
-      name: profile?.name ?? '',
-      displayName: profile?.displayName ?? '',
-      about: profile?.about ?? '',
-      website: profile?.website ?? '',
-      lud16: profile?.lud16 ?? '',
-      picture: profile?.picture ?? '',
-      banner: profile?.banner ?? '',
-      nip05: profile?.nip05 ?? '',
-    });
-    setEditing(true);
-  }, [profile]);
+  const confirm = useListActionConfirm();
+
+  const startEdit = useCallback(async () => {
+    if (!ndk) return;
+    setEditLoading(true);
+    setEditUncertain(null);
+    setSaveError('');
+    setProfileError('');
+    try {
+      const result = await fetchLatestEvent(ndk, { kinds: [0], authors: [pubkey] });
+      if (result.status === 'uncertain') {
+        setEditUncertain({ responded: result.responded, total: result.total });
+        return;
+      }
+      if (result.status === 'not_found') {
+        const { ListNotFoundError } = await import('../../core/events/lists');
+        const confirmed = await confirm(new ListNotFoundError(0, result.responded, result.total));
+        if (!confirmed) return;
+        const empty: EditState = { name: '', displayName: '', about: '', website: '', lud16: '', picture: '', banner: '', nip05: '' };
+        setBaseEditState(empty);
+        setEditState(empty);
+        setProfileIsNew(true);
+        setEditing(true);
+        return;
+      }
+      let parsed: Record<string, unknown> | null = null;
+      try { parsed = JSON.parse(result.event.content) as Record<string, unknown>; } catch { /* fall through */ }
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        setSaveError('Profile data is corrupted. Cannot edit.');
+        return;
+      }
+      const str = (k: string) => typeof parsed![k] === 'string' ? (parsed![k] as string) : '';
+      const initial: EditState = {
+        name: str('name'),
+        displayName: str('display_name'),
+        about: str('about'),
+        website: str('website'),
+        lud16: str('lud16'),
+        picture: str('picture'),
+        banner: str('banner'),
+        nip05: str('nip05'),
+      };
+      setBaseEditState(initial);
+      setEditState(initial);
+      setProfileIsNew(false);
+      setEditing(true);
+    } finally {
+      setEditLoading(false);
+    }
+  }, [ndk, pubkey, confirm]);
 
   const handleSave = useCallback(async () => {
     if (!ndk || saving) return;
     setSaving(true);
+    setSaveError('');
     try {
+      // Only send fields that changed; '' only for fields that had a value and were cleared
       const meta: Record<string, string> = {};
-      if (editState.name) meta.name = editState.name;
-      if (editState.displayName) meta.display_name = editState.displayName;
-      if (editState.about) meta.about = editState.about;
-      if (editState.website) meta.website = editState.website;
-      if (editState.lud16) meta.lud16 = editState.lud16;
-      if (editState.picture) meta.picture = editState.picture;
-      if (editState.banner) meta.banner = editState.banner;
-      if (editState.nip05) meta.nip05 = editState.nip05;
-      await publishProfile(ndk, meta);
+      const FIELD_MAP: [keyof EditState, string][] = [
+        ['name', 'name'], ['displayName', 'display_name'], ['about', 'about'],
+        ['website', 'website'], ['lud16', 'lud16'], ['picture', 'picture'],
+        ['banner', 'banner'], ['nip05', 'nip05'],
+      ];
+      for (const [stateKey, nostrKey] of FIELD_MAP) {
+        const cur = editState[stateKey];
+        const base = baseEditState?.[stateKey] ?? '';
+        if (cur !== base) meta[nostrKey] = cur;
+      }
+      if (Object.keys(meta).length > 0) await publishProfile(ndk, meta, { force: profileIsNew });
+      setProfileIsNew(false);
       setEditing(false);
-    } catch {
-      // keep editing open on failure
+    } catch (err) {
+      if (err instanceof UncertainRelaysError) {
+        setSaveError(`Not enough relays answered (${err.responded}/${err.total}). Nothing was published.`);
+      } else {
+        setSaveError('Could not save profile');
+      }
     } finally {
       setSaving(false);
     }
-  }, [ndk, saving, editState]);
+  }, [ndk, saving, editState, baseEditState, profileIsNew]);
 
   useEffect(() => {
     if (!ndk) return;
@@ -438,20 +494,31 @@ export function ProfileView({ pubkey }: { pubkey: string }) {
       if (cancelled || ids.length === 0) return;
       const evSet = await ndk.fetchEvents({ ids });
       if (!cancelled) setPinnedEvents(Array.from(evSet));
-    });
+    }).catch(() => {});
     return () => { cancelled = true; };
   }, [ndk, pubkey]);
 
   const handleMuteToggle = async () => {
-    if (muteBusy) return;
+    if (muteBusy || !selfPubkey) return;
     setMuteBusy(true);
+    setProfileError('');
     try {
       if (isMuted) {
-        await removeMute(pubkey);
-        if (ndk) publishMuteList(ndk, await getMutes()).catch(() => { /* silent */ });
+        await removeMute(selfPubkey, pubkey);
+        if (ndk) await runListAction({
+          publish: (force) => publishMuteList(ndk, 'remove', pubkey, force ? { force } : undefined),
+          confirm,
+          revert: () => { void addMute(selfPubkey, pubkey); },
+          onError: setProfileError,
+        });
       } else {
-        await addMute(pubkey);
-        if (ndk) publishMuteList(ndk, await getMutes()).catch(() => { /* silent */ });
+        await addMute(selfPubkey, pubkey);
+        if (ndk) await runListAction({
+          publish: (force) => publishMuteList(ndk, 'add', pubkey, force ? { force } : undefined),
+          confirm,
+          revert: () => { void removeMute(selfPubkey, pubkey); },
+          onError: setProfileError,
+        });
       }
     } finally {
       setMuteBusy(false);
@@ -459,32 +526,43 @@ export function ProfileView({ pubkey }: { pubkey: string }) {
   };
 
   const handleBlockToggle = async () => {
-    if (blockBusy) return;
+    if (blockBusy || !selfPubkey) return;
     setBlockBusy(true);
     try {
-      if (isBlocked) await removeBlock(pubkey);
-      else await addBlock(pubkey);
+      if (isBlocked) await removeBlock(selfPubkey, pubkey);
+      else await addBlock(selfPubkey, pubkey);
     } finally {
       setBlockBusy(false);
     }
   };
 
   const handleFollowToggle = async () => {
-    if (!ndk || followList === null || isFollowing === null || followBusy) return;
+    if (!ndk || isFollowing === null || followBusy) return;
     const optimistic = !isFollowing;
     setIsFollowing(optimistic);
     setFollowBusy(true);
     try {
-      if (optimistic) await follow(ndk, pubkey, followList);
-      else await unfollow(ndk, pubkey, followList);
-    } catch {
-      setIsFollowing(!optimistic);
+      if (optimistic) {
+        await runListAction({
+          publish: (force) => follow(ndk, pubkey, force ? { force } : undefined),
+          confirm,
+          revert: () => setIsFollowing(false),
+          onError: (msg) => { setIsFollowing(false); setProfileError(msg); },
+        });
+      } else {
+        try {
+          await unfollow(ndk, pubkey);
+        } catch {
+          setIsFollowing(true);
+          setProfileError('Could not update follow list');
+        }
+      }
     } finally {
       setFollowBusy(false);
     }
   };
 
-  const profileFollows = useFollows(pubkey);
+  const { list: profileFollows } = useFollows(pubkey);
   const followerFeed = useFeed({ kinds: [3], '#p': [pubkey], limit: 1000 }, !!ndk);
   const followerCount = useMemo(
     () => new Set(followerFeed.events.map(e => e.pubkey)).size,
@@ -573,6 +651,15 @@ export function ProfileView({ pubkey }: { pubkey: string }) {
                   >
                     {isFollowing ? 'Following' : 'Follow'}
                   </button>
+                  {followList.uncertain && (
+                    <button
+                      onClick={followList.retry}
+                      title="Retry loading follow list"
+                      className="px-3 py-1.5 text-xs font-medium rounded-full border border-zinc-300 dark:border-zinc-600 text-zinc-500 hover:text-accent hover:border-accent transition-colors"
+                    >
+                      Retry
+                    </button>
+                  )}
                   <button
                     onClick={() => void handleMuteToggle()}
                     disabled={muteBusy}
@@ -603,13 +690,25 @@ export function ProfileView({ pubkey }: { pubkey: string }) {
               )}
               {isSelf && !editing && (
                 <button
-                  onClick={startEdit}
-                  className="flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-full border border-zinc-300 dark:border-zinc-600 text-zinc-600 dark:text-zinc-400 hover:border-accent hover:text-accent transition-colors"
+                  onClick={() => void startEdit()}
+                  disabled={editLoading}
+                  className="flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-full border border-zinc-300 dark:border-zinc-600 text-zinc-600 dark:text-zinc-400 hover:border-accent hover:text-accent transition-colors disabled:opacity-50"
                 >
-                  <IconPencil size={12} /> Edit
+                  {editLoading
+                    ? <span className="w-3 h-3 border-2 border-zinc-400/30 border-t-zinc-400 rounded-full animate-spin" />
+                    : <IconPencil size={12} />
+                  }
+                  Edit
                 </button>
               )}
             </div>
+            {editUncertain && !editing && (
+              <div className="mt-2 flex items-center gap-2">
+                <UncertainRelaysNotice responded={editUncertain.responded} total={editUncertain.total} />
+                <button type="button" onClick={() => void startEdit()} className="text-xs text-purple-600 underline dark:text-purple-400">Retry</button>
+              </div>
+            )}
+            {profileError && <p className="text-xs text-red-500 mt-1">{profileError}</p>}
           </div>
 
           {editing ? (
@@ -657,6 +756,7 @@ export function ProfileView({ pubkey }: { pubkey: string }) {
                   <IconX size={12} /> Cancel
                 </button>
               </div>
+              {saveError && <p className="text-xs text-red-500 mt-1">{saveError}</p>}
             </div>
           ) : (
             <div>

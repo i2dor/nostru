@@ -1,6 +1,6 @@
 import type NDK from '@nostr-dev-kit/ndk';
 import { NDKEvent, NDKRelaySet } from '@nostr-dev-kit/ndk';
-import { nip59, getPublicKey, type NostrEvent } from 'nostr-tools';
+import { nip44, nip59, getPublicKey, verifyEvent, getEventHash, type NostrEvent } from 'nostr-tools';
 import { hexToBytes } from '@noble/hashes/utils.js';
 import { DEFAULT_RELAYS } from '../ndk/config';
 import type { DecryptedMessage } from './types';
@@ -34,11 +34,37 @@ export function decryptNip17GiftWrap(
 ): DecryptedMessage | null {
   try {
     const privkey = hexToBytes(privkeyHex);
-    const rumor = nip59.unwrapEvent(wrap, privkey) as NostrEvent & { id: string; pubkey: string };
+
+    // Step 1: Decrypt gift wrap to get seal JSON
+    const sealConvKey = nip44.getConversationKey(privkey, wrap.pubkey);
+    const sealJson = nip44.decrypt(wrap.content, sealConvKey);
+    const seal = JSON.parse(sealJson) as NostrEvent;
+
+    // Step 2: Seal must be kind 13
+    if (seal.kind !== 13) return null;
+
+    // Step 3: Verify seal signature
+    if (!verifyEvent(seal)) return null;
+
+    // Step 4: Decrypt seal to get rumor JSON
+    const rumorConvKey = nip44.getConversationKey(privkey, seal.pubkey);
+    const rumorJson = nip44.decrypt(seal.content, rumorConvKey);
+    const rumor = JSON.parse(rumorJson) as NostrEvent;
+
+    // Step 5: Rumor pubkey must match seal pubkey (sender authenticity)
+    if (rumor.pubkey !== seal.pubkey) return null;
+
+    // Step 6: Verify rumor id (integrity check)
+    // Missing id is accepted (calculate it); a present but wrong id is rejected.
+    if (rumor.id && getEventHash(rumor) !== rumor.id) return null;
+    const rumorId = rumor.id || getEventHash(rumor); // '' is treated as missing
+
+    // Step 7: Only accept kind 14 DM rumors
     if (rumor.kind !== 14) return null;
+
     const to = rumor.tags.find(t => t[0] === 'p')?.[1] ?? myPubkey;
     return {
-      id: rumor.id,
+      id: rumorId,
       from: rumor.pubkey,
       to,
       content: rumor.content,

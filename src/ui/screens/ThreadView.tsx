@@ -97,7 +97,7 @@ export function ThreadView({ event }: { event: NDKEvent }) {
   }, [ndk, replyContent, busy, event]);
 
   return (
-    <div className="flex-1 overflow-y-auto">
+    <div className="h-full overflow-y-auto">
       {!!parentIdsKey && chainLoading && (
         <div className="flex justify-center py-4">
           <div className="w-4 h-4 rounded-full border-2 border-accent border-t-transparent animate-spin" />

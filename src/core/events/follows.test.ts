@@ -1,23 +1,105 @@
-import { describe, it, expect } from 'vitest';
-import { addToFollows, removeFromFollows } from './follows';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import type { FetchResult } from './fetch';
+import { NDKEvent } from '@nostr-dev-kit/ndk';
+import type NDK from '@nostr-dev-kit/ndk';
 
-describe('addToFollows', () => {
-  it('appends a new pubkey', () => {
-    expect(addToFollows(['a', 'b'], 'c')).toEqual(['a', 'b', 'c']);
+vi.mock('@nostr-dev-kit/ndk');
+vi.mock('./fetch', () => ({ fetchLatestEvent: vi.fn(), recordPublished: vi.fn() }));
+
+import { fetchLatestEvent } from './fetch';
+import { follow } from './follows';
+
+const SELF = 'self'.padEnd(64, '0');
+const TARGET_A = 'aaaa'.padEnd(64, '0');
+const TARGET_B = 'bbbb'.padEnd(64, '0');
+
+function makeNdk(fetchResult: FetchResult): NDK {
+  const mockSigner = { user: vi.fn().mockResolvedValue({ pubkey: SELF }) };
+  vi.mocked(fetchLatestEvent).mockResolvedValue(fetchResult);
+  vi.mocked(NDKEvent).mockImplementation((_ndk, props) => ({
+    ...(props ?? {}),
+    sign: vi.fn().mockResolvedValue(undefined),
+    publish: vi.fn().mockResolvedValue(undefined),
+  }) as unknown as NDKEvent);
+  return { signer: mockSigner } as unknown as NDK;
+}
+
+function foundWith(tags: string[][]): FetchResult {
+  return {
+    status: 'found',
+    event: { tags, content: '', created_at: 1000 } as unknown as NDKEvent,
+  };
+}
+
+describe('follow - petname and relay hint preserved (correction 1)', () => {
+  beforeEach(() => { vi.clearAllMocks(); });
+
+  it('[petname+relay preserved] follow adds new pubkey without touching existing petname/relay', async () => {
+    // Existing: p-tag with petname at pos 2 and relay hint at pos 3
+    const existing = [
+      ['p', TARGET_A, 'wss://hint.relay', 'Alice'],  // petname + relay preserved
+      ['e', 'some-event'],
+    ];
+    const ndk = makeNdk(foundWith(existing));
+
+    await follow(ndk, TARGET_B);
+
+    const ev = vi.mocked(NDKEvent).mock.results[0].value as { tags: string[][] };
+    // Original p-tag with petname MUST still be there verbatim
+    expect(ev.tags).toContainEqual(['p', TARGET_A, 'wss://hint.relay', 'Alice']);
+    // e-tag preserved
+    expect(ev.tags).toContainEqual(['e', 'some-event']);
+    // New follow added
+    expect(ev.tags.some(t => t[0] === 'p' && t[1] === TARGET_B)).toBe(true);
   });
 
-  it('returns the same array reference when already following', () => {
-    const list = ['a', 'b'];
-    expect(addToFollows(list, 'a')).toBe(list);
+  it('[petname+relay preserved] no-op when already following', async () => {
+    const existing = [['p', TARGET_A, '', 'Alice']];
+    const ndk = makeNdk(foundWith(existing));
+
+    await follow(ndk, TARGET_A);
+
+    // No new event published since already following
+    expect(vi.mocked(NDKEvent).mock.results).toHaveLength(0);
   });
 });
 
-describe('removeFromFollows', () => {
-  it('removes the target pubkey', () => {
-    expect(removeFromFollows(['a', 'b', 'c'], 'b')).toEqual(['a', 'c']);
-  });
+describe('follow - two simultaneous follows serialized (correction 2)', () => {
+  beforeEach(() => { vi.clearAllMocks(); });
 
-  it('returns unchanged list when target is not present', () => {
-    expect(removeFromFollows(['a', 'b'], 'z')).toEqual(['a', 'b']);
+  it('[two simultaneous follows] second follow sees result of first', async () => {
+    // First fetch returns empty list; second fetch (inside serial queue) should see updated list
+    let callCount = 0;
+    vi.mocked(fetchLatestEvent).mockImplementation(async () => {
+      callCount++;
+      if (callCount === 1) return { status: 'not_found', responded: 0, total: 1 };
+      // Second call sees what first published (simulate updated relay state)
+      return foundWith([['p', TARGET_A]]);
+    });
+    vi.mocked(NDKEvent).mockImplementation((_ndk, props) => ({
+      ...(props ?? {}),
+      sign: vi.fn().mockResolvedValue(undefined),
+      publish: vi.fn().mockResolvedValue(undefined),
+    }) as unknown as NDKEvent);
+
+    const mockSigner = { user: vi.fn().mockResolvedValue({ pubkey: SELF }) };
+    const ndk = { signer: mockSigner } as unknown as NDK;
+
+    // Fire both simultaneously
+    await Promise.all([
+      follow(ndk, TARGET_A, { force: true }),
+      follow(ndk, TARGET_B, { force: true }),
+    ]);
+
+    // Two publishes should have happened (one per follow, serialized)
+    expect(vi.mocked(NDKEvent).mock.results).toHaveLength(2);
+
+    // First published: just TARGET_A (from empty list)
+    const first = vi.mocked(NDKEvent).mock.results[0].value as { tags: string[][] };
+    expect(first.tags.some(t => t[0] === 'p' && t[1] === TARGET_A)).toBe(true);
+
+    // Second published: sees updated list from relay, adds TARGET_B
+    const second = vi.mocked(NDKEvent).mock.results[1].value as { tags: string[][] };
+    expect(second.tags.some(t => t[0] === 'p' && t[1] === TARGET_B)).toBe(true);
   });
 });

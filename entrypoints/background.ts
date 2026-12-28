@@ -3,6 +3,7 @@ import { getPermission } from '../src/core/store/permissions';
 import type { NIP07Method, ApprovalResult, PendingApproval, BridgeNip07Request } from '../src/core/nip07/types';
 import { resolveScanKeys, type PaymentMode } from '../src/core/sp/scanKeys';
 import { sessionKeyForActive, requireConsistentSession } from '../src/core/keys/session';
+import { runMigrationIfNeeded } from '../src/core/store/migration';
 
 interface SpRequest {
   type: 'sp:identify' | 'sp:scan' | 'sp:scan_tx' | 'sp:scan_esplora' | 'sp:sweep';
@@ -29,17 +30,14 @@ const pendingApprovals = new Map<string, {
 
 const ALARM_NAME = 'notif-poll';
 const POLL_INTERVAL_MINUTES = 5;
-const LAST_SEEN_KEY = 'notif_last_seen';
 const ACCOUNTS_KEY = 'nostru:accounts';
 const RELAYS_KEY = 'relays';
-const BLOCKS_KEY = 'blocks';
 const ICON_URL = chrome.runtime.getURL('icon/48.png');
 
 const DEFAULT_RELAY_URLS = [
   'wss://relay.damus.io',
   'wss://nos.lol',
   'wss://relay.primal.net',
-  'wss://relay.nostr.band',
   'wss://nostr.mom',
   'wss://offchain.pub',
   'wss://relay.getalby.com',
@@ -87,18 +85,20 @@ async function getSavedRelays(): Promise<string[]> {
   return raw as string[];
 }
 
-async function getBlockedPubkeys(): Promise<Set<string>> {
-  const result = await chrome.storage.local.get(BLOCKS_KEY);
-  return new Set((result[BLOCKS_KEY] as string[] | undefined) ?? []);
+async function getBlockedPubkeys(activePubkey: string): Promise<Set<string>> {
+  const k = `blocks:${activePubkey}`;
+  const result = await chrome.storage.local.get(k);
+  return new Set((result[k] as string[] | undefined) ?? []);
 }
 
-async function getLastSeen(): Promise<number> {
-  const result = await chrome.storage.local.get(LAST_SEEN_KEY);
-  return (result[LAST_SEEN_KEY] as number | undefined) ?? 0;
+async function getLastSeen(activePubkey: string): Promise<number> {
+  const k = `notif_last_seen:${activePubkey}`;
+  const result = await chrome.storage.local.get(k);
+  return (result[k] as number | undefined) ?? 0;
 }
 
-async function setLastSeen(ts: number): Promise<void> {
-  await chrome.storage.local.set({ [LAST_SEEN_KEY]: ts });
+async function setLastSeen(activePubkey: string, ts: number): Promise<void> {
+  await chrome.storage.local.set({ [`notif_last_seen:${activePubkey}`]: ts });
 }
 
 function notifTitle(kind: number): string {
@@ -175,15 +175,18 @@ async function checkNotifications(): Promise<void> {
   }, 4000);
 
   try {
-    let since = await getLastSeen();
+    // Run migration before reading per-account keys so they exist for this session.
+    await runMigrationIfNeeded(pubkey);
+
+    let since = await getLastSeen(pubkey);
     if (since === 0) {
       // First run: only surface the past hour to avoid a notification flood
       since = Math.floor(Date.now() / 1000) - 3600;
-      await setLastSeen(since);
+      await setLastSeen(pubkey, since);
       // Don't return - still fetch from `since` so first-run notifications work
     }
 
-    const [relays, blocked] = await Promise.all([getSavedRelays(), getBlockedPubkeys()]);
+    const [relays, blocked] = await Promise.all([getSavedRelays(), getBlockedPubkeys(pubkey)]);
     const collected: NostrEvent[] = [];
 
     await Promise.all(
@@ -211,7 +214,7 @@ async function checkNotifications(): Promise<void> {
 
     if (fresh.length > 0) {
       const maxTs = Math.max(...fresh.map(ev => ev.created_at));
-      await setLastSeen(maxTs);
+      await setLastSeen(pubkey, maxTs);
     }
   } finally {
     clearInterval(keepalive);

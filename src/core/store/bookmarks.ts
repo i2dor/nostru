@@ -1,18 +1,23 @@
-const KEY = 'bookmarks';
-
-export async function getBookmarks(): Promise<string[]> {
-  const result = await chrome.storage.local.get(KEY);
-  return (result[KEY] as string[] | undefined) ?? [];
+function key(pubkey: string): string {
+  return `bookmarks:${pubkey}`;
 }
 
-export async function addBookmark(eventId: string): Promise<void> {
-  const list = await getBookmarks();
+export async function getBookmarks(pubkey: string): Promise<string[]> {
+  const k = key(pubkey);
+  const result = await chrome.storage.local.get(k);
+  return (result[k] as string[] | undefined) ?? [];
+}
+
+export async function addBookmark(activePubkey: string, eventId: string): Promise<void> {
+  const list = await getBookmarks(activePubkey);
+  const k = key(activePubkey);
   if (!list.includes(eventId)) {
-    await chrome.storage.local.set({ [KEY]: [...list, eventId] });
+    await chrome.storage.local.set({ [k]: [...list, eventId] });
   }
 }
 
-export async function removeBookmark(eventId: string): Promise<void> {
-  const list = await getBookmarks();
-  await chrome.storage.local.set({ [KEY]: list.filter(id => id !== eventId) });
+export async function removeBookmark(activePubkey: string, eventId: string): Promise<void> {
+  const list = await getBookmarks(activePubkey);
+  const k = key(activePubkey);
+  await chrome.storage.local.set({ [k]: list.filter(id => id !== eventId) });
 }

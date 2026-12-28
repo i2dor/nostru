@@ -127,6 +127,8 @@ export class NwcClient {
   }
 
   disconnect(): void {
-    // NDK doesn't expose a public disconnect; relays will timeout naturally
+    for (const relay of this.ndk.pool.relays.values()) {
+      relay.disconnect();
+    }
   }
 }

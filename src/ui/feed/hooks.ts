@@ -1,11 +1,20 @@
-import NDK, { NDKSubscriptionCacheUsage, type NDKEvent, type NDKFilter, type NDKUserProfile } from '@nostr-dev-kit/ndk';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { NDKSubscriptionCacheUsage, type NDKEvent, type NDKFilter, type NDKUserProfile } from '@nostr-dev-kit/ndk';
+import { useEffect, useMemo, useState } from 'react';
 import { useNDK } from '../../core/ndk';
 import { verifyNip05 } from '../../core/events/nip05';
+import { fetchLatestEvent, onPublished } from '../../core/events/fetch';
+import { collect, type CollectUpdate } from '../../core/events/collect';
+import {
+  cleanPubkeys, collectFollowLists, computeWot, isWotDefinitive,
+  thirdCircleSources,
+} from '../../core/feed/wot';
+import { getWotCache, saveWotCache, isWotStale, hashFollows, WOT_VERSION } from '../../core/store/wot';
 import { getBlocks } from '../../core/store/blocks';
 import { getMutes } from '../../core/store/mutes';
 import { getPins } from '../../core/store/pins';
 import { getBookmarks } from '../../core/store/bookmarks';
+import { getSavedRelays } from '../../core/store/relays';
+import { useAccount } from '../context/AccountContext';
 
 export function useFeed(
   filter: NDKFilter,
@@ -15,10 +24,6 @@ export function useFeed(
   const { ndk } = useNDK();
   const [map, setMap] = useState<Map<string, NDKEvent>>(new Map());
   const [eose, setEose] = useState(false);
-  const filterRef = useRef(filter);
-  filterRef.current = filter; // always current before effect runs
-  const optsRef = useRef(opts);
-  optsRef.current = opts;
 
   const filterKey = JSON.stringify(filter);
 
@@ -27,9 +32,9 @@ export function useFeed(
     setMap(new Map());
     setEose(false);
 
-    const sub = ndk.subscribe(filterRef.current, {
+    const sub = ndk.subscribe(filter, {
       closeOnEose: false,
-      cacheUsage: optsRef.current?.cacheUsage,
+      cacheUsage: opts?.cacheUsage,
     });
 
     sub.on('event', (ev: NDKEvent) => {
@@ -50,25 +55,57 @@ export function useFeed(
   return { events, eose };
 }
 
-export function useFollows(pubkey: string | null): string[] | null {
+export interface UseFollowsResult {
+  list: string[] | null;
+  uncertain: boolean;
+  retry: () => void;
+}
+
+export function useFollows(pubkey: string | null): UseFollowsResult {
   const { ndk } = useNDK();
-  const [follows, setFollows] = useState<string[] | null>(null);
+  const [list, setList] = useState<string[] | null>(null);
+  const [uncertain, setUncertain] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     if (!ndk || !pubkey) return;
     let cancelled = false;
+    setList(null);
+    setUncertain(false);
 
-    ndk.fetchEvent({ kinds: [3], authors: [pubkey] }).then(ev => {
+    fetchLatestEvent(ndk, { kinds: [3], authors: [pubkey] }).then(result => {
       if (cancelled) return;
-      if (!ev) { setFollows([]); return; }
-      const pubkeys = ev.tags.filter(t => t[0] === 'p' && t[1]).map(t => t[1]);
-      setFollows(pubkeys);
+      if (result.status === 'uncertain') {
+        setUncertain(true);
+        return;
+      }
+      if (result.status === 'not_found') {
+        setList([]);
+        return;
+      }
+      const pubkeys = result.event.tags.filter(t => t[0] === 'p' && t[1]).map(t => t[1]);
+      setList(cleanPubkeys(pubkeys));
+    }).catch(() => {
+      if (!cancelled) setUncertain(true);
     });
 
     return () => { cancelled = true; };
-  }, [ndk, pubkey]);
+  // attempt increments on retry
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ndk, pubkey, attempt]);
 
-  return follows;
+  useEffect(() => {
+    if (!pubkey) return;
+    return onPublished((pk, kind, event) => {
+      if (pk !== pubkey || kind !== 3) return;
+      setList(cleanPubkeys(event.tags.filter(t => t[0] === 'p').map(t => t[1])));
+      setUncertain(false);
+    });
+  }, [pubkey]);
+
+  const retry = () => setAttempt(a => a + 1);
+
+  return { list, uncertain, retry };
 }
 
 export function useProfile(pubkey: string): NDKUserProfile | null {
@@ -88,37 +125,86 @@ export function useProfile(pubkey: string): NDKUserProfile | null {
   return profile;
 }
 
-export function useGlobalFeed(ndk: NDK | null): { events: NDKEvent[]; eose: boolean } {
-  const [map, setMap] = useState<Map<string, NDKEvent>>(new Map());
-  const [eose, setEose] = useState(false);
-
+// null until this exact request (filters + relays + retry) has an answer
+export function useCollect(filters: NDKFilter[] | null, relayUrls: string[] | null, timeoutMs: number, retryKey = 0): CollectUpdate | null {
+  const { ndk } = useNDK();
+  const key = JSON.stringify([filters, relayUrls, timeoutMs, retryKey]);
+  const [state, setState] = useState<{ key: string; update: CollectUpdate } | null>(null);
   useEffect(() => {
-    if (!ndk) return;
-    setMap(new Map());
-    setEose(false);
+    if (!ndk || !filters || !relayUrls?.length) return;
+    return collect(ndk, filters, relayUrls, timeoutMs, update => setState({ key, update }));
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ndk, key]);
+  return state && state.key === key ? state.update : null;
+}
 
-    const sub = ndk.subscribe(
-      { kinds: [1], limit: 50 },
-      { closeOnEose: true, cacheUsage: NDKSubscriptionCacheUsage.ONLY_RELAY },
-    );
+export function useConfiguredRelays(): string[] | null {
+  const [urls, setUrls] = useState<string[] | null>(null);
+  useEffect(() => {
+    const load = () => { void getSavedRelays().then(r => setUrls(r.map(x => x.url))); };
+    load();
+    const listener = (c: Record<string, chrome.storage.StorageChange>) => { if ('relays' in c) load(); };
+    chrome.storage.local.onChanged.addListener(listener);
+    return () => chrome.storage.local.onChanged.removeListener(listener);
+  }, []);
+  return urls;
+}
 
-    sub.on('event', (ev: NDKEvent) => {
-      setMap(prev => {
-        const next = new Map(prev);
-        next.set(ev.id, ev);
-        return next;
-      });
+// The feed stays mounted under Settings, so a switch must reach it through storage
+export function useStoredFlag(storageKey: string, load: () => Promise<boolean>): boolean {
+  const [on, setOn] = useState(true);
+  useEffect(() => {
+    void load().then(setOn);
+    const listener = (c: Record<string, chrome.storage.StorageChange>) => { if (storageKey in c) void load().then(setOn); };
+    chrome.storage.local.onChanged.addListener(listener);
+    return () => chrome.storage.local.onChanged.removeListener(listener);
+  }, [storageKey, load]);
+  return on;
+}
+
+export function useWot(pubkey: string, follows: string[] | null, enabled: boolean): { entries: string[]; building: boolean } {
+  const { ndk } = useNDK();
+  const relayUrls = useConfiguredRelays();
+  const key = JSON.stringify([pubkey, follows, enabled, relayUrls]);
+  const [state, setState] = useState<{ key: string; entries: string[]; building: boolean } | null>(null);
+  useEffect(() => {
+    if (!ndk || !enabled || !follows?.length || !relayUrls?.length) return;
+    let cancelled = false;
+    let stop: (() => void) | undefined;
+    const none = new Set<string>(); // mute and block are applied when the feed is shown
+    const askLists = (owners: string[], relays: string[]) => new Promise<Map<string, string[]>>(resolve => {
+      const filters: NDKFilter[] = [];
+      for (let i = 0; i < owners.length; i += 250) filters.push({ kinds: [3], authors: owners.slice(i, i + 250) });
+      if (filters.length === 0) { resolve(new Map()); return; }
+      stop = collect(ndk, filters, relays, 8000, u => { if (u.done) resolve(collectFollowLists(u.events)); });
     });
-
-    sub.on('eose', () => setEose(true));
-
-    return () => sub.stop();
-  }, [ndk]);
-
-  return {
-    events: Array.from(map.values()).sort((a, b) => (b.created_at ?? 0) - (a.created_at ?? 0)).slice(0, 100),
-    eose,
-  };
+    void (async () => {
+      const cached = await getWotCache(pubkey);
+      if (cancelled) return;
+      if (cached && !isWotStale(cached, follows)) { setState({ key, entries: cached.entries, building: false }); return; }
+      // until their lists arrive: the people I follow, never everything
+      setState({ key, entries: computeWot(pubkey, follows, new Map(), none, none), building: true });
+      const asked = cleanPubkeys(follows).slice(0, 500);
+      const lists = await askLists(asked, relayUrls);
+      if (cancelled) return;
+      let entries = computeWot(pubkey, follows, lists, none, none);
+      let complete = isWotDefinitive(lists.size, asked.length);
+      const sources = thirdCircleSources(pubkey, follows, entries);
+      if (sources.length > 0) {
+        const further = await askLists(sources, relayUrls.slice(0, 3)); // these lists are large, three relays are enough
+        if (cancelled) return;
+        entries = computeWot(pubkey, follows, lists, none, none, further);
+        complete = complete && isWotDefinitive(further.size, sources.length);
+      }
+      setState({ key, entries, building: false });
+      if (complete) {
+        void saveWotCache(pubkey, { version: WOT_VERSION, entries, timestamp: Date.now(), followsHash: hashFollows(follows) });
+      }
+    })();
+    return () => { cancelled = true; stop?.(); };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ndk, key]);
+  return state && state.key === key ? state : { entries: [], building: true };
 }
 
 export function useNip05(identifier: string | undefined, pubkey: string): boolean | null {
@@ -148,23 +234,52 @@ export function useNoteStats(eventId: string): { likes: number; reposts: number;
   }), [events]);
 }
 
-function useStorageSet(key: string, loader: () => Promise<string[]>): Set<string> {
+function useStorageSet(storageKey: string, loader: (pk: string) => Promise<string[]>, pubkey: string | null): Set<string> {
   const [set, setSet] = useState<Set<string>>(new Set());
   useEffect(() => {
-    loader().then(list => setSet(new Set(list)));
+    setSet(new Set()); // clear on key change (account switch)
+    if (!pubkey) return;
+    let cancelled = false;
+    loader(pubkey)
+      .then(list => { if (!cancelled) setSet(new Set(list)); })
+      .catch(() => { if (!cancelled) setSet(new Set()); });
     const listener = (changes: Record<string, chrome.storage.StorageChange>) => {
-      if (key in changes) {
-        setSet(new Set((changes[key].newValue as string[] | undefined) ?? []));
+      if (storageKey in changes) {
+        setSet(new Set((changes[storageKey].newValue as string[] | undefined) ?? []));
       }
     };
     chrome.storage.local.onChanged.addListener(listener);
-    return () => chrome.storage.local.onChanged.removeListener(listener);
+    return () => {
+      cancelled = true;
+      chrome.storage.local.onChanged.removeListener(listener);
+    };
+  // storageKey includes pubkey so this re-runs on account switch
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [storageKey, pubkey]);
   return set;
 }
 
-export function useBlocks(): Set<string> { return useStorageSet('blocks', getBlocks); }
-export function useMutes(): Set<string> { return useStorageSet('mutes', getMutes); }
-export function usePins(): Set<string> { return useStorageSet('pins', getPins); }
-export function useBookmarks(): Set<string> { return useStorageSet('bookmarks', getBookmarks); }
+function useActivePubkey(): string | null {
+  const { session } = useAccount();
+  if (session.status === 'locked' || session.status === 'unlocked') return session.account.pubkey;
+  return null;
+}
+
+export function useBlocks(): Set<string> {
+  const pk = useActivePubkey();
+  return useStorageSet(pk ? `blocks:${pk}` : '', getBlocks, pk);
+}
+export function useMutes(): Set<string> {
+  const pk = useActivePubkey();
+  return useStorageSet(pk ? `mutes:${pk}` : '', getMutes, pk);
+}
+export function usePins(): Set<string> {
+  const pk = useActivePubkey();
+  return useStorageSet(pk ? `pins:${pk}` : '', getPins, pk);
+}
+export function useBookmarks(): Set<string> {
+  const pk = useActivePubkey();
+  return useStorageSet(pk ? `bookmarks:${pk}` : '', getBookmarks, pk);
+}
+
+

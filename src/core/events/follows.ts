@@ -1,6 +1,72 @@
 import type NDK from '@nostr-dev-kit/ndk';
 import { NDKEvent } from '@nostr-dev-kit/ndk';
+import { fetchLatestEvent, recordPublished } from './fetch';
+import { ListNotFoundError, UncertainRelaysError } from './lists';
 
+// Serial queue for kind 3: prevents two follow/unfollow ops from racing.
+let followSerial: Promise<void> = Promise.resolve();
+
+function nextTs(oldTs: number | undefined): number {
+  return Math.max(Math.floor(Date.now() / 1000), (oldTs ?? 0) + 1);
+}
+
+interface FollowOptions { force?: boolean }
+
+export async function follow(ndk: NDK, targetPubkey: string, options?: FollowOptions): Promise<void> {
+  const work = followSerial.then(async () => {
+    const user = await ndk.signer!.user();
+    const result = await fetchLatestEvent(ndk, { kinds: [3], authors: [user.pubkey] });
+
+    if (result.status === 'uncertain') throw new UncertainRelaysError(result.responded, result.total);
+    if (result.status === 'not_found' && !options?.force) throw new ListNotFoundError(3, result.responded, result.total);
+
+    const existing = result.status === 'found' ? result.event : null;
+    const tags = existing?.tags ?? [];
+
+    // NIP-02: p-tags may carry petname (pos 2) and relay hint (pos 3) - preserve them
+    if (tags.some(t => t[0] === 'p' && t[1] === targetPubkey)) return;
+
+    const ev = new NDKEvent(ndk, {
+      kind: 3,
+      content: existing?.content ?? '',
+      tags: [...tags, ['p', targetPubkey]],
+      created_at: nextTs(existing?.created_at),
+    });
+    await ev.sign();
+    await ev.publish();
+    recordPublished(user.pubkey, 3, ev);
+  });
+  followSerial = work.catch(() => {});
+  return work;
+}
+
+export async function unfollow(ndk: NDK, targetPubkey: string): Promise<void> {
+  const work = followSerial.then(async () => {
+    const user = await ndk.signer!.user();
+    const result = await fetchLatestEvent(ndk, { kinds: [3], authors: [user.pubkey] });
+
+    if (result.status === 'uncertain') throw new UncertainRelaysError(result.responded, result.total);
+    if (result.status === 'not_found') return; // nothing to unfollow
+
+    const existing = result.event;
+    const newTags = existing.tags.filter(t => !(t[0] === 'p' && t[1] === targetPubkey));
+    if (newTags.length === existing.tags.length) return; // not following
+
+    const ev = new NDKEvent(ndk, {
+      kind: 3,
+      content: existing.content ?? '',
+      tags: newTags,
+      created_at: nextTs(existing.created_at),
+    });
+    await ev.sign();
+    await ev.publish();
+    recordPublished(user.pubkey, 3, ev);
+  });
+  followSerial = work.catch(() => {});
+  return work;
+}
+
+// Used by ProfileView for optimistic display (doesn't publish)
 export function addToFollows(current: string[], target: string): string[] {
   return current.includes(target) ? current : [...current, target];
 }
@@ -9,23 +75,3 @@ export function removeFromFollows(current: string[], target: string): string[] {
   return current.filter(pk => pk !== target);
 }
 
-export async function publishFollowList(ndk: NDK, pubkeys: string[]): Promise<NDKEvent> {
-  const event = new NDKEvent(ndk, {
-    kind: 3,
-    content: '',
-    tags: pubkeys.map(pk => ['p', pk]),
-  });
-  await event.sign();
-  await event.publish();
-  return event;
-}
-
-export async function follow(ndk: NDK, targetPubkey: string, currentFollows: string[]): Promise<void> {
-  const next = addToFollows(currentFollows, targetPubkey);
-  if (next === currentFollows) return;
-  await publishFollowList(ndk, next);
-}
-
-export async function unfollow(ndk: NDK, targetPubkey: string, currentFollows: string[]): Promise<void> {
-  await publishFollowList(ndk, removeFromFollows(currentFollows, targetPubkey));
-}

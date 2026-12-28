@@ -4,6 +4,7 @@ import type { NDKEvent } from '@nostr-dev-kit/ndk';
 import { useProfile } from '../feed/hooks';
 import { encodePubkey, truncateNpub } from '../../core/keys';
 import { relativeTime } from '../components/NoteCard';
+import { sanitizeHtml } from '../../core/sanitize';
 
 function getTag(event: NDKEvent, name: string): string {
   return event.tags.find(t => t[0] === name)?.[1] ?? '';
@@ -23,11 +24,12 @@ export function ArticleView({ event }: { event: NDKEvent }) {
 
   const html = useMemo(() => {
     const result = marked.parse(event.content ?? '');
-    return typeof result === 'string' ? result : '';
+    const raw = typeof result === 'string' ? result : '';
+    return sanitizeHtml(raw);
   }, [event.content]);
 
   return (
-    <div className="flex-1 overflow-y-auto">
+    <div className="h-full overflow-y-auto">
       {image && (
         <img
           src={image}

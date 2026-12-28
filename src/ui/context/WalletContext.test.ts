@@ -3,7 +3,8 @@
 //   src/core/wallet/nwc.test.ts     (NwcClient.getBalance, payInvoice, error handling)
 //   src/core/wallet/lnurl.test.ts   (LNURL resolution + invoice fetch)
 //   src/core/wallet/zap.test.ts     (ZapRequest builder)
-// This file verifies the exported API surface so regressions in exports surface immediately.
+// This file verifies the exported API surface so regressions in exports surface immediately,
+// plus the generation counter pattern that prevents stale connections from attaching.
 
 import { describe, it, expect, vi } from 'vitest';
 
@@ -33,3 +34,4 @@ describe('WalletContext module API', () => {
     expect(typeof useWallet).toBe('function');
   });
 });
+

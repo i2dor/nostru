@@ -1,18 +1,22 @@
-const KEY = 'composer_draft';
-
-export async function getDraft(): Promise<string> {
-  const result = await chrome.storage.local.get(KEY);
-  return (result[KEY] as string | undefined) ?? '';
+function key(pubkey: string): string {
+  return `composer_draft:${pubkey}`;
 }
 
-export async function saveDraft(text: string): Promise<void> {
+export async function getDraft(pubkey: string): Promise<string> {
+  const k = key(pubkey);
+  const result = await chrome.storage.local.get(k);
+  return (result[k] as string | undefined) ?? '';
+}
+
+export async function saveDraft(pubkey: string, text: string): Promise<void> {
+  const k = key(pubkey);
   if (text) {
-    await chrome.storage.local.set({ [KEY]: text });
+    await chrome.storage.local.set({ [k]: text });
   } else {
-    await chrome.storage.local.remove(KEY);
+    await chrome.storage.local.remove(k);
   }
 }
 
-export async function clearDraft(): Promise<void> {
-  await chrome.storage.local.remove(KEY);
+export async function clearDraft(pubkey: string): Promise<void> {
+  await chrome.storage.local.remove(key(pubkey));
 }

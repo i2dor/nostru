@@ -21,6 +21,7 @@ import {
   type AccountNames,
   type AccountsStore,
 } from '../../core/store';
+import { runMigrationIfNeeded } from '../../core/store/migration';
 
 const SESSION_STORAGE_KEY = 'nostru:session';
 const ACCOUNTS_KEY = 'nostru:accounts';
@@ -38,8 +39,18 @@ async function saveSession(pubkey: string, privkey: Uint8Array): Promise<void> {
   await chrome.storage.session.set({ [SESSION_STORAGE_KEY]: { pubkey, hex: bytesToHex(privkey) } });
 }
 
-function clearSession(): void {
-  chrome.storage.session.remove(SESSION_STORAGE_KEY);
+async function clearSession(): Promise<void> {
+  await chrome.storage.session.remove(SESSION_STORAGE_KEY);
+}
+
+export async function deleteAccountEffects(pubkey: string, isActive: boolean): Promise<void> {
+  if (isActive) await clearSession();
+  await removeAccount(pubkey);
+  await deleteAccountName(pubkey);
+  const perAccountKeys = [
+    'mutes', 'blocks', 'bookmarks', 'pins', 'nwcUri', 'notif_last_seen', 'composer_draft', 'wot',
+  ].map(k => `${k}:${pubkey}`);
+  await chrome.storage.local.remove(perAccountKeys);
 }
 
 async function restoreSession(): Promise<{ pubkey: string; privkey: Uint8Array } | null> {
@@ -119,6 +130,8 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     (async () => {
       const [store, cached, names] = await Promise.all([loadAccounts(), restoreSession(), loadAccountNames()]);
+      const activePk = activeAccount(store)?.pubkey ?? null;
+      await runMigrationIfNeeded(activePk);
       dispatch({ type: 'LOADED', store });
       setAccountNames(names);
       if (cached) {
@@ -161,7 +174,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   }, [session]);
 
   const lock = useCallback(() => {
-    clearSession();
+    void clearSession();
     dispatch({ type: 'LOCKED' });
   }, []);
 
@@ -171,6 +184,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     const store = await upsertAccount({ pubkey, ncryptsec }, true);
     dispatch({ type: 'STORE_UPDATED', store });
     await saveSession(pubkey, privkey);
+    await runMigrationIfNeeded(pubkey);
     dispatch({ type: 'UNLOCKED', privkey });
   }, []);
 
@@ -198,6 +212,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     const store = await upsertAccount({ pubkey, ncryptsec }, true);
     dispatch({ type: 'STORE_UPDATED', store });
     await saveSession(pubkey, privkey);
+    await runMigrationIfNeeded(pubkey);
     dispatch({ type: 'UNLOCKED', privkey });
   }, []);
 
@@ -207,22 +222,23 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     const store = await upsertAccount(account, true);
     dispatch({ type: 'STORE_UPDATED', store });
     await saveSession(pubkey, privkey);
+    await runMigrationIfNeeded(pubkey);
     dispatch({ type: 'UNLOCKED', privkey });
   }, []);
 
   const switchAccount = useCallback(async (pubkey: string) => {
-    clearSession();
+    if (session.status === 'unlocked' && session.account.pubkey === pubkey) return;
+    await clearSession();
     const store = await setActiveAccount(pubkey);
     dispatch({ type: 'STORE_UPDATED', store });
-  }, []);
+  }, [session]);
 
   const deleteAccount = useCallback(async (pubkey: string) => {
     const isActive =
       (session.status === 'locked' || session.status === 'unlocked') &&
       session.account.pubkey === pubkey;
-    const store = await removeAccount(pubkey);
-    await deleteAccountName(pubkey);
-    if (isActive) clearSession();
+    await deleteAccountEffects(pubkey, isActive);
+    const store = await loadAccounts();
     dispatch({ type: 'STORE_UPDATED', store });
   }, [session]);
 

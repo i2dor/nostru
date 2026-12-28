@@ -1,10 +1,14 @@
 import { useState, useCallback, useMemo } from 'react';
-import { IconSearch, IconX, IconAdjustments, IconUser, IconArticle, IconNote } from '@tabler/icons-react';
+import { IconSearch, IconX, IconAdjustments, IconUser, IconArticle, IconNote, IconRefresh } from '@tabler/icons-react';
 import type { NDKFilter } from '@nostr-dev-kit/ndk';
-import { useFeed, useProfile } from '../feed/hooks';
+import { useCollect, useConfiguredRelays, useProfile } from '../feed/hooks';
 import { NoteCard } from '../components/NoteCard';
+import { ArticleCard } from '../components/ArticleCard';
 import { useNav } from '../context/NavContext';
 import { encodePubkey, truncateNpub } from '../../core/keys';
+import { parseQuery } from '../../core/search/parseQuery';
+import { relaysForFilter } from '../../core/search/searchRelays';
+import { searchState, authorState } from '../../core/search/searchState';
 
 type SearchKind = 'notes' | 'profiles' | 'articles';
 
@@ -21,25 +25,19 @@ function dateToUnix(dateStr: string): number | undefined {
 }
 
 export function buildFilter(query: string, kind: SearchKind = 'notes', author = '', since = '', until = ''): NDKFilter {
-  const trimmed = query.trim();
+  const text = query.trim();
   const sinceTs = dateToUnix(since);
   const untilTs = dateToUnix(until);
   const base: NDKFilter = {};
   if (sinceTs) base.since = sinceTs;
   if (untilTs) base.until = untilTs;
-  if (author.trim()) base.authors = [author.trim()];
-
-  if (kind === 'profiles') {
-    return { ...base, kinds: [0], search: trimmed || undefined, limit: 30 };
-  }
-  if (kind === 'articles') {
-    return { ...base, kinds: [30023], search: trimmed || undefined, limit: 20 };
-  }
-  // notes
-  if (trimmed.startsWith('#')) {
-    return { ...base, kinds: [1], '#t': [trimmed.slice(1).toLowerCase()], limit: 50 };
-  }
-  return { ...base, kinds: [1], search: trimmed || undefined, limit: 50 };
+  const { pubkey } = authorState(author);
+  if (pubkey) base.authors = [pubkey];
+  const [kinds, limit] = kind === 'profiles' ? [[0], 30] : kind === 'articles' ? [[30023], 20] : [[1], 50];
+  const f: NDKFilter = { ...base, kinds, limit };
+  if (kind !== 'profiles' && text.length > 1 && text.startsWith('#')) f['#t'] = [text.slice(1).toLowerCase()];
+  else if (text) f.search = text;
+  return f;
 }
 
 function ProfileCard({ pubkey }: { pubkey: string }) {
@@ -68,26 +66,8 @@ function ProfileCard({ pubkey }: { pubkey: string }) {
   );
 }
 
-function ArticleCard({ pubkey, title, summary, createdAt }: {
-  pubkey: string;
-  title: string;
-  summary?: string;
-  createdAt?: number;
-}) {
-  const profile = useProfile(pubkey);
-  const authorName = profile?.displayName ?? profile?.name ?? truncateNpub(encodePubkey(pubkey));
-  const dateStr = createdAt ? new Date(createdAt * 1000).toLocaleDateString() : '';
-
-  return (
-    <div className="px-4 py-3 border-b border-zinc-100 dark:border-zinc-800">
-      <p className="text-sm font-semibold leading-snug">{title || 'Untitled'}</p>
-      {summary && <p className="text-xs text-zinc-500 mt-1 line-clamp-2">{summary}</p>}
-      <p className="text-xs text-zinc-400 mt-1.5">{authorName}{dateStr ? ` - ${dateStr}` : ''}</p>
-    </div>
-  );
-}
-
 export function SearchScreen({ initialQuery = '' }: { initialQuery?: string }) {
+  const { push } = useNav();
   const [input, setInput] = useState(initialQuery);
   const [query, setQuery] = useState(initialQuery);
   const [kind, setKind] = useState<SearchKind>('notes');
@@ -95,21 +75,53 @@ export function SearchScreen({ initialQuery = '' }: { initialQuery?: string }) {
   const [since, setSince] = useState('');
   const [until, setUntil] = useState('');
   const [showFilters, setShowFilters] = useState(false);
+  const [retryKey, setRetryKey] = useState(0);
 
   const hasFilters = author.trim() !== '' || since !== '' || until !== '' || kind !== 'notes';
+  const { pubkey: authorPubkey, invalid } = authorState(author);
 
   const filter = useMemo(
     () => buildFilter(query, kind, author, since, until),
     [query, kind, author, since, until],
   );
 
-  const enabled = query.length > 0 || author.trim().length > 0;
-  const { events, eose } = useFeed(filter, enabled);
+  const hasSearch = query.trim().length > 0 || !!authorPubkey;
+  const filters: NDKFilter[] | null = hasSearch && !invalid ? [filter] : null;
+
+  const configured = useConfiguredRelays();
+  const relays = filters
+    ? ('search' in filter ? relaysForFilter(filter, []) : configured && relaysForFilter(filter, configured))
+    : null;
+
+  const update = useCollect(filters, relays as string[] | null, 5000, retryKey);
+  const state = searchState(update);
+  const enabled = filters !== null;
+
+  const events = useMemo(
+    () => (update?.events ?? []).slice().sort((a, b) => (b.created_at ?? 0) - (a.created_at ?? 0)),
+    [update],
+  );
+
+  const seenPubkeys = new Set<string>();
+  const uniqueProfileEvents = kind === 'profiles'
+    ? events.filter(ev => { if (seenPubkeys.has(ev.pubkey)) return false; seenPubkeys.add(ev.pubkey); return true; })
+    : events;
 
   const handleSearch = useCallback(() => {
     const trimmed = input.trim();
+    const parsed = parseQuery(trimmed);
+    if (parsed) {
+      if (parsed.action === 'open-profile') {
+        push({ view: 'profile', pubkey: parsed.pubkey });
+        return;
+      }
+      if (parsed.action === 'open-note') {
+        push({ view: 'event-ref', eventId: parsed.id });
+        return;
+      }
+    }
     setQuery(trimmed);
-  }, [input]);
+  }, [input, push]);
 
   const handleClear = useCallback(() => {
     setInput('');
@@ -120,8 +132,9 @@ export function SearchScreen({ initialQuery = '' }: { initialQuery?: string }) {
     if (e.key === 'Enter') handleSearch();
   }, [handleSearch]);
 
-  const isEmpty = !enabled || (eose && events.length === 0);
-  const loading = enabled && !eose && events.length === 0;
+  const handleRetry = useCallback(() => {
+    setRetryKey(k => k + 1);
+  }, []);
 
   return (
     <div className="flex flex-col h-full">
@@ -170,13 +183,18 @@ export function SearchScreen({ initialQuery = '' }: { initialQuery?: string }) {
               ))}
             </div>
 
-            <input
-              type="text"
-              value={author}
-              onChange={e => setAuthor(e.target.value)}
-              placeholder="Author pubkey (hex)"
-              className="w-full px-2 py-1.5 text-xs font-mono rounded border border-zinc-200 dark:border-zinc-700 bg-transparent focus:outline-none focus:ring-1 focus:ring-accent"
-            />
+            <div>
+              <input
+                type="text"
+                value={author}
+                onChange={e => setAuthor(e.target.value)}
+                placeholder="Author pubkey or npub"
+                className={`w-full px-2 py-1.5 text-xs font-mono rounded border ${invalid ? 'border-red-400' : 'border-zinc-200 dark:border-zinc-700'} bg-transparent focus:outline-none focus:ring-1 focus:ring-accent`}
+              />
+              {invalid && (
+                <p className="text-xs text-red-500 mt-0.5">Not a valid npub or hex key</p>
+              )}
+            </div>
 
             <div className="flex gap-2">
               <div className="flex-1">
@@ -212,32 +230,42 @@ export function SearchScreen({ initialQuery = '' }: { initialQuery?: string }) {
       </div>
 
       <div className="flex-1 overflow-y-auto">
-        {!enabled && (
+        {!enabled && !invalid && (
           <div className="flex flex-col items-center justify-center h-full gap-1 text-zinc-400">
             <IconSearch size={28} strokeWidth={1.5} />
             <p className="text-sm">Search Nostr</p>
             <p className="text-xs">Try a keyword, #hashtag, or filter by author</p>
           </div>
         )}
-        {loading && (
+        {enabled && state === 'loading' && (
           <div className="flex items-center justify-center h-full">
             <div className="w-5 h-5 rounded-full border-2 border-accent border-t-transparent animate-spin" />
           </div>
         )}
-        {enabled && eose && events.length === 0 && (
+        {enabled && state === 'no-answer' && (
+          <div className="flex flex-col items-center justify-center h-full gap-3 text-zinc-400">
+            <p className="text-sm">Search relays did not answer</p>
+            <button
+              onClick={handleRetry}
+              className="flex items-center gap-1.5 px-3 py-1.5 text-xs bg-accent text-white rounded-lg hover:bg-accent/90 transition-colors"
+            >
+              <IconRefresh size={13} />
+              Retry
+            </button>
+          </div>
+        )}
+        {enabled && state === 'empty' && (
           <div className="flex items-center justify-center h-full text-zinc-400 text-sm">
             No results{query ? ` for "${query}"` : ''}
           </div>
         )}
-        {kind === 'profiles' && events.map(ev => (
+        {state === 'results' && kind === 'profiles' && uniqueProfileEvents.map(ev => (
           <ProfileCard key={ev.pubkey} pubkey={ev.pubkey} />
         ))}
-        {kind === 'articles' && events.map(ev => {
-          const title = ev.tags.find(t => t[0] === 'title')?.[1] ?? '';
-          const summary = ev.tags.find(t => t[0] === 'summary')?.[1];
-          return <ArticleCard key={ev.id} pubkey={ev.pubkey} title={title} summary={summary} createdAt={ev.created_at} />;
-        })}
-        {kind === 'notes' && events.map(ev => <NoteCard key={ev.id} event={ev} />)}
+        {state === 'results' && kind === 'articles' && events.map(ev => (
+          <ArticleCard key={ev.id} event={ev} />
+        ))}
+        {state === 'results' && kind === 'notes' && events.map(ev => <NoteCard key={ev.id} event={ev} />)}
       </div>
     </div>
   );

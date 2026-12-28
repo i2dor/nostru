@@ -1,14 +1,19 @@
-import { useState, useMemo, useCallback, useEffect } from 'react';
-import NDK, { NDKEvent } from '@nostr-dev-kit/ndk';
+import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
+import { NDKEvent } from '@nostr-dev-kit/ndk';
 import { IconRepeat } from '@tabler/icons-react';
 import { useNDK } from '../../core/ndk';
 import { NoteCard } from '../components/NoteCard';
 import { ArticleCard } from '../components/ArticleCard';
 import { Composer } from '../components/Composer';
-import { useFeed, useFollows, useGlobalFeed, useBlocks, useMutes, useProfile } from './hooks';
+import {
+  useFeed, useFollows, useBlocks, useMutes, useProfile,
+  useWot, useCollect, useConfiguredRelays, useStoredFlag,
+} from './hooks';
 import { encodePubkey, truncateNpub } from '../../core/keys';
 import { isSpam } from '../../core/feed/spamFilter';
 import { getSpamFilterEnabled } from '../../core/store/spamFilter';
+import { getWotEnabled } from '../../core/store/settings';
+import { globalMode, globalFilters } from '../../core/feed/wot';
 
 function Spinner() {
   return (
@@ -85,8 +90,13 @@ function EventCard({ event, onQuote }: { event: NDKEvent; onQuote?: (url: string
   return <NoteCard event={event} onQuote={onQuote} />;
 }
 
-function FollowingFeed({ pubkey, optimistic, onQuote }: { pubkey: string; optimistic: NDKEvent[]; onQuote?: (url: string, eventId: string) => void }) {
-  const follows = useFollows(pubkey);
+function FollowingFeed({ follows, followsUncertain, retryFollows, optimistic, onQuote }: {
+  follows: string[] | null;
+  followsUncertain: boolean;
+  retryFollows: () => void;
+  optimistic: NDKEvent[];
+  onQuote?: (url: string, eventId: string) => void;
+}) {
   const blocks = useBlocks();
   const mutes = useMutes();
   const filter = useMemo(
@@ -99,8 +109,24 @@ function FollowingFeed({ pubkey, optimistic, onQuote }: { pubkey: string; optimi
     [events, optimistic, blocks, mutes],
   );
 
-  if (follows === null) return <Spinner />;
-  if (follows.length === 0 && optimistic.length === 0) {
+  if (follows === null && !followsUncertain) return <Spinner />;
+  if (followsUncertain) {
+    return (
+      <div className="flex flex-col items-center gap-3 px-4 py-10">
+        <p className="text-sm text-zinc-500 dark:text-zinc-400">
+          Not enough relays answered to load your follow list.
+        </p>
+        <button
+          type="button"
+          onClick={retryFollows}
+          className="rounded bg-purple-600 px-4 py-2 text-sm font-medium text-white hover:bg-purple-700"
+        >
+          Retry
+        </button>
+      </div>
+    );
+  }
+  if ((follows?.length ?? 0) === 0 && optimistic.length === 0) {
     return <EmptyState text="You are not following anyone yet." />;
   }
   if (!eose && events.length === 0 && optimistic.length === 0) return <Spinner />;
@@ -109,27 +135,112 @@ function FollowingFeed({ pubkey, optimistic, onQuote }: { pubkey: string; optimi
   return <div>{all.map(ev => <EventCard key={ev.id} event={ev} onQuote={onQuote} />)}</div>;
 }
 
-function GlobalFeed({ optimistic, onQuote }: { optimistic: NDKEvent[]; onQuote?: (url: string, eventId: string) => void }) {
-  const { ndk } = useNDK();
+const BANNER = 'flex items-center justify-between px-4 py-2 text-xs border-b border-zinc-100 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/50';
+
+function GlobalFeed({ pubkey, follows, followsUncertain, retryFollows, optimistic, onQuote }: {
+  pubkey: string;
+  follows: string[] | null;
+  followsUncertain: boolean;
+  retryFollows: () => void;
+  optimistic: NDKEvent[];
+  onQuote?: (url: string, eventId: string) => void;
+}) {
   const blocks = useBlocks();
   const mutes = useMutes();
-  const { events, eose } = useGlobalFeed(ndk);
-  const [spamFilter, setSpamFilter] = useState(true);
+  const spamFilter = useStoredFlag('spam_filter_enabled', getSpamFilterEnabled);
+  const wotEnabled = useStoredFlag('settings', getWotEnabled);
+  const [showAll, setShowAll] = useState(false);
 
-  useEffect(() => { getSpamFilterEnabled().then(setSpamFilter); }, []);
+  // Global keeps the network it opened with. A new follow counts from the next opening.
+  const openedWith = useRef<string[] | null>(null);
+  if (follows?.length && !openedWith.current) openedWith.current = follows;
+  const network = openedWith.current ?? follows;
 
+  const { entries, building } = useWot(pubkey, network, wotEnabled);
+
+  const mode = globalMode({
+    enabled: wotEnabled,
+    showAll,
+    follows: network,
+    uncertain: followsUncertain,
+    building,
+    entries,
+  });
+
+  const filters = globalFilters(mode, entries);
+  const configured = useConfiguredRelays();
+  const update = useCollect(filters, configured, 15000);
+
+  const rawEvents = update?.events ?? [];
   const all = useMemo(
-    () => mergeWithOptimistic(events, optimistic).filter(ev =>
-      !blocks.has(ev.pubkey) && !mutes.has(ev.pubkey) && !(spamFilter && isSpam(ev)),
-    ),
-    [events, optimistic, blocks, mutes, spamFilter],
+    () => mergeWithOptimistic(rawEvents, optimistic)
+      .slice()
+      .sort((a, b) => (b.created_at ?? 0) - (a.created_at ?? 0))
+      .filter(ev => !blocks.has(ev.pubkey) && !mutes.has(ev.pubkey) && !(spamFilter && isSpam(ev))),
+    // rawEvents identity changes on every tick - spread into a stable dep
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [rawEvents.length, optimistic, blocks, mutes, spamFilter],
   );
 
-  if (!ndk) return <Spinner />;
-  if (!eose && all.length === 0) return <Spinner />;
-  if (all.length === 0) return <EmptyState text="No events yet." />;
+  if (mode === 'loading') return <Spinner />;
 
-  return <div>{all.map(ev => <EventCard key={ev.id} event={ev} onQuote={onQuote} />)}</div>;
+  if (mode === 'retry') {
+    return (
+      <div className="flex flex-col items-center gap-3 px-4 py-10">
+        <p className="text-sm text-zinc-500 dark:text-zinc-400">
+          Not enough relays answered to load your follow list.
+        </p>
+        <button
+          type="button"
+          onClick={retryFollows}
+          className="rounded bg-purple-600 px-4 py-2 text-sm font-medium text-white hover:bg-purple-700"
+        >
+          Retry
+        </button>
+        <button
+          type="button"
+          onClick={() => setShowAll(true)}
+          className="rounded border border-zinc-300 dark:border-zinc-600 px-4 py-2 text-sm font-medium text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+        >
+          Show everything
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div>
+      {mode === 'no-follows' && (
+        <div className={BANNER}>
+          <span className="text-zinc-500 dark:text-zinc-400">Follow a few people to build your network</span>
+        </div>
+      )}
+      {mode === 'building' && (
+        <div className={BANNER}>
+          <span className="text-zinc-500 dark:text-zinc-400">Building your network...</span>
+        </div>
+      )}
+      {mode === 'wot' && (
+        <div className={BANNER}>
+          <span className="text-zinc-500 dark:text-zinc-400">Showing your network</span>
+          <button onClick={() => setShowAll(true)} className="text-accent hover:underline">
+            Show everything
+          </button>
+        </div>
+      )}
+      {mode === 'all' && wotEnabled && (
+        <div className={BANNER}>
+          <span className="text-zinc-500 dark:text-zinc-400">Showing everything</span>
+          <button onClick={() => setShowAll(false)} className="text-accent hover:underline">
+            Show your network
+          </button>
+        </div>
+      )}
+      {all.length === 0 && !update?.done && <Spinner />}
+      {all.map(ev => <EventCard key={ev.id} event={ev} onQuote={onQuote} />)}
+      {all.length === 0 && update?.done && <EmptyState text="No events yet." />}
+    </div>
+  );
 }
 
 type Tab = 'following' | 'global';
@@ -139,6 +250,7 @@ export function FeedView({ pubkey }: { pubkey: string }) {
   const [optimistic, setOptimistic] = useState<NDKEvent[]>([]);
   const [quoteText, setQuoteText] = useState('');
   const [quoteEventId, setQuoteEventId] = useState('');
+  const { list: follows, uncertain: followsUncertain, retry: retryFollows } = useFollows(pubkey);
 
   const handlePublished = useCallback((event: NDKEvent) => {
     setOptimistic(prev => [event, ...prev]);
@@ -181,8 +293,22 @@ export function FeedView({ pubkey }: { pubkey: string }) {
 
       <div className="flex-1 overflow-y-auto">
         {tab === 'following'
-          ? <FollowingFeed pubkey={pubkey} optimistic={optimistic} onQuote={handleQuote} />
-          : <GlobalFeed optimistic={optimistic} onQuote={handleQuote} />}
+          ? <FollowingFeed
+              follows={follows}
+              followsUncertain={followsUncertain}
+              retryFollows={retryFollows}
+              optimistic={optimistic}
+              onQuote={handleQuote}
+            />
+          : <GlobalFeed
+              key={pubkey}
+              pubkey={pubkey}
+              follows={follows}
+              followsUncertain={followsUncertain}
+              retryFollows={retryFollows}
+              optimistic={optimistic}
+              onQuote={handleQuote}
+            />}
       </div>
     </div>
   );
