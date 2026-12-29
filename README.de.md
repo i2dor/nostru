@@ -19,7 +19,7 @@ Ein Nostr-Social-Client als Browser-Erweiterung (Chrome MV3). Ermoeglicht das Le
 | **Direktnachrichten** | Verschluesselte Nachrichten NIP-04 und NIP-44 (kind 4 / 1059) |
 | **NWC-Wallet** | Lightning-Zaps per Klick via Nostr Wallet Connect; Saldoanzeige |
 | **Block-/Stummschaltlisten** | NIP-51-Stummschaltliste (kind 10000), an Relays veroeffentlicht; lokale Blockliste |
-| **Schluessel auf dem Handy** | Optional: Der geheime Schluessel bleibt in einer Signier-App wie Amber (NIP-46, Code scannen) und kommt nie in den Browser; jede Signatur bestaetigst du dort. Private Nachrichten und Silent Payments funktionieren mit so einem Konto noch nicht |
+| **Schluessel auf dem Handy** | Optional: Der geheime Schluessel bleibt in einer Signier-App wie Amber (NIP-46, Code scannen) und kommt nie in den Browser; jede Signatur bestaetigst du dort. Private Nachrichten und Silent Payments funktionieren mit so einem Konto noch nicht. Fuer ein Konto, das schon in Nostru ist: **Settings**, **Account security**, **Move this key to your phone** |
 | **NIP-07-Bridge** | Signiert fuer Nostr-Web-Apps. Fragt pro Website, pro Konto und pro Art der Aktion; bei heiklen Aktionen (Profil, Folgeliste, Loeschungen, Relays, Anmeldungen, Zahlungsadresse) fragt sie jedes Mal |
 | **Silent Payments** | Standardmaessig aus. Beim Einschalten bekommst du eine BIP-352-Adresse (`sp1...`) aus einem eigenen Zahlungsschluessel, getrennt von deinem Nostr-Schluessel. Auf dein Profil kommt sie nur, wenn du sie dort einstellst |
 | **Zahlungen suchen** | Findet eingehende Silent Payments ueber ein kleines Programm auf deinem Computer (keine Schluesseloffenlegung in der Cloud) |
