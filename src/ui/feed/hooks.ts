@@ -1,5 +1,6 @@
 import { NDKSubscriptionCacheUsage, type NDKEvent, type NDKFilter, type NDKUserProfile } from '@nostr-dev-kit/ndk';
 import { useEffect, useMemo, useState } from 'react';
+import { COMMENT_KIND } from '../../core/events/nip22';
 import { useNDK } from '../../core/ndk';
 import { verifyNip05 } from '../../core/events/nip05';
 import { fetchLatestEvent, onPublished } from '../../core/events/fetch';
@@ -56,6 +57,52 @@ export function useFeed(
 
   const events = Array.from(map.values()).sort((a, b) => (b.created_at ?? 0) - (a.created_at ?? 0));
   return { events, eose };
+}
+
+const MAX_ANSWERS = 300;
+const MAX_ROUNDS = 10;
+
+// The answers to a post, the answers to those, and so on. Many apps name only the post that is answered, so each round
+// asks for the answers to what the one before it found.
+export function useAnswers(id: string): { events: NDKEvent[]; eose: boolean } {
+  const { ndk } = useNDK();
+  const [state, setState] = useState<{ id: string; events: NDKEvent[]; eose: boolean }>({ id, events: [], eose: false });
+
+  useEffect(() => {
+    if (!ndk || !id) return;
+    const found = new Map<string, NDKEvent>();
+    const subs: { stop: () => void }[] = [];
+    let waiting: string[] = [];
+    let eose = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const show = () => setState({ id, events: Array.from(found.values()), eose });
+    const ask = (ids: string[]) => {
+      const sub = ndk.subscribe({ kinds: [1, COMMENT_KIND] as number[], '#e': ids, limit: 200 }, { closeOnEose: false });
+      sub.on('event', (event: NDKEvent) => {
+        if (event.id === id || found.has(event.id) || found.size >= MAX_ANSWERS) return;
+        found.set(event.id, event);
+        waiting.push(event.id);
+        timer ??= setTimeout(next, 200);
+      });
+      sub.on('eose', () => { if (!eose) { eose = true; show(); } });
+      subs.push(sub);
+    };
+    const next = () => {
+      timer = undefined;
+      show();
+      const ids = waiting;
+      waiting = [];
+      if (ids.length > 0 && subs.length < MAX_ROUNDS) ask(ids);
+    };
+    setState({ id, events: [], eose: false });
+    ask([id]);
+    return () => {
+      clearTimeout(timer);
+      for (const sub of subs) sub.stop();
+    };
+  }, [ndk, id]);
+
+  return state.id === id ? state : { events: [], eose: false };
 }
 
 export interface UseFollowsResult {

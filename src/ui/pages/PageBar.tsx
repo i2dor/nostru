@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { IconMessages } from '@tabler/icons-react';
 import { savePageFollows } from '../../core/pages/cache';
+import { HIGHLIGHT_KIND } from '../../core/pages/highlights';
 import { recount } from '../../core/pages/refresh';
 import { useNav } from '../context/NavContext';
 import { useFollows, useWot } from '../feed/hooks';
@@ -14,9 +15,12 @@ export function PageBar({ pubkey }: { pubkey: string }) {
   const { list: follows } = useFollows(pubkey);
   useWot(pubkey, follows, on); // the list of the network, also for someone who never opens Global
   useEffect(() => { if (on && follows) void savePageFollows(pubkey, follows).then(() => recount(pubkey)); }, [on, follows, pubkey]);
-  const { near } = usePageComments(pubkey, page?.address ?? null);
+  const { near, others } = usePageComments(pubkey, page?.address ?? null);
   if (!page) return null;
   const count = near.length;
+  const marks = near.filter(event => event.kind === HIGHLIGHT_KIND).length;
+  const some = (n: number, one: string) => (n === 0 ? '' : `${n} ${one}${n === 1 ? '' : 's'}`);
+  const words = [some(count - marks, 'comment'), some(marks, 'highlight')].filter(Boolean).join(' and ');
   return (
     <button
       type="button"
@@ -26,7 +30,7 @@ export function PageBar({ pubkey }: { pubkey: string }) {
       }`}
     >
       <IconMessages size={15} className="shrink-0" />
-      <span className="truncate">{count === 0 ? 'Comment on this page' : count === 1 ? '1 comment on this page' : `${count} comments on this page`}</span>
+      <span className="truncate">{count > 0 ? `${words} on this page` : others.length > 0 ? `Comment on this page (${others.length} from outside your network)` : 'Comment on this page'}</span>
     </button>
   );
 }

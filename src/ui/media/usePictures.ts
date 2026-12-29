@@ -67,11 +67,13 @@ export function usePictures(pubkey: string | null, active: boolean) {
   }, []);
   useEffect(() => clear, [clear, pubkey]); // another account starts without them
 
-  const add = useCallback((files: File[], alt = '') => {
+  const add = useCallback((files: File[], alt = ''): number[] => {
+    const ids: number[] = [];
     const room = Math.max(0, MAX_PICTURES - items.length);
     setNote(files.length > room ? `A post takes up to ${MAX_PICTURES} pictures.` : '');
     for (const file of files.slice(0, room)) {
       const id = ++lastId;
+      ids.push(id);
       setItems(list => [...list, { id, name: file.name, alt }]);
       const change = (part: Partial<Attached>) => setItems(list => list.map(item => (item.id === id ? { ...item, ...part } : item)));
       preparePicture(file).then(picture => {
@@ -80,6 +82,7 @@ export function usePictures(pubkey: string | null, active: boolean) {
         change({ picture, preview });
       }).catch((err: unknown) => change({ error: err instanceof Error ? err.message : 'This picture cannot be opened.' }));
     }
+    return ids;
   }, [items.length]);
 
   const remove = useCallback((id: number) => setItems(list => list.filter(item => item.id !== id)), []);
@@ -110,7 +113,7 @@ export function usePictures(pubkey: string | null, active: boolean) {
 export type Pictures = ReturnType<typeof usePictures>;
 
 // For a text box: pictures that are pasted into it or dropped on it join the post
-export function takesPictures(add: (files: File[]) => void) {
+export function takesPictures(add: (files: File[]) => unknown) {
   const take = (e: SyntheticEvent, data: DataTransfer) => {
     const files = Array.from(data.files).filter(file => file.type.startsWith('image/'));
     if (files.length === 0) return;

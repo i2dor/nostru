@@ -13,10 +13,12 @@ interface AppSettings {
   showAlt: boolean; // the description of a picture also stands in the post; the last choice counts
   clipSource: boolean; // such a post names the page; the last choice counts
   pageComments: boolean; // what people say about the web page that is open
+  markPages: boolean; // highlights colored on the page without a click
+  clipMark: boolean; // marked words go out as a highlight
   showMovedPayments: boolean; // the payment search lists those already moved too, which takes longer
 }
 
-const DEFAULTS: AppSettings = { wideLayout: false, openIn: 'panel', wotEnabled: true, sitesOn: false, lockAfter: 15, rightClick: true, clipSource: true, showAlt: true, pageComments: false, showMovedPayments: false };
+const DEFAULTS: AppSettings = { wideLayout: false, openIn: 'panel', wotEnabled: true, sitesOn: false, lockAfter: 15, rightClick: true, clipSource: true, showAlt: true, pageComments: false, markPages: false, clipMark: false, showMovedPayments: false };
 
 async function load(): Promise<AppSettings> {
   const result = await chrome.storage.local.get(KEY);
@@ -84,6 +86,22 @@ export async function getShowAlt(): Promise<boolean> {
 
 export async function setShowAlt(value: boolean): Promise<void> {
   await save({ showAlt: value });
+}
+
+export async function getMarkPages(): Promise<boolean> {
+  return (await load()).markPages === true;
+}
+
+export async function setMarkPages(value: boolean): Promise<void> {
+  await save({ markPages: value });
+}
+
+export async function getClipMark(): Promise<boolean> {
+  return (await load()).clipMark === true;
+}
+
+export async function setClipMark(value: boolean): Promise<void> {
+  await save({ clipMark: value });
 }
 
 export async function getClipSource(): Promise<boolean> {

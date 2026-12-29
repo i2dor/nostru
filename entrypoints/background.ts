@@ -18,6 +18,7 @@ import { openInTab, openWelcome } from '../src/core/openPages';
 import { applyClipMenu, clipClicked } from '../src/core/clip/menu';
 import { recount, refreshPages } from '../src/core/pages/refresh';
 import { showBadge, showBadges } from '../src/core/pages/badge';
+import { markTab, markTabs } from '../src/core/pages/marks';
 import { forgetPages } from '../src/core/pages/cache';
 import { runMigrationIfNeeded } from '../src/core/store/migration';
 import { countNewMessages } from '../src/core/dm/notify';
@@ -243,18 +244,20 @@ async function applyOpenIn(): Promise<void> {
 
 // --- comments on web pages ---
 
-async function lookForPageComments(): Promise<void> {
+async function lookForPageComments(freshMs?: number): Promise<void> {
   const active = await getActivePubkey();
   const pubkey = await getPageComments() ? active : null;
   if (active && !pubkey) await forgetPages(active);
   await showBadges(pubkey); // what is known already, or nothing when it is turned off
   if (!pubkey) return;
-  await refreshPages(pubkey, await getReadRelays(pubkey));
+  await refreshPages(pubkey, await getReadRelays(pubkey), freshMs);
   await showBadges(pubkey);
 }
 
 async function badgeFor(tabId: number): Promise<void> {
-  await showBadge(await chrome.tabs.get(tabId), await getPageComments() ? await getActivePubkey() : null);
+  const [tab, pubkey] = [await chrome.tabs.get(tabId), await getPageComments() ? await getActivePubkey() : null];
+  await showBadge(tab, pubkey);
+  await markTab(tab, pubkey);
 }
 
 // --- automatic lock ---
@@ -288,7 +291,7 @@ export default defineBackground(() => {
   });
   chrome.storage.session.onChanged.addListener(changes => {
     if (!Object.keys(changes).some(key => key.startsWith('nostru:pageCounts:'))) return;
-    getPageComments().then(on => (on ? getActivePubkey() : null)).then(showBadges).catch(() => { /* shown at the next page */ });
+    getPageComments().then(on => (on ? getActivePubkey() : null)).then(async pubkey => { await showBadges(pubkey); await markTabs(pubkey); }).catch(() => { /* shown at the next page */ });
   });
   chrome.storage.local.onChanged.addListener(changes => {
     if (Object.keys(changes).some(key => /^(?:wot|blocks|mutes):/.test(key))) {
@@ -299,7 +302,8 @@ export default defineBackground(() => {
       if ((after as AccountsStore | undefined)?.accounts.some(a => a.pubkey === pubkey)) continue;
       forgetPages(pubkey).catch(() => { /* it is gone when the browser closes */ });
     }
-    if ('settings' in changes || ACCOUNTS_KEY in changes) lookForPageComments().catch(() => { /* tried again at the next alarm */ });
+    // Someone who changes the account wants to see what is there for this one, not in ten minutes
+    if ('settings' in changes || ACCOUNTS_KEY in changes) lookForPageComments(60_000).catch(() => { /* tried again at the next alarm */ });
     if (!('settings' in changes)) return;
     applyOpenIn().catch(() => { /* Chrome keeps the last choice */ });
     applyClipMenu().catch(() => { /* Chrome keeps the last menu */ });

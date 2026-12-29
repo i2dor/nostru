@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { asksPage, clipFrom, clipText, hasSource, lookInPage, nameOfLink, sourceOf, tidyName, swapLine, withSeen } from './clip';
+import { asksPage, clipFrom, clipText, hasSource, lookInPage, nameOfLink, posterOnPage, sourceOf, tidyName, tidyPoster, withoutQuote, swapLine, withSeen } from './clip';
 import { clock, startOf, startingAt, tidySeen, titleInList, videoFile, youtubeId, videoOnPage, videoTitle, youtubeVideo } from './video';
 
 const VIDEO = 'https://www.youtube.com/watch?v=abcdefghijk';
@@ -83,7 +83,7 @@ describe('a right click on a video', () => {
     expect(clipText(clip)).toBe(`News\nhttps://cdn.test/film.mp4\n\n${PAGE}`);
     expect(clipText(clip, false)).toBe('News\nhttps://cdn.test/film.mp4');
     expect(sourceOf(clip)).toBe(PAGE);
-    expect(asksPage(clip, { mediaType: 'video' })).toBe(false);
+    expect(asksPage(clip, { mediaType: 'video' })).toBe(true); // for its picture
     const alone = pick({ mediaType: 'video', srcUrl: 'https://cdn.test/film.mp4' }, { ...tab, title: 'film.mp4', url: 'https://cdn.test/film.mp4' });
     expect(clipText(alone)).toBe('film.mp4\nhttps://cdn.test/film.mp4');
     expect(sourceOf(alone)).toBeNull();
@@ -190,5 +190,70 @@ describe('links', () => {
     expect(clipText(await lookInPage(clip, { linkUrl: at }, { id: 5, title: 'News' }))).toBe(`Watch the trailer\n${clip.link}`);
     vi.stubGlobal('chrome', { scripting: { executeScript: async () => { throw new Error('closed'); } } });
     expect(clipText(await lookInPage(clip, { linkUrl: at }, { id: 5, title: 'News' }))).toBe(clip.link);
+  });
+});
+
+describe('the picture of a video or a link', () => {
+  const at = 'https://films.test/video/1?ref=2';
+  const image = (src: string, naturalWidth = 300) => ({ src, currentSrc: '', naturalWidth });
+  const box = (links: object[], images: object[], parentElement: object | null = null) => ({
+    parentElement, querySelectorAll: (which: string) => (which === 'img' ? images : links),
+  });
+  const link = (href: string, parentElement: object | null = null, images: object[] = []) => ({ ...box([], images, parentElement), href, origin: new URL(href).origin, pathname: new URL(href).pathname });
+  const page = (links: object[], videos: object[] = [], named = '') => vi.stubGlobal('document', {
+    baseURI: 'https://films.test/video/1', querySelectorAll: (which: string) => (which === 'video' ? videos : links), querySelector: () => (named ? { content: named } : null),
+  });
+  const video = (over: object = {}) => ({ currentSrc: 'blob:x', src: '', paused: false, poster: '', closest: () => null, ...over });
+
+  it('is in the link, or under it', () => {
+    page([link(at, null, [image('https://films.test/dot.png', 1), image('https://films.test/in.jpg')])]);
+    expect(posterOnPage(at)).toBe('https://films.test/in.jpg');
+    const twin = link('https://films.test/video/1?ref=3');
+    page([link(at, box([twin], [image('https://films.test/under.jpg')]))]);
+    expect(posterOnPage(at)).toBe('https://films.test/under.jpg');
+  });
+
+  it('is not the one of another link', () => {
+    page([link(at, box([link('https://films.test/video/2')], [image('https://films.test/2.jpg')]))], [video({ poster: 'https://films.test/p.jpg' })]);
+    expect(posterOnPage(at)).toBe('');
+  });
+
+  it('is the one of the video, or else of the page', () => {
+    page([], [video({ poster: 'https://films.test/p.jpg' })], '/big.jpg');
+    expect(posterOnPage('blob:x')).toBe('https://films.test/p.jpg');
+    page([], [video()], '/big.jpg');
+    expect(posterOnPage('blob:x')).toBe('https://films.test/big.jpg');
+    page([], [video({ closest: () => ({}) })], '/big.jpg');
+    expect(posterOnPage('blob:x')).toBe('');
+    page([], [], '/big.jpg');
+    expect(posterOnPage('')).toBe('');
+  });
+
+  it('has an address that Nostru can fetch', () => {
+    expect(['https://a.test/1.jpg', 'data:image/png;base64,AA', 'http://a.test/1.jpg', 'javascript:1', '', 5].map(tidyPoster)).toEqual(['https://a.test/1.jpg', 'data:image/png;base64,AA', '', '', '', '']);
+  });
+
+  it('is offered with a clip, but not for YouTube, which has its own', async () => {
+    const asked = vi.fn(async () => [{ result: 'https://films.test/p.jpg' }]);
+    vi.stubGlobal('chrome', { scripting: { executeScript: asked } });
+    const file = { mediaType: 'video' as const, srcUrl: 'https://cdn.test/film.mp4' };
+    expect(await lookInPage(pick(file, elsewhere), file, { id: 5, title: 'News' })).toEqual({ ...pick(file, elsewhere), poster: 'https://films.test/p.jpg' });
+    expect(asked).toHaveBeenCalledTimes(1);
+    const youtube = { mediaType: 'video' as const, srcUrl: 'blob:x' };
+    expect((await lookInPage(pick(youtube), youtube, { id: 5, title: 'x' })).poster).toBeUndefined();
+    expect(asked).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('marked words', () => {
+  it('take the words around them along, and can leave the post again', async () => {
+    const clip = pick({ selectionText: 'Good words' }, elsewhere);
+    expect(asksPage(clip, {})).toBe(true);
+    vi.stubGlobal('chrome', { scripting: { executeScript: async () => [{ result: 'Some good words. Good words here.' }] } });
+    expect(await lookInPage(clip, {}, { id: 5, title: 'News' })).toEqual({ ...clip, context: 'Some good words. Good words here.' });
+    vi.stubGlobal('chrome', { scripting: { executeScript: async () => [{ result: 'Good words' }] } });
+    expect(await lookInPage(clip, {}, { id: 5, title: 'News' })).toEqual(clip);
+    expect(withoutQuote(`I agree\n\n${clipText(clip)}`, clip)).toBe('I agree');
+    expect(withoutQuote(clipText(clip, false), clip)).toBe('');
   });
 });

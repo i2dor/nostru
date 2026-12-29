@@ -46,6 +46,7 @@ Load `dist/chrome-mv3/` as an unpacked extension.
 | **Search** | Full-text search across notes, profiles, long-form articles, pictures, and videos on public search relays. Filter by author, date, who gets the answers (**Replying to**) and your network, and leave out words |
 | **Reads, Media, Explore** | **Reads** shows only articles and **Media** only pictures and videos, both from your network. **Explore** has follow packs (NIP-51): read what a list of people posts, or follow them together. It also has feeds: what your network liked most in the last day, counted on your device, and feeds made by services (NIP-90), asked without your name |
 | **Comments on web pages** | Off until you turn it on. When someone from your network commented on the page you are on (NIP-22), the icon shows how many comments there are and the side panel shows them; you can answer or write your own, and share it as a note too. New comments on all pages are downloaded ahead and the addresses are compared on your device, so relays are not told which pages you open |
+| **Highlights** | Mark words on a page, right-click, **Post on Nostr with Nostru** and tick **Highlight it** (NIP-84), with a comment if you like. With comments on web pages turned on, you see what your network highlighted on the page you are on: press **Show on the page** in the side panel, or let Nostru color it by itself (off at first, since a site could notice). Highlights also show in the feed and on profiles |
 | **Your network** | The Global feed shows the people you follow and the people close to them; **Show everything** turns the filter off. If you follow nobody yet, it shows popular accounts |
 | **Direct messages** | NIP-17 private messages: relays do not see who wrote them, and they go to the relays that the other person chose (kind 10050). Old NIP-04 messages work too; before you start such a conversation, Nostru tells you what relays see |
 | **NWC wallet** | One-click Lightning zaps via Nostr Wallet Connect; balance display. The receipt of a zap goes to your relays and to those that the other person reads |
@@ -386,7 +387,7 @@ Default relays are listed in `src/core/ndk/config.ts`. Each account has its own 
 | `nativeMessaging` | Connect to `nostru.sp` local host for Silent Payment scan/sweep |
 | `notifications` | System notifications for mentions, zaps, DMs |
 | `alarms` | Background polling every 5 minutes |
-| `scripting` | Put the sign-in code in web pages, only while **Sign in to websites with Nostru** is on. Read the description of a picture, or the moment of a video, that you pick with **Post on Nostr with Nostru** |
+| `scripting` | Put the sign-in code in web pages, only while **Sign in to websites with Nostru** is on. Read the description of a picture, or the moment of a video, that you pick with **Post on Nostr with Nostru**, and the words around those that you mark. Color highlights on a page when you ask for it |
 | `contextMenus` | The **Post on Nostr with Nostru** entry in the right-click menu. It gives no access to pages |
 | `idle` | Lock Nostru when nobody uses the computer |
 | `host_permissions: https://*/*` | Pictures and videos, `name@domain` addresses, Lightning address servers, nostru.net, the block explorer, and signing in on the websites you allow |

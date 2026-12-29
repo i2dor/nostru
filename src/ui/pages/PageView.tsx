@@ -1,28 +1,46 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { NDKEvent } from '@nostr-dev-kit/ndk';
-import { IconSend } from '@tabler/icons-react';
-import type { NostrEvent } from 'nostr-tools';
+import { IconHighlight, IconSend } from '@tabler/icons-react';
 import { useNDK } from '../../core/ndk';
 import { publishNote, publishPageComment } from '../../core/events/publish';
 import { withPictures } from '../../core/media/blossom';
 import { shortAddress } from '../../core/pages/address';
-import { inThreads } from '../../core/pages/comments';
+import { postOf, withAnswered } from '../../core/pages/comments';
+import { HIGHLIGHT_KIND, markOf } from '../../core/pages/highlights';
+import { paint } from '../../core/pages/marks';
 import { shareNote, type Shared } from '../../core/pages/share';
+import { refreshPages } from '../../core/pages/refresh';
+import { treeOf } from '../../core/events/tree';
+import { AnswerTree } from '../components/AnswerTree';
 import { NoteCard } from '../components/NoteCard';
+import { useConfiguredRelays } from '../feed/hooks';
 import { AttachButton, PictureTray } from '../media/PictureTray';
 import { takesPictures, usePictures } from '../media/usePictures';
 import { useOpenPage, usePageComments, type OpenPage } from './hooks';
 
-function Threads({ events }: { events: NDKEvent[] }) {
-  const placed = useMemo(() => {
-    const cards = new Map(events.map(event => [event.id, event]));
-    return inThreads(events.map(event => event.rawEvent() as NostrEvent)).map(({ event, depth }) => ({ event: cards.get(event.id)!, depth }));
-  }, [events]);
+function Highlights({ events, answers, tabId }: { events: NDKEvent[]; answers: NDKEvent[]; tabId?: number }) {
+  const [missing, setMissing] = useState('');
+  if (events.length === 0) return null;
+  const show = async (id: string) => {
+    if (tabId === undefined) return;
+    setMissing(await paint(tabId, events.map(event => markOf({ id: event.id, content: event.content, tags: event.tags })), id) ? '' : id);
+  };
   return (
     <>
-      {placed.map(({ event, depth }) => (
-        <div key={event.id} style={{ marginLeft: `${Math.min(depth, 3) * 0.75}rem` }} className={depth ? 'border-l-2 border-zinc-100 dark:border-zinc-800' : ''}>
+      {events.map(event => (
+        <div key={event.id}>
           <NoteCard event={event} hidePage />
+          {tabId !== undefined && (
+            <p className="px-4 py-1.5 text-xs border-b border-zinc-100 dark:border-zinc-800">
+              <button type="button" onClick={() => void show(event.id)} className="inline-flex items-center gap-1 text-accent hover:underline">
+                <IconHighlight size={13} /> Show on the page
+              </button>
+              {missing === event.id && <span className="ml-2 text-zinc-400">The page no longer has these words, or does not let Nostru look.</span>}
+            </p>
+          )}
+          <div className="ml-4 border-l-2 border-accent/40">
+            <AnswerTree branches={treeOf(answers.filter(answer => postOf(answer) === event.id))} depth={1} />
+          </div>
         </div>
       ))}
     </>
@@ -44,7 +62,10 @@ export function PageView({ pubkey }: { pubkey: string }) {
   const pictures = usePictures(pubkey, false);
   const writing = text.trim() !== '' || pictures.items.length > 0;
   const page = writing && held ? held : open;
-  const { near, others, asking, askRelays, add } = usePageComments(pubkey, page?.address ?? null);
+  const { near, others, asking, askRelays, add } = usePageComments(pubkey, page?.address ?? null, true);
+  const relays = useConfiguredRelays()?.join(' ') ?? '';
+  // Whoever opens this wants the newest too. The question is the same as always: what is new on all pages.
+  useEffect(() => { if (relays) void refreshPages(pubkey, relays.split(' '), 30_000).catch(() => { /* what is there stays */ }); }, [pubkey, relays, page?.address]);
 
   if (!page) {
     return <p className="px-4 py-10 text-center text-sm text-zinc-400">Open a web page next to Nostru to see what people say about it.</p>;
@@ -83,6 +104,9 @@ export function PageView({ pubkey }: { pubkey: string }) {
   };
 
   const total = near.length + others.length;
+  const shown = showOthers ? [...near, ...others] : withAnswered(near, others);
+  const highlights = shown.filter(event => event.kind === HIGHLIGHT_KIND);
+  const underHighlights = shown.filter(event => highlights.some(highlight => highlight.id === postOf(event)));
   return (
     <div className="h-full overflow-y-auto">
       <div className="px-4 py-3 border-b border-zinc-100 dark:border-zinc-800">
@@ -143,10 +167,11 @@ export function PageView({ pubkey }: { pubkey: string }) {
         </div>
       </div>
 
-      <Threads events={showOthers ? [...near, ...others] : near} />
+      <Highlights events={highlights} answers={underHighlights} tabId={open?.address === page.address ? open.tabId : undefined} />
+      <AnswerTree branches={treeOf(shown.filter(event => event.kind !== HIGHLIGHT_KIND && !underHighlights.includes(event)))} />
 
       <div className="px-4 py-4 space-y-2 text-xs text-zinc-400 text-center">
-        {near.length === 0 && !showOthers && <p>Nobody from your network commented here lately.</p>}
+        {near.length === 0 && !showOthers && <p>Nobody from your network commented here or highlighted anything lately.</p>}
         {others.length > 0 && (
           <button type="button" onClick={() => setShowOthers(s => !s)} className="text-accent hover:underline">
             {showOthers ? 'Show only your network' : `Show ${others.length} from outside your network`}

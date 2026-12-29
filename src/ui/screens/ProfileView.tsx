@@ -636,7 +636,7 @@ export function ProfileView({ pubkey }: { pubkey: string }) {
     [followerFeed.events],
   );
 
-  const own = useFeed({ kinds: [1, ...MEDIA_KINDS] as number[], authors: [pubkey], limit: 100 }, !!ndk);
+  const own = useFeed({ kinds: [1, 9802, ...MEDIA_KINDS] as number[], authors: [pubkey], limit: 100 }, !!ndk);
   const likeFeed = useFeed(
     { kinds: [7], authors: [pubkey], limit: 50 },
     !!ndk && activeTab === 'likes',

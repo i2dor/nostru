@@ -27,6 +27,7 @@ import { ZapModal } from './ZapModal';
 import { MediaFiles, Picture, QuotedBody, Video } from './MediaFiles';
 import { RewriteNote } from './RewriteNote';
 import { pageOf } from '../../core/pages/comments';
+import { commentOf, HIGHLIGHT_KIND } from '../../core/pages/highlights';
 import { shortAddress } from '../../core/pages/address';
 import { clock, startOf, youtubeId } from '../../core/clip/video';
 
@@ -349,6 +350,24 @@ function ContentRenderer({ content, files, onImageClick }: { content: string; fi
   );
 }
 
+// Words that someone marked, on a web page or in a post, with what they say about them
+function Highlight({ event, onImageClick }: { event: NDKEvent; onImageClick?: (url: string) => void }) {
+  const comment = commentOf(event);
+  const post = event.tags.find(t => t[0] === 'e' && t[3] !== 'mention')?.[1];
+  const [kind, author, ...d] = (event.tags.find(t => t[0] === 'a' && t[3] !== 'mention')?.[1] ?? '').split(':');
+  return (
+    <div className="space-y-2">
+      {comment && <ContentRenderer content={comment} files={linkedFiles(event.tags)} onImageClick={onImageClick} />}
+      {event.content.trim() && (
+        <blockquote className="border-l-4 border-accent/60 bg-accent/10 rounded-r-lg px-3 py-2 text-sm text-zinc-700 dark:text-zinc-300 whitespace-pre-wrap break-words leading-relaxed">
+          {event.content}
+        </blockquote>
+      )}
+      {author ? <EmbeddedAddress identifier={d.join(':')} pubkey={author} ndkKind={Number(kind)} /> : post ? <EmbeddedNote eventId={post} /> : null}
+    </div>
+  );
+}
+
 function StatCount({ n }: { n: number }) {
   if (n === 0) return null;
   return <span className="text-xs tabular-nums">{n}</span>;
@@ -580,7 +599,7 @@ export function NoteCard({ event, pinned = false, showDeleted = false, hidePage 
 
           {page && (
             <a href={page} target="_blank" rel="noopener noreferrer" title={page} onClick={e => e.stopPropagation()}
-              className="block text-xs text-zinc-400 truncate hover:text-accent hover:underline">About {shortAddress(page)}</a>
+              className="block text-xs text-zinc-400 truncate hover:text-accent hover:underline">{event.kind === HIGHLIGHT_KIND ? 'From' : 'About'} {shortAddress(page)}</a>
           )}
 
           {rewriting ? (
@@ -594,6 +613,8 @@ export function NoteCard({ event, pinned = false, showDeleted = false, hidePage 
               <button onClick={e => { e.stopPropagation(); setCwRevealed(true); }}
                 className="text-xs text-accent hover:underline">Show anyway</button>
             </div>
+          ) : event.kind === HIGHLIGHT_KIND ? (
+            <Highlight event={event} onImageClick={setLightboxUrl} />
           ) : (
             <>
               <MediaFiles event={event} onImageClick={setLightboxUrl} />

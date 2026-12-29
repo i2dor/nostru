@@ -5,6 +5,7 @@ import { ListNotFoundError, UncertainRelaysError } from './lists';
 import { buildReplyTags } from './nip10';
 import { buildCommentTags, COMMENT_KIND } from './nip22';
 import { pageCommentTags } from '../pages/comments';
+import { HIGHLIGHT_KIND, highlightTags, type Passage } from '../pages/highlights';
 
 function nextTs(oldTs: number | undefined): number {
   return Math.max(Math.floor(Date.now() / 1000), (oldTs ?? 0) + 1);
@@ -35,6 +36,11 @@ export function publishReply(ndk: NDK, parent: NDKEvent, content: string, tags: 
 // A comment on a web page (NIP-22, NIP-73)
 export function publishPageComment(ndk: NDK, page: string, content: string, tags: string[][] = []): Promise<NDKEvent> {
   return publishText(ndk, COMMENT_KIND, content, [...pageCommentTags(page), ...tags]);
+}
+
+// Words marked on a web page (NIP-84), with what the user says about them
+export function publishHighlight(ndk: NDK, passage: Passage, comment: string, tags: string[][] = []): Promise<NDKEvent> {
+  return publishText(ndk, HIGHLIGHT_KIND, passage.text, [...highlightTags(passage, comment), ...tags]);
 }
 
 // Every relay in use, plus the ones that handed us the post: each keeps its own copy

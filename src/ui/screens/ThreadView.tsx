@@ -3,9 +3,13 @@ import { IconSend } from '@tabler/icons-react';
 import { type NDKEvent, type NDKSubscription } from '@nostr-dev-kit/ndk';
 import { useNDK } from '../../core/ndk';
 import { publishReply } from '../../core/events/publish';
-import { COMMENT_KIND } from '../../core/events/nip22';
+import { treeOf } from '../../core/events/tree';
+import type { NostrEvent } from 'nostr-tools';
+import { keepOnPages } from '../../core/pages/refresh';
+import { getPageComments } from '../../core/store/settings';
+import { AnswerTree } from '../components/AnswerTree';
 import { NoteCard } from '../components/NoteCard';
-import { useFeed } from '../feed/hooks';
+import { useAnswers } from '../feed/hooks';
 import { withPictures } from '../../core/media/blossom';
 import { useAccount } from '../context/AccountContext';
 import { AttachButton, PictureTray } from '../media/PictureTray';
@@ -83,10 +87,14 @@ export function ThreadView({ event }: { event: NDKEvent }) {
     };
   }, [ndk, event.id, parentIdsKey]);
 
-  const { events: replies, eose } = useFeed(
-    { kinds: [1, COMMENT_KIND] as number[], '#e': [event.id], limit: 100 },
-    !!ndk,
-  );
+  const { events: found, eose } = useAnswers(event.id);
+
+  // One's own answer shows at once, also when no relay hands it back
+  const [sent, setSent] = useState<NDKEvent[]>([]);
+  const replies = [
+    ...sent.filter(mine => mine.tags.some(t => t[0] === 'e' && t[1] === event.id) && !found.some(r => r.id === mine.id)),
+    ...found,
+  ];
 
   const handleReply = useCallback(async () => {
     if (!ndk || (!replyContent.trim() && pictures.count === 0) || !pictures.ready || busy) return;
@@ -94,7 +102,11 @@ export function ThreadView({ event }: { event: NDKEvent }) {
     setBusy(true);
     try {
       const { urls, tags, failed, descriptions } = await pictures.upload();
-      await publishReply(ndk, event, withPictures(replyContent, urls, descriptions), tags);
+      const answer = await publishReply(ndk, event, withPictures(replyContent, urls, descriptions), tags);
+      setSent(before => [answer, ...before]);
+      if (session.status === 'unlocked' && await getPageComments()) {
+        await keepOnPages(session.account.pubkey, [answer.rawEvent() as NostrEvent]).catch(() => { /* found at the next look */ });
+      }
       setReplyContent('');
       pictures.clear();
       if (failed.length) setError(`Posted. Not every server has the pictures: ${failed.join(', ')}.`);
@@ -103,7 +115,7 @@ export function ThreadView({ event }: { event: NDKEvent }) {
     } finally {
       setBusy(false);
     }
-  }, [ndk, replyContent, busy, event, pictures]);
+  }, [ndk, replyContent, busy, event, pictures, session]);
 
   return (
     <div className="h-full overflow-y-auto">
@@ -153,7 +165,7 @@ export function ThreadView({ event }: { event: NDKEvent }) {
 
       <div>
         {!eose && replies.length === 0 && <Spinner />}
-        {replies.map(r => <NoteCard key={r.id} event={r} />)}
+        <AnswerTree branches={treeOf(replies)} />
         {eose && replies.length === 0 && (
           <p className="text-center text-zinc-400 text-sm py-8">No replies yet.</p>
         )}

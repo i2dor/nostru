@@ -2,16 +2,23 @@ import type { NostrEvent } from 'nostr-tools';
 import { COMMENT_KIND } from '../events/nip22';
 import { pageAddress, pageKey } from './address';
 
+const HIGHLIGHT = 9802;
+
 type Comment = Pick<NostrEvent, 'id' | 'pubkey' | 'kind' | 'created_at' | 'tags' | 'content'>;
 
 const MAX_LENGTH = 10_000;
 const first = (event: Pick<Comment, 'tags'>, name: string) => event.tags.find(t => t[0] === name)?.[1];
 
-// The page that a comment is about (NIP-22), or null when it is about something else
+// The page that a comment (NIP-22) or a highlight (NIP-84) is about, or null when it is about something else
 export function pageOf(event: { kind?: number; tags: string[][] }): string | null {
+  if (event.kind === HIGHLIGHT) {
+    const named = event.tags.filter(t => t[0] === 'r' && t[2] !== 'mention' && /^https?:/i.test(t[1] ?? ''));
+    return pageAddress((named.find(t => t[2] === 'source') ?? named[0])?.[1]);
+  }
   return event.kind === COMMENT_KIND && first(event, 'K') === 'web' ? pageAddress(first(event, 'I')) : null;
 }
 
+// What Nostru keeps: comments on web pages, and words that were highlighted there
 export function isPageComment(event: Comment, now = Date.now() / 1000): boolean {
   return !!pageOf(event) && event.content.trim() !== '' && event.content.length <= MAX_LENGTH && event.created_at <= now + 600;
 }
@@ -30,26 +37,18 @@ export function countByPage(events: Comment[], people: Set<string>): Record<stri
   return counts;
 }
 
-export interface Placed<T> { event: T; depth: number }
+// The post that a talk is under (NIP-22), when that is not a web page, such as a highlight
+export const postOf = (event: { tags: string[][] }): string => first(event, 'E') ?? '';
 
-// The newest talk first, and under each comment its answers in the order they came
-export function inThreads<T extends Comment>(events: T[]): Placed<T>[] {
-  const byId = new Map(events.map(event => [event.id, event]));
-  const answers = new Map<string, T[]>();
-  const roots: T[] = [];
-  for (const event of byId.values()) {
-    const parent = first(event, 'k') === String(COMMENT_KIND) ? first(event, 'e') : undefined;
-    if (parent && parent !== event.id && byId.has(parent)) answers.set(parent, [...(answers.get(parent) ?? []), event]);
-    else roots.push(event);
+// These, and what they answer: an answer alone says little, also when the one before it is from someone unknown
+export function withAnswered<T extends { id: string; tags: string[][] }>(events: T[], others: T[]): T[] {
+  const out = new Map(events.map(event => [event.id, event]));
+  const byId = new Map(others.map(event => [event.id, event]));
+  for (const event of out.values()) {
+    for (const [name, id] of event.tags) {
+      const answered = name === 'e' || name === 'E' ? byId.get(id) : undefined;
+      if (answered) out.set(id, answered); // the loop comes to it too
+    }
   }
-  const out: Placed<T>[] = [];
-  const placed = new Set<string>();
-  const place = (event: T, depth: number) => {
-    if (placed.has(event.id)) return;
-    placed.add(event.id);
-    out.push({ event, depth });
-    for (const answer of (answers.get(event.id) ?? []).sort((a, b) => a.created_at - b.created_at)) place(answer, depth + 1);
-  };
-  for (const root of roots.sort((a, b) => b.created_at - a.created_at)) place(root, 0);
-  return out;
+  return [...out.values()];
 }

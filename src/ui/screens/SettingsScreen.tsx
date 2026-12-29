@@ -22,7 +22,7 @@ import { runListAction } from '../../core/events/listAction';
 import { versionLabel } from '../../core/build';
 import { useListActionConfirm } from '../context/ListActionContext';
 import { encodePubkey, truncateNpub } from '../../core/keys';
-import { getLockAfter, setLockAfter, type LockAfter, getOpenIn, setOpenIn, getRightClick, setRightClick, getPageComments, setPageComments, getWotEnabled, setWotEnabled, type OpenIn } from '../../core/store/settings';
+import { getLockAfter, setLockAfter, type LockAfter, getOpenIn, setOpenIn, getRightClick, setRightClick, getPageComments, setPageComments, getMarkPages, setMarkPages, getWotEnabled, setWotEnabled, type OpenIn } from '../../core/store/settings';
 import { getSpamFilterEnabled, setSpamFilterEnabled } from '../../core/store/spamFilter';
 
 interface RelayStatus {
@@ -246,6 +246,7 @@ export function SettingsScreen({ onOpenWallet, onOpenPermissions, onOpenHelp, na
   const [openIn, setOpenInState] = useState<OpenIn>('panel');
   const [rightClick, setRightClickState] = useState(true);
   const [pageComments, setPageCommentsState] = useState(false);
+  const [markPages, setMarkPagesState] = useState(false);
   const [spamFilterState, setSpamFilterState] = useState(true);
   const [wotEnabledState, setWotEnabledState] = useState(true);
   const blocks = useBlocks();
@@ -258,6 +259,7 @@ export function SettingsScreen({ onOpenWallet, onOpenPermissions, onOpenHelp, na
     getOpenIn().then(setOpenInState);
     getRightClick().then(setRightClickState);
     getPageComments().then(setPageCommentsState);
+    getMarkPages().then(setMarkPagesState);
     getSpamFilterEnabled().then(setSpamFilterState);
     getWotEnabled().then(setWotEnabledState);
   }, [selfPubkey]);
@@ -434,6 +436,11 @@ export function SettingsScreen({ onOpenWallet, onOpenPermissions, onOpenHelp, na
     await setPageComments(v);
   }, []);
 
+  const handleMarkPagesChange = useCallback(async (v: boolean) => {
+    setMarkPagesState(v);
+    await setMarkPages(v);
+  }, []);
+
   const handleSpamFilterChange = useCallback(async (v: boolean) => {
     setSpamFilterState(v);
     await setSpamFilterEnabled(v);
@@ -511,12 +518,28 @@ export function SettingsScreen({ onOpenWallet, onOpenPermissions, onOpenHelp, na
         >
           <div>
             <span className="text-sm">Comments on web pages</span>
-            <p className="text-xs text-zinc-400 mt-0.5">The Nostru icon and the side panel show what your network says about the page you are on. Relays are not told which pages you open</p>
+            <p className="text-xs text-zinc-400 mt-0.5">The Nostru icon and the side panel show what your network says about the page you are on, and what it highlighted there. Relays are not told which pages you open</p>
           </div>
           <span className={`w-8 h-4 rounded-full transition-colors relative shrink-0 ml-4 ${pageComments ? 'bg-accent' : 'bg-zinc-300 dark:bg-zinc-600'}`}>
             <span className={`absolute top-0.5 w-3 h-3 rounded-full bg-white shadow transition-transform ${pageComments ? 'translate-x-4' : 'translate-x-0.5'}`} />
           </span>
         </button>
+        {pageComments && (
+          <button
+            onClick={() => void handleMarkPagesChange(!markPages)}
+            role="switch"
+            aria-checked={markPages}
+            className="flex items-center justify-between w-full py-2 pl-4 text-left"
+          >
+            <div>
+              <span className="text-sm">Show highlights on the page</span>
+              <p className="text-xs text-zinc-400 mt-0.5">Colors what your network highlighted as soon as you open a page. A site could find out that its text was colored. Off, you can still press <strong>Show on the page</strong> in the side panel</p>
+            </div>
+            <span className={`w-8 h-4 rounded-full transition-colors relative shrink-0 ml-4 ${markPages ? 'bg-accent' : 'bg-zinc-300 dark:bg-zinc-600'}`}>
+              <span className={`absolute top-0.5 w-3 h-3 rounded-full bg-white shadow transition-transform ${markPages ? 'translate-x-4' : 'translate-x-0.5'}`} />
+            </span>
+          </button>
+        )}
       </section>
 
       <section className="px-4 py-4 border-b border-zinc-100 dark:border-zinc-800">

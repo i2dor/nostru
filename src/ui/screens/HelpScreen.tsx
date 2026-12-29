@@ -110,6 +110,7 @@ function StartSection({ onNavigate }: SectionProps) {
       <P>
         A video goes into the note as a link; Nostru does not copy it. For YouTube, <strong>Start at</strong> makes the link begin
         where you were. YouTube shows a menu of its own first: right-click a second time in the same place for the one with Nostru.
+        For other videos and for links, <strong>Add its picture</strong> puts the picture that the page shows into the note. It goes to your picture servers when you post.
       </P>
 
       <H2>Comments on web pages</H2>
@@ -127,6 +128,13 @@ function StartSection({ onNavigate }: SectionProps) {
       <P>
         Tick <strong>Share as a note too</strong> to send the same words and the address of the page to the people who follow you.
         They can read it in any Nostr app.
+      </P>
+      <P>
+        To highlight words on a page, mark them, right-click, choose <strong>Post on Nostr with Nostru</strong> and tick{' '}
+        <strong>Highlight it</strong>. You can say something about them, or just press <strong>Post</strong>. What your network
+        highlighted on a page is listed with its comments (your network is the people you follow, and those close to them); <strong>Show on the page</strong> colors it there and scrolls to it.
+        To have it colored at once on every page, turn on <strong>Show highlights on the page</strong> in <strong>Settings</strong>.
+        A site could then find out that its text was colored.
       </P>
 
       <H2>Feeds</H2>

@@ -11,6 +11,7 @@ const MAX_BYTES = 3_000_000; // Chrome gives the whole session storage 10 MB
 export const pageCacheKey = (pubkey: string) => `nostru:pages:${pubkey}`;
 export const pageFollowsKey = (pubkey: string) => `nostru:pageFollows:${pubkey}`;
 const countsKey = (pubkey: string) => `nostru:pageCounts:${pubkey}`;
+const marksKey = (pubkey: string) => `nostru:pageMarks:${pubkey}`;
 
 export async function getPageCache(pubkey: string): Promise<PageCache | null> {
   const key = pageCacheKey(pubkey);
@@ -48,10 +49,16 @@ export async function getPageCounts(pubkey: string): Promise<Record<string, numb
   return ((await chrome.storage.session.get(key))[key] as Record<string, number> | undefined) ?? {};
 }
 
-export async function savePageCounts(pubkey: string, counts: Record<string, number>): Promise<void> {
-  await chrome.storage.session.set({ [countsKey(pubkey)]: counts });
+// How many highlights each page has, so that the others need no look at the texts
+export async function getPageMarks(pubkey: string): Promise<Record<string, number>> {
+  const key = marksKey(pubkey);
+  return ((await chrome.storage.session.get(key))[key] as Record<string, number> | undefined) ?? {};
+}
+
+export async function savePageCounts(pubkey: string, counts: Record<string, number>, marks: Record<string, number>): Promise<void> {
+  await chrome.storage.session.set({ [countsKey(pubkey)]: counts, [marksKey(pubkey)]: marks });
 }
 
 export async function forgetPages(pubkey: string): Promise<void> {
-  await chrome.storage.session.remove([pageCacheKey(pubkey), countsKey(pubkey), pageFollowsKey(pubkey)]);
+  await chrome.storage.session.remove([pageCacheKey(pubkey), countsKey(pubkey), marksKey(pubkey), pageFollowsKey(pubkey)]);
 }

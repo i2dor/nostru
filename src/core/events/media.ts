@@ -5,7 +5,7 @@ export const VIDEO_KINDS = [21, 22, 34235, 34236];
 export const MEDIA_KINDS = [PICTURE_KIND, ...VIDEO_KINDS];
 
 // What the feed can show. A repost of anything else is left out.
-export const SHOWN_KINDS = [1, 30023, ...MEDIA_KINDS];
+export const SHOWN_KINDS = [1, 9802, 30023, ...MEDIA_KINDS];
 
 export interface MediaFile {
   type: 'image' | 'video';

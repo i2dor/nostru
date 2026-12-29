@@ -4,13 +4,15 @@ import type { NostrEvent } from 'nostr-tools';
 import { useNDK } from '../../core/ndk';
 import { collect } from '../../core/events/collect';
 import { pageAddress, pageKey, writtenForms } from '../../core/pages/address';
-import { getPageCache, getPeople, pageCacheKey, pageFollowsKey, savePageCache } from '../../core/pages/cache';
-import { isPageComment, pageOf } from '../../core/pages/comments';
-import { recount } from '../../core/pages/refresh';
+import { getPageCache, getPeople, pageCacheKey, pageFollowsKey } from '../../core/pages/cache';
+import { COMMENT_KIND } from '../../core/events/nip22';
+import { pageOf } from '../../core/pages/comments';
+import { HIGHLIGHT_KIND } from '../../core/pages/highlights';
+import { keepOnPages } from '../../core/pages/refresh';
 import { getPageComments } from '../../core/store/settings';
-import { useBlocks, useConfiguredRelays, useMutes, useStoredFlag } from '../feed/hooks';
+import { useBlocks, useConfiguredRelays, useFeed, useMutes, useStoredFlag } from '../feed/hooks';
 
-export interface OpenPage { address: string; title: string }
+export interface OpenPage { address: string; title: string; tabId?: number }
 
 // The web page next to the side panel. null when there is none, such as Chrome's own pages.
 export function useOpenPage(active: boolean): OpenPage | null {
@@ -22,7 +24,8 @@ export function useOpenPage(active: boolean): OpenPage | null {
       chrome.tabs.query({ active: true, currentWindow: true }).then(([tab]) => {
         const address = pageAddress(tab?.url);
         const title = tab?.title ?? '';
-        if (!gone) setPage(before => (before?.address === address && before?.title === title ? before : address ? { address, title } : null));
+        const tabId = tab?.id;
+        if (!gone) setPage(before => (before?.address === address && before?.title === title && before?.tabId === tabId ? before : address ? { address, title, tabId } : null));
       }).catch(() => { /* the window is closing */ });
     };
     const changed = (_id: number, change: { url?: string; title?: string; status?: string }) => {
@@ -55,7 +58,8 @@ export interface PageComments {
   add: (event: NDKEvent) => void;
 }
 
-export function usePageComments(pubkey: string, address: string | null): PageComments {
+// Answers to highlights name the highlight and not the page, so they are asked for on their own, once the user opens them
+export function usePageComments(pubkey: string, address: string | null, withAnswers = false): PageComments {
   const { ndk } = useNDK();
   const relays = useConfiguredRelays();
   const blocks = useBlocks();
@@ -86,32 +90,34 @@ export function usePageComments(pubkey: string, address: string | null): PageCom
     };
   }, [pubkey]);
 
-  const keep = useCallback(async (more: NostrEvent[]) => {
-    const [cache, people] = await Promise.all([getPageCache(pubkey), getPeople(pubkey)]);
-    const byId = new Map([...(cache?.events ?? []), ...more].map(event => [event.id, event]));
-    await savePageCache(pubkey, { at: cache?.at ?? 0, events: [...byId.values()] }, new Set(people));
-    await recount(pubkey);
-  }, [pubkey]);
-
   // Only when the user presses the button: the relays then learn which page this is
   const askRelays = useCallback(() => {
     if (!ndk || !address || !relays?.length || asking) return;
     setAsking(true);
-    collect(ndk, [{ kinds: [1111 as number], '#I': writtenForms(address), limit: 200 }], relays, 8000, update => {
+    collect(ndk, [
+      { kinds: [1111 as number], '#I': writtenForms(address), limit: 200 },
+      { kinds: [HIGHLIGHT_KIND as number], '#r': writtenForms(address), limit: 200 },
+    ], relays, 8000, update => {
       if (!update.done) return;
       setAsking(false);
-      void keep(update.events.map(event => event.rawEvent() as NostrEvent).filter(event => isPageComment(event)));
+      void keepOnPages(pubkey, update.events.map(event => event.rawEvent() as NostrEvent));
     });
-  }, [ndk, address, relays, asking, keep]);
+  }, [ndk, address, relays, asking, pubkey]);
 
-  const add = useCallback((event: NDKEvent) => { void keep([event.rawEvent() as NostrEvent]); }, [keep]);
+  const add = useCallback((event: NDKEvent) => { void keepOnPages(pubkey, [event.rawEvent() as NostrEvent]); }, [pubkey]);
+
+  const here = useMemo(() => (!key ? [] : events
+    .filter(event => pageKey(pageOf(event) ?? undefined) === key)
+    .map(event => new NDKEvent(ndk ?? undefined, event))), [events, key, ndk]);
+  const marks = here.filter(event => event.kind === HIGHLIGHT_KIND).map(event => event.id).slice(0, 100);
+  const { events: answers } = useFeed({ kinds: [COMMENT_KIND as number], '#E': marks, limit: 200 }, withAnswers && marks.length > 0);
+  const answersKey = marks.length > 0 ? answers.map(event => event.id).join() : '';
 
   const [near, others] = useMemo(() => {
-    const here = !key ? [] : events
-      .filter(event => pageKey(pageOf(event) ?? undefined) === key && !blocks.has(event.pubkey) && !mutes.has(event.pubkey))
-      .map(event => new NDKEvent(ndk ?? undefined, event));
-    return [here.filter(event => network.has(event.pubkey)), here.filter(event => !network.has(event.pubkey))];
-  }, [events, key, blocks, mutes, network, ndk]);
+    const all = [...here, ...(answersKey ? answers : [])].filter(event => !blocks.has(event.pubkey) && !mutes.has(event.pubkey));
+    return [all.filter(event => network.has(event.pubkey)), all.filter(event => !network.has(event.pubkey))];
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [here, answersKey, blocks, mutes, network]);
 
   return { near, others, asking, askRelays, add };
 }

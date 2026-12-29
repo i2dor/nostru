@@ -37,9 +37,9 @@ vi.stubGlobal('chrome', {
 
 import { pageAddress, pageKey, writtenForms } from './address';
 import { showBadge } from './badge';
-import { forgetPages, getPageCache, getPageCounts, savePageCache, savePageFollows } from './cache';
-import { countByPage, inThreads, isPageComment, pageCommentTags, pageOf } from './comments';
-import { recount, refreshPages } from './refresh';
+import { forgetPages, getPageCache, getPageCounts, getPageMarks, savePageCache, savePageFollows } from './cache';
+import { countByPage, isPageComment, pageCommentTags, pageOf, postOf, withAnswered } from './comments';
+import { keepOnPages, recount, refreshPages } from './refresh';
 
 const PAGE = 'https://example.org/article';
 let serial = 0;
@@ -106,11 +106,15 @@ describe('comments', () => {
     const counts = countByPage([comment(), comment({ tags: pageCommentTags(`${PAGE}/`) }), comment({ pubkey: 'spam' })], new Set(['friend']));
     expect(counts).toEqual({ 'example.org/article': 2 });
   });
+});
 
-  it('stand under the comment they answer, the newest talk first', () => {
-    const answer = (id: string, to: string, at: number) => comment({ id, created_at: at, tags: [['I', PAGE], ['K', 'web'], ['e', to], ['k', '1111']] });
-    const events = [comment({ id: 'old', created_at: 1 }), answer('a2', 'old', 9), answer('a1', 'old', 5), answer('a11', 'a1', 6), comment({ id: 'new', created_at: 4 }), answer('lost', 'gone', 2)];
-    expect(inThreads(events).map(({ event, depth }) => `${event.id}:${depth}`)).toEqual(['new:0', 'lost:0', 'old:0', 'a1:1', 'a11:2', 'a2:1']);
+describe('answers', () => {
+  it('bring along what they answer, also from people outside the network', () => {
+    const post = (id: string, ...tags: string[][]) => ({ id, tags });
+    const others = [post('stranger', ['e', 'first']), post('first'), post('spam')];
+    expect(withAnswered([post('mine', ['E', 'mark'], ['e', 'stranger'])], [...others, post('mark')]).map(e => e.id)).toEqual(['mine', 'mark', 'stranger', 'first']);
+    expect(withAnswered([post('mine')], others).map(e => e.id)).toEqual(['mine']);
+    expect(postOf(post('mine', ['E', 'mark']))).toBe('mark');
   });
 });
 
@@ -120,22 +124,28 @@ describe('looking for new comments', () => {
   it('never names a page to the relays, and asks for the network alone only the first time', async () => {
     answers.events = [comment()];
     await refreshPages('me', relays);
-    expect(asked).toHaveLength(4);
+    expect(asked).toHaveLength(8);
     for (const { filter } of asked) {
-      expect(filter).toMatchObject({ kinds: [1111], '#K': ['web'] });
+      if ((filter.kinds as number[])[0] === 9802) expect(filter).toMatchObject({ kinds: [9802] });
+      else expect(filter).toMatchObject({ kinds: [1111], '#K': ['web'] });
       expect(filter['#I']).toBeUndefined();
       expect(filter['#i']).toBeUndefined();
+      expect(filter['#r']).toBeUndefined();
     }
-    expect(asked.filter(a => a.filter.authors)).toHaveLength(2);
+    expect(asked.filter(a => a.filter.authors)).toHaveLength(4);
 
     await refreshPages('me', relays); // too soon
-    expect(asked).toHaveLength(4);
+    expect(asked).toHaveLength(8);
+
+    await refreshPages('me', relays, 0); // the user wants the newest now
+    expect(asked).toHaveLength(12);
+    asked.splice(8);
 
     const cache = (await getPageCache('me'))!;
     await savePageCache('me', { ...cache, at: cache.at - 11 * 60_000 }, new Set());
     await refreshPages('me', relays);
-    expect(asked.slice(4).map(a => a.filter.authors)).toEqual([undefined, undefined]);
-    expect(asked[4].filter.since as number).toBeGreaterThan(asked[0].filter.since as number);
+    expect(asked.slice(8).map(a => a.filter.authors)).toEqual([undefined, undefined, undefined, undefined]);
+    expect(asked[8].filter.since as number).toBeGreaterThan(asked[0].filter.since as number);
   });
 
   it('keeps each good comment once and counts those of the network, without blocked people', async () => {
@@ -154,6 +164,14 @@ describe('looking for new comments', () => {
     await savePageFollows('me', ['followed']);
     await recount('me');
     expect(await getPageCounts('me')).toEqual({ 'example.org/article': 2 });
+  });
+
+  it('counts highlights with the comments, and once more alone', async () => {
+    const mark = (over: object = {}) => comment({ kind: 9802, tags: [['r', PAGE, 'source']], ...over });
+    await keepOnPages('me', [comment(), mark(), mark({ pubkey: 'blocked' }), mark({ tags: [['e', 'post']] })]);
+    expect((await getPageCache('me'))!.events).toHaveLength(3);
+    expect(await getPageCounts('me')).toEqual({ 'example.org/article': 2 });
+    expect(await getPageMarks('me')).toEqual({ 'example.org/article': 1 });
   });
 
   it('starts from the same place again when no relay answered', async () => {

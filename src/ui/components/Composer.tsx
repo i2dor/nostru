@@ -1,12 +1,16 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
 import { IconSend, IconX } from '@tabler/icons-react';
 import type { NDKEvent } from '@nostr-dev-kit/ndk';
+import type { NostrEvent } from 'nostr-tools';
 import { useNDK } from '../../core/ndk';
-import { publishNote } from '../../core/events/publish';
+import { publishHighlight, publishNote } from '../../core/events/publish';
 import { getDraft, saveDraft, clearDraft } from '../../core/store/draft';
-import { clipText, fetchPicture, hasSource, sourceOf, swapLine, withSource, type Clip } from '../../core/clip/clip';
+import { clipText, fetchPicture, hasSource, sourceOf, swapLine, withoutQuote, withSource, type Clip } from '../../core/clip/clip';
 import { clock, startingAt } from '../../core/clip/video';
-import { getClipSource, setClipSource } from '../../core/store/settings';
+import { getClipMark, getClipSource, getPageComments, setClipMark, setClipSource } from '../../core/store/settings';
+import { pageAddress } from '../../core/pages/address';
+import { MAX_HIGHLIGHT } from '../../core/pages/highlights';
+import { keepOnPages } from '../../core/pages/refresh';
 import { withPictures } from '../../core/media/blossom';
 import { useAccount } from '../context/AccountContext';
 import { AttachButton, PictureTray } from '../media/PictureTray';
@@ -33,6 +37,11 @@ export function Composer({ onPublished, quoteText, quoteEventId, onQuoteConsumed
   const [notice, setNotice] = useState('');
   const [source, setSource] = useState<string | null>(null); // the page that the picture or the words come from
   const [moment, setMoment] = useState<{ video: string; seconds: number } | null>(null); // where a video may start
+  const [marked, setMarked] = useState<Clip | null>(null); // words from a page, which can go out as a highlight
+  const [asMark, setAsMark] = useState(false);
+  const [poster, setPoster] = useState<{ address: string; title: string } | null>(null); // the picture of a video or a link
+  const [posterId, setPosterId] = useState<number | null>(null); // once it is among the pictures
+  const [fetching, setFetching] = useState(false);
   const pictures = usePictures(selfPubkey, open);
   const { clear: clearPictures, add: addPictures } = pictures;
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -63,9 +72,15 @@ export function Composer({ onPublished, quoteText, quoteEventId, onQuoteConsumed
     onClipDone?.();
     void (async () => {
       const before = (open ? content : selfPubkey ? await getDraft(selfPubkey) : '').trimEnd(); // nothing written is lost
-      setContent(`${before}\n\n${clipText(clip, await getClipSource())}`);
+      const canMark = !!clip.text && clip.text.length <= MAX_HIGHLIGHT;
+      const mark = canMark && await getClipMark();
+      setMarked(canMark ? clip : null);
+      setAsMark(mark);
+      setContent(mark ? before : `${before}\n\n${clipText(clip, await getClipSource())}`);
       setSource(sourceOf(clip));
       setMoment(clip.start ? { video: clip.page, seconds: clip.start } : null);
+      setPoster(clip.poster ? { address: clip.poster, title: clip.title ?? '' } : null);
+      setPosterId(null);
       setError('');
       setNotice('');
       setOpen(true);
@@ -106,6 +121,8 @@ export function Composer({ onPublished, quoteText, quoteEventId, onQuoteConsumed
     setOpen(false);
     setSource(null);
     setMoment(null);
+    setMarked(null);
+    setPoster(null);
     setError('');
     clearPictures();
   }, [content, selfPubkey, clearPictures]);
@@ -118,6 +135,8 @@ export function Composer({ onPublished, quoteText, quoteEventId, onQuoteConsumed
     setOpen(false);
     setSource(null);
     setMoment(null);
+    setMarked(null);
+    setPoster(null);
     setError('');
     clearPictures();
   }, [selfPubkey, clearPictures]);
@@ -127,8 +146,36 @@ export function Composer({ onPublished, quoteText, quoteEventId, onQuoteConsumed
     scheduleAutoSave(text);
   }, [scheduleAutoSave]);
 
+  const toggleMark = async (on: boolean) => {
+    if (!marked) return;
+    setAsMark(on);
+    handleContentChange(on ? withoutQuote(content, marked) : `${content.trimEnd()}\n\n${clipText(marked, await getClipSource())}`);
+    await setClipMark(on);
+  };
+
+  const togglePoster = async (on: boolean) => {
+    if (!poster || fetching) return;
+    if (!on) {
+      if (posterId !== null) pictures.remove(posterId);
+      setPosterId(null);
+      return;
+    }
+    setError('');
+    setFetching(true);
+    try {
+      const [id] = addPictures([await fetchPicture(poster.address)], poster.title);
+      setPosterId(id ?? null);
+    } catch {
+      setPoster(null);
+      setError('The page did not give this picture to Nostru.');
+    } finally {
+      setFetching(false);
+    }
+  };
+
   const handlePost = useCallback(async () => {
-    if (!ndk || (!content.trim() && pictures.count === 0) || !pictures.ready || busy) return;
+    const passage = asMark && marked?.text ? { text: marked.text, page: pageAddress(marked.page) ?? marked.page, context: marked.context } : null;
+    if (!ndk || (!passage && !content.trim() && pictures.count === 0) || !pictures.ready || busy || fetching) return;
     setError('');
     setNotice('');
     setBusy(true);
@@ -136,7 +183,10 @@ export function Composer({ onPublished, quoteText, quoteEventId, onQuoteConsumed
       const tags: string[][] = [];
       if (quoteEventIdRef.current) tags.push(['q', quoteEventIdRef.current]);
       const uploaded = await pictures.upload();
-      const event = await publishNote(ndk, withPictures(content, uploaded.urls, uploaded.descriptions, source), [...tags, ...uploaded.tags]);
+      const event = passage
+        ? await publishHighlight(ndk, passage, withPictures(content, uploaded.urls, uploaded.descriptions), uploaded.tags)
+        : await publishNote(ndk, withPictures(content, uploaded.urls, uploaded.descriptions, source), [...tags, ...uploaded.tags]);
+      if (passage && selfPubkey && await getPageComments()) await keepOnPages(selfPubkey, [event.rawEvent() as NostrEvent]).catch(() => { /* found at the next look */ });
       if (uploaded.failed.length) setNotice(`Posted. Not every server has the pictures: ${uploaded.failed.join(', ')}.`);
       quoteEventIdRef.current = '';
       onPublished(event);
@@ -147,13 +197,15 @@ export function Composer({ onPublished, quoteText, quoteEventId, onQuoteConsumed
       setOpen(false);
       setSource(null);
       setMoment(null);
+      setMarked(null);
+      setPoster(null);
       clearPictures();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to publish');
     } finally {
       setBusy(false);
     }
-  }, [ndk, content, busy, onPublished, selfPubkey, pictures, clearPictures, source]);
+  }, [ndk, content, busy, fetching, onPublished, selfPubkey, pictures, clearPictures, source, marked, asMark]);
 
   if (!open) {
     return (
@@ -180,6 +232,7 @@ export function Composer({ onPublished, quoteText, quoteEventId, onQuoteConsumed
     );
   }
 
+  const empty = !(asMark && marked) && !content.trim() && pictures.count === 0;
   return (
     <div className="border-b border-zinc-100 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-3 space-y-2 max-h-[70vh] overflow-y-auto shrink-0">
       <textarea
@@ -191,10 +244,21 @@ export function Composer({ onPublished, quoteText, quoteEventId, onQuoteConsumed
           if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') void handlePost();
         }}
         {...takesPictures(pictures.add)}
-        placeholder="What's on your mind?"
+        placeholder={asMark && marked ? 'Say something about it, or leave this empty' : "What's on your mind?"}
         rows={4}
         className="w-full text-sm bg-transparent outline-none resize-none placeholder:text-zinc-400 leading-relaxed"
       />
+      {marked && asMark && (
+        <blockquote className="border-l-4 border-accent/60 bg-accent/10 rounded-r-lg px-3 py-2 text-sm text-zinc-700 dark:text-zinc-300 break-words line-clamp-6" title={marked.page}>
+          {marked.text}
+        </blockquote>
+      )}
+      {marked && (
+        <label className="flex items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
+          <input type="checkbox" checked={asMark} onChange={e => void toggleMark(e.target.checked)} disabled={busy} className="accent-accent shrink-0" />
+          <span>Highlight it, so that others see it on the page</span>
+        </label>
+      )}
       {moment && (
         <label className="flex items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
           <input
@@ -210,7 +274,7 @@ export function Composer({ onPublished, quoteText, quoteEventId, onQuoteConsumed
           <span>Start at {clock(moment.seconds)}</span>
         </label>
       )}
-      {source && (
+      {source && !(asMark && marked) && (
         <label className="flex items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
           <input
             type="checkbox"
@@ -224,6 +288,18 @@ export function Composer({ onPublished, quoteText, quoteEventId, onQuoteConsumed
           />
           <span className="shrink-0">Name the source</span>
           <span className="truncate text-zinc-400" title={source}>{source}</span>
+        </label>
+      )}
+      {poster && (
+        <label className="flex items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
+          <input
+            type="checkbox"
+            checked={fetching || pictures.items.some(item => item.id === posterId)}
+            onChange={e => void togglePoster(e.target.checked)}
+            disabled={busy || fetching}
+            className="accent-accent shrink-0"
+          />
+          <span>{fetching ? 'Getting the picture...' : 'Add its picture'}</span>
         </label>
       )}
       <PictureTray pictures={pictures} busy={busy} />
@@ -252,7 +328,7 @@ export function Composer({ onPublished, quoteText, quoteEventId, onQuoteConsumed
           </button>
           <button
             onClick={() => void handlePost()}
-            disabled={busy || (!content.trim() && pictures.count === 0) || !pictures.ready || !ndk}
+            disabled={busy || fetching || empty || !pictures.ready || !ndk}
             className="flex items-center gap-1.5 px-3 py-1.5 text-xs bg-accent text-white rounded-lg hover:bg-accent/90 disabled:opacity-50 transition-colors font-medium"
           >
             <IconSend size={13} />

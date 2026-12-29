@@ -1,4 +1,5 @@
 import { startOf, startingAt, tidySeen, titleInList, videoFile, videoOnPage, videoTitle, youtubeId, youtubeVideo, type Seen } from './video';
+import { tidyContext, wordsAround } from '../pages/highlights';
 
 // What the user picked on a web page with a right click, on its way into a new post. Nothing is posted by itself:
 // it waits in the text box until the user presses Post.
@@ -14,6 +15,8 @@ export interface Clip {
   shownOn?: string; // the page on another site that shows the YouTube video
   start?: number; // the second that a YouTube video had reached
   fromStart?: boolean; // the moment is offered, but was not what the user pointed at
+  context?: string; // the words around the marked ones
+  poster?: string; // the picture that the page shows for a video or a link, which the user can add
   alt?: string; // what the page says about the picture, for people who cannot see it
   surface: Surface;
   windowId: number;
@@ -107,8 +110,7 @@ function pointAtVideo(clip: Clip, click: Click, tab: FromTab): void {
 
 // Whether the page knows more about the click than Chrome tells
 export function asksPage(clip: Clip, click: Pick<Click, 'mediaType' | 'linkUrl'>): boolean {
-  if (clip.picture || clip.link) return true;
-  if (clip.text || clip.video) return false;
+  if (clip.picture || clip.link || clip.video || clip.text) return true;
   return click.mediaType === 'video' || !!youtubeVideo(clip.page);
 }
 
@@ -139,6 +141,35 @@ export function nameOfLink(address: string): string {
     if (name) return name.slice(0, 2000);
   }
   return '';
+}
+
+// Runs inside the page, so it can use nothing from outside of it. Gives the picture of the link, which can also stand under
+// or beside it, or the one that a video shows before it plays, or the one that the page gives to sites that link to it.
+export function posterOnPage(address: string): string {
+  const shown = (image: HTMLImageElement | null | undefined) => (image && image.naturalWidth >= 100 ? image.currentSrc || image.src : '');
+  const same = (link: HTMLAnchorElement, other: HTMLAnchorElement) => link.origin === other.origin && link.pathname === other.pathname;
+  const links = Array.from(document.querySelectorAll<HTMLAnchorElement>('a[href]')).filter(link => link.href === address);
+  for (const link of links) {
+    let around: Element | null = link;
+    for (let up = 0; around && up < 4; up++, around = around.parentElement) {
+      if (Array.from(around.querySelectorAll<HTMLAnchorElement>('a[href]')).some(other => !same(link, other))) break; // the picture of something else
+      const found = Array.from(around.querySelectorAll('img')).map(shown).find(Boolean);
+      if (found) return found;
+    }
+  }
+  if (links.length) return '';
+  const videos = Array.from(document.querySelectorAll('video'));
+  const video = videos.find(v => address && (v.currentSrc === address || v.src === address)) ?? videos.find(v => !v.paused) ?? videos[0];
+  if (!video) return '';
+  if (video.poster) return video.poster;
+  if (video.closest('article') || videos.length > 3) return ''; // one of many, so the picture of the page is not about it
+  const named = document.querySelector<HTMLMetaElement>('meta[property="og:image"], meta[name="og:image"], meta[name="twitter:image"]')?.content;
+  return named ? new URL(named, document.baseURI).href : '';
+}
+
+export function tidyPoster(found: unknown): string {
+  if (typeof found !== 'string' || found.length > MAX_PICTURE_ADDRESS) return '';
+  return /^(?:https:\/\/|data:image\/)/.test(found) ? found : '';
 }
 
 export function tidyName(found: unknown): string {
@@ -190,10 +221,17 @@ export function withSeen(clip: Clip, seen: Seen, onVideo: boolean): Clip {
 }
 
 export async function lookInPage(clip: Clip, click: InPage & Pick<Click, 'mediaType' | 'linkUrl'>, tab: Pick<chrome.tabs.Tab, 'id' | 'title'>): Promise<Clip> {
-  const found = await look(clip, click, tab.id);
+  const [seen, poster] = await Promise.all([look(clip, click, tab.id), posterOf(clip, click, tab.id)]);
+  const found = poster ? { ...seen, poster } : seen;
   // A player that does not say what it plays: the title of the page around it tells more than none
   if (found.shownOn && !found.title) setTitle(found, tab.title);
   return found;
+}
+
+// A post with a YouTube video shows the picture of the video anyway
+async function posterOf(clip: Clip, click: InPage & Pick<Click, 'mediaType' | 'linkUrl'>, tabId: number | undefined): Promise<string> {
+  if (clip.picture || clip.text || (!clip.link && !clip.video && (click.mediaType !== 'video' || youtubeVideo(clip.page)))) return '';
+  return tidyPoster(await askPage(posterOnPage, click, tabId, clip.link ? click.linkUrl : click.srcUrl));
 }
 
 async function look(clip: Clip, click: InPage & Pick<Click, 'mediaType' | 'linkUrl'>, tabId: number | undefined): Promise<Clip> {
@@ -201,10 +239,15 @@ async function look(clip: Clip, click: InPage & Pick<Click, 'mediaType' | 'linkU
     const alt = await altOf(click, tabId);
     return alt ? { ...clip, alt } : clip;
   }
+  if (clip.text) {
+    const context = tidyContext(await askPage(wordsAround, click, tabId), clip.text);
+    return context ? { ...clip, context } : clip;
+  }
   if (clip.link) {
     const title = tidyName(await askPage(nameOfLink, click, tabId, click.linkUrl));
     return title ? { ...clip, title } : clip;
   }
+  if (clip.video) return clip;
   const listed = youtubeId(click.linkUrl);
   if (listed) return clip.title ? { ...clip } : withSeen(clip, tidySeen(await askPage(titleInList, click, tabId, listed)), true);
   return withSeen(clip, tidySeen(await askPage(videoOnPage, click, tabId)), click.mediaType === 'video');
@@ -247,6 +290,11 @@ export function clipText(clip: Clip, source = true): string {
   const address = clip.video ?? (clip.start && !clip.fromStart ? startingAt(clip.page, clip.start) : clip.page);
   const from = source ? sourceOf(clip) : null;
   return `${clip.title ? `${clip.title}\n` : ''}${address}${from ? `\n\n${from}` : ''}`;
+}
+
+// Takes the marked words and their page out of a post again, for when they go out as a highlight
+export function withoutQuote(content: string, clip: Clip): string {
+  return withSource(content.replace(`"${clip.text}"`, ''), clip.page, false).trim();
 }
 
 export async function saveClip(clip: Clip): Promise<void> {

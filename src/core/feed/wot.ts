@@ -83,7 +83,7 @@ export function globalMode(s: {
 }
 
 // Posts, reposts, articles, pictures and videos. Only from people in the network: strangers' pictures are not asked for.
-export const NETWORK_KINDS: number[] = [1, 6, 16, 30023, ...MEDIA_KINDS];
+export const NETWORK_KINDS: number[] = [1, 6, 16, 9802, 30023, ...MEDIA_KINDS];
 
 // kinds: for a feed that shows only some of them
 export function buildGlobalFilters(entries: string[], kinds?: number[]): NDKFilter[] {
