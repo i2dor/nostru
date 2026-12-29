@@ -43,6 +43,7 @@ Load `dist/chrome-mv3/` as an unpacked extension.
 | **Direct messages** | NIP-04 and NIP-44 encrypted messages (kind 4 / 1059) |
 | **NWC wallet** | One-click Lightning zaps via Nostr Wallet Connect; balance display |
 | **Block/mute lists** | NIP-51 mute list (kind 10000), published to relays; local block list |
+| **Key on your phone** | Optional: the secret key stays in a signer app such as Amber (NIP-46, scan a code) and never enters the browser; you approve each signature there. Private messages and Silent Payments do not work with such an account yet |
 | **NIP-07 bridge** | Signs for Nostr web apps. Asks per site, per account and per type of action; for sensitive actions (profile, follow list, deletions, relays, sign-ins, payment address) it asks every time |
 | **Silent Payments** | Off by default. Turn it on and you get a BIP-352 address (`sp1...`) made from its own payment key, separate from your Nostr key. It goes on your profile only when you put it there |
 | **Payment scanning** | Finds incoming Silent Payments through a small program on your computer (no cloud key exposure) |

@@ -19,6 +19,7 @@ Um cliente social Nostr construido como extensao de navegador (Chrome MV3). Perm
 | **Mensagens diretas** | Mensagens cifradas NIP-04 e NIP-44 (kind 4 / 1059) |
 | **Carteira NWC** | Zaps Lightning com um clique via Nostr Wallet Connect; visualizacao de saldo |
 | **Listas de bloqueio/silencio** | Lista de silencio NIP-51 (kind 10000), publicada em relays; lista de bloqueio local |
+| **Chave no celular** | Opcional: a chave secreta fica em um app de assinatura como o Amber (NIP-46, escaneie um codigo) e nunca entra no navegador; cada assinatura e aprovada la. Mensagens privadas e Silent Payments ainda nao funcionam com uma conta assim |
 | **Bridge NIP-07** | Assina para aplicativos web Nostr. Pergunta por site, por conta e por tipo de acao; nas acoes sensiveis (perfil, lista de seguidos, exclusoes, relays, logins, endereco de pagamento) pergunta sempre |
 | **Silent Payments** | Desligados por padrao. Ao ligar, voce recebe um endereco BIP-352 (`sp1...`) feito com uma chave de pagamento propria, separada da sua chave Nostr. So aparece no perfil se voce o colocar la |
 | **Varredura de pagamentos** | Encontra Silent Payments recebidos com um pequeno programa no seu computador (sem exposicao de chaves na nuvem) |

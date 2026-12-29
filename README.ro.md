@@ -19,6 +19,7 @@ Un client social Nostr construit ca extensie de browser (Chrome MV3). Permite ci
 | **Mesaje directe** | Mesaje criptate NIP-04 si NIP-44 (kind 4 / 1059) |
 | **Portofel NWC** | Zaps Lightning cu un clic via Nostr Wallet Connect; afisare sold |
 | **Liste de blocare/ignorare** | Lista de ignorare NIP-51 (kind 10000), publicata pe relay-uri; lista de blocare locala |
+| **Cheia pe telefon** | Optional: cheia secreta ramane intr-o aplicatie de semnare, de exemplu Amber (NIP-46, scanezi un cod), si nu intra niciodata in browser; aprobi acolo fiecare semnatura. Mesajele private si Silent Payments nu merg inca pe un astfel de cont |
 | **Bridge NIP-07** | Semneaza pentru aplicatii web Nostr. Intreaba pe site, pe cont si pe tip de actiune; pentru actiunile sensibile (profil, lista de urmariti, stergeri, relay-uri, autentificari, adresa de plata) intreaba de fiecare data |
 | **Silent Payments** | Oprite implicit. Cand le pornesti, primesti o adresa BIP-352 (`sp1...`) facuta din propria cheie de plata, separata de cheia Nostr. Ajunge pe profil doar cand o pui tu acolo |
 | **Scanarea platilor** | Gaseste Silent Payments primite printr-un mic program de pe calculatorul tau (fara expunerea cheilor in cloud) |
