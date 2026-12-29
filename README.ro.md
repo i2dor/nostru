@@ -340,7 +340,7 @@ Preia tranzactii brute dintr-un API Esplora public sau self-hosted (`https://mem
 
 ## Configurarea relay-urilor
 
-Relay-urile implicite sunt listate in `src/core/ndk/config.ts`. Poti adauga sau elimina relay-uri din Setari. Modificarile intra in vigoare imediat.
+Relay-urile implicite sunt listate in `src/core/ndk/config.ts`. Fiecare cont are relay-urile lui. Le poti adauga sau elimina din Setari, sau poti prelua lista pe care contul o are deja pe Nostr (NIP-65). Modificarile intra in vigoare imediat.
 
 ---
 

@@ -6,6 +6,7 @@ import type { ApprovalResult, PendingApproval, BridgeNip07Request } from '../src
 import { resolveScanKeys, type PaymentMode } from '../src/core/sp/scanKeys';
 import { DEFAULT_INDEX_SERVER } from '../src/core/sp/helper';
 import { DEFAULT_RELAYS } from '../src/core/ndk/config';
+import { getSavedRelays } from '../src/core/store/relays';
 import { sessionKeyForActive, requireConsistentSession } from '../src/core/keys/session';
 import { hexToBytes } from '../src/core/keys/crypto';
 import { executeRemote, type RemoteSession } from '../src/core/remote/signer';
@@ -39,7 +40,6 @@ type IncomingMessage = BridgeNip07Request | ApprovalResult | SpRequest;
 const ALARM_NAME = 'notif-poll';
 const POLL_INTERVAL_MINUTES = 5;
 const ACCOUNTS_KEY = 'nostru:accounts';
-const RELAYS_KEY = 'relays';
 const ICON_URL = chrome.runtime.getURL('icon/48.png');
 
 interface NostrEvent {
@@ -79,17 +79,9 @@ async function getActiveRemote(): Promise<RemoteSession | null> {
   return { pubkey, clientKey: hexToBytes(s.clientHex), info: s.remote };
 }
 
-async function getSavedRelays(): Promise<string[]> {
-  const result = await chrome.storage.local.get(RELAYS_KEY);
-  const raw = result[RELAYS_KEY];
-  if (!raw || !Array.isArray(raw) || raw.length === 0) return [...DEFAULT_RELAYS];
-  // New format: RelayConfig[] - use read-enabled relays for notifications
-  if (typeof raw[0] === 'object') {
-    const urls = (raw as { url: string; read: boolean }[]).filter(r => r.read).map(r => r.url);
-    return urls.length ? urls : [...DEFAULT_RELAYS];
-  }
-  // Old format: string[]
-  return raw as string[];
+async function getReadRelays(pubkey: string): Promise<string[]> {
+  const urls = (await getSavedRelays(pubkey)).filter(r => r.read).map(r => r.url);
+  return urls.length ? urls : [...DEFAULT_RELAYS];
 }
 
 async function getBlockedPubkeys(activePubkey: string): Promise<Set<string>> {
@@ -195,7 +187,7 @@ async function checkNotifications(): Promise<void> {
       // Don't return - still fetch from `since` so first-run notifications work
     }
 
-    const [relays, blocked] = await Promise.all([getSavedRelays(), getBlockedPubkeys(pubkey)]);
+    const [relays, blocked] = await Promise.all([getReadRelays(pubkey), getBlockedPubkeys(pubkey)]);
     const collected: NostrEvent[] = [];
 
     const [newMessages] = await Promise.all([
@@ -483,17 +475,8 @@ function isOwnPage(sender: chrome.runtime.MessageSender): boolean {
   return sender.id === chrome.runtime.id && (sender.url ?? '').startsWith(chrome.runtime.getURL(''));
 }
 
-async function relaysForSite(): Promise<Record<string, { read: boolean; write: boolean }>> {
-  const data = await chrome.storage.local.get(RELAYS_KEY);
-  const raw = data[RELAYS_KEY];
-  if (!raw || !Array.isArray(raw) || raw.length === 0) return {};
-  if (typeof raw[0] === 'object') {
-    return Object.fromEntries(
-      (raw as { url: string; read: boolean; write: boolean }[]).map(r => [r.url, { read: r.read, write: r.write }]),
-    );
-  }
-  // Old format: string[]
-  return Object.fromEntries((raw as string[]).map(u => [u, { read: true, write: true }]));
+async function relaysForSite(pubkey: string): Promise<Record<string, { read: boolean; write: boolean }>> {
+  return Object.fromEntries((await getSavedRelays(pubkey)).map(({ url, read, write }) => [url, { read, write }]));
 }
 
 async function handleNip07(msg: BridgeNip07Request, sender: chrome.runtime.MessageSender): Promise<unknown> {
@@ -538,5 +521,5 @@ async function handleNip07(msg: BridgeNip07Request, sender: chrome.runtime.Messa
     return executeNip07(msg.method, msg.params, privHex);
   }
   if (pubkeyNow !== pubkey) throw new Error('Account changed during approval');
-  return msg.method === 'getPublicKey' ? pubkey : relaysForSite();
+  return msg.method === 'getPublicKey' ? pubkey : relaysForSite(pubkey);
 }

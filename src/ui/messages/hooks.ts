@@ -191,7 +191,7 @@ export function useSendDM() {
     if (!session.privkey) throw new Error('Private messages do not work with a signer app yet');
     const privkeyHex = bytesToHex(session.privkey);
     const myPubkey = session.account.pubkey;
-    const saved = (await getSavedRelays()).filter(r => r.write).map(r => r.url);
+    const saved = (await getSavedRelays(myPubkey)).filter(r => r.write).map(r => r.url);
 
     if (protocol === 'nip04') {
       const relays = [...new Set([...saved, ...peer.reads].map(url => url.replace(/\/$/, '')))];

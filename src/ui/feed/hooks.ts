@@ -16,7 +16,7 @@ import { getMutes } from '../../core/store/mutes';
 import { getPins } from '../../core/store/pins';
 import { getBookmarks } from '../../core/store/bookmarks';
 import { getDeletedNotes } from '../../core/store/deletedNotes';
-import { getSavedRelays } from '../../core/store/relays';
+import { getSavedRelays, relaysKey } from '../../core/store/relays';
 import { useAccount } from '../context/AccountContext';
 
 export function useFeed(
@@ -142,14 +142,17 @@ export function useCollect(filters: NDKFilter[] | null, relayUrls: string[] | nu
 }
 
 export function useConfiguredRelays(): string[] | null {
+  const { session } = useAccount();
+  const pubkey = session.status === 'unlocked' ? session.account.pubkey : null;
   const [urls, setUrls] = useState<string[] | null>(null);
   useEffect(() => {
-    const load = () => { void getSavedRelays().then(r => setUrls(r.map(x => x.url))); };
+    let gone = false;
+    const load = () => { void getSavedRelays(pubkey).then(r => { if (!gone) setUrls(r.map(x => x.url)); }); };
     load();
-    const listener = (c: Record<string, chrome.storage.StorageChange>) => { if ('relays' in c) load(); };
+    const listener = (c: Record<string, chrome.storage.StorageChange>) => { if (relaysKey(pubkey) in c) load(); };
     chrome.storage.local.onChanged.addListener(listener);
-    return () => chrome.storage.local.onChanged.removeListener(listener);
-  }, []);
+    return () => { gone = true; chrome.storage.local.onChanged.removeListener(listener); };
+  }, [pubkey]);
   return urls;
 }
 

@@ -45,7 +45,7 @@ Load `dist/chrome-mv3/` as an unpacked extension.
 | **Reads, Media, Explore** | **Reads** shows only articles and **Media** only pictures and videos, both from your network. **Explore** has follow packs (NIP-51): read what a list of people posts, or follow them together. It also has feeds: what your network liked most in the last day, counted on your device, and feeds made by services (NIP-90), asked without your name |
 | **Your network** | The Global feed shows the people you follow and the people close to them; **Show everything** turns the filter off. If you follow nobody yet, it shows popular accounts |
 | **Direct messages** | NIP-17 private messages: relays do not see who wrote them, and they go to the relays that the other person chose (kind 10050). Old NIP-04 messages work too; before you start such a conversation, Nostru tells you what relays see |
-| **NWC wallet** | One-click Lightning zaps via Nostr Wallet Connect; balance display |
+| **NWC wallet** | One-click Lightning zaps via Nostr Wallet Connect; balance display. The receipt of a zap goes to your relays and to those that the other person reads |
 | **Block/mute lists** | NIP-51 mute list (kind 10000), published to relays; local block list |
 | **Key on your phone** | Optional: the secret key stays in a signer app such as Amber (NIP-46, scan a code) and never enters the browser; you approve each signature there. Private messages and Silent Payments do not work with such an account yet. For an account already in Nostru: **Settings**, **Account security**, **Move this key to your phone** |
 | **NIP-07 bridge** | Signs for Nostr web apps. Asks per site, per account and per type of action; for sensitive actions (profile, follow list, deletions, relays, sign-ins, payment address) it asks every time |
@@ -370,7 +370,7 @@ Fetches raw transactions from a public or self-hosted Esplora API (`https://memp
 
 ## Relay configuration
 
-Default relays are listed in `src/core/ndk/config.ts`. You can add or remove relays from Settings. Changes take effect immediately.
+Default relays are listed in `src/core/ndk/config.ts`. Each account has its own relays. You can add or remove them in Settings, or take over the list that the account already has on Nostr (NIP-65). Changes take effect immediately.
 
 ---
 

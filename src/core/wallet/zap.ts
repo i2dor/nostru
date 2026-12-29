@@ -1,5 +1,6 @@
 import type NDK from '@nostr-dev-kit/ndk';
 import { NDKEvent } from '@nostr-dev-kit/ndk';
+import { addressOf } from '../events/deletion';
 
 export interface ZapRequestParams {
   recipientPubkey: string;
@@ -7,11 +8,11 @@ export interface ZapRequestParams {
   amountMsats: number;
   relayUrls: string[];
   comment?: string;
-  noteId?: string;
+  note?: NDKEvent;
 }
 
 export async function buildZapRequest(ndk: NDK, params: ZapRequestParams): Promise<string> {
-  const { recipientPubkey, lnurl, amountMsats, relayUrls, comment = '', noteId } = params;
+  const { recipientPubkey, lnurl, amountMsats, relayUrls, comment = '', note } = params;
 
   const tags: string[][] = [
     ['relays', ...relayUrls],
@@ -19,7 +20,10 @@ export async function buildZapRequest(ndk: NDK, params: ZapRequestParams): Promi
     ['lnurl', lnurl],
     ['p', recipientPubkey],
   ];
-  if (noteId) tags.push(['e', noteId]);
+  if (note?.id) { // a zap for a person has no note
+    const address = addressOf(note);
+    tags.push(['e', note.id], ...(address ? [['a', address]] : []), ['k', String(note.kind ?? 1)]);
+  }
 
   const event = new NDKEvent(ndk, { kind: 9734, content: comment, tags });
   await event.sign();

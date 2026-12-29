@@ -13,7 +13,7 @@
 | Your Silent Payments key, and the ones it replaced | `chrome.storage.local`, encrypted with a key made from your nsec | Not when you remove the account, only when you uninstall the extension, so that money sent to an old address can still be found |
 | For each payment address made in Nostru, the day it was made, so that a search for payments can start there | `chrome.storage.local`, not encrypted | The same as the Silent Payments keys |
 | Wallet link (Nostr Wallet Connect) | `chrome.storage.local`, encrypted with a key made from your nsec, or from the connection key if you use a signer app | When you disconnect the wallet or remove the account |
-| Relays, settings, and lists of blocked, muted, saved and pinned items; the draft of a note; the accounts close to yours in the network; what each website may do | `chrome.storage.local`, not encrypted | When you change them; the ones that belong to an account also when you remove it |
+| Relays, settings, and lists of blocked, muted, saved and pinned items; the draft of a note; the accounts close to yours in the network; what each website may do | `chrome.storage.local`, not encrypted | When you change them; the ones that belong to an account, like its relays, also when you remove it |
 
 Uninstalling the extension deletes all of it. **Export settings** saves a file only when you ask. It holds no keys, passwords, wallet link or website permissions.
 
@@ -36,12 +36,13 @@ Every service that Nostru contacts sees your IP address. Beyond that:
 | Service | What it learns | When |
 |---------|----------------|------|
 | **Nostr relays** that you chose, and relays named by the people you read or write to | Your public key, what you publish, and what you ask for. Private messages are encrypted. With the new kind (NIP-17), relays see that someone got a message, but not who wrote it. With the old kind (NIP-04), they see who writes to whom, and when | While Nostru is open. In the background, every few minutes, to look for notifications |
+| **purplepag.es**, a relay that keeps the public relay lists of most accounts | Your public key and those of people you read or write to | When Nostru looks for the relays that someone uses |
 | **Search relays** (search.nos.today, relay.ditto.pub) | The words you search for. If you search only among **People you follow** or **Your network**, also the public keys of these people | When you search |
 | **Feed services** that you open in **Explore**, **Feeds** | That someone asked for the feed. The request is signed with a key made for that one question, so it does not show who you are. A feed made for one person needs your public key; Nostru asks you before it sends it, and relays can then see the request | When you open such a feed |
 | **nostru.net**, the name service of Nostru | The name you type; if you claim or release it, also your public key, with a signature that proves the key is yours. The name and the public key are then public | Only when you use **Claim a free name@nostru.net** on your profile |
 | **Servers of pictures and videos** in posts and profiles | Which file was opened | When a post or profile with such a file is on the screen |
 | **Domains of Nostr addresses** (name@domain) | Which name is checked | When a post or profile with such an address is on the screen |
-| **Lightning address servers** | The amount and the zap request, which holds your public key and your comment | When you send a zap |
+| **Lightning address servers** | The amount and the zap request, which holds your public key, your comment, the post, and up to eight relays, yours and the other person's, for the receipt | When you send a zap |
 | **The relay of your wallet** | Encrypted payment requests | When you use the connected wallet |
 | **Relays for the signer app** (relay.nsec.app, relay.primal.net, relay.damus.io, or those of your app) | Encrypted requests to sign | When you connect or use a signer app |
 | **Silent Payments index server** (silentpayments.dev, or the one you set) | The range of blocks that you scan and the blocks where a payment to you may be, never a key | When you scan, through the helper program |

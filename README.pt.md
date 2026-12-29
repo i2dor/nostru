@@ -340,7 +340,7 @@ Baixa transacoes brutas de uma API Esplora publica ou auto-hospedada (`https://m
 
 ## Configuracao de relays
 
-Os relays padrao estao listados em `src/core/ndk/config.ts`. Voce pode adicionar ou remover relays nas Configuracoes. As alteracoes entram em vigor imediatamente.
+Os relays padrao estao listados em `src/core/ndk/config.ts`. Cada conta tem os seus proprios relays. Voce pode adiciona-los ou remove-los nas Configuracoes, ou usar a lista que a conta ja tem no Nostr (NIP-65). As alteracoes entram em vigor imediatamente.
 
 ---
 

@@ -340,7 +340,7 @@ Laedt Rohtransaktionen von einem oeffentlichen oder selbst gehosteten Esplora-AP
 
 ## Relay-Konfiguration
 
-Standard-Relays sind in `src/core/ndk/config.ts` aufgelistet. Du kannst Relays in den Einstellungen hinzufuegen oder entfernen. Aenderungen treten sofort in Kraft.
+Standard-Relays sind in `src/core/ndk/config.ts` aufgelistet. Jedes Konto hat seine eigenen Relays. Du kannst sie in den Einstellungen hinzufuegen oder entfernen oder die Liste uebernehmen, die das Konto schon auf Nostr hat (NIP-65). Aenderungen treten sofort in Kraft.
 
 ---
 

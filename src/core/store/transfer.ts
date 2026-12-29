@@ -38,7 +38,7 @@ export async function exportSettings(pubkey: string | null): Promise<SettingsFil
       webOfTrust: await getWotEnabled(),
       spamFilter: await getSpamFilterEnabled(),
     },
-    relays: (await getSavedRelays()).map(({ url, read, write }) => ({ url, read, write })),
+    relays: (await getSavedRelays(pubkey)).map(({ url, read, write }) => ({ url, read, write })),
     ...(pubkey ? { account: { pubkey, lists } } : {}),
   };
 }
@@ -109,7 +109,7 @@ export async function importSettings(file: SettingsFile, pubkey: string | null):
   if (wideLayout !== undefined) await setWideLayout(wideLayout);
   if (webOfTrust !== undefined) await setWotEnabled(webOfTrust);
   if (spamFilter !== undefined) await setSpamFilterEnabled(spamFilter);
-  if (file.relays.length > 0) await saveRelays(file.relays);
+  if (file.relays.length > 0) await saveRelays(file.relays, pubkey);
   if (!file.account || file.account.pubkey !== pubkey) return;
   for (const name of LISTS) {
     const have = await readList(name, pubkey);

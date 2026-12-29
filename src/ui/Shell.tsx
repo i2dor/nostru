@@ -21,7 +21,7 @@ import { isFindShortcut } from '../core/find/findText';
 import { FindBar } from './components/FindBar';
 import { pauseHidden, pauseOthers } from '../core/media/playback';
 import { AccountProvider, useAccount, useNpub, usePrivkey, useRemoteSession } from './context/AccountContext';
-import { useProfile } from './feed/hooks';
+import { useConfiguredRelays, useProfile } from './feed/hooks';
 import { saveAccountName, normalizeAccountName } from '../core/store';
 import { NDKProvider } from '../core/ndk';
 import { NavProvider, useNav } from './context/NavContext';
@@ -50,6 +50,7 @@ import { truncateNpub, encodePubkey } from '../core/keys';
 import { getTheme, applyTheme } from '../core/store/theme';
 import { getWideLayout, setWideLayout } from '../core/store/settings';
 import { isNewAccount, clearNewAccount } from '../core/store/newAccount';
+import { RelayListBox } from './components/RelayListBox';
 import { openInTab } from '../core/openPages';
 
 type MainView = 'app' | 'permissions' | 'settings' | 'wallet' | 'addAccount' | 'help' | 'suggestions';
@@ -172,6 +173,7 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
   const prevPubkeyRef = useRef(pubkey);
   const rootRef = useRef<HTMLDivElement>(null);
   const [findKey, setFindKey] = useState(0);
+  const relayUrls = useConfiguredRelays();
 
   useEffect(() => {
     getWideLayout().then(setWideLayoutState);
@@ -369,7 +371,13 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
         ))}
       </nav>
       <main className={`flex-1 overflow-hidden ${isOverlay || current.view !== 'feed' ? 'hidden' : ''}`}>
-        <div className={`h-full ${activeTab !== 0 ? 'hidden' : ''}`}><FeedView pubkey={pubkey} onFindPeople={() => setMainView('suggestions')} /></div>
+        <div className={`h-full flex flex-col ${activeTab !== 0 ? 'hidden' : ''}`}>
+          <RelayListBox pubkey={pubkey} />
+          <div className="flex-1 min-h-0">
+            {/* With other relays the feed starts again, or it would go on asking those it opened with */}
+            {relayUrls && <FeedView key={relayUrls.join(' ')} pubkey={pubkey} onFindPeople={() => setMainView('suggestions')} />}
+          </div>
+        </div>
         <div className={`h-full ${activeTab !== 1 ? 'hidden' : ''}`}><NotificationsScreen /></div>
         <div className={`h-full ${activeTab !== 2 ? 'hidden' : ''}`}><MessagesScreen /></div>
         <div className={`h-full ${activeTab !== 3 ? 'hidden' : ''}`}><SearchScreen /></div>

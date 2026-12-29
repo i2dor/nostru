@@ -8,6 +8,8 @@ import { useAccount } from '../context/AccountContext';
 import { useNDK } from '../../core/ndk';
 import { DEFAULT_RELAYS } from '../../core/ndk/config';
 import { getSavedRelays, saveRelays, type RelayConfig } from '../../core/store/relays';
+import { switchRelays } from '../../core/relays/own';
+import { RelayListBox } from '../components/RelayListBox';
 import { getTheme, setTheme, applyTheme, type Theme } from '../../core/store/theme';
 import { getWideLayout } from '../../core/store/settings';
 import type { SettingsFile } from '../../core/store/transfer';
@@ -249,11 +251,11 @@ export function SettingsScreen({ onOpenWallet, onOpenPermissions, onOpenHelp, na
   const mutedPubkeys = Array.from(mutes);
 
   const loadSaved = useCallback(() => {
-    getSavedRelays().then(setRelays);
+    getSavedRelays(selfPubkey).then(setRelays);
     getOpenIn().then(setOpenInState);
     getSpamFilterEnabled().then(setSpamFilterState);
     getWotEnabled().then(setWotEnabledState);
-  }, []);
+  }, [selfPubkey]);
   useEffect(loadSaved, [loadSaved]);
 
   useEffect(() => {
@@ -278,14 +280,14 @@ export function SettingsScreen({ onOpenWallet, onOpenPermissions, onOpenHelp, na
     if (!ndk) return;
     setRelayError('');
     setRelayListSent(false);
-    const current = await getSavedRelays();
+    const current = await getSavedRelays(selfPubkey);
     try {
       await resetRelayList(ndk, current);
       setRelayListSent(true);
     } catch (err) {
       setRelayError(err instanceof Error ? err.message : 'Could not publish relay list');
     }
-  }, [ndk]);
+  }, [ndk, selfPubkey]);
 
   const handleAdd = useCallback(async () => {
     const trimmed = newRelay.trim();
@@ -310,27 +312,27 @@ export function SettingsScreen({ onOpenWallet, onOpenPermissions, onOpenHelp, na
     const updated = [...relays, newRelayCfg];
     setRelays(updated);
     setNewRelay('');
-    await saveRelays(updated);
+    await saveRelays(updated, selfPubkey);
     if (ndk) {
       ndk.addExplicitRelay(trimmed, undefined, true);
       publishRelayList(ndk, 'add', newRelayCfg).catch(() => {
         setRelayError('Saved on this device, not published');
       });
     }
-  }, [newRelay, relays, ndk]);
+  }, [newRelay, relays, ndk, selfPubkey]);
 
   const handleRemove = useCallback(async (url: string) => {
     setRelayError('');
     const updated = relays.filter(r => r.url !== url);
     setRelays(updated);
-    await saveRelays(updated);
+    await saveRelays(updated, selfPubkey);
     if (ndk) {
       ndk.pool.removeRelay(normalizeUrl(url));
       publishRelayList(ndk, 'remove', { url, read: false, write: false }).catch(() => {
         setRelayError('Saved on this device, not published');
       });
     }
-  }, [relays, ndk]);
+  }, [relays, ndk, selfPubkey]);
 
   const handleToggleRead = useCallback(async (url: string) => {
     setRelayError('');
@@ -339,13 +341,13 @@ export function SettingsScreen({ onOpenWallet, onOpenPermissions, onOpenHelp, na
     const updated = relays.map(r => r.url === url ? { ...r, read: !r.read } : r);
     const newCfg = { ...target, read: !target.read };
     setRelays(updated);
-    await saveRelays(updated);
+    await saveRelays(updated, selfPubkey);
     if (ndk) {
       publishRelayList(ndk, 'update', newCfg).catch(() => {
         setRelayError('Saved on this device, not published');
       });
     }
-  }, [relays, ndk]);
+  }, [relays, ndk, selfPubkey]);
 
   const handleToggleWrite = useCallback(async (url: string) => {
     setRelayError('');
@@ -354,25 +356,24 @@ export function SettingsScreen({ onOpenWallet, onOpenPermissions, onOpenHelp, na
     const updated = relays.map(r => r.url === url ? { ...r, write: !r.write } : r);
     const newCfg = { ...target, write: !target.write };
     setRelays(updated);
-    await saveRelays(updated);
+    await saveRelays(updated, selfPubkey);
     if (ndk) {
       publishRelayList(ndk, 'update', newCfg).catch(() => {
         setRelayError('Saved on this device, not published');
       });
     }
-  }, [relays, ndk]);
+  }, [relays, ndk, selfPubkey]);
 
   const handleReset = useCallback(async () => {
     setRelayError('');
     const defaults = DEFAULT_RELAYS.map(url => ({ url, read: true, write: true }));
     if (ndk) {
-      ndk.pool.relays.forEach((_, url) => ndk.pool.removeRelay(url));
-      for (const { url } of defaults) ndk.addExplicitRelay(url, undefined, true);
+      switchRelays(ndk, defaults.map(r => r.url));
       resetRelayList(ndk, defaults).catch(() => setRelayError('Saved on this device, not published'));
     }
     setRelays(defaults);
-    await saveRelays(defaults);
-  }, [ndk]);
+    await saveRelays(defaults, selfPubkey);
+  }, [ndk, selfPubkey]);
 
   // The screen, the open connections and the theme follow what was just imported
   const handleImported = useCallback(async (file: SettingsFile) => {
@@ -382,8 +383,7 @@ export function SettingsScreen({ onOpenWallet, onOpenPermissions, onOpenHelp, na
     applyTheme(imported);
     await onWideLayoutChange(await getWideLayout());
     if (!ndk || file.relays.length === 0) return;
-    ndk.pool.relays.forEach((_, url) => ndk.pool.removeRelay(url));
-    for (const { url } of file.relays) ndk.addExplicitRelay(url, undefined, true);
+    switchRelays(ndk, file.relays.map(r => r.url));
     setRelayError('Saved on this device, not published');
   }, [loadSaved, ndk, onWideLayoutChange]);
 
@@ -514,6 +514,7 @@ export function SettingsScreen({ onOpenWallet, onOpenPermissions, onOpenHelp, na
             <IconRefresh size={12} /> Reset
           </button>
         </div>
+        <p className="text-xs text-zinc-400 mb-2">Each account has its own relays. These are for the open one.</p>
 
         <ul className="space-y-1 mb-3">
           {relays.map(({ url, read, write }) => {
@@ -569,6 +570,7 @@ export function SettingsScreen({ onOpenWallet, onOpenPermissions, onOpenHelp, na
             </button>
           </div>
         )}
+        {selfPubkey && <RelayListBox pubkey={selfPubkey} byButton onUsed={loadSaved} />}
       </section>
 
       <SettingsTransfer pubkey={selfPubkey} onImported={handleImported} />

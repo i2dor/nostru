@@ -55,16 +55,20 @@ describe('buildZapRequest', () => {
     expect(tags.find(t => t[0] === 'relays')?.slice(1)).toEqual(['wss://relay.damus.io', 'wss://nos.lol']);
   });
 
-  it('includes e tag when noteId provided', async () => {
-    await buildZapRequest(fakeNdk, { ...BASE_PARAMS, noteId: 'noteid123' });
-    const { tags } = lastCallTemplate<{ tags: string[][] }>();
-    expect(tags.find(t => t[0] === 'e')?.[1]).toBe('noteid123');
+  it('names the note and its kind, and the address of an article', async () => {
+    const note = (kind: number, tags: string[][] = []) => ({ id: 'noteid123', pubkey: 'deadbeef', kind, tags }) as unknown as NDKEvent;
+    await buildZapRequest(fakeNdk, { ...BASE_PARAMS, note: note(1) });
+    expect(lastCallTemplate<{ tags: string[][] }>().tags.slice(4)).toEqual([['e', 'noteid123'], ['k', '1']]);
+    await buildZapRequest(fakeNdk, { ...BASE_PARAMS, note: note(30023, [['d', 'first']]) });
+    expect(lastCallTemplate<{ tags: string[][] }>().tags.slice(4)).toEqual([['e', 'noteid123'], ['a', '30023:deadbeef:first'], ['k', '30023']]);
   });
 
-  it('omits e tag when no noteId', async () => {
-    await buildZapRequest(fakeNdk, BASE_PARAMS);
-    const { tags } = lastCallTemplate<{ tags: string[][] }>();
-    expect(tags.find(t => t[0] === 'e')).toBeUndefined();
+  it('names no note when the zap is for a person', async () => {
+    for (const note of [undefined, { id: '', pubkey: 'deadbeef' } as unknown as NDKEvent]) {
+      await buildZapRequest(fakeNdk, { ...BASE_PARAMS, note });
+      const { tags } = lastCallTemplate<{ tags: string[][] }>();
+      expect(tags.map(t => t[0])).toEqual(['relays', 'amount', 'lnurl', 'p']);
+    }
   });
 
   it('puts comment in content', async () => {

@@ -1,6 +1,6 @@
 import NDK from '@nostr-dev-kit/ndk';
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { bytesToHex } from '../keys';
+import { bytesToHex, derivePubkey } from '../keys';
 import { createNDK } from './instance';
 import { keepConnected } from './reconnect';
 import { getSavedRelays } from '../store/relays';
@@ -32,7 +32,7 @@ export function NDKProvider({ children, privkey, remote }: { children: ReactNode
     let stopRetrying: (() => void) | undefined;
     const phone = remote ? new RemoteNdkSigner(remote) : null;
 
-    getSavedRelays().then(relayConfigs => {
+    getSavedRelays(remote ? remote.pubkey : derivePubkey(privkey!)).then(relayConfigs => {
       if (cancelled) return;
       const instance = createNDK(phone ?? bytesToHex(privkey!), relayConfigs.map(r => r.url));
       instanceRef.current = instance;

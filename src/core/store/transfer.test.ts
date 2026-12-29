@@ -40,7 +40,7 @@ describe('importSettings', () => {
   it('brings back what was exported', async () => {
     store = {
       theme: 'light', spam_filter_enabled: false, settings: { openIn: 'tab', wideLayout: true, wotEnabled: false },
-      relays: [{ url: 'wss://a.example', read: true, write: false }], [`mutes:${ME}`]: [one],
+      [`relays:${ME}`]: [{ url: 'wss://a.example', read: true, write: false }], [`mutes:${ME}`]: [one],
     };
     const before = store;
     const text = JSON.stringify(await exportSettings(ME));
@@ -84,6 +84,6 @@ describe('parseSettingsFile', () => {
     expect(file.relays).toEqual([{ url: 'wss://ok.example', read: false, write: true }]);
     expect(file.account?.lists).toEqual({ blocks: [one] });
     await importSettings(file, ME);
-    expect(Object.keys(store).sort()).toEqual([`blocks:${ME}`, 'relays']);
+    expect(Object.keys(store).sort()).toEqual([`blocks:${ME}`, `relays:${ME}`]);
   });
 });

@@ -12,7 +12,9 @@ vi.mock('../../core/keys', () => ({ encodePubkey: vi.fn(() => 'aa'), truncateNpu
 vi.mock('../context/WalletContext', () => ({ useWallet: vi.fn(() => ({ isConnected: false, payInvoice: vi.fn() })) }));
 vi.mock('../../core/wallet/lnurl', () => ({ resolveLud16: vi.fn(), fetchInvoice: vi.fn() }));
 vi.mock('../../core/wallet/zap', () => ({ buildZapRequest: vi.fn() }));
-vi.mock('../../core/ndk/config', () => ({ DEFAULT_RELAYS: [] }));
+vi.mock('../context/AccountContext', () => ({ useAccount: vi.fn(() => ({ session: { status: 'locked' } })) }));
+vi.mock('../../core/store/relays', () => ({ getSavedRelays: vi.fn() }));
+vi.mock('../../core/relays/zap', () => ({ relaysOf: vi.fn(), zapRelays: vi.fn() }));
 
 describe('ZapModal module API', () => {
   it('exports ZapModal as a function', async () => {

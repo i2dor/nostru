@@ -1,6 +1,8 @@
 import { DEFAULT_RELAYS } from '../ndk/config';
 
-const KEY = 'relays';
+const SHARED_KEY = 'relays'; // up to 0.1.6 all accounts had one list. It stays the start for accounts without their own.
+
+export const relaysKey = (pubkey: string | null) => (pubkey ? `relays:${pubkey}` : SHARED_KEY);
 
 export interface RelayConfig {
   url: string;
@@ -19,12 +21,21 @@ function toRelayConfigs(raw: unknown): RelayConfig[] {
   return raw as RelayConfig[];
 }
 
-export async function getSavedRelays(): Promise<RelayConfig[]> {
-  const result = await chrome.storage.local.get(KEY);
-  const configs = toRelayConfigs(result[KEY]);
-  return configs.length ? configs : [...DEFAULT_CONFIGS];
+async function read(key: string): Promise<RelayConfig[]> {
+  return toRelayConfigs((await chrome.storage.local.get(key))[key]);
 }
 
-export async function saveRelays(relays: RelayConfig[]): Promise<void> {
-  await chrome.storage.local.set({ [KEY]: relays });
+export async function getSavedRelays(pubkey: string | null): Promise<RelayConfig[]> {
+  const own = pubkey ? await read(relaysKey(pubkey)) : [];
+  if (own.length) return own;
+  const shared = await read(SHARED_KEY);
+  return shared.length ? shared : [...DEFAULT_CONFIGS];
+}
+
+export async function hasOwnRelays(pubkey: string): Promise<boolean> {
+  return (await read(relaysKey(pubkey))).length > 0;
+}
+
+export async function saveRelays(relays: RelayConfig[], pubkey: string | null): Promise<void> {
+  await chrome.storage.local.set({ [relaysKey(pubkey)]: relays });
 }

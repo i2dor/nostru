@@ -340,7 +340,7 @@ Descarga transacciones en bruto de una API Esplora publica o autoalojada (`https
 
 ## Configuracion de relays
 
-Los relays predeterminados estan listados en `src/core/ndk/config.ts`. Puedes agregar o eliminar relays desde Configuracion. Los cambios surten efecto de inmediato.
+Los relays predeterminados estan listados en `src/core/ndk/config.ts`. Cada cuenta tiene sus propios relays. Puedes agregarlos o eliminarlos desde Configuracion, o usar la lista que la cuenta ya tiene en Nostr (NIP-65). Los cambios surten efecto de inmediato.
 
 ---
 

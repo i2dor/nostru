@@ -4,6 +4,7 @@ import { useNDK } from '../../core/ndk';
 import { MAX_OWN_RELAYS, safeRelay } from '../../core/dm/relays';
 import { publishMessageRelays, UncertainRelaysError } from '../../core/events/lists';
 import { getSavedRelays } from '../../core/store/relays';
+import { useAccount } from '../context/AccountContext';
 import { useOwnMessageRelays } from './hooks';
 
 const shortName = (url: string) => url.replace(/^wss:\/\//, '').replace(/\/$/, '');
@@ -12,6 +13,8 @@ const shortName = (url: string) => url.replace(/^wss:\/\//, '').replace(/\/$/, '
 // It is published only when the user presses the button.
 export function MessageRelaysBox({ onlyWhenMissing = false }: { onlyWhenMissing?: boolean }) {
   const { ndk } = useNDK();
+  const { session } = useAccount();
+  const pubkey = session.status === 'unlocked' ? session.account.pubkey : null;
   const { list, retry } = useOwnMessageRelays();
   const [editing, setEditing] = useState(false);
   const [choices, setChoices] = useState<string[]>([]);
@@ -24,7 +27,7 @@ export function MessageRelaysBox({ onlyWhenMissing = false }: { onlyWhenMissing?
   useEffect(() => {
     if (!open || !ndk) return;
     let gone = false;
-    void getSavedRelays().then(saved => {
+    void getSavedRelays(pubkey).then(saved => {
       if (gone) return;
       const now = Array.isArray(list) ? list : [];
       const mine = saved.map(r => safeRelay(r.url)).filter(url => url !== null);
@@ -33,7 +36,7 @@ export function MessageRelaysBox({ onlyWhenMissing = false }: { onlyWhenMissing?
       setPicked(now.length ? now.slice(0, MAX_OWN_RELAYS) : mine.filter(url => up.has(url)).slice(0, MAX_OWN_RELAYS));
     });
     return () => { gone = true; };
-  }, [open, ndk, list]);
+  }, [open, ndk, list, pubkey]);
 
   if (onlyWhenMissing && list !== 'none') return null;
 

@@ -45,7 +45,7 @@ const toList = (event: TaggedEvent): MessageRelays => {
 };
 
 // Asks these relays directly and gives the newest answer
-function askThese(urls: string[], kind: number, author: string): Promise<{ event: NostrEvent | null; answered: number }> {
+export function askThese(urls: string[], kind: number, author: string): Promise<{ event: NostrEvent | null; answered: number }> {
   return new Promise(resolve => {
     let event: NostrEvent | null = null;
     let answered = 0;

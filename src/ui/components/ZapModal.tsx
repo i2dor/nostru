@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
 import type { NDKEvent } from '@nostr-dev-kit/ndk';
 import { IconX, IconBolt, IconExternalLink } from '@tabler/icons-react';
 import { useNDK } from '../../core/ndk';
@@ -8,14 +8,19 @@ import { useWallet } from '../context/WalletContext';
 import { resolveLud16, fetchInvoice } from '../../core/wallet/lnurl';
 import { buildZapRequest } from '../../core/wallet/zap';
 import { checkBolt11Amount } from '../../core/wallet/bolt11';
-import { DEFAULT_RELAYS } from '../../core/ndk/config';
+import { getSavedRelays, type RelayConfig } from '../../core/store/relays';
+import { relaysOf, zapRelays } from '../../core/relays/zap';
+import { useAccount } from '../context/AccountContext';
 
+const RELAYS_WAIT_MS = 2000;
 const PRESET_AMOUNTS = [21, 100, 500, 1_000, 5_000];
 
 type ZapState = 'idle' | 'loading' | 'invoice' | 'paid' | 'error';
 
 export function ZapModal({ event, onClose }: { event: NDKEvent; onClose: () => void }) {
   const { ndk } = useNDK();
+  const { session } = useAccount();
+  const myPubkey = session.status === 'unlocked' ? session.account.pubkey : null;
   const profile = useProfile(event.pubkey);
   const { isConnected, payInvoice } = useWallet();
   const [amountSats, setAmountSats] = useState(21);
@@ -26,6 +31,12 @@ export function ZapModal({ event, onClose }: { event: NDKEvent; onClose: () => v
 
   const displayName = profile?.displayName ?? profile?.name ?? truncateNpub(encodePubkey(event.pubkey));
   const lud16 = profile?.lud16 ?? (profile as Record<string, unknown>)?.['lud06'] as string | undefined;
+
+  // Asked for as soon as the window opens, so that the zap itself does not have to wait
+  const theirRelays = useRef<Promise<RelayConfig[]>>(Promise.resolve([]));
+  useEffect(() => {
+    if (ndk) theirRelays.current = relaysOf(ndk, event.pubkey);
+  }, [ndk, event.pubkey]);
 
   const handleZap = useCallback(async () => {
     if (!lud16) { setErrorMsg('Recipient has no Lightning address'); setState('error'); return; }
@@ -44,13 +55,17 @@ export function ZapModal({ event, onClose }: { event: NDKEvent; onClose: () => v
 
       let zapRequestJson: string | undefined;
       if (lnurlParams.allowsNostr && lnurlParams.nostrPubkey && ndk) {
+        const [mine, theirs] = await Promise.all([
+          getSavedRelays(myPubkey),
+          Promise.race([theirRelays.current, new Promise<RelayConfig[]>(resolve => setTimeout(() => resolve([]), RELAYS_WAIT_MS))]),
+        ]);
         zapRequestJson = await buildZapRequest(ndk, {
           recipientPubkey: event.pubkey,
           lnurl: lud16,
           amountMsats,
-          relayUrls: [...DEFAULT_RELAYS],
+          relayUrls: zapRelays(mine, theirs),
           comment: comment || undefined,
-          noteId: event.id,
+          note: event,
         });
       }
 
@@ -70,7 +85,7 @@ export function ZapModal({ event, onClose }: { event: NDKEvent; onClose: () => v
       setErrorMsg(err instanceof Error ? err.message : 'Zap failed');
       setState('error');
     }
-  }, [lud16, amountSats, comment, ndk, event, isConnected, payInvoice]);
+  }, [lud16, amountSats, comment, ndk, myPubkey, event, isConnected, payInvoice]);
 
   return (
     <div className="fixed inset-0 bg-black/50 flex items-end sm:items-center justify-center z-50 p-4">

@@ -63,6 +63,13 @@ function StartSection({ onNavigate }: SectionProps) {
         <Li><strong>Install the helper program (optional)</strong> - needed only to find and move Silent Payments. See the Scanning section.</Li>
       </ol>
 
+      <H2>Relays</H2>
+      <P>
+        Relays are the servers that keep the posts. Each account has its own, in <strong>Settings</strong>, <strong>Relays</strong>.
+        An account that you used in another app often has a public list of relays. Nostru offers it when you open the account,
+        and <strong>Use my list from Nostr</strong> in the same place looks for it again.
+      </P>
+
       <H2>Signing in to websites</H2>
       <P>
         Off at first, so that websites cannot see Nostru. To sign in to a site with your Nostr account, go to{' '}
@@ -265,7 +272,7 @@ function NwcSection(_: SectionProps) {
       <P>
         With NWC connected, a Zap button appears on profiles and notes. Enter an amount
         and optional comment - Nostru fetches the LNURL or invoice and pays via your
-        wallet automatically.
+        wallet automatically. The receipt goes to the relays that you read and to those that the other person reads.
       </P>
 
       <H2>Security</H2>
