@@ -88,6 +88,16 @@ function StartSection({ onNavigate }: SectionProps) {
         A key that you once typed into a browser stays as exposed as it was. For the full benefit, make a new key in the signer app.
       </P>
 
+      <H2>Posting pictures</H2>
+      <P>
+        Press the picture button under a note or a reply, or paste a picture into the text. Nostru takes the place, the time and
+        the camera out of the file, and makes very large pictures smaller. Nothing leaves your device until you press <strong>Post</strong>.
+      </P>
+      <P>
+        The picture then goes to all your picture servers, which you choose in <strong>Settings</strong>, <strong>Picture servers</strong>.
+        When one of them goes away, the others still have it. Everyone can see it there, and deleting the post does not delete the picture.
+      </P>
+
       <H2>Feeds</H2>
       <P>
         <strong>Following</strong> shows the people you follow, <strong>Global</strong> also the people close to them.{' '}

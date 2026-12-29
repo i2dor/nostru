@@ -20,6 +20,7 @@ READ AND WRITE
 • Threads, replies, reactions, reposts, profiles and search
 • A Global feed that shows people close to your network, so you see less spam
 • Articles, pictures and videos in tabs of their own
+• Post pictures without the place and time hidden in them, with copies on several servers
 • Follow packs, and a feed of what your network liked most
 • Encrypted private messages
 • Mute and block lists

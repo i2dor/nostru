@@ -6,6 +6,10 @@ import { publishReply } from '../../core/events/publish';
 import { COMMENT_KIND } from '../../core/events/nip22';
 import { NoteCard } from '../components/NoteCard';
 import { useFeed } from '../feed/hooks';
+import { withPictures } from '../../core/media/blossom';
+import { useAccount } from '../context/AccountContext';
+import { AttachButton, PictureTray } from '../media/PictureTray';
+import { takesPictures, usePictures } from '../media/usePictures';
 
 function Spinner() {
   return (
@@ -28,6 +32,8 @@ export function ThreadView({ event }: { event: NDKEvent }) {
   const [replyContent, setReplyContent] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const { session } = useAccount();
+  const pictures = usePictures(session.status === 'unlocked' ? session.account.pubkey : null, false);
   const [parentChain, setParentChain] = useState<NDKEvent[]>([]);
   const [chainLoading, setChainLoading] = useState(false);
 
@@ -83,18 +89,21 @@ export function ThreadView({ event }: { event: NDKEvent }) {
   );
 
   const handleReply = useCallback(async () => {
-    if (!ndk || !replyContent.trim() || busy) return;
+    if (!ndk || (!replyContent.trim() && pictures.count === 0) || !pictures.ready || busy) return;
     setError('');
     setBusy(true);
     try {
-      await publishReply(ndk, event, replyContent);
+      const { urls, tags, failed } = await pictures.upload();
+      await publishReply(ndk, event, withPictures(replyContent, urls), tags);
       setReplyContent('');
+      pictures.clear();
+      if (failed.length) setError(`Posted. Not every server has the pictures: ${failed.join(', ')}.`);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to publish');
     } finally {
       setBusy(false);
     }
-  }, [ndk, replyContent, busy, event]);
+  }, [ndk, replyContent, busy, event, pictures]);
 
   return (
     <div className="h-full overflow-y-auto">
@@ -122,15 +131,18 @@ export function ThreadView({ event }: { event: NDKEvent }) {
           value={replyContent}
           onChange={e => setReplyContent(e.target.value)}
           onKeyDown={e => { if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') handleReply(); }}
+          {...takesPictures(pictures.add)}
           placeholder="Reply..."
           rows={3}
           className="w-full text-sm bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-700 rounded-lg px-3 py-2 outline-none resize-none placeholder:text-zinc-400 leading-relaxed"
         />
+        <PictureTray pictures={pictures} busy={busy} />
         {error && <p className="text-xs text-red-500">{error}</p>}
-        <div className="flex justify-end">
+        <div className="flex items-center justify-between">
+          <AttachButton pictures={pictures} disabled={busy} />
           <button
             onClick={handleReply}
-            disabled={busy || !replyContent.trim() || !ndk}
+            disabled={busy || (!replyContent.trim() && pictures.count === 0) || !pictures.ready || !ndk}
             className="flex items-center gap-1.5 px-3 py-1.5 text-xs bg-accent text-white rounded-lg hover:bg-accent/90 disabled:opacity-50 transition-colors font-medium"
           >
             <IconSend size={13} />

@@ -25,10 +25,10 @@ export function publishNote(ndk: NDK, content: string, tags: string[][] = []): P
 }
 
 // Notes answer notes (NIP-10). Everything else, such as a picture, a video or a comment, gets a comment (NIP-22).
-export function publishReply(ndk: NDK, parent: NDKEvent, content: string): Promise<NDKEvent> {
+export function publishReply(ndk: NDK, parent: NDKEvent, content: string, tags: string[][] = []): Promise<NDKEvent> {
   return (parent.kind ?? 1) === 1
-    ? publishText(ndk, 1, content, buildReplyTags(parent))
-    : publishText(ndk, COMMENT_KIND, content, buildCommentTags(parent));
+    ? publishText(ndk, 1, content, [...buildReplyTags(parent), ...tags])
+    : publishText(ndk, COMMENT_KIND, content, [...buildCommentTags(parent), ...tags]);
 }
 
 // Every relay in use, plus the ones that handed us the post: each keeps its own copy

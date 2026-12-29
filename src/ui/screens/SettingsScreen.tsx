@@ -10,6 +10,7 @@ import { DEFAULT_RELAYS } from '../../core/ndk/config';
 import { getSavedRelays, saveRelays, type RelayConfig } from '../../core/store/relays';
 import { switchRelays } from '../../core/relays/own';
 import { RelayListBox } from '../components/RelayListBox';
+import { MediaServersSection } from '../media/MediaServersSection';
 import { getTheme, setTheme, applyTheme, type Theme } from '../../core/store/theme';
 import { getWideLayout } from '../../core/store/settings';
 import type { SettingsFile } from '../../core/store/transfer';
@@ -572,6 +573,8 @@ export function SettingsScreen({ onOpenWallet, onOpenPermissions, onOpenHelp, na
         )}
         {selfPubkey && <RelayListBox pubkey={selfPubkey} byButton onUsed={loadSaved} />}
       </section>
+
+      {selfPubkey && <MediaServersSection pubkey={selfPubkey} />}
 
       <SettingsTransfer pubkey={selfPubkey} onImported={handleImported} />
 

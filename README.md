@@ -41,6 +41,7 @@ Load `dist/chrome-mv3/` as an unpacked extension.
 | **Social feed** | Home feed via Nostr outbox model (NDK), with replies, reactions, reposts, zaps |
 | **Profiles** | View any Nostr profile, follow/unfollow, see follower counts |
 | **Pictures and videos** | Shows picture posts (NIP-68) and video posts (NIP-71) in the feed, on profiles, in search and inside quotes, with their title, description and content warning. Tries the other servers when a file is gone. Your replies to them are comments (NIP-22) |
+| **Post pictures** | Add, paste or drop pictures into a note or a reply. The place, the time and the camera are taken out of the file. On **Post** it goes to several Blossom servers of your choice (kind 10063), and the note names all the copies (NIP-92) |
 | **Search** | Full-text search across notes, profiles, long-form articles, pictures, and videos on public search relays. Filter by author, date, who gets the answers (**Replying to**) and your network, and leave out words |
 | **Reads, Media, Explore** | **Reads** shows only articles and **Media** only pictures and videos, both from your network. **Explore** has follow packs (NIP-51): read what a list of people posts, or follow them together. It also has feeds: what your network liked most in the last day, counted on your device, and feeds made by services (NIP-90), asked without your name |
 | **Your network** | The Global feed shows the people you follow and the people close to them; **Show everything** turns the filter off. If you follow nobody yet, it shows popular accounts |

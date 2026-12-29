@@ -11,7 +11,7 @@ vi.mock('./fetch', () => ({
 }));
 
 import { fetchLatestEvent } from './fetch';
-import { publishRelayList, resetRelayList, publishMuteList, publishMessageRelays, ListNotFoundError, UncertainRelaysError } from './lists';
+import { publishRelayList, resetRelayList, publishMuteList, publishMessageRelays, publishMediaServers, ListNotFoundError, UncertainRelaysError } from './lists';
 
 function makeNdk(fetchResult: FetchResult): NDK {
   const mockRelay = { status: NDKRelayStatus.CONNECTED };
@@ -175,5 +175,11 @@ describe('publishMessageRelays (NIP-17, kind 10050)', () => {
     const ndk = makeNdk({ status: 'uncertain', responded: 1, total: 6 });
     await expect(publishMessageRelays(ndk, ['wss://a.test'])).rejects.toBeInstanceOf(UncertainRelaysError);
     expect(NDKEvent).not.toHaveBeenCalled();
+  });
+
+  it('keeps the list of picture servers in the same way (BUD-03, kind 10063)', async () => {
+    await publishMediaServers(makeNdk(foundResult([['server', 'https://old.test'], ['alt', 'x']])), ['https://a.test', 'https://b.test']);
+    const event = vi.mocked(NDKEvent).mock.results[0].value as { kind: number; tags: string[][] };
+    expect(event).toMatchObject({ kind: 10063, tags: [['server', 'https://a.test'], ['server', 'https://b.test'], ['alt', 'x']] });
   });
 });

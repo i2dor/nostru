@@ -4,7 +4,10 @@ import type { NDKEvent } from '@nostr-dev-kit/ndk';
 import { useNDK } from '../../core/ndk';
 import { publishNote } from '../../core/events/publish';
 import { getDraft, saveDraft, clearDraft } from '../../core/store/draft';
+import { withPictures } from '../../core/media/blossom';
 import { useAccount } from '../context/AccountContext';
+import { AttachButton, PictureTray } from '../media/PictureTray';
+import { takesPictures, usePictures } from '../media/usePictures';
 
 interface ComposerProps {
   onPublished: (event: NDKEvent) => void;
@@ -22,6 +25,9 @@ export function Composer({ onPublished, quoteText, quoteEventId, onQuoteConsumed
   const [hasDraft, setHasDraft] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const pictures = usePictures(selfPubkey, open);
+  const { clear: clearPictures } = pictures;
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const quoteEventIdRef = useRef('');
@@ -66,7 +72,8 @@ export function Composer({ onPublished, quoteText, quoteEventId, onQuoteConsumed
     setHasDraft(!!content);
     setOpen(false);
     setError('');
-  }, [content, selfPubkey]);
+    clearPictures();
+  }, [content, selfPubkey, clearPictures]);
 
   const handleDiscard = useCallback(async () => {
     if (saveTimer.current) clearTimeout(saveTimer.current);
@@ -75,7 +82,8 @@ export function Composer({ onPublished, quoteText, quoteEventId, onQuoteConsumed
     setHasDraft(false);
     setOpen(false);
     setError('');
-  }, [selfPubkey]);
+    clearPictures();
+  }, [selfPubkey, clearPictures]);
 
   const handleContentChange = useCallback((text: string) => {
     setContent(text);
@@ -83,13 +91,16 @@ export function Composer({ onPublished, quoteText, quoteEventId, onQuoteConsumed
   }, [scheduleAutoSave]);
 
   const handlePost = useCallback(async () => {
-    if (!ndk || !content.trim() || busy) return;
+    if (!ndk || (!content.trim() && pictures.count === 0) || !pictures.ready || busy) return;
     setError('');
+    setNotice('');
     setBusy(true);
     try {
       const tags: string[][] = [];
       if (quoteEventIdRef.current) tags.push(['q', quoteEventIdRef.current]);
-      const event = await publishNote(ndk, content, tags);
+      const uploaded = await pictures.upload();
+      const event = await publishNote(ndk, withPictures(content, uploaded.urls), [...tags, ...uploaded.tags]);
+      if (uploaded.failed.length) setNotice(`Posted. Not every server has the pictures: ${uploaded.failed.join(', ')}.`);
       quoteEventIdRef.current = '';
       onPublished(event);
       if (saveTimer.current) clearTimeout(saveTimer.current);
@@ -97,15 +108,23 @@ export function Composer({ onPublished, quoteText, quoteEventId, onQuoteConsumed
       setContent('');
       setHasDraft(false);
       setOpen(false);
+      clearPictures();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to publish');
     } finally {
       setBusy(false);
     }
-  }, [ndk, content, busy, onPublished, selfPubkey]);
+  }, [ndk, content, busy, onPublished, selfPubkey, pictures, clearPictures]);
 
   if (!open) {
     return (
+      <>
+      {notice && (
+        <p role="status" className="flex items-start gap-2 px-4 py-2 text-xs text-amber-600 dark:text-amber-400 border-b border-zinc-100 dark:border-zinc-800">
+          <span className="flex-1">{notice}</span>
+          <button onClick={() => setNotice('')} aria-label="Close" className="shrink-0"><IconX size={13} /></button>
+        </p>
+      )}
       <button
         onClick={() => void handleOpen()}
         disabled={!ndk}
@@ -118,11 +137,12 @@ export function Composer({ onPublished, quoteText, quoteEventId, onQuoteConsumed
           <span className="text-[10px] text-accent font-medium shrink-0">Draft saved</span>
         )}
       </button>
+      </>
     );
   }
 
   return (
-    <div className="border-b border-zinc-100 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-3 space-y-2">
+    <div className="border-b border-zinc-100 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-3 space-y-2 max-h-[70vh] overflow-y-auto shrink-0">
       <textarea
         ref={textareaRef}
         value={content}
@@ -131,15 +151,20 @@ export function Composer({ onPublished, quoteText, quoteEventId, onQuoteConsumed
           if (e.key === 'Escape') handleCancel();
           if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') void handlePost();
         }}
+        {...takesPictures(pictures.add)}
         placeholder="What's on your mind?"
         rows={4}
         className="w-full text-sm bg-transparent outline-none resize-none placeholder:text-zinc-400 leading-relaxed"
       />
+      <PictureTray pictures={pictures} busy={busy} />
       {error && <p className="text-xs text-red-500">{error}</p>}
       <div className="flex items-center justify-between">
-        <span className={`text-xs ${content.length > 480 ? 'text-red-400' : 'text-zinc-400'}`}>
-          {content.length}
-        </span>
+        <div className="flex items-center gap-3">
+          <AttachButton pictures={pictures} disabled={busy} />
+          <span className={`text-xs ${content.length > 480 ? 'text-red-400' : 'text-zinc-400'}`}>
+            {content.length}
+          </span>
+        </div>
         <div className="flex items-center gap-2">
           {hasDraft && (
             <button
@@ -157,7 +182,7 @@ export function Composer({ onPublished, quoteText, quoteEventId, onQuoteConsumed
           </button>
           <button
             onClick={() => void handlePost()}
-            disabled={busy || !content.trim() || !ndk}
+            disabled={busy || (!content.trim() && pictures.count === 0) || !pictures.ready || !ndk}
             className="flex items-center gap-1.5 px-3 py-1.5 text-xs bg-accent text-white rounded-lg hover:bg-accent/90 disabled:opacity-50 transition-colors font-medium"
           >
             <IconSend size={13} />
