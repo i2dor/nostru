@@ -15,11 +15,9 @@
   },
   "dependencies": {
     "@nostr-dev-kit/ndk": "2.18.1",
-    "@nostr-dev-kit/ndk-cache-dexie": "1.4.2",
     "@tabler/icons-react": "3.44.0",
     "@tailwindcss/typography": "0.5.20",
     "@types/qrcode": "1.5.6",
-    "dexie": "4.4.4",
     "dompurify": "3.5.2",
     "light-bolt11-decoder": "3.2.0",
     "marked": "18.0.5",
