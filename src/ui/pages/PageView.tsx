@@ -3,10 +3,11 @@ import type { NDKEvent } from '@nostr-dev-kit/ndk';
 import { IconSend } from '@tabler/icons-react';
 import type { NostrEvent } from 'nostr-tools';
 import { useNDK } from '../../core/ndk';
-import { publishPageComment } from '../../core/events/publish';
+import { publishNote, publishPageComment } from '../../core/events/publish';
 import { withPictures } from '../../core/media/blossom';
 import { shortAddress } from '../../core/pages/address';
 import { inThreads } from '../../core/pages/comments';
+import { shareNote, type Shared } from '../../core/pages/share';
 import { NoteCard } from '../components/NoteCard';
 import { AttachButton, PictureTray } from '../media/PictureTray';
 import { takesPictures, usePictures } from '../media/usePictures';
@@ -35,6 +36,9 @@ export function PageView({ pubkey }: { pubkey: string }) {
   const [held, setHeld] = useState<OpenPage | null>(null); // the page that the comment was started on
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [share, setShare] = useState(false); // chosen for each comment, never kept
+  const [invite, setInvite] = useState(false);
+  const [unsent, setUnsent] = useState<Shared | null>(null); // the note that did not go out after its comment
   const [showOthers, setShowOthers] = useState(false);
   const [asked, setAsked] = useState('');
   const pictures = usePictures(pubkey, false);
@@ -47,16 +51,30 @@ export function PageView({ pubkey }: { pubkey: string }) {
   }
 
   const hold = () => { if (!writing) setHeld(page); };
+  const sendNote = async (note: Shared) => {
+    if (!ndk) return;
+    try {
+      await publishNote(ndk, note.content, note.tags);
+      setUnsent(null);
+    } catch {
+      setUnsent(note);
+    }
+  };
   const publish = async () => {
     if (!ndk || busy || !writing || !pictures.ready) return;
     setBusy(true);
     setError('');
     try {
-      const { urls, tags, failed, descriptions } = await pictures.upload();
-      add(await publishPageComment(ndk, page.address, withPictures(text, urls, descriptions), tags));
+      const uploaded = await pictures.upload();
+      add(await publishPageComment(ndk, page.address, withPictures(text, uploaded.urls, uploaded.descriptions), uploaded.tags));
+      const note = share ? shareNote(page.address, text, uploaded, invite) : null;
       setText('');
       pictures.clear();
-      if (failed.length) setError(`Posted. Not every server has the pictures: ${failed.join(', ')}.`);
+      setShare(false);
+      setInvite(false);
+      setUnsent(null);
+      if (uploaded.failed.length) setError(`Posted. Not every server has the pictures: ${uploaded.failed.join(', ')}.`);
+      if (note) await sendNote(note);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not publish the comment');
     } finally {
@@ -87,6 +105,29 @@ export function PageView({ pubkey }: { pubkey: string }) {
         />
         <PictureTray pictures={pictures} busy={busy} />
         {error && <p role="alert" className="text-xs text-red-500">{error}</p>}
+        {unsent && (
+          <p role="alert" className="text-xs text-red-500">
+            Your comment is posted, but the note is not.{' '}
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => { setBusy(true); void sendNote(unsent).finally(() => setBusy(false)); }}
+              className="underline disabled:opacity-50"
+            >
+              Try again
+            </button>
+          </p>
+        )}
+        <label className="flex items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
+          <input type="checkbox" checked={share} onChange={e => setShare(e.target.checked)} disabled={busy} className="accent-accent shrink-0" />
+          <span>Share as a note too, for the people who follow you</span>
+        </label>
+        {share && (
+          <label className="flex items-center gap-2 pl-5 text-xs text-zinc-500 dark:text-zinc-400">
+            <input type="checkbox" checked={invite} onChange={e => setInvite(e.target.checked)} disabled={busy} className="accent-accent shrink-0" />
+            <span>Add a line that tells them about Nostru</span>
+          </label>
+        )}
         <div className="flex items-center justify-between gap-3" onClickCapture={hold}>
           <AttachButton pictures={pictures} disabled={busy} />
           <span className="flex-1 text-xs text-zinc-400">Everyone can see your comment and the address above.</span>

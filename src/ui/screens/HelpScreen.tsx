@@ -124,6 +124,10 @@ function StartSection({ onNavigate }: SectionProps) {
         <strong>Look for older comments</strong> asks for that page. From these two a relay can tell which page it is.
         Your own comment is public, with the address of the page.
       </P>
+      <P>
+        Tick <strong>Share as a note too</strong> to send the same words and the address of the page to the people who follow you.
+        They can read it in any Nostr app.
+      </P>
 
       <H2>Feeds</H2>
       <P>
