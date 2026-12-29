@@ -184,7 +184,7 @@ function GlobalFeed({ pubkey, follows, followsUncertain, retryFollows, optimisti
   const popular = usePopular(mode === 'no-follows');
   const filters = globalFilters(mode, entries, popular);
   const configured = useConfiguredRelays();
-  const update = useCollect(filters, configured, 15000);
+  const update = useCollect(filters, configured, 8000);
 
   const rawEvents = update?.events ?? [];
   const all = useMemo(

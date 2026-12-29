@@ -216,5 +216,6 @@ export async function resetRelayList(ndk: NDK, relays: RelayConfig[]): Promise<v
     });
     await ev.sign();
     await ev.publish();
+    recordPublished(pubkey, 10002, ev);
   });
 }

@@ -426,7 +426,7 @@ export function ProfileView({ pubkey }: { pubkey: string }) {
       let parsed: Record<string, unknown> | null = null;
       try { parsed = JSON.parse(result.event.content) as Record<string, unknown>; } catch { /* fall through */ }
       if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-        setSaveError('Profile data is corrupted. Cannot edit.');
+        setProfileError('Profile data is corrupted. Cannot edit.');
         return;
       }
       const str = (k: string) => typeof parsed![k] === 'string' ? (parsed![k] as string) : '';

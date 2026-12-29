@@ -232,6 +232,7 @@ export function SettingsScreen({ onOpenWallet, onOpenPermissions, onOpenHelp, na
   const [newRelay, setNewRelay] = useState('');
   const [addError, setAddError] = useState('');
   const [relayError, setRelayError] = useState('');
+  const [relayListSent, setRelayListSent] = useState(false);
   const [listError, setListError] = useState('');
   const confirm = useListActionConfirm();
   const [theme, setThemeState] = useState<Theme>(
@@ -274,10 +275,11 @@ export function SettingsScreen({ onOpenWallet, onOpenPermissions, onOpenHelp, na
   const handlePublishRelayList = useCallback(async () => {
     if (!ndk) return;
     setRelayError('');
+    setRelayListSent(false);
     const current = await getSavedRelays();
     try {
       await resetRelayList(ndk, current);
-      setRelayError('Relay list published');
+      setRelayListSent(true);
     } catch (err) {
       setRelayError(err instanceof Error ? err.message : 'Could not publish relay list');
     }
@@ -552,6 +554,7 @@ export function SettingsScreen({ onOpenWallet, onOpenPermissions, onOpenHelp, na
           </button>
         </div>
         {addError && <p className="text-xs text-red-500 mt-1">{addError}</p>}
+        {relayListSent && !relayError && <p className="mt-1 text-xs text-green-600 dark:text-green-400">Relay list published</p>}
         {relayError && (
           <div className="mt-1 flex items-center gap-2">
             <p className="text-xs text-amber-600 dark:text-amber-400">{relayError}</p>

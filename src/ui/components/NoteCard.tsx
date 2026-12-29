@@ -19,7 +19,7 @@ import { addBookmark, removeBookmark } from '../../core/store/bookmarks';
 import { addMute, removeMute } from '../../core/store/mutes';
 import { addPin, removePin } from '../../core/store/pins';
 import { addDeletedNote } from '../../core/store/deletedNotes';
-import { useListActionConfirm } from '../context/ListActionContext';
+import { useListActionConfirm, useShowMessage } from '../context/ListActionContext';
 import { useNav } from '../context/NavContext';
 import { ZapModal } from './ZapModal';
 import { RewriteNote } from './RewriteNote';
@@ -361,6 +361,7 @@ export function NoteCard({ event, pinned = false, showDeleted = false, onQuote }
   const [lightboxUrl, setLightboxUrl] = useState('');
   const [actionError, setActionError] = useState('');
   const confirm = useListActionConfirm();
+  const showMessage = useShowMessage();
 
   const contentWarning = event.tags.find(t => t[0] === 'content-warning');
   const name = profile?.displayName ?? profile?.name;
@@ -411,14 +412,14 @@ export function NoteCard({ event, pinned = false, showDeleted = false, onQuote }
   const handleMuteToggle = useCallback(async () => {
     if (!selfPubkey) return;
     setMenuOpen(false);
-    setActionError('');
+    showMessage('');
     if (isMuted) {
       await removeMute(selfPubkey, event.pubkey);
       if (ndk) await runListAction({
         publish: (force) => publishMuteList(ndk, 'remove', event.pubkey, force ? { force } : undefined),
         confirm,
         revert: () => { void addMute(selfPubkey, event.pubkey); },
-        onError: setActionError,
+        onError: showMessage,
       });
     } else {
       await addMute(selfPubkey, event.pubkey);
@@ -426,10 +427,10 @@ export function NoteCard({ event, pinned = false, showDeleted = false, onQuote }
         publish: (force) => publishMuteList(ndk, 'add', event.pubkey, force ? { force } : undefined),
         confirm,
         revert: () => { void removeMute(selfPubkey, event.pubkey); },
-        onError: setActionError,
+        onError: showMessage,
       });
     }
-  }, [event.pubkey, isMuted, ndk, selfPubkey, confirm]);
+  }, [event.pubkey, isMuted, ndk, selfPubkey, confirm, showMessage]);
 
   const handlePinToggle = useCallback(async () => {
     if (!selfPubkey) return;

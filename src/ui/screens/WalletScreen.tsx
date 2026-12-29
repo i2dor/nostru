@@ -201,7 +201,7 @@ function SpSection() {
         setProgress(`Searching blocks ${birthdayHeight} to ${tipHeight} of ${to}...`);
         const res = await sendToBackground({ type: 'sp:scan', server, birthdayHeight, tipHeight, paymentMode, paymentIndex });
         const data = res?.result as { status: string; utxos?: SpUtxo[]; error?: string } | undefined;
-        if (res?.error || data?.status !== 'ok') throw new Error(res?.error ?? data?.error ?? 'Unexpected response from native host');
+        if (res?.error || data?.status !== 'ok') throw new Error(res?.error ?? data?.error ?? 'Unexpected answer from the helper program');
         const found = data.utxos ?? [];
         if (found.length > 0) setUtxos(old => [...old, ...found]);
       }
@@ -224,7 +224,7 @@ function SpSection() {
       if (res?.error) { setScanTxErr(res.error); return; }
       const data = res?.result as { status: string; utxos?: SpUtxo[]; error?: string };
       if (data?.status === 'ok') setUtxos(data.utxos ?? []);
-      else setScanTxErr(data?.error ?? 'Unexpected response from native host');
+      else setScanTxErr(data?.error ?? 'Unexpected answer from the helper program');
     } catch (e) {
       setScanTxErr(e instanceof Error ? e.message : 'Scan failed');
     } finally {
@@ -249,7 +249,7 @@ function SpSection() {
       if (res?.error) { setScanEsploraErr(res.error); return; }
       const data = res?.result as { status: string; utxos?: SpUtxo[]; error?: string };
       if (data?.status === 'ok') setUtxos(data.utxos ?? []);
-      else setScanEsploraErr(data?.error ?? 'Unexpected response from native host');
+      else setScanEsploraErr(data?.error ?? 'Unexpected answer from the helper program');
     } catch (e) {
       setScanEsploraErr(e instanceof Error ? e.message : 'Scan failed');
     } finally {
@@ -316,7 +316,7 @@ function SpSection() {
       if (data?.status === 'ok') {
         setSweepResult({ rawTx: data.raw_tx, feeSats: data.fee_sats, amountSats: data.amount_sats });
       } else {
-        setSweepErr('Unexpected response from native host');
+        setSweepErr('Unexpected answer from the helper program');
       }
     } catch (e) {
       setSweepErr(e instanceof Error ? e.message : 'Sweep failed');

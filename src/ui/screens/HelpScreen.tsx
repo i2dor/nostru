@@ -122,7 +122,7 @@ function SpSection(_: SectionProps) {
       <ul className="list-disc list-inside space-y-1 mb-3">
         <Li>See the address of anyone who put one on their profile</Li>
         <Li>Give your own address to anyone from the Wallet screen</Li>
-        <Li>Scan for incoming payments locally (native host required)</Li>
+        <Li>Scan for incoming payments locally (needs the helper program)</Li>
         <Li>Sweep received UTXOs to any Bitcoin address</Li>
         <Li>Put your address on your profile, or take it off again</Li>
       </ul>
@@ -170,10 +170,9 @@ function IdentitySection(_: SectionProps) {
 function ScanSection(_: SectionProps) {
   return (
     <>
-      <H2>Native host setup</H2>
+      <H2>Installing the helper program</H2>
       <P>
-        Scanning requires a local Python process (<Code>host.py</Code>) that performs
-        ECDH locally. Your scan key never leaves your device.
+        Scanning is done by a small Python program on your computer (<Code>host.py</Code>). Your scan key never leaves your device.
       </P>
       <ol className="list-decimal list-inside space-y-2 mb-3">
         <Li>Clone the repo: <Code>git clone https://github.com/i2dor/nostru</Code></Li>
@@ -200,8 +199,7 @@ function ScanSection(_: SectionProps) {
       <H2>After scanning</H2>
       <P>
         Found UTXOs appear in the Wallet screen. Enter a destination address and fee rate,
-        then click <strong>Build sweep transaction</strong>. The local host signs entirely
-        locally. You can copy the raw transaction or broadcast directly to mempool.space.
+        then click <strong>Build sweep transaction</strong>. The helper program signs on your computer. You can copy the raw transaction or broadcast directly to mempool.space.
       </P>
     </>
   );
