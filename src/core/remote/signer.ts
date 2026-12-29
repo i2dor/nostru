@@ -110,6 +110,13 @@ export async function signRemote(session: RemoteSession, event: EventToSign, poo
   return signed;
 }
 
+// An app can name any account, so before Nostru deletes its own copy of a key, the app has to sign with it
+export async function proveKey(session: RemoteSession, pubkey: string, pool?: Pool): Promise<void> {
+  if (session.pubkey !== pubkey) throw new Error('The signer app connected with another account. Choose the right one there and scan again.');
+  const content = 'Nostru checks that this phone has the key of your account. This text is not published.';
+  await signRemote(session, { kind: 1, content, tags: [], created_at: Math.floor(Date.now() / 1000) }, pool);
+}
+
 // What a website may ask, answered by the signer app
 export async function executeRemote(method: NIP07Method, params: unknown, session: RemoteSession, pool?: Pool): Promise<unknown> {
   if (method === 'signEvent') {

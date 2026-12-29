@@ -10,7 +10,7 @@ import { PasswordInput } from '../PasswordInput';
 const buttonClass = 'w-full py-2 rounded-lg bg-accent text-white text-sm font-medium hover:bg-accent/90 disabled:opacity-50 transition-colors';
 const messageOf = (e: unknown) => (e instanceof Error ? e.message : 'The connection failed.');
 
-function Pair({ onConnected }: { onConnected: (session: RemoteSession) => void }) {
+export function Pair({ onConnected }: { onConnected: (session: RemoteSession) => void }) {
   const [round, setRound] = useState(0);
   const [code, setCode] = useState<{ uri: string; picture: string } | null>(null);
   const [byLink, setByLink] = useState(false);
@@ -68,8 +68,8 @@ function Pair({ onConnected }: { onConnected: (session: RemoteSession) => void }
       ) : (
         <div className="space-y-3 text-center">
           <p className="text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">
-            In Amber, open <strong>Add a new application</strong>, then <strong>Scan a QR Code</strong>. Under <strong>Sign policy</strong>, choose{' '}
-            <strong>Manually approve each app</strong>.
+            In Amber, open <strong>Add a new application</strong>, then <strong>Scan a QR Code</strong>. To see every request on the phone,{' '}
+            choose <strong>Manually approve each permission</strong>.
           </p>
           {code
             ? <img src={code.picture} alt="Code to scan with the signer app" className="mx-auto h-60 w-60 rounded-lg" />

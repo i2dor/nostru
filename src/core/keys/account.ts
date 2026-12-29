@@ -15,6 +15,12 @@ export function buildEncryptedAccount(
   return { pubkey, ncryptsec };
 }
 
+// The key, encrypted with the same password, for a signer app to scan.
+// The saved form needs 256 MB of memory to open, too much for an older phone. This one needs 64 MB.
+export function keyForPhone(ncryptsec: string, password: string, logn = 16): string {
+  return encryptKey(decryptKey(ncryptsec, password), password, logn);
+}
+
 // Re-encrypts with newPassword and verifies the result decrypts to expectedPubkey before returning.
 // Throws before writing anything if the pubkey check fails.
 export function reEncryptVerified(

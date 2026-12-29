@@ -72,7 +72,8 @@ function StartSection({ onNavigate }: SectionProps) {
       <H2>Keep your key on your phone</H2>
       <P>
         The safest way to use Nostru: the key stays in a signer app, such as Amber for Android, and never enters the browser.
-        Choose <strong>Use a signer app</strong> where you add an account, scan the code with the app and approve there what you sign.
+        For a new account, choose <strong>Use a signer app</strong> where you add one. For an account that is already in Nostru, open it and go to{' '}
+        <strong>Settings</strong>, <strong>Account security</strong>, <strong>Move this key to your phone</strong>. Then approve on the phone what you sign.
         Private messages and Silent Payments do not work with such an account yet.
       </P>
       <P>

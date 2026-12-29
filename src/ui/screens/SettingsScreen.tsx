@@ -1,7 +1,8 @@
 import { useEffect, useState, useCallback } from 'react';
-import { IconPlus, IconTrash, IconRefresh, IconSun, IconMoon, IconX, IconEyeOff, IconShieldOff, IconShieldCheck, IconLock } from '@tabler/icons-react';
+import { IconPlus, IconTrash, IconRefresh, IconSun, IconMoon, IconEyeOff, IconShieldOff, IconShieldCheck, IconLock, IconDeviceMobile } from '@tabler/icons-react';
 import { PasswordInput } from '../components/PasswordInput';
 import { SettingsTransfer } from '../components/SettingsTransfer';
+import { MoveToPhone } from '../components/account-flows/MoveToPhone';
 import { useAccount } from '../context/AccountContext';
 import { useNDK } from '../../core/ndk';
 import { DEFAULT_RELAYS } from '../../core/ndk/config';
@@ -95,7 +96,7 @@ function RwToggle({ active, label, onClick }: { active: boolean; label: string; 
   );
 }
 
-type SecMode = 'changePassword' | 'exportNcryptsec' | 'revealNsec';
+type SecMode = 'changePassword' | 'exportNcryptsec' | 'revealNsec' | 'moveToPhone';
 
 function AccountSecuritySection() {
   const { session, changePassword, revealNsec, exportNcryptsec } = useAccount();
@@ -158,8 +159,9 @@ function AccountSecuritySection() {
           {session.privkey ? <>
           <button onClick={() => setMode('exportNcryptsec')} className="flex items-center gap-2 w-full py-2 text-sm text-left"><IconLock size={14} className="text-zinc-400 shrink-0" />Export encrypted key (ncryptsec)</button>
           <button onClick={() => setMode('revealNsec')} className="flex items-center gap-2 w-full py-2 text-sm text-left"><IconEyeOff size={14} className="text-zinc-400 shrink-0" />Reveal secret key (nsec)</button>
+          <button onClick={() => setMode('moveToPhone')} className="flex items-center gap-2 w-full py-2 text-sm text-left"><IconDeviceMobile size={14} className="text-zinc-400 shrink-0" />Move this key to your phone (Amber)</button>
           </> : (
-            <p className="py-2 text-xs text-zinc-400">The secret key of this account is in your signer app. Nostru never sees it.</p>
+            <p className="py-2 text-xs text-zinc-400">The secret key of this account is in your signer app. To keep it in Nostru again, choose Add account, Import key.</p>
           )}
           <div className="pt-2">
             <span className="text-sm">Lock Nostru after</span>
@@ -182,7 +184,7 @@ function AccountSecuritySection() {
       ) : (
         <div className="space-y-3">
           <button onClick={close} className="text-xs text-accent hover:underline">&larr; Back</button>
-          {mode === 'changePassword' ? (
+          {mode === 'moveToPhone' ? <MoveToPhone /> : mode === 'changePassword' ? (
             <>
               <PasswordInput label="Old password" value={oldPw} onChange={setOldPw} />
               <PasswordInput label="New password" value={newPw} onChange={setNewPw} placeholder="Min. 8 characters" />

@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { generateKeypair, derivePubkey } from './crypto';
 import { encryptKey, decryptKey } from './nip49';
 import { encodePrivkey } from './bech32';
-import { buildEncryptedAccount, reEncryptVerified, verifyAndReimport } from './account';
+import { buildEncryptedAccount, keyForPhone, reEncryptVerified, verifyAndReimport } from './account';
 
 const FAST = 1; // logn=1 for fast argon2 in tests
 
@@ -23,6 +23,16 @@ describe('buildEncryptedAccount', () => {
     const { privkey } = generateKeypair();
     const account = buildEncryptedAccount(privkey, 'correct-pass', FAST);
     expect(() => decryptKey(account.ncryptsec, 'wrong-pass')).toThrow();
+  });
+});
+
+describe('keyForPhone', () => {
+  it('holds the same key under the same password, and needs that password', () => {
+    const { privkey } = generateKeypair();
+    const { ncryptsec } = buildEncryptedAccount(privkey, 'password123', FAST);
+    const text = keyForPhone(ncryptsec, 'password123', FAST);
+    expect(Array.from(decryptKey(text, 'password123'))).toEqual(Array.from(privkey));
+    expect(() => keyForPhone(ncryptsec, 'wrong-pass', FAST)).toThrow('invalid tag');
   });
 });
 

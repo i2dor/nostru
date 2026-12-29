@@ -128,7 +128,6 @@ function SpSection() {
   const { session } = useAccount();
 
   const [status, setStatus] = useState<SpStatus>('checking');
-  const [statusErr, setStatusErr] = useState('');
   const [open, setOpen] = useState(false);
 
   const [server, setServer] = useState('https://silentpayments.xyz/api');
@@ -635,7 +634,6 @@ function SpSection() {
             </div>
           )}
 
-          {statusErr && <p className="text-xs text-red-500">{statusErr}</p>}
         </div>
       )}
     </div>

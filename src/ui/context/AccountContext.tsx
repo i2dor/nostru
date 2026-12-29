@@ -26,6 +26,7 @@ import {
 import { runMigrationIfNeeded } from '../../core/store/migration';
 import { markNewAccount } from '../../core/store/newAccount';
 import type { RemoteSession } from '../../core/remote/signer';
+import { getNwcUri, setNwcUri } from '../../core/wallet/storage';
 
 const SESSION_STORAGE_KEY = 'nostru:session';
 const ACCOUNTS_KEY = 'nostru:accounts';
@@ -127,6 +128,7 @@ interface AccountContextValue {
   importKey: (input: string, password: string) => Promise<void>;
   restoreAccount: (pubkey: string, ncryptsec: string, privkey: Uint8Array) => Promise<void>;
   addRemoteAccount: (found: RemoteSession, password: string) => Promise<void>;
+  moveToPhone: (found: RemoteSession, password: string) => Promise<void>;
   switchAccount: (pubkey: string) => Promise<void>;
   deleteAccount: (pubkey: string) => Promise<void>;
   changePassword: (oldPassword: string, newPassword: string) => Promise<void>;
@@ -191,16 +193,26 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     dispatch({ type: 'LOCKED' });
   }, []);
 
+  // Saves an account, in place of what was saved for it before, and opens it
+  const enter = useCallback(async (account: Account, key: Uint8Array) => {
+    const { pubkey } = account;
+    // The wallet link is encrypted with the key that Nostru holds, and that key may change here
+    const walletLink = await getNwcUri(pubkey);
+    const store = await upsertAccount(account, true);
+    dispatch({ type: 'LOCKED' }); // or an open account would keep its old key
+    dispatch({ type: 'STORE_UPDATED', store });
+    await saveSession(pubkey, key, account.remote);
+    if (walletLink) await setNwcUri(pubkey, walletLink);
+    await runMigrationIfNeeded(pubkey);
+    dispatch({ type: 'UNLOCKED', privkey: key });
+  }, []);
+
   // Accepts the pre-generated keypair so the saved key is always the displayed key.
   const createAccount = useCallback(async (privkey: Uint8Array, password: string) => {
-    const { pubkey, ncryptsec } = buildEncryptedAccount(privkey, password);
-    const store = await upsertAccount({ pubkey, ncryptsec }, true);
-    await markNewAccount(pubkey);
-    dispatch({ type: 'STORE_UPDATED', store });
-    await saveSession(pubkey, privkey);
-    await runMigrationIfNeeded(pubkey);
-    dispatch({ type: 'UNLOCKED', privkey });
-  }, []);
+    const account = buildEncryptedAccount(privkey, password);
+    await markNewAccount(account.pubkey);
+    await enter(account, privkey);
+  }, [enter]);
 
   const importKey = useCallback(async (input: string, password: string) => {
     const trimmed = input.trim();
@@ -223,37 +235,28 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       ncryptsec = built.ncryptsec;
     }
 
-    const store = await upsertAccount({ pubkey, ncryptsec }, true);
-    dispatch({ type: 'STORE_UPDATED', store });
-    await saveSession(pubkey, privkey);
-    await runMigrationIfNeeded(pubkey);
-    dispatch({ type: 'UNLOCKED', privkey });
-  }, []);
+    await enter({ pubkey, ncryptsec }, privkey);
+  }, [enter]);
 
   // Saves a pre-computed {pubkey, ncryptsec} (produced by verifyAndReimport) and unlocks the session.
   const restoreAccount = useCallback(async (pubkey: string, ncryptsec: string, privkey: Uint8Array) => {
-    const account: Account = { pubkey, ncryptsec };
-    const store = await upsertAccount(account, true);
-    dispatch({ type: 'STORE_UPDATED', store });
-    await saveSession(pubkey, privkey);
-    await runMigrationIfNeeded(pubkey);
-    dispatch({ type: 'UNLOCKED', privkey });
-  }, []);
+    await enter({ pubkey, ncryptsec }, privkey);
+  }, [enter]);
 
   const addRemoteAccount = useCallback(async ({ pubkey, clientKey, info }: RemoteSession, password: string) => {
     const existing = (await loadAccounts()).accounts.find(a => a.pubkey === pubkey);
-    // Its payment key and wallet link open only with the key that Nostru holds, so that key is not replaced
+    // Nostru's copy of a key goes away only in Settings, where the user is told what that means
     if (existing && !existing.remote) {
-      throw new Error('This account is already in Nostru, with its secret key. Use another account in the signer app, or remove this one from Nostru first.');
+      throw new Error('This account is already in Nostru, with its secret key. Open it and choose Settings, Account security, Move this key to your phone.');
     }
-    const ncryptsec = encryptKey(clientKey, password);
-    dispatch({ type: 'LOCKED' }); // connecting the same account again must not keep the old connection
-    const store = await upsertAccount({ pubkey, ncryptsec, remote: info }, true);
-    dispatch({ type: 'STORE_UPDATED', store });
-    await saveSession(pubkey, clientKey, info);
-    await runMigrationIfNeeded(pubkey);
-    dispatch({ type: 'UNLOCKED', privkey: clientKey });
-  }, []);
+    await enter({ pubkey, ncryptsec: encryptKey(clientKey, password), remote: info }, clientKey);
+  }, [enter]);
+
+  const moveToPhone = useCallback(async ({ pubkey, clientKey, info }: RemoteSession, password: string) => {
+    if (session.status !== 'unlocked' || !session.privkey || session.account.pubkey !== pubkey) throw new Error('Open the account first');
+    decryptKey(session.account.ncryptsec, password); // the same password stays in use
+    await enter({ pubkey, ncryptsec: encryptKey(clientKey, password), remote: info }, clientKey);
+  }, [session, enter]);
 
   const switchAccount = useCallback(async (pubkey: string) => {
     if (session.status === 'unlocked' && session.account.pubkey === pubkey) return;
@@ -294,7 +297,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   }, [session]);
 
   return (
-    <Ctx.Provider value={{ session, accountNames, unlock, lock, createAccount, importKey, restoreAccount, addRemoteAccount, switchAccount, deleteAccount, changePassword, revealNsec, exportNcryptsec }}>
+    <Ctx.Provider value={{ session, accountNames, unlock, lock, createAccount, importKey, restoreAccount, addRemoteAccount, moveToPhone, switchAccount, deleteAccount, changePassword, revealNsec, exportNcryptsec }}>
       {children}
     </Ctx.Provider>
   );

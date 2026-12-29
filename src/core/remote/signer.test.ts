@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { finalizeEvent, generateSecretKey, getPublicKey, nip44, type Event, type EventTemplate } from 'nostr-tools';
 import type { BunkerSignerParams } from 'nostr-tools/nip46';
-import { answer, connectWithLink, executeRemote, newInvitation, waitForScan } from './signer';
+import { answer, connectWithLink, executeRemote, newInvitation, proveKey, waitForScan } from './signer';
 
 const accountKey = generateSecretKey();
 const account = getPublicKey(accountKey);
@@ -87,6 +87,16 @@ describe('signing for a website', () => {
 
   it('passes on a refusal in words', async () => {
     await expect(executeRemote('nip44.decrypt', { pubkey: account, ciphertext: 'x' }, session, phone(sign(accountKey)).pool)).rejects.toThrow('not allowed');
+  });
+});
+
+describe('moving a key to the phone', () => {
+  it('is allowed only after the app signed with that very key', async () => {
+    const good = phone(sign(accountKey));
+    await proveKey(session, account, good.pool);
+    expect(good.seen).toEqual(['sign_event']);
+    await expect(proveKey(session, account, phone(sign(other)).pool)).rejects.toThrow('another account');
+    await expect(proveKey(session, getPublicKey(other), phone(sign(accountKey)).pool)).rejects.toThrow('another account');
   });
 });
 
