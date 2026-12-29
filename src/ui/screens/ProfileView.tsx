@@ -29,6 +29,7 @@ import { fetchLatestEvent } from '../../core/events/fetch';
 import { runListAction } from '../../core/events/listAction';
 import { UncertainRelaysNotice } from '../components/ListNotFoundConfirm';
 import { useListActionConfirm } from '../context/ListActionContext';
+import { clearNoFollowsYet, hasNoFollowsYet } from '../../core/store/newAccount';
 import { NoteCard } from '../components/NoteCard';
 import { ZapModal } from '../components/ZapModal';
 import { nip19 } from 'nostr-tools';
@@ -539,7 +540,7 @@ export function ProfileView({ pubkey }: { pubkey: string }) {
       setEditing(false);
     } catch (err) {
       if (err instanceof UncertainRelaysError) {
-        setSaveError(`Not enough relays answered (${err.responded}/${err.total}). Nothing was published.`);
+        setSaveError(`Not enough relays answered (${err.responded}/${err.total}). Nothing was published. Settings, Relays shows which ones are not connected.`);
       } else {
         setSaveError('Could not save profile');
       }
@@ -605,7 +606,11 @@ export function ProfileView({ pubkey }: { pubkey: string }) {
     try {
       if (optimistic) {
         await runListAction({
-          publish: (force) => follow(ndk, pubkey, force ? { force } : undefined),
+          publish: async (force) => {
+            const fresh = !!selfPubkey && await hasNoFollowsYet(selfPubkey);
+            await follow(ndk, pubkey, { force: force || fresh, isNew: fresh });
+            if (fresh) await clearNoFollowsYet(selfPubkey);
+          },
           confirm,
           revert: () => setIsFollowing(false),
           onError: (msg) => { setIsFollowing(false); setProfileError(msg); },

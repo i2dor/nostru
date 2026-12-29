@@ -1,8 +1,9 @@
 import type NDK from '@nostr-dev-kit/ndk';
-import { NDKRelaySet, type NDKSubscription } from '@nostr-dev-kit/ndk';
-import { type NDKFilter, type NDKEvent } from '@nostr-dev-kit/ndk';
+import { NDKEvent, NDKRelaySet, type NDKFilter, type NDKSubscription } from '@nostr-dev-kit/ndk';
+import { askRelay } from './askRelay';
 
 const FETCH_TIMEOUT_MS = 5000;
+const SLOW_TIMEOUT_MS = 12_000; // when too few relays answered by then, the silent ones are asked again directly
 
 export type FetchResult =
   | { status: 'found'; event: NDKEvent }
@@ -52,6 +53,8 @@ function buildRelayUrls(ndk: NDK, authors?: string[]): string[] {
   return Array.from(urls);
 }
 
+const plainUrl = (url: string) => url.replace(/\/+$/, '').toLowerCase();
+
 // not_found threshold: at least half of list (minimum 2), or all if list < 2
 function notFoundThreshold(total: number): number {
   if (total < 2) return total;
@@ -79,29 +82,44 @@ export async function fetchLatestEvent(
       return sorted[0];
     }
 
+    const answered = new Set<string>(); // asked directly, see askRelay
+    function whoAnswered(): Set<string> {
+      const shared = [...((sub as NDKSubscription & { eosesSeen?: Set<{ url: string }> }).eosesSeen ?? [])];
+      return new Set([...answered, ...shared.map(relay => plainUrl(relay.url))]);
+    }
+
     function getEoseSeen(): number {
-      return (sub as NDKSubscription & { eosesSeen: Set<unknown> }).eosesSeen?.size ?? 0;
+      return whoAnswered().size;
+    }
+
+    let asked: (() => void)[] = [];
+    function askSilentRelays() {
+      const { kinds, authors } = filter as { kinds?: number[]; authors?: string[] };
+      if (!kinds || !authors) return;
+      const done = whoAnswered();
+      asked = relayUrls.filter(url => !done.has(plainUrl(url))).map(url => askRelay(
+        url,
+        { kinds, authors },
+        event => { events.push(new NDKEvent(ndk, event)); },
+        () => { answered.add(plainUrl(url)); },
+      ));
     }
 
     function finish() {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
+      clearTimeout(slowTimer);
       clearInterval(pollId);
+      for (const stop of asked) stop();
       sub.stop();
 
       const responded = getEoseSeen();
 
       // Check last-published cache (handles rapid back-to-back publishes)
       let best: NDKEvent | null = events.length > 0 ? pickBest() : null;
-      const fAuthors = filter.authors as string[] | undefined;
-      const fKinds = filter.kinds as number[] | undefined;
-      if (fAuthors?.length === 1 && fKinds?.length === 1) {
-        const cached = publishedCache.get(`${fAuthors[0]}:${fKinds[0]}`);
-        if (cached && (!best || (cached.created_at ?? 0) > (best.created_at ?? 0))) {
-          best = cached;
-        }
-      }
+      const cached = lastPublished();
+      if (cached && (!best || (cached.created_at ?? 0) > (best.created_at ?? 0))) best = cached;
 
       if (best) {
         resolve({ status: 'found', event: best });
@@ -116,8 +134,19 @@ export async function fetchLatestEvent(
       }
     }
 
+    function lastPublished(): NDKEvent | undefined {
+      const authors = filter.authors as string[] | undefined;
+      const kinds = filter.kinds as number[] | undefined;
+      return authors?.length === 1 && kinds?.length === 1 ? publishedCache.get(`${authors[0]}:${kinds[0]}`) : undefined;
+    }
+
+    function enough(): boolean {
+      return events.length > 0 || !!lastPublished() || getEoseSeen() >= notFoundThreshold(totalRelays);
+    }
+
+    let slow = false;
     function checkEose() {
-      if (getEoseSeen() >= totalRelays) finish();
+      if (getEoseSeen() >= totalRelays || (slow && enough())) finish();
     }
 
     const relaySet = NDKRelaySet.fromRelayUrls(relayUrls, ndk);
@@ -130,6 +159,11 @@ export async function fetchLatestEvent(
     // Also poll in case per-relay EOSE arrives without triggering NDK's aggregate event
     const pollId = setInterval(checkEose, 100);
 
-    const timer = setTimeout(finish, FETCH_TIMEOUT_MS);
+    const timer = setTimeout(() => {
+      slow = true;
+      checkEose();
+      if (!settled) askSilentRelays();
+    }, FETCH_TIMEOUT_MS);
+    const slowTimer = setTimeout(finish, SLOW_TIMEOUT_MS);
   });
 }

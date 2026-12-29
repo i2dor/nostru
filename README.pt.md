@@ -353,8 +353,7 @@ Os relays padrao estao listados em `src/core/ndk/config.ts`. Voce pode adicionar
 | `alarms` | Sondagem em segundo plano a cada 5 minutos |
 | `scripting` | Colocar o codigo de login nas paginas, apenas enquanto **Sign in to websites with Nostru** esta ligado |
 | `idle` | Bloquear o Nostru quando ninguem usa o computador |
-| `windows` | Abrir popup de aprovacao NIP-07 |
-| `host_permissions: https://*/*` | Resolucao LNURL, NWC, obtencao de faturas Lightning |
+| `host_permissions: https://*/*` | Imagens e videos, enderecos `name@domain`, servidores de enderecos Lightning, nostru.net, o explorador de blocos e o login nos sites que voce permitir |
 
 ---
 

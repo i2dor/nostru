@@ -7,18 +7,18 @@ function makeNdkMock(relayCount: number): {
   ndk: NDK;
   emitEvent: (ev: Partial<NDKEvent>) => void;
   emitEose: (respondedCount: number) => void;
-  sub: NDKSubscription & { eosesSeen: Set<string> };
+  sub: NDKSubscription & { eosesSeen: Set<{ url: string }> };
 } {
   const handlers: Record<string, ((...args: unknown[]) => void)[]> = {};
 
   const sub = {
-    eosesSeen: new Set<string>(),
+    eosesSeen: new Set<{ url: string }>(),
     on: vi.fn((ev: string, handler: (...args: unknown[]) => void) => {
       handlers[ev] ??= [];
       handlers[ev].push(handler);
     }),
     stop: vi.fn(),
-  } as unknown as NDKSubscription & { eosesSeen: Set<string> };
+  } as unknown as NDKSubscription & { eosesSeen: Set<{ url: string }> };
 
   // NDK normalizes relay URLs with trailing slash; use same format as pool keys
   const relayUrls = Array.from({ length: relayCount }, (_, i) => `wss://relay${i}.test/`);
@@ -42,15 +42,18 @@ function makeNdkMock(relayCount: number): {
     },
     emitEose(respondedCount: number) {
       for (let i = 0; i < respondedCount; i++) {
-        sub.eosesSeen.add(`wss://relay${i}.test/`);
+        sub.eosesSeen.add(pool.relays.get(`wss://relay${i}.test/`)!);
       }
       (handlers['eose'] ?? []).forEach(h => h());
     },
   };
 }
 
+vi.mock('./askRelay', () => ({ askRelay: vi.fn(() => () => {}) }));
+
 // IMPORTANT: import AFTER mocking so we can test real function
 import { fetchLatestEvent, recordPublished } from './fetch';
+import { askRelay } from './askRelay';
 
 describe('fetchLatestEvent - 3-state result', () => {
   beforeEach(() => { vi.clearAllMocks(); });
@@ -89,11 +92,14 @@ describe('fetchLatestEvent - 3-state result', () => {
 
   // threshold(3) = 2; 1 respond < 2 -> uncertain
   it('returns uncertain when only 1 of 3 relays respond', async () => {
+    vi.useFakeTimers();
     const { ndk, emitEose } = makeNdkMock(3);
     const p = fetchLatestEvent(ndk, { kinds: [3], authors: ['aa'] });
     emitEose(1); // 1 of 3 -> below threshold -> uncertain
+    await vi.advanceTimersByTimeAsync(12_100);
     const result = await p;
     expect(result.status).toBe('uncertain');
+    vi.useRealTimers();
   });
 
   it('returns not_found when all 3 relays respond with no events', async () => {
@@ -119,11 +125,14 @@ describe('fetchLatestEvent - 3-state result', () => {
 
   // threshold(7) = 4; 3 respond < 4 -> uncertain
   it('returns uncertain when 3 of 7 relays respond (below threshold)', async () => {
+    vi.useFakeTimers();
     const { ndk, emitEose } = makeNdkMock(7);
     const p = fetchLatestEvent(ndk, { kinds: [3], authors: ['aa'] });
     emitEose(3); // 3 of 7 -> below threshold -> uncertain
+    await vi.advanceTimersByTimeAsync(12_100);
     const result = await p;
     expect(result.status).toBe('uncertain');
+    vi.useRealTimers();
   });
 
   it('returns not_found when all 7 relays respond with no events', async () => {
@@ -182,15 +191,18 @@ describe('fetchLatestEvent - 3-state result', () => {
     expect(['found', 'not_found']).toContain(result.status);
   });
 
-  // 2c: 5s timeout fires before all relays respond -> uncertain (below threshold)
-  it('[5s timeout] uncertain when only 1 of 7 relays respond before timeout', async () => {
+  // 2c: slow relays get more time, and then it is uncertain (below threshold)
+  it('[12s timeout] uncertain when only 1 of 7 relays respond before timeout', async () => {
     vi.useFakeTimers();
     const { ndk, emitEose } = makeNdkMock(7);
     const p = fetchLatestEvent(ndk, { kinds: [3], authors: ['aa'] });
     emitEose(1); // only 1 of 7 responds -> below threshold(7)=4
 
-    // Advance time past 5s timeout
+    let settled = false;
+    void p.then(() => { settled = true; });
     await vi.advanceTimersByTimeAsync(5100);
+    expect(settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(7000);
     const result = await p;
     // 1 of 7 -> uncertain
     expect(result.status).toBe('uncertain');
@@ -198,6 +210,71 @@ describe('fetchLatestEvent - 3-state result', () => {
       expect(result.responded).toBe(1);
       expect(result.total).toBe(7);
     }
+    vi.useRealTimers();
+  });
+
+  it('[slow relays] ends as soon as enough relays answered, after the first 5 seconds', async () => {
+    vi.useFakeTimers();
+    const { ndk, emitEose } = makeNdkMock(6);
+    const p = fetchLatestEvent(ndk, { kinds: [3], authors: ['slow-a'] });
+    emitEose(2); // 2 of 6 -> below threshold(6)=3
+    let settled = false;
+    void p.then(() => { settled = true; });
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(settled).toBe(false);
+    emitEose(3);
+    expect(await p).toEqual({ status: 'not_found', responded: 3, total: 6 });
+    vi.useRealTimers();
+  });
+
+  it('[slow relays] a list that comes late is found, not taken for missing', async () => {
+    vi.useFakeTimers();
+    const { ndk, emitEvent, emitEose } = makeNdkMock(6);
+    const p = fetchLatestEvent(ndk, { kinds: [3], authors: ['slow-b'] });
+    emitEose(2);
+    await vi.advanceTimersByTimeAsync(7000);
+    emitEvent({ id: 'late', created_at: 1000 });
+    await vi.advanceTimersByTimeAsync(200);
+    const result = await p;
+    expect(result.status).toBe('found');
+    vi.useRealTimers();
+  });
+
+  it('[silent relays] are asked again directly, only they, and their answers count', async () => {
+    vi.useFakeTimers();
+    vi.mocked(askRelay).mockClear();
+    const stop = vi.fn();
+    vi.mocked(askRelay).mockImplementation((url, _filter, _onEvent, onAnswered) => {
+      if (url === 'wss://relay4.test/') setTimeout(onAnswered, 300);
+      return stop;
+    });
+    const { ndk, emitEose } = makeNdkMock(6);
+    const p = fetchLatestEvent(ndk, { kinds: [3], authors: ['direct-a'] });
+    emitEose(2);
+    await vi.advanceTimersByTimeAsync(4900);
+    expect(askRelay).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(700);
+    expect(await p).toEqual({ status: 'not_found', responded: 3, total: 6 });
+    expect(vi.mocked(askRelay).mock.calls.map(c => c[0])).toEqual([2, 3, 4, 5].map(i => `wss://relay${i}.test/`));
+    expect(stop).toHaveBeenCalledTimes(4);
+    vi.mocked(askRelay).mockImplementation(() => () => {});
+    vi.useRealTimers();
+  });
+
+  it('[silent relays] a relay that answers both ways counts once', async () => {
+    vi.useFakeTimers();
+    vi.mocked(askRelay).mockImplementation((url, _filter, _onEvent, onAnswered) => {
+      if (url === 'wss://relay1.test/') onAnswered();
+      return () => {};
+    });
+    const { ndk, emitEose } = makeNdkMock(6);
+    const p = fetchLatestEvent(ndk, { kinds: [3], authors: ['direct-b'] });
+    emitEose(1);
+    await vi.advanceTimersByTimeAsync(5100);
+    emitEose(2); // relay1 answers on the shared connection too
+    await vi.advanceTimersByTimeAsync(7000);
+    expect(await p).toEqual({ status: 'uncertain', responded: 2, total: 6 });
+    vi.mocked(askRelay).mockImplementation(() => () => {});
     vi.useRealTimers();
   });
 

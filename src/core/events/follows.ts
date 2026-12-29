@@ -10,7 +10,10 @@ function nextTs(oldTs: number | undefined): number {
   return Math.max(Math.floor(Date.now() / 1000), (oldTs ?? 0) + 1);
 }
 
-interface FollowOptions { force?: boolean }
+interface FollowOptions {
+  force?: boolean; // start a list when the relays hold none
+  isNew?: boolean; // the account was made here a moment ago: silent relays cannot hold an older list of it
+}
 
 export async function follow(ndk: NDK, targetPubkey: string, options?: FollowOptions): Promise<void> {
   return followAll(ndk, [targetPubkey], options);
@@ -22,7 +25,8 @@ export async function followAll(ndk: NDK, targets: string[], options?: FollowOpt
     const user = await ndk.signer!.user();
     const result = await fetchLatestEvent(ndk, { kinds: [3], authors: [user.pubkey] });
 
-    if (result.status === 'uncertain') throw new UncertainRelaysError(result.responded, result.total);
+    // with no answer at all the browser is most likely offline, so a new account stops there too
+    if (result.status === 'uncertain' && !(options?.isNew && result.responded > 0)) throw new UncertainRelaysError(result.responded, result.total);
     if (result.status === 'not_found' && !options?.force) throw new ListNotFoundError(3, result.responded, result.total);
 
     const existing = result.status === 'found' ? result.event : null;

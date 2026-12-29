@@ -2,6 +2,7 @@ import NDK from '@nostr-dev-kit/ndk';
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { bytesToHex } from '../keys';
 import { createNDK } from './instance';
+import { keepConnected } from './reconnect';
 import { getSavedRelays } from '../store/relays';
 import { RemoteNdkSigner } from '../remote/ndkSigner';
 import type { RemoteSession } from '../remote/signer';
@@ -28,6 +29,7 @@ export function NDKProvider({ children, privkey, remote }: { children: ReactNode
     }
 
     let cancelled = false;
+    let stopRetrying: (() => void) | undefined;
     const phone = remote ? new RemoteNdkSigner(remote) : null;
 
     getSavedRelays().then(relayConfigs => {
@@ -35,6 +37,7 @@ export function NDKProvider({ children, privkey, remote }: { children: ReactNode
       const instance = createNDK(phone ?? bytesToHex(privkey!), relayConfigs.map(r => r.url));
       instanceRef.current = instance;
       setNdk(instance);
+      stopRetrying = keepConnected(instance);
 
       instance.connect().then(() => {
         if (!cancelled && instanceRef.current === instance) setConnected(true);
@@ -45,6 +48,7 @@ export function NDKProvider({ children, privkey, remote }: { children: ReactNode
 
     return () => {
       cancelled = true;
+      stopRetrying?.();
       instanceRef.current?.pool.relays.forEach(r => r.disconnect());
     };
   }, [privkey, remote]);

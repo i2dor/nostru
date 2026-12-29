@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback } from 'react';
 import { IconPlus, IconTrash, IconRefresh, IconSun, IconMoon, IconEyeOff, IconShieldOff, IconShieldCheck, IconLock, IconDeviceMobile } from '@tabler/icons-react';
+import { NDKRelayStatus } from '@nostr-dev-kit/ndk';
 import { PasswordInput } from '../components/PasswordInput';
 import { SettingsTransfer } from '../components/SettingsTransfer';
 import { MoveToPhone } from '../components/account-flows/MoveToPhone';
@@ -15,6 +16,7 @@ import { removeBlock } from '../../core/store/blocks';
 import { addMute, removeMute } from '../../core/store/mutes';
 import { publishMuteList, publishRelayList, resetRelayList } from '../../core/events/lists';
 import { runListAction } from '../../core/events/listAction';
+import { versionLabel } from '../../core/build';
 import { useListActionConfirm } from '../context/ListActionContext';
 import { encodePubkey, truncateNpub } from '../../core/keys';
 import { getLockAfter, setLockAfter, type LockAfter, getOpenIn, setOpenIn, getWotEnabled, setWotEnabled, type OpenIn } from '../../core/store/settings';
@@ -27,13 +29,12 @@ interface RelayStatus {
   authenticated: boolean;
 }
 
-// NDKRelayStatus: 0=CONNECTING 1=CONNECTED 2=DISCONNECTED 3=RECONNECTING
-// 4=FLAPPING 5=DISCONNECTING 6=AUTH_REQUESTED 7=AUTHENTICATING 8=AUTHENTICATED
+// From CONNECTED up the connection is open: the higher ones only say how far signing in to the relay has got.
 export function relayStatusFlags(status: number): { connected: boolean; connecting: boolean; authenticated: boolean } {
   return {
-    connected:     status === 1 || status === 8,
-    connecting:    status === 0 || status === 3 || status === 4 || status === 6 || status === 7,
-    authenticated: status === 8,
+    connected:     status >= NDKRelayStatus.CONNECTED,
+    connecting:    status === NDKRelayStatus.CONNECTING || status === NDKRelayStatus.RECONNECTING || status === NDKRelayStatus.FLAPPING,
+    authenticated: status === NDKRelayStatus.AUTHENTICATED,
   };
 }
 
@@ -46,10 +47,11 @@ function normalizeUrl(url: string): string {
 }
 
 function StatusDot({ connected, connecting, authenticated }: { connected: boolean; connecting: boolean; authenticated: boolean }) {
-  if (authenticated) return <IconShieldCheck size={12} className="text-green-500 shrink-0" />;
-  if (connected) return <span className="w-2 h-2 rounded-full bg-green-500 shrink-0" />;
-  if (connecting) return <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse shrink-0" />;
-  return <span className="w-2 h-2 rounded-full bg-zinc-300 dark:bg-zinc-600 shrink-0" />;
+  if (authenticated) return <IconShieldCheck size={12} className="text-green-500 shrink-0" aria-label="Connected and signed in" />;
+  const [label, color] = connected ? ['Connected', 'bg-green-500']
+    : connecting ? ['Connecting', 'bg-amber-400 animate-pulse']
+    : ['Not connected', 'bg-zinc-300 dark:bg-zinc-600'];
+  return <span role="img" aria-label={label} title={label} className={`w-2 h-2 rounded-full shrink-0 ${color}`} />;
 }
 
 function UserListRow({ pubkey, actionLabel, actionIcon: ActionIcon, onAction }: {
@@ -640,8 +642,8 @@ export function SettingsScreen({ onOpenWallet, onOpenPermissions, onOpenHelp, na
         </section>
       )}
       {listError && <p className="px-4 py-1 text-xs text-red-500">{listError}</p>}
-      <p className="px-4 py-4 text-[10px] text-zinc-300 dark:text-zinc-700">
-        v{chrome.runtime.getManifest().version}
+      <p className="px-4 py-4 text-xs text-zinc-400 select-text">
+        Nostru {versionLabel()}
       </p>
     </div>
   );

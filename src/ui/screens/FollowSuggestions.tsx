@@ -6,6 +6,7 @@ import { followAll } from '../../core/events/follows';
 import { runListAction } from '../../core/events/listAction';
 import { MAKER, RECOMMENDED, choosePeople, pickRandom, type Person } from '../../core/feed/popular';
 import { useListActionConfirm } from '../context/ListActionContext';
+import { clearNoFollowsYet, hasNoFollowsYet } from '../../core/store/newAccount';
 import { useConfiguredRelays, usePopular } from '../feed/hooks';
 
 const Picture = 'img';
@@ -90,7 +91,11 @@ export function FollowSuggestions({ pubkey, isNew, onDone }: { pubkey: string; i
     let failed = false;
     await runListAction({
       // a new account cannot have a list yet, so there is nothing to lose
-      publish: force => followAll(ndk, Array.from(picked.keys()), { force: force || isNew }),
+      publish: async force => {
+        const fresh = await hasNoFollowsYet(pubkey);
+        await followAll(ndk, Array.from(picked.keys()), { force: force || isNew || fresh, isNew: fresh });
+        await clearNoFollowsYet(pubkey);
+      },
       confirm,
       revert: () => { failed = true; },
       onError: setError,

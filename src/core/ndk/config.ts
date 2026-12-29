@@ -1,8 +1,9 @@
+// The background asks only the first three for notifications, so a relay that most networks reach comes first.
 export const DEFAULT_RELAYS = [
-  'wss://relay.damus.io',
-  'wss://nos.lol',
   'wss://relay.primal.net',
-  'wss://nostr.mom',
+  'wss://nos.lol',
+  'wss://relay.snort.social',
+  'wss://relay.damus.io',
   'wss://offchain.pub',
-  'wss://relay.getalby.com',
+  'wss://nostr.bitcoiner.social',
 ] as const;

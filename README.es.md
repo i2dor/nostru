@@ -353,8 +353,7 @@ Los relays predeterminados estan listados en `src/core/ndk/config.ts`. Puedes ag
 | `alarms` | Sondeo en segundo plano cada 5 minutos |
 | `scripting` | Poner el codigo de inicio de sesion en las paginas, solo mientras **Sign in to websites with Nostru** esta activado |
 | `idle` | Bloquear Nostru cuando nadie usa el ordenador |
-| `windows` | Abrir popup de aprobacion NIP-07 |
-| `host_permissions: https://*/*` | Resolucion LNURL, NWC, obtencion de facturas Lightning |
+| `host_permissions: https://*/*` | Imagenes y videos, direcciones `name@domain`, servidores de direcciones Lightning, nostru.net, el explorador de bloques y el inicio de sesion en los sitios que permitas |
 
 ---
 

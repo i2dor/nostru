@@ -7,46 +7,30 @@ vi.mock('../../core/store/settings', () => ({ getOpenIn: vi.fn(() => Promise.res
 vi.mock('../../core/store/theme', () => ({ setTheme: vi.fn(), applyTheme: vi.fn() }));
 vi.mock('../../core/store/spamFilter', () => ({ getSpamFilterEnabled: vi.fn(async () => true), setSpamFilterEnabled: vi.fn() }));
 
+import { NDKRelayStatus } from '@nostr-dev-kit/ndk';
 import { relayStatusFlags } from './SettingsScreen';
 
-// NDKRelayStatus numeric values (from @nostr-dev-kit/ndk)
-// NDKRelayStatus: 0=CONNECTING 1=CONNECTED 2=DISCONNECTED 3=RECONNECTING
-// 4=FLAPPING 5=DISCONNECTING 6=AUTH_REQUESTED 7=AUTHENTICATING 8=AUTHENTICATED
-
 describe('relayStatusFlags', () => {
-  it('CONNECTED (1) -> connected, not connecting, not authenticated', () => {
-    expect(relayStatusFlags(1)).toEqual({ connected: true, connecting: false, authenticated: false });
+  const down = { connected: false, connecting: false, authenticated: false };
+
+  it.each(['CONNECTED', 'AUTH_REQUESTED', 'AUTHENTICATING'] as const)('%s -> connected', name => {
+    expect(relayStatusFlags(NDKRelayStatus[name])).toEqual({ ...down, connected: true });
   });
 
-  it('AUTHENTICATED (8) -> connected and authenticated', () => {
-    expect(relayStatusFlags(8)).toEqual({ connected: true, connecting: false, authenticated: true });
+  it('AUTHENTICATED -> connected and authenticated', () => {
+    expect(relayStatusFlags(NDKRelayStatus.AUTHENTICATED)).toEqual({ ...down, connected: true, authenticated: true });
   });
 
-  it('CONNECTING (0) -> connecting', () => {
-    expect(relayStatusFlags(0)).toEqual({ connected: false, connecting: true, authenticated: false });
+  it.each(['CONNECTING', 'RECONNECTING', 'FLAPPING'] as const)('%s -> connecting', name => {
+    expect(relayStatusFlags(NDKRelayStatus[name])).toEqual({ ...down, connecting: true });
   });
 
-  it('RECONNECTING (3) -> connecting', () => {
-    expect(relayStatusFlags(3)).toEqual({ connected: false, connecting: true, authenticated: false });
+  // the library counts from DISCONNECTING = 0, so 1 is a relay that is down, not one that is connected
+  it.each(['DISCONNECTED', 'DISCONNECTING'] as const)('%s -> neither', name => {
+    expect(relayStatusFlags(NDKRelayStatus[name])).toEqual(down);
   });
 
-  it('FLAPPING (4) -> connecting', () => {
-    expect(relayStatusFlags(4)).toEqual({ connected: false, connecting: true, authenticated: false });
-  });
-
-  it('AUTH_REQUESTED (6) -> connecting (auth in progress)', () => {
-    expect(relayStatusFlags(6)).toEqual({ connected: false, connecting: true, authenticated: false });
-  });
-
-  it('AUTHENTICATING (7) -> connecting (auth in progress)', () => {
-    expect(relayStatusFlags(7)).toEqual({ connected: false, connecting: true, authenticated: false });
-  });
-
-  it('DISCONNECTED (2) -> neither', () => {
-    expect(relayStatusFlags(2)).toEqual({ connected: false, connecting: false, authenticated: false });
-  });
-
-  it('unknown (-1) -> neither', () => {
-    expect(relayStatusFlags(-1)).toEqual({ connected: false, connecting: false, authenticated: false });
+  it('a relay that is not in the pool (-1) -> neither', () => {
+    expect(relayStatusFlags(-1)).toEqual(down);
   });
 });

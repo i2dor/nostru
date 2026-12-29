@@ -353,8 +353,7 @@ Relay-urile implicite sunt listate in `src/core/ndk/config.ts`. Poti adauga sau 
 | `alarms` | Sondare in fundal la fiecare 5 minute |
 | `scripting` | Pune codul de autentificare in pagini, numai cat timp **Sign in to websites with Nostru** este pornit |
 | `idle` | Blocheaza Nostru cand nimeni nu foloseste calculatorul |
-| `windows` | Deschiderea popup-ului de aprobare NIP-07 |
-| `host_permissions: https://*/*` | Rezolvare LNURL, NWC, obtinere facturi Lightning |
+| `host_permissions: https://*/*` | Imagini si videoclipuri, adrese `name@domain`, serverele adreselor Lightning, nostru.net, exploratorul de blocuri si autentificarea pe site-urile pe care le permiti |
 
 ---
 

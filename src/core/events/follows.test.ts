@@ -122,4 +122,30 @@ describe('followAll', () => {
     await followAll(ndk, [TARGET_A], { force: true });
     expect(vi.mocked(NDKEvent)).toHaveBeenCalledTimes(1);
   });
+
+  it('stops when too few relays answered, even when told to start a list', async () => {
+    const ndk = makeNdk({ status: 'uncertain', responded: 2, total: 6 });
+    await expect(followAll(ndk, [TARGET_A], { force: true })).rejects.toThrow('2/6');
+    expect(vi.mocked(NDKEvent)).not.toHaveBeenCalled();
+  });
+
+  it('lets an account made a moment ago follow people when only some relays answered', async () => {
+    const ndk = makeNdk({ status: 'uncertain', responded: 2, total: 6 });
+    await followAll(ndk, [TARGET_A], { force: true, isNew: true });
+    const ev = vi.mocked(NDKEvent).mock.results[0].value as { tags: string[][] };
+    expect(ev.tags).toEqual([['p', TARGET_A]]);
+  });
+
+  it('keeps a list that a new account already has', async () => {
+    const ndk = makeNdk(foundWith([['p', TARGET_A]]));
+    await followAll(ndk, [TARGET_B], { force: true, isNew: true });
+    const ev = vi.mocked(NDKEvent).mock.results[0].value as { tags: string[][] };
+    expect(ev.tags).toEqual([['p', TARGET_A], ['p', TARGET_B]]);
+  });
+
+  it('stops for a new account too when no relay answered', async () => {
+    const ndk = makeNdk({ status: 'uncertain', responded: 0, total: 6 });
+    await expect(followAll(ndk, [TARGET_A], { force: true, isNew: true })).rejects.toThrow('0/6');
+    expect(vi.mocked(NDKEvent)).not.toHaveBeenCalled();
+  });
 });

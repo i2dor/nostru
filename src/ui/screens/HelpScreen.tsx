@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { openWelcome } from '../../core/openPages';
+import { versionLabel } from '../../core/build';
 import { IconBook, IconBolt, IconScan, IconShield, IconKey, IconGitFork } from '@tabler/icons-react';
 
 type Section = 'start' | 'sp' | 'identity' | 'scan' | 'nwc' | 'contribute';
@@ -347,8 +348,8 @@ export function HelpScreen() {
       </nav>
       <div className="flex-1 overflow-y-auto px-4 py-4">
         <Content onNavigate={setActive} />
-        <p className="text-[10px] text-zinc-300 dark:text-zinc-700 mt-6">
-          Nostru v{chrome.runtime.getManifest().version}
+        <p className="text-xs text-zinc-400 mt-6 select-text">
+          Nostru {versionLabel()}
         </p>
       </div>
     </div>

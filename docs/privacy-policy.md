@@ -11,6 +11,7 @@
 | Your Nostr private key (nsec) | `chrome.storage.local`, encrypted with your password (NIP-49). While the account is open, the unlocked key is in `chrome.storage.session`, which is memory only | The unlocked key when Nostru locks or the browser closes; the encrypted key when you remove the account |
 | With a signer app on your phone: the key of the connection to that app, in place of your nsec | The same two places, encrypted with your password | When you remove the account |
 | Your Silent Payments key, and the ones it replaced | `chrome.storage.local`, encrypted with a key made from your nsec | Not when you remove the account, only when you uninstall the extension, so that money sent to an old address can still be found |
+| For each payment address made in Nostru, the day it was made, so that a search for payments can start there | `chrome.storage.local`, not encrypted | The same as the Silent Payments keys |
 | Wallet link (Nostr Wallet Connect) | `chrome.storage.local`, encrypted with a key made from your nsec, or from the connection key if you use a signer app | When you disconnect the wallet or remove the account |
 | Relays, settings, and lists of blocked, muted, saved and pinned items; the draft of a note; the accounts close to yours in the network; what each website may do | `chrome.storage.local`, not encrypted | When you change them; the ones that belong to an account also when you remove it |
 
@@ -23,6 +24,8 @@ Uninstalling the extension deletes all of it. **Export settings** saves a file o
 - **It never sends your private keys over the network.** To scan for or move Silent Payments, it passes the payment keys to the helper program on your own computer, through Chrome Native Messaging.
 - **No telemetry, analytics or tracking.** There are no analytics scripts, beacons or crash reports.
 - **No advertising**, and no data is sold or given to advertisers.
+
+Nostru uses your data only for the features described on this page. Its use of the data complies with the [Chrome Web Store User Data Policy](https://developer.chrome.com/docs/webstore/program-policies/user-data-faq), including the Limited Use requirements.
 
 ---
 

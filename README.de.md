@@ -353,8 +353,7 @@ Standard-Relays sind in `src/core/ndk/config.ts` aufgelistet. Du kannst Relays i
 | `alarms` | Hintergrundabfrage alle 5 Minuten |
 | `scripting` | Setzt den Anmeldecode in Webseiten ein, nur solange **Sign in to websites with Nostru** an ist |
 | `idle` | Sperrt Nostru, wenn niemand den Computer benutzt |
-| `windows` | NIP-07-Genehmigungspopup oeffnen |
-| `host_permissions: https://*/*` | LNURL-Aufloesung, NWC, Lightning-Rechnungsabruf |
+| `host_permissions: https://*/*` | Bilder und Videos, `name@domain`-Adressen, Server von Lightning-Adressen, nostru.net, der Block-Explorer und die Anmeldung auf den Webseiten, die du erlaubst |
 
 ---
 

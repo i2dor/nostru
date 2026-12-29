@@ -383,8 +383,7 @@ Default relays are listed in `src/core/ndk/config.ts`. You can add or remove rel
 | `alarms` | Background polling every 5 minutes |
 | `scripting` | Put the sign-in code in web pages, only while **Sign in to websites with Nostru** is on |
 | `idle` | Lock Nostru when nobody uses the computer |
-| `windows` | Open NIP-07 approval popup |
-| `host_permissions: https://*/*` | LNURL resolution, NWC, Lightning invoice fetch |
+| `host_permissions: https://*/*` | Pictures and videos, `name@domain` addresses, Lightning address servers, nostru.net, the block explorer, and signing in on the websites you allow |
 
 ---
 

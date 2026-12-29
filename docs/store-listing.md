@@ -1,88 +1,96 @@
-# Chrome Web Store Listing
+# Chrome Web Store listing
 
-## Name
-Nostru
+What to put in each field of the Chrome Web Store form. The wording follows what the code does: check it again when a permission or a feature changes.
 
-## Summary (132 chars max — current: 80)
-Nostr social client and Bitcoin Silent Payment receiver. One keypair, two networks.
+## Summary
 
-## Category
-Social & Communication
+Chrome takes it from `description` in `wxt.config.ts`:
 
-## Language
-English
+```text
+Nostr identity. Bitcoin Silent Payments. Separate keys.
+```
 
----
+## Description
 
-## Description (paste as plain text into the store form)
+```text
+Nostru puts your Nostr account in Chrome's side panel. Read and write posts, send private messages and Lightning tips, and sign in to websites, while you stay in control of your secret key.
 
-Nostru is a Nostr social client and Bitcoin Silent Payment receiver that runs entirely in your browser sidebar. One secp256k1 keypair is your Nostr identity and your Bitcoin receiving address — no second key, no setup, no address exchange.
+READ AND WRITE
+• Home feed that follows people across the relays they use
+• Threads, replies, reactions, reposts, profiles and search
+• A Global feed that shows people close to your network, so you see less spam
+• Encrypted private messages
+• Mute and block lists
+• Notifications for mentions, messages and zaps
 
-★ NOSTR SOCIAL CLIENT
+YOUR KEY
+• Create a new account or import your key. Each account has its own password.
+• The key is saved encrypted, and Nostru locks itself when you are away.
+• You can also keep the key on your phone, in a signer app such as Amber. It then never enters the browser, and you approve each signature on the phone. Private messages and Silent Payments do not work with such an account yet.
 
-• Home feed built on the outbox model (NIP-65) — follows your contacts across the relays they actually use
-• Profiles, threads, replies, reactions, reposts, and zaps
-• Direct messages (NIP-04 and NIP-44 encrypted)
-• Search across notes, profiles, and long-form articles
-• Mute and block lists synced to your relays (NIP-51)
-• Notifications for mentions, zaps, and DMs in the background
+SIGN IN TO WEBSITES
+• Off until you turn it on. Before that, websites cannot see Nostru.
+• Nostru asks you for each website, account and type of action. A website never gets your key.
 
-★ BITCOIN SILENT PAYMENTS
+LIGHTNING
+• Connect your own wallet with Nostr Wallet Connect to send zaps and see your balance.
 
-Silent Payments (BIP-352) let a sender pay you using only a static address, with no address reuse and no on-chain link between payments. Nostru connects your Nostr identity to this protocol:
+BITCOIN SILENT PAYMENTS (OPTIONAL)
+• Off until you turn it on. You then get one address (sp1...) that you can give to anyone. Each payment to it lands in a different place on the blockchain.
+• The address has its own payment key, separate from your account key. Only that key can spend the money, and nobody can recover it for you, so save it.
+• Make a new address when you want. The older ones keep working.
+• Finding and moving payments needs a small Python program that you install yourself. It does the calculations on your own computer.
 
-• View any Nostr profile and see their Bitcoin Silent Payment address instantly — computed live from their public key, no relay query needed
-• Share your own sp1... address from your profile or the Wallet screen
-• Publish your address via NIP-352 (kind:30352) so wallets can discover it from your profile
-• Choose how your address is derived: from your social key (simplest), from a sub-key (rotatable, not computable from your npub), or from an independent keypair (maximum separation)
-• Scan for incoming payments locally — your scan key never leaves your device
-• Build and sign sweep transactions entirely on your machine via the local native host
+PRIVACY
+• No ads, no analytics, no tracking.
+• Your secret keys never leave your devices.
+• Open source: https://github.com/i2dor/nostru
 
-★ NWC WALLET
+Everything except finding and moving Silent Payments works without any other program.
+```
 
-• Connect any Nostr Wallet Connect (NWC) compatible Lightning wallet
-• One-click zaps on profiles and notes
-• Balance display
+## Other fields
 
-★ NIP-07 SIGNER
+| Field | Value |
+|-------|-------|
+| Category | Social Networking |
+| Language | English |
+| Homepage URL | https://github.com/i2dor/nostru |
+| Support URL | https://github.com/i2dor/nostru/issues |
+| Privacy policy URL | https://github.com/i2dor/nostru/blob/main/docs/privacy-policy.md |
 
-• Injects window.nostr into web pages so Nostr web apps can request signatures
-• Per-site permission system — you control which sites can sign
-• Your private key is never exposed to the web page
+## Single purpose
 
-★ PRIVACY BY DESIGN
+```text
+Nostru is a client for the Nostr social network in Chrome's side panel. It lets people use their own Nostr account: read, publish, exchange messages, sign in to websites with it, and pay or be paid by the people they meet there.
+```
 
-• Your private key lives only in session memory — cleared automatically when the browser closes
-• No telemetry, no analytics, no third-party scripts
-• Scan key passed only to a local process via Chrome Native Messaging — never sent over any network
-• No Nostru-operated server; connects only to Nostr relays, your NWC relay, and user-configured index servers
+## Why each permission is needed
 
-★ SILENT PAYMENT SCANNING (requires local setup)
+| Permission | Justification |
+|------------|---------------|
+| `storage` | Saves the user's encrypted keys, settings, relay list and mute and block lists on the device. |
+| `sidePanel` | Shows the Nostru interface in the side panel, which is its main screen. |
+| `notifications` | Tells the user about new mentions, private messages and zaps. |
+| `alarms` | Checks for new notifications every few minutes, and locks the account after a time without activity. |
+| `idle` | Notices that the user is away or that the screen is locked, so that Nostru can lock the account. |
+| `scripting` | Adds the sign-in script (window.nostr) to web pages, only after the user turns on "Sign in to websites with Nostru". While it is off, no script is added to any page. |
+| `nativeMessaging` | Talks to an optional helper program that the user installs. It finds and moves the user's Silent Payments on the user's own computer, so that payment keys are never sent over the network. |
+| `https://*/*` | Nostr is not run from one server. Nostru has to reach servers that are not known in advance: the domain of a user's Nostr name, a person's Lightning address server, media servers and the block explorer that the user chose. It is also needed for sign-in, which the user turns on, on the websites that the user visits. |
+| `http://*/* (optional)` | Asked for only if the user wants to sign in to websites that have no HTTPS, such as a local development server. |
 
-Scanning for incoming Silent Payments requires a small local Python script (nostru-sp). It runs on your machine, performs the cryptographic matching locally, and communicates with the extension via Chrome Native Messaging. Setup instructions: https://github.com/i2dor/nostru
+Remote code: none. Every script is in the package.
 
----
+## Notes for the reviewer
 
-## Privacy policy URL
-https://github.com/i2dor/nostru/blob/main/docs/privacy-policy.md
+```text
+No account is needed to test. Open the side panel, press "Get started", then "New account", and choose a password.
 
-## Homepage URL
-https://github.com/i2dor/nostru
+The feed, search and profiles work at once. To test sign-in on websites, turn on Settings, Connected sites, "Sign in to websites with Nostru", then open any Nostr web client.
 
-## Support URL
-https://github.com/i2dor/nostru/issues
+The nativeMessaging permission is used only by Wallet, Silent Payments. Without the optional helper program, that screen shows how to install it, and everything else works.
+```
 
----
+## Pictures
 
-## Screenshots needed (1280×800 or 640×400, minimum 1, maximum 5)
-
-Suggested shots:
-1. Feed — home timeline with notes, avatars, reactions visible
-2. Profile — a profile card showing the sp1... Silent Payment address
-3. Wallet screen — NWC balance + Silent Payment section
-4. Thread view — a note with replies expanded
-5. Search results — search for a term showing mixed note/profile results
-
-## Promotional tile (440×280, optional but recommended)
-Text: "Nostru — Nostr + Bitcoin Silent Payments"
-Background: indigo gradient matching the icon
+Between one and five screenshots, 1280x800 or 640x400, from a test account: the feed, a profile, a permission question from a website, **Wallet** with **Silent Payments**, and the search. No keys, balances or real messages on the screen. The small tile of 440x280 is `docs/promo-tile.png`.

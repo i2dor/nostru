@@ -5,6 +5,7 @@ import { getDecision, rememberDecision, removeOldPermissions } from '../src/core
 import type { ApprovalResult, PendingApproval, BridgeNip07Request } from '../src/core/nip07/types';
 import { resolveScanKeys, type PaymentMode } from '../src/core/sp/scanKeys';
 import { DEFAULT_INDEX_SERVER } from '../src/core/sp/helper';
+import { DEFAULT_RELAYS } from '../src/core/ndk/config';
 import { sessionKeyForActive, requireConsistentSession } from '../src/core/keys/session';
 import { hexToBytes } from '../src/core/keys/crypto';
 import { executeRemote, type RemoteSession } from '../src/core/remote/signer';
@@ -39,15 +40,6 @@ const POLL_INTERVAL_MINUTES = 5;
 const ACCOUNTS_KEY = 'nostru:accounts';
 const RELAYS_KEY = 'relays';
 const ICON_URL = chrome.runtime.getURL('icon/48.png');
-
-const DEFAULT_RELAY_URLS = [
-  'wss://relay.damus.io',
-  'wss://nos.lol',
-  'wss://relay.primal.net',
-  'wss://nostr.mom',
-  'wss://offchain.pub',
-  'wss://relay.getalby.com',
-];
 
 interface NostrEvent {
   id: string;
@@ -89,11 +81,11 @@ async function getActiveRemote(): Promise<RemoteSession | null> {
 async function getSavedRelays(): Promise<string[]> {
   const result = await chrome.storage.local.get(RELAYS_KEY);
   const raw = result[RELAYS_KEY];
-  if (!raw || !Array.isArray(raw) || raw.length === 0) return DEFAULT_RELAY_URLS;
+  if (!raw || !Array.isArray(raw) || raw.length === 0) return [...DEFAULT_RELAYS];
   // New format: RelayConfig[] - use read-enabled relays for notifications
   if (typeof raw[0] === 'object') {
     const urls = (raw as { url: string; read: boolean }[]).filter(r => r.read).map(r => r.url);
-    return urls.length ? urls : DEFAULT_RELAY_URLS;
+    return urls.length ? urls : [...DEFAULT_RELAYS];
   }
   // Old format: string[]
   return raw as string[];
