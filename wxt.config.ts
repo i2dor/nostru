@@ -6,7 +6,7 @@ export default defineConfig({
   outDir: 'dist',
   manifest: {
     name: 'Nostru',
-    description: 'Nostr identity. Bitcoin Silent Payments. One key.',
+    description: 'Nostr identity. Bitcoin Silent Payments. Separate keys.',
     permissions: ['storage', 'sidePanel', 'windows', 'notifications', 'alarms', 'nativeMessaging', 'scripting', 'idle'],
     host_permissions: ['https://*/*'],
     optional_host_permissions: ['http://*/*'],
