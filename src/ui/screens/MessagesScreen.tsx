@@ -1,5 +1,6 @@
 import { IconMail } from '@tabler/icons-react';
 import { useConversations } from '../messages/hooks';
+import { useRemoteSession } from '../context/AccountContext';
 import { useNav } from '../context/NavContext';
 import { useProfile, useBlocks } from '../feed/hooks';
 import { encodePubkey, truncateNpub } from '../../core/keys';
@@ -43,6 +44,17 @@ function ConversationRow({ peerPubkey, preview, timestamp }: { peerPubkey: strin
 export function MessagesScreen() {
   const blocks = useBlocks();
   const conversations = useConversations().filter(c => !blocks.has(c.peerPubkey));
+
+  const remote = useRemoteSession();
+  if (remote) {
+    return (
+      <div className="flex flex-col items-center justify-center h-full gap-2 px-8 text-center text-zinc-400">
+        <IconMail size={32} strokeWidth={1.5} />
+        <p className="text-sm">Private messages stay closed</p>
+        <p className="text-xs leading-relaxed">Your key is in a signer app, which would have to open every message one by one. Read them in the app where you keep the key.</p>
+      </div>
+    );
+  }
 
   if (conversations.length === 0) {
     return (

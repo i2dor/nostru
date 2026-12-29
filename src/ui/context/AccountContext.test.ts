@@ -165,3 +165,26 @@ describe('accountReducer', () => {
     }
   });
 });
+
+describe('an account whose key is in a signer app', () => {
+  const info = { signer: 'cd'.repeat(32), relays: ['wss://r.example'] };
+  const remoteA = { ...ACCOUNT_A, remote: info };
+  const clientKey = new Uint8Array(32).fill(7);
+  const locked = { status: 'locked' as const, account: remoteA, allAccounts: [remoteA] };
+
+  it('unlocks with no account key, only with the key for talking to the app', () => {
+    const next = accountReducer(locked, { type: 'UNLOCKED', privkey: clientKey });
+    expect(next.status === 'unlocked' && next.privkey).toBe(null);
+    expect(next.status === 'unlocked' && 'clientKey' in next && next.clientKey).toBe(clientKey);
+  });
+
+  it('is opened again after its secret key is imported', () => {
+    const open = accountReducer(locked, { type: 'UNLOCKED', privkey: clientKey });
+    const store = { accounts: [ACCOUNT_A], activeId: ACCOUNT_A.pubkey };
+    const next = accountReducer(open, { type: 'STORE_UPDATED', store });
+    expect(next.status).toBe('locked');
+    const key = new Uint8Array(32).fill(9);
+    const imported = accountReducer(next, { type: 'UNLOCKED', privkey: key });
+    expect(imported.status === 'unlocked' && imported.privkey).toBe(key);
+  });
+});

@@ -20,7 +20,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { isFindShortcut } from '../core/find/findText';
 import { FindBar } from './components/FindBar';
 import { pauseHidden, pauseOthers } from '../core/media/playback';
-import { AccountProvider, useAccount, useNpub, usePrivkey } from './context/AccountContext';
+import { AccountProvider, useAccount, useNpub, usePrivkey, useRemoteSession } from './context/AccountContext';
 import { useProfile } from './feed/hooks';
 import { saveAccountName, normalizeAccountName } from '../core/store';
 import { NDKProvider } from '../core/ndk';
@@ -398,8 +398,9 @@ function MainView({ narrow }: { narrow: boolean }) {
 
 function NDKBridge({ children, narrow }: { children?: never; narrow: boolean }) {
   const privkey = usePrivkey();
+  const remote = useRemoteSession();
   return (
-    <NDKProvider privkey={privkey}>
+    <NDKProvider privkey={privkey} remote={remote}>
       <WalletProvider>
         <Router narrow={narrow} />
       </WalletProvider>

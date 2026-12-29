@@ -3,6 +3,8 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import { bytesToHex } from '../keys';
 import { createNDK } from './instance';
 import { getSavedRelays } from '../store/relays';
+import { RemoteNdkSigner } from '../remote/ndkSigner';
+import type { RemoteSession } from '../remote/signer';
 
 interface NDKContextValue {
   ndk: NDK | null;
@@ -11,13 +13,13 @@ interface NDKContextValue {
 
 const Ctx = createContext<NDKContextValue>({ ndk: null, connected: false });
 
-export function NDKProvider({ children, privkey }: { children: ReactNode; privkey: Uint8Array | null }) {
+export function NDKProvider({ children, privkey, remote }: { children: ReactNode; privkey: Uint8Array | null; remote: RemoteSession | null }) {
   const [ndk, setNdk] = useState<NDK | null>(null);
   const [connected, setConnected] = useState(false);
   const instanceRef = useRef<NDK | null>(null);
 
   useEffect(() => {
-    if (!privkey) {
+    if (!privkey && !remote) {
       instanceRef.current?.pool.relays.forEach(r => r.disconnect());
       instanceRef.current = null;
       setNdk(null);
@@ -26,11 +28,11 @@ export function NDKProvider({ children, privkey }: { children: ReactNode; privke
     }
 
     let cancelled = false;
-    const privkeyHex = bytesToHex(privkey);
+    const phone = remote ? new RemoteNdkSigner(remote) : null;
 
     getSavedRelays().then(relayConfigs => {
       if (cancelled) return;
-      const instance = createNDK(privkeyHex, relayConfigs.map(r => r.url));
+      const instance = createNDK(phone ?? bytesToHex(privkey!), relayConfigs.map(r => r.url));
       instanceRef.current = instance;
       setNdk(instance);
 
@@ -45,7 +47,7 @@ export function NDKProvider({ children, privkey }: { children: ReactNode; privke
       cancelled = true;
       instanceRef.current?.pool.relays.forEach(r => r.disconnect());
     };
-  }, [privkey]);
+  }, [privkey, remote]);
 
   return <Ctx.Provider value={{ ndk, connected }}>{children}</Ctx.Provider>;
 }

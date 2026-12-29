@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { IconKey, IconPlus, IconDownload, IconMessage2, IconBolt, IconAt } from '@tabler/icons-react';
+import { IconKey, IconPlus, IconDownload, IconDeviceMobile, IconMessage2, IconBolt, IconAt } from '@tabler/icons-react';
 import { encodePubkey, generateKeypair, encodePrivkey } from '../../core/keys';
 import { CreateAccountFlow } from '../components/account-flows/CreateAccountFlow';
 import { ImportKeyFlow } from '../components/account-flows/ImportKeyFlow';
+import { ConnectSignerFlow } from '../components/account-flows/ConnectSignerFlow';
 
 type Step = 'welcome' | 'setup';
-type Tab = 'create' | 'import';
+type Tab = 'create' | 'import' | 'signer';
 
 const FEATURES = [
   { icon: IconAt, text: 'Claim your own name@nostru.net identity' },
@@ -63,6 +64,8 @@ function SetupStep() {
     return { privkey, pubkey, nsec: encodePrivkey(privkey), npub: encodePubkey(pubkey) };
   });
 
+  if (tab === 'signer') return <ConnectSignerFlow onBack={() => setTab('create')} />;
+
   return (
     <div className="flex flex-col h-full items-center justify-center px-6 py-8">
       <div className="w-full max-w-sm space-y-6">
@@ -92,6 +95,9 @@ function SetupStep() {
           </button>
         </div>
         {tab === 'create' ? <CreateAccountFlow preview={preview} /> : <ImportKeyFlow />}
+        <button type="button" onClick={() => setTab('signer')} className="flex w-full items-center justify-center gap-1.5 text-xs text-accent hover:underline">
+          <IconDeviceMobile size={14} /> Keep my key on my phone: use a signer app
+        </button>
       </div>
     </div>
   );

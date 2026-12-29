@@ -1,8 +1,14 @@
 const STORAGE_KEY = 'nostru:accounts';
 
+export interface RemoteInfo {
+  signer: string; // the key that the signer app talks with
+  relays: string[];
+}
+
 export interface Account {
   pubkey: string;
-  ncryptsec: string;
+  ncryptsec: string; // the account's key, or with a signer app only Nostru's key for talking to it
+  remote?: RemoteInfo; // set when the account's key is in a signer app
 }
 
 export interface AccountsStore {
@@ -23,7 +29,7 @@ export async function upsertAccount(account: Account, makeActive: boolean): Prom
   const store = await loadAccounts();
   const idx = store.accounts.findIndex(a => a.pubkey === account.pubkey);
   if (idx >= 0) {
-    store.accounts[idx] = { ...store.accounts[idx], ...account };
+    store.accounts[idx] = account; // whole, so that nothing is left over from a signer app
   } else {
     store.accounts.push(account);
   }

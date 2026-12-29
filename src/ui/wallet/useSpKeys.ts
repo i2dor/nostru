@@ -21,7 +21,7 @@ export function useSpKeys(): SpKeys | null {
   const [state, setState] = useState<Pick<SpKeys, 'settings' | 'key' | 'socialPrivHex' | 'sources'> | null>(null);
 
   const load = useCallback(async () => {
-    if (session.status !== 'unlocked') { setState(null); return; }
+    if (session.status !== 'unlocked' || !session.privkey) { setState(null); return; }
     const pubkey = session.account.pubkey;
     const socialPrivHex = bytesToHex(session.privkey);
     const [stored, keys, maxIndex] = await Promise.all([

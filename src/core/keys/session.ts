@@ -1,12 +1,12 @@
 // Returns the hex private key only when session.pubkey === activePubkey.
 // If they differ the session belongs to a different account and must be refused.
 export function sessionKeyForActive(
-  session: { pubkey: string; hex: string } | undefined,
+  session: { pubkey: string; hex?: string } | undefined, // no hex when the key is in a signer app
   activePubkey: string | undefined,
 ): string | null {
   if (!session || !activePubkey) return null;
   if (session.pubkey !== activePubkey) return null;
-  return session.hex;
+  return session.hex ?? null;
 }
 
 // Validates that the session is still consistent after a long approval wait.

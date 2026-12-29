@@ -80,6 +80,7 @@ export function useSendDM() {
   ) => {
     if (!ndk) throw new Error('Not connected');
     if (session.status !== 'unlocked') throw new Error('Wallet locked');
+    if (!session.privkey) throw new Error('Private messages do not work with a signer app yet');
     const privkeyHex = bytesToHex(session.privkey);
     if (protocol === 'nip04') {
       await sendNip04(ndk, privkeyHex, recipientPubkey, content);

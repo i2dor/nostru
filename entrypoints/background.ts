@@ -5,6 +5,9 @@ import { getDecision, rememberDecision, removeOldPermissions } from '../src/core
 import type { ApprovalResult, PendingApproval, BridgeNip07Request } from '../src/core/nip07/types';
 import { resolveScanKeys, type PaymentMode } from '../src/core/sp/scanKeys';
 import { sessionKeyForActive, requireConsistentSession } from '../src/core/keys/session';
+import { hexToBytes } from '../src/core/keys/crypto';
+import { executeRemote, type RemoteSession } from '../src/core/remote/signer';
+import type { RemoteInfo } from '../src/core/store/accounts';
 import { getOpenIn, getSitesOn } from '../src/core/store/settings';
 import { applySites } from '../src/core/sites';
 import { lockIfIdle, watchIdle } from '../src/core/autoLock';
@@ -69,8 +72,16 @@ async function getActivePrivHex(): Promise<string | null> {
     chrome.storage.session.get('nostru:session'),
     getActivePubkey(),
   ]);
-  const s = sessionData['nostru:session'] as { pubkey: string; hex: string } | undefined;
+  const s = sessionData['nostru:session'] as { pubkey: string; hex?: string } | undefined;
   return sessionKeyForActive(s, activePubkey ?? undefined);
+}
+
+// The connection to the signer app, when the active account keeps its key there
+async function getActiveRemote(): Promise<RemoteSession | null> {
+  const [data, pubkey] = await Promise.all([chrome.storage.session.get('nostru:session'), getActivePubkey()]);
+  const s = data['nostru:session'] as { pubkey: string; clientHex?: string; remote?: RemoteInfo } | undefined;
+  if (!s?.clientHex || !s.remote || s.pubkey !== pubkey) return null;
+  return { pubkey, clientKey: hexToBytes(s.clientHex), info: s.remote };
 }
 
 async function getSavedRelays(): Promise<string[]> {
@@ -487,7 +498,7 @@ async function handleNip07(msg: BridgeNip07Request, sender: chrome.runtime.Messa
   if (!pubkey) throw new Error('No active account');
   // The public key and the relays need no private key
   const needsKey = action !== 'identity';
-  if (needsKey && !(await getActivePrivHex())) throw new Error('Wallet locked - unlock Nostru first');
+  if (needsKey && !(await getActivePrivHex()) && !(await getActiveRemote())) throw new Error('Wallet locked - unlock Nostru first');
 
   await approvals.ask({
     id: crypto.randomUUID(),
@@ -500,6 +511,19 @@ async function handleNip07(msg: BridgeNip07Request, sender: chrome.runtime.Messa
 
   // Read again: the approval may have taken minutes
   const pubkeyNow = await getActivePubkey();
+  const remote = needsKey ? await getActiveRemote() : null;
+  if (remote) {
+    if (remote.pubkey !== pubkey) throw new Error('Account changed during approval');
+    // Chrome may stop an idle service worker after 30 s, and the user may need longer on the phone
+    const keepalive = setInterval(() => {
+      chrome.storage.session.set({ _ka: Date.now() }).catch(() => { /* ignore */ });
+    }, 20_000);
+    try {
+      return await executeRemote(msg.method, msg.params, remote);
+    } finally {
+      clearInterval(keepalive);
+    }
+  }
   if (needsKey) {
     const privHex = requireConsistentSession(pubkey, await getActivePrivHex(), pubkeyNow);
     return executeNip07(msg.method, msg.params, privHex);

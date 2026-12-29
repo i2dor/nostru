@@ -10,8 +10,8 @@ function key(pubkey: string): string {
 
 async function unlockedKey(pubkey: string): Promise<string | null> {
   const data = await chrome.storage.session.get('nostru:session');
-  const session = data['nostru:session'] as { pubkey: string; hex: string } | undefined;
-  return session?.pubkey === pubkey ? session.hex : null;
+  const session = data['nostru:session'] as { pubkey: string; hex?: string; clientHex?: string } | undefined;
+  return session?.pubkey === pubkey ? session.hex ?? session.clientHex ?? null : null;
 }
 
 export async function getNwcUri(pubkey: string): Promise<string | null> {

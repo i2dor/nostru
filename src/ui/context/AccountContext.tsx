@@ -1,7 +1,8 @@
-import { createContext, useContext, useEffect, useReducer, useCallback, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useReducer, useCallback, useState, type ReactNode } from 'react';
 import {
   bytesToHex,
   decryptKey,
+  encryptKey,
   derivePubkey,
   isNcryptsec,
   encodePubkey,
@@ -20,9 +21,11 @@ import {
   type Account,
   type AccountNames,
   type AccountsStore,
+  type RemoteInfo,
 } from '../../core/store';
 import { runMigrationIfNeeded } from '../../core/store/migration';
 import { markNewAccount } from '../../core/store/newAccount';
+import type { RemoteSession } from '../../core/remote/signer';
 
 const SESSION_STORAGE_KEY = 'nostru:session';
 const ACCOUNTS_KEY = 'nostru:accounts';
@@ -36,8 +39,10 @@ function hexToBytes(hex: string): Uint8Array {
   return bytes;
 }
 
-async function saveSession(pubkey: string, privkey: Uint8Array): Promise<void> {
-  await chrome.storage.session.set({ [SESSION_STORAGE_KEY]: { pubkey, hex: bytesToHex(privkey) } });
+// With a signer app the key goes under another name, so that nothing can take it for the account's own
+async function saveSession(pubkey: string, key: Uint8Array, remote?: RemoteInfo): Promise<void> {
+  const hex = bytesToHex(key);
+  await chrome.storage.session.set({ [SESSION_STORAGE_KEY]: remote ? { pubkey, clientHex: hex, remote } : { pubkey, hex } });
 }
 
 async function clearSession(): Promise<void> {
@@ -54,11 +59,12 @@ export async function deleteAccountEffects(pubkey: string, isActive: boolean): P
   await chrome.storage.local.remove(perAccountKeys);
 }
 
-async function restoreSession(): Promise<{ pubkey: string; privkey: Uint8Array } | null> {
+async function restoreSession(): Promise<{ pubkey: string; key: Uint8Array; isRemote: boolean } | null> {
   const result = await chrome.storage.session.get(SESSION_STORAGE_KEY);
-  const cached = result[SESSION_STORAGE_KEY] as { pubkey: string; hex: string } | undefined;
-  if (!cached) return null;
-  return { pubkey: cached.pubkey, privkey: hexToBytes(cached.hex) };
+  const cached = result[SESSION_STORAGE_KEY] as { pubkey: string; hex?: string; clientHex?: string } | undefined;
+  const hex = cached?.hex ?? cached?.clientHex;
+  if (!cached || !hex) return null;
+  return { pubkey: cached.pubkey, key: hexToBytes(hex), isRemote: !cached.hex };
 }
 
 // --- state ---
@@ -67,7 +73,9 @@ type Session =
   | { status: 'loading' }
   | { status: 'onboarding' }
   | { status: 'locked'; account: Account; allAccounts: Account[] }
-  | { status: 'unlocked'; account: Account; allAccounts: Account[]; privkey: Uint8Array };
+  | { status: 'unlocked'; account: Account; allAccounts: Account[]; privkey: Uint8Array }
+  // The account's key is in a signer app. Nostru has only its own key for talking to that app.
+  | { status: 'unlocked'; account: Account; allAccounts: Account[]; privkey: null; clientKey: Uint8Array; remote: RemoteInfo };
 
 type Action =
   | { type: 'LOADED'; store: AccountsStore }
@@ -89,14 +97,17 @@ export function accountReducer(state: Session, action: Action): Session {
     case 'STORE_UPDATED': {
       if (action.store.accounts.length === 0) return { status: 'onboarding' };
       const account = activeAccount(action.store)!;
-      if (state.status === 'unlocked' && state.account.pubkey === account.pubkey) {
+      // An account that moved between Nostru and a signer app has to be opened again
+      if (state.status === 'unlocked' && state.account.pubkey === account.pubkey && !state.account.remote === !account.remote) {
         return { ...state, account, allAccounts: action.store.accounts };
       }
       return { status: 'locked', account, allAccounts: action.store.accounts };
     }
     case 'UNLOCKED': {
       if (state.status !== 'locked') return state;
-      return { status: 'unlocked', account: state.account, allAccounts: state.allAccounts, privkey: action.privkey };
+      const { account, allAccounts } = state;
+      if (account.remote) return { status: 'unlocked', account, allAccounts, privkey: null, clientKey: action.privkey, remote: account.remote };
+      return { status: 'unlocked', account, allAccounts, privkey: action.privkey };
     }
     case 'LOCKED': {
       if (state.status !== 'unlocked') return state;
@@ -115,6 +126,7 @@ interface AccountContextValue {
   createAccount: (privkey: Uint8Array, password: string) => Promise<void>;
   importKey: (input: string, password: string) => Promise<void>;
   restoreAccount: (pubkey: string, ncryptsec: string, privkey: Uint8Array) => Promise<void>;
+  addRemoteAccount: (found: RemoteSession, password: string) => Promise<void>;
   switchAccount: (pubkey: string) => Promise<void>;
   deleteAccount: (pubkey: string) => Promise<void>;
   changePassword: (oldPassword: string, newPassword: string) => Promise<void>;
@@ -137,8 +149,8 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       setAccountNames(names);
       if (cached) {
         const account = activeAccount(store);
-        if (account && account.pubkey === cached.pubkey) {
-          dispatch({ type: 'UNLOCKED', privkey: cached.privkey });
+        if (account && account.pubkey === cached.pubkey && !!account.remote === cached.isRemote) {
+          dispatch({ type: 'UNLOCKED', privkey: cached.key });
         }
       }
     })();
@@ -170,7 +182,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   const unlock = useCallback(async (password: string) => {
     if (session.status !== 'locked') return;
     const privkey = decryptKey(session.account.ncryptsec, password);
-    await saveSession(session.account.pubkey, privkey);
+    await saveSession(session.account.pubkey, privkey, session.account.remote);
     dispatch({ type: 'UNLOCKED', privkey });
   }, [session]);
 
@@ -228,6 +240,21 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     dispatch({ type: 'UNLOCKED', privkey });
   }, []);
 
+  const addRemoteAccount = useCallback(async ({ pubkey, clientKey, info }: RemoteSession, password: string) => {
+    const existing = (await loadAccounts()).accounts.find(a => a.pubkey === pubkey);
+    // Its payment key and wallet link open only with the key that Nostru holds, so that key is not replaced
+    if (existing && !existing.remote) {
+      throw new Error('This account is already in Nostru, with its secret key. Use another account in the signer app, or remove this one from Nostru first.');
+    }
+    const ncryptsec = encryptKey(clientKey, password);
+    dispatch({ type: 'LOCKED' }); // connecting the same account again must not keep the old connection
+    const store = await upsertAccount({ pubkey, ncryptsec, remote: info }, true);
+    dispatch({ type: 'STORE_UPDATED', store });
+    await saveSession(pubkey, clientKey, info);
+    await runMigrationIfNeeded(pubkey);
+    dispatch({ type: 'UNLOCKED', privkey: clientKey });
+  }, []);
+
   const switchAccount = useCallback(async (pubkey: string) => {
     if (session.status === 'unlocked' && session.account.pubkey === pubkey) return;
     await clearSession();
@@ -246,25 +273,28 @@ export function AccountProvider({ children }: { children: ReactNode }) {
 
   const changePassword = useCallback(async (oldPassword: string, newPassword: string) => {
     if (session.status !== 'unlocked') throw new Error('Account not unlocked');
-    const newNcryptsec = reEncryptVerified(session.account.ncryptsec, oldPassword, newPassword, session.account.pubkey);
-    const store = await upsertAccount({ pubkey: session.account.pubkey, ncryptsec: newNcryptsec }, false);
+    const expected = session.privkey ? session.account.pubkey : derivePubkey(session.clientKey);
+    const newNcryptsec = reEncryptVerified(session.account.ncryptsec, oldPassword, newPassword, expected);
+    const store = await upsertAccount({ ...session.account, ncryptsec: newNcryptsec }, false);
     dispatch({ type: 'STORE_UPDATED', store });
   }, [session]);
 
   const revealNsec = useCallback(async (password: string): Promise<string> => {
     if (session.status !== 'unlocked') throw new Error('Account not unlocked');
+    if (!session.privkey) throw new Error('The key is in your signer app');
     decryptKey(session.account.ncryptsec, password); // verify password
     return encodePrivkey(session.privkey);
   }, [session]);
 
   const exportNcryptsec = useCallback(async (password: string): Promise<string> => {
     if (session.status !== 'unlocked') throw new Error('Account not unlocked');
+    if (!session.privkey) throw new Error('The key is in your signer app');
     decryptKey(session.account.ncryptsec, password); // verify password
     return session.account.ncryptsec;
   }, [session]);
 
   return (
-    <Ctx.Provider value={{ session, accountNames, unlock, lock, createAccount, importKey, restoreAccount, switchAccount, deleteAccount, changePassword, revealNsec, exportNcryptsec }}>
+    <Ctx.Provider value={{ session, accountNames, unlock, lock, createAccount, importKey, restoreAccount, addRemoteAccount, switchAccount, deleteAccount, changePassword, revealNsec, exportNcryptsec }}>
       {children}
     </Ctx.Provider>
   );
@@ -286,6 +316,15 @@ export function usePrivkey(): Uint8Array | null {
   const { session } = useAccount();
   if (session.status !== 'unlocked') return null;
   return session.privkey;
+}
+
+// The connection to the signer app, for an account whose key is there
+export function useRemoteSession(): RemoteSession | null {
+  const { session } = useAccount();
+  const remote = session.status === 'unlocked' && !session.privkey ? session : null;
+  const { clientKey, remote: info } = remote ?? {};
+  const pubkey = remote?.account.pubkey;
+  return useMemo(() => (pubkey && clientKey && info ? { pubkey, clientKey, info } : null), [pubkey, clientKey, info]);
 }
 
 export { bytesToHex };

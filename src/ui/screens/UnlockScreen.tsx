@@ -1,11 +1,12 @@
 import { useState, useCallback, useEffect } from 'react';
-import { IconKey, IconPlus, IconDownload, IconChevronDown, IconChevronUp } from '@tabler/icons-react';
+import { IconKey, IconPlus, IconDownload, IconDeviceMobile, IconChevronDown, IconChevronUp } from '@tabler/icons-react';
 import { useAccount } from '../context/AccountContext';
 import { encodePubkey, truncateNpub, parsePrivkey, derivePubkey, verifyAndReimport } from '../../core/keys';
 import type { Account } from '../../core/store';
 import { PasswordInput } from '../components/PasswordInput';
 import { CreateAccountFlow } from '../components/account-flows/CreateAccountFlow';
 import { ImportKeyFlow } from '../components/account-flows/ImportKeyFlow';
+import { ConnectSignerFlow } from '../components/account-flows/ConnectSignerFlow';
 
 // Forgot password: verifies the user's nsec matches the locked account, then re-imports with new password.
 function ForgotPasswordFlow({ lockedPubkey, onBack }: { lockedPubkey: string; onBack: () => void }) {
@@ -121,6 +122,7 @@ function UnlockView({
   otherAccounts,
   onCreateNew,
   onImport,
+  onSigner,
   onForgotPassword,
   onSwitchAccount,
 }: {
@@ -128,6 +130,7 @@ function UnlockView({
   otherAccounts: Account[];
   onCreateNew: () => void;
   onImport: () => void;
+  onSigner: () => void;
   onForgotPassword: () => void;
   onSwitchAccount: (pubkey: string) => void;
 }) {
@@ -200,6 +203,12 @@ function UnlockView({
             <IconDownload size={13} /> Import key
           </button>
         </div>
+        <button
+          onClick={onSigner}
+          className="flex w-full items-center justify-center gap-1.5 text-xs text-zinc-500 hover:text-accent"
+        >
+          <IconDeviceMobile size={13} /> {account.remote ? 'Connect the signer app again' : 'Use a signer app'}
+        </button>
 
         {otherAccounts.length > 0 && (
           <div>
@@ -228,8 +237,9 @@ function UnlockView({
           </div>
         )}
 
+        {/* With a signer app a new connection replaces a forgotten password */}
         <button
-          onClick={onForgotPassword}
+          onClick={account.remote ? onSigner : onForgotPassword}
           className="text-xs text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-300 w-full text-center"
         >
           Forgot password?
@@ -241,7 +251,7 @@ function UnlockView({
 
 export function UnlockScreen() {
   const { session, switchAccount } = useAccount();
-  const [view, setView] = useState<'unlock' | 'create' | 'import' | 'forgot'>('unlock');
+  const [view, setView] = useState<'unlock' | 'create' | 'import' | 'signer' | 'forgot'>('unlock');
 
   const activePubkey = session.status === 'locked' ? session.account.pubkey : null;
   useEffect(() => {
@@ -254,6 +264,7 @@ export function UnlockScreen() {
 
   if (view === 'create') return <CreateAccountFlow onBack={() => setView('unlock')} />;
   if (view === 'import') return <ImportKeyFlow onBack={() => setView('unlock')} />;
+  if (view === 'signer') return <ConnectSignerFlow onBack={() => setView('unlock')} />;
   if (view === 'forgot') return <ForgotPasswordFlow lockedPubkey={session.account.pubkey} onBack={() => setView('unlock')} />;
 
   return (
@@ -263,6 +274,7 @@ export function UnlockScreen() {
       otherAccounts={otherAccounts}
       onCreateNew={() => setView('create')}
       onImport={() => setView('import')}
+      onSigner={() => setView('signer')}
       onForgotPassword={() => setView('forgot')}
       onSwitchAccount={async (pubkey) => {
         await switchAccount(pubkey);

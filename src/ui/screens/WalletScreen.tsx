@@ -373,6 +373,9 @@ function SpSection() {
 
       {open && (
         <div className="mt-4 space-y-4">
+          {session.status === 'unlocked' && !session.privkey && (
+            <p className="text-xs leading-relaxed text-zinc-500">Silent Payments do not work yet for an account whose key is in a signer app.</p>
+          )}
           {sp && <PaymentAddress pubkey={pubkey} sp={sp} />}
           {sp && !sp.settings.on && (
             <button type="button" onClick={() => setCheckOld(c => !c)} className="text-xs text-accent hover:underline">

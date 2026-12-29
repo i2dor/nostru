@@ -155,8 +155,12 @@ function AccountSecuritySection() {
       {mode === null ? (
         <div className="space-y-0.5">
           <button onClick={() => setMode('changePassword')} className="flex items-center gap-2 w-full py-2 text-sm text-left"><IconLock size={14} className="text-zinc-400 shrink-0" />Change password</button>
+          {session.privkey ? <>
           <button onClick={() => setMode('exportNcryptsec')} className="flex items-center gap-2 w-full py-2 text-sm text-left"><IconLock size={14} className="text-zinc-400 shrink-0" />Export encrypted key (ncryptsec)</button>
           <button onClick={() => setMode('revealNsec')} className="flex items-center gap-2 w-full py-2 text-sm text-left"><IconEyeOff size={14} className="text-zinc-400 shrink-0" />Reveal secret key (nsec)</button>
+          </> : (
+            <p className="py-2 text-xs text-zinc-400">The secret key of this account is in your signer app. Nostru never sees it.</p>
+          )}
           <div className="pt-2">
             <span className="text-sm">Lock Nostru after</span>
             <p className="text-xs text-zinc-400 mt-0.5">When nobody uses the computer, or when its screen locks</p>

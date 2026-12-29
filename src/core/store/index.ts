@@ -1,4 +1,4 @@
-export type { Account, AccountsStore } from './accounts';
+export type { Account, AccountsStore, RemoteInfo } from './accounts';
 export {
   loadAccounts,
   saveAccounts,

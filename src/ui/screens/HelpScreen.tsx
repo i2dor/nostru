@@ -69,6 +69,16 @@ function StartSection({ onNavigate }: SectionProps) {
         Then reload the page.
       </P>
 
+      <H2>Keep your key on your phone</H2>
+      <P>
+        The safest way to use Nostru: the key stays in a signer app, such as Amber for Android, and never enters the browser.
+        Choose <strong>Use a signer app</strong> where you add an account, scan the code with the app and approve there what you sign.
+        Private messages and Silent Payments do not work with such an account yet.
+      </P>
+      <P>
+        A key that you once typed into a browser stays as exposed as it was. For the full benefit, make a new key in the signer app.
+      </P>
+
       <H2>Side panel or tab</H2>
       <P>
         The Nostru icon opens the side panel. To open a tab instead, go to <strong>Settings</strong>,{' '}
