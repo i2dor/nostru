@@ -5,7 +5,7 @@ import {
   IconArrowForwardUp, IconRepeat, IconHeart, IconBolt,
   IconRosetteDiscountCheckFilled, IconBookmark, IconBookmarkFilled,
   IconDots, IconPin, IconPencil, IconAlertTriangle, IconTrash, IconBlockquote,
-  IconX, IconDownload, IconArrowUpRight,
+  IconX, IconDownload, IconArrowUpRight, IconPlayerPlayFilled
 } from '@tabler/icons-react';
 import { encodePubkey, truncateNpub } from '../../core/keys';
 import { useProfile, useNip05, useNoteStats, useBookmarks, useMutes, usePins, useDeleted, useDeletedNotes } from '../feed/hooks';
@@ -28,6 +28,7 @@ import { MediaFiles, Picture, QuotedBody, Video } from './MediaFiles';
 import { RewriteNote } from './RewriteNote';
 import { pageOf } from '../../core/pages/comments';
 import { shortAddress } from '../../core/pages/address';
+import { clock, startOf, youtubeId } from '../../core/clip/video';
 
 const IMAGE_EXT = /\.(jpg|jpeg|png|gif|webp|avif|bmp|svg)(\?[^)\s]*)?$/i;
 const VIDEO_EXT = /\.(mp4|webm|mov|m4v|ogv|avi)(\?[^)\s]*)?$/i;
@@ -251,6 +252,22 @@ function Lightbox({ url, onClose, onSave, onRepost }: {
   );
 }
 
+// The small picture of a YouTube video. The video itself plays on YouTube.
+function YouTubeCard({ url }: { url: string }) {
+  const start = startOf(url);
+  return (
+    <a href={url} target="_blank" rel="noopener noreferrer" aria-label="Watch on YouTube" title="Watch on YouTube"
+      onClick={e => e.stopPropagation()} className="relative block aspect-video max-w-md rounded-lg overflow-hidden bg-zinc-100 dark:bg-zinc-800">
+      <img src={`https://i.ytimg.com/vi/${youtubeId(url)}/hqdefault.jpg`} alt="" loading="lazy" referrerPolicy="no-referrer"
+        className="w-full h-full object-cover" onError={e => { (e.currentTarget as HTMLImageElement).parentElement!.style.display = 'none'; }} />
+      <span className="absolute inset-0 flex items-center justify-center">
+        <span className="flex items-center justify-center w-12 h-12 rounded-full bg-black/70 text-white"><IconPlayerPlayFilled size={22} /></span>
+      </span>
+      {start > 0 && <span className="absolute bottom-2 right-2 px-1.5 py-0.5 rounded bg-black/80 text-white text-xs tabular-nums">from {clock(start)}</span>}
+    </a>
+  );
+}
+
 // Speculatively tries to load any URL as an image.
 // Shows when loaded (with lightbox); stays invisible on error so text link remains.
 function TryImage({ url, onImageClick }: { url: string; onImageClick?: (u: string) => void }) {
@@ -319,8 +336,9 @@ function ContentRenderer({ content, files, onImageClick }: { content: string; fi
         )
       ))}
       {/* Try every unrecognised URL as a hidden image - shows only when it loads successfully */}
-      {urlSegs.map((seg, i) => (
-        <TryImage key={`try-${i}`} url={seg.url} onImageClick={onImageClick} />
+      {urlSegs.map((seg, i) => (youtubeId(seg.url)
+        ? <YouTubeCard key={`try-${i}`} url={seg.url} />
+        : <TryImage key={`try-${i}`} url={seg.url} onImageClick={onImageClick} />
       ))}
       {videoSegs.map((seg, i) => (
         <Video key={i} file={seg.file ?? { type: 'video', urls: [seg.url] }} />

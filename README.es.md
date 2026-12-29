@@ -16,7 +16,7 @@ Un cliente social Nostr construido como extension de navegador (Chrome MV3). Per
 | **Perfiles** | Ver cualquier perfil Nostr, seguir/dejar de seguir, ver conteo de seguidores |
 | **Fotos y videos** | Muestra publicaciones de fotos (NIP-68) y de video (NIP-71) en el feed, en los perfiles, en la busqueda y dentro de las citas, con titulo, descripcion y aviso de contenido. Si un archivo ya no esta, prueba los otros servidores. Tus respuestas son comentarios (NIP-22) |
 | **Publicar fotos** | Agrega, pega o arrastra fotos a una nota o respuesta. El lugar, la hora y la camara se quitan del archivo. Con **Post** la foto va a varios servidores Blossom que tu eliges (kind 10063), y la nota nombra todas las copias (NIP-92) |
-| **Publicar desde cualquier pagina** | Clic derecho en un texto marcado, un enlace, una foto o la pagina y elige **Post on Nostr with Nostru**. Va a una nota nueva con la direccion de la pagina, sin codigos de rastreo, y una foto trae su descripcion (texto alternativo). **Post** lo pulsas tu |
+| **Publicar desde cualquier pagina** | Clic derecho en un texto marcado, un enlace, una foto o la pagina y elige **Post on Nostr with Nostru**. Va a una nota nueva con la direccion de la pagina, sin codigos de rastreo, y una foto trae su descripcion (texto alternativo). Un video va como enlace, en YouTube con el momento en que estabas. **Post** lo pulsas tu |
 | **Busqueda** | Busqueda de texto completo en notas, perfiles, articulos, fotos y videos, en relays publicos de busqueda. Filtros de autor, fecha, respuestas a alguien (**Replying to**) y tu red, y palabras que quieres excluir |
 | **Reads, Media, Explore** | **Reads** muestra solo articulos y **Media** solo fotos y videos, ambos de tu red. **Explore** tiene follow packs (NIP-51): lee lo que publica una lista de personas o siguelas juntas. Tambien tiene feeds: lo que mas le gusto a tu red en el ultimo dia, contado en tu dispositivo, y feeds hechos por servicios (NIP-90), pedidos sin tu nombre |
 | **Comentarios en paginas web** | Desactivado hasta que lo actives. Si alguien de tu red comento la pagina abierta (NIP-22), el icono muestra cuantos comentarios hay y el panel lateral los muestra; puedes responder o escribir el tuyo. Los comentarios nuevos de todas las paginas se descargan antes y las direcciones se comparan en tu dispositivo, asi que los relays no saben que paginas abres |
@@ -356,7 +356,7 @@ Los relays predeterminados estan listados en `src/core/ndk/config.ts`. Cada cuen
 | `nativeMessaging` | Conectar al host local `nostru.sp` para escaneo/barrido Silent Payment |
 | `notifications` | Notificaciones del sistema para menciones, zaps y DMs |
 | `alarms` | Sondeo en segundo plano cada 5 minutos |
-| `scripting` | Poner el codigo de inicio de sesion en las paginas, solo mientras **Sign in to websites with Nostru** esta activado. Leer la descripcion de una foto que eliges con **Post on Nostr with Nostru** |
+| `scripting` | Poner el codigo de inicio de sesion en las paginas, solo mientras **Sign in to websites with Nostru** esta activado. Leer la descripcion de una foto o el momento de un video que eliges con **Post on Nostr with Nostru** |
 | `contextMenus` | La entrada **Post on Nostr with Nostru** en el menu del clic derecho. No da acceso a las paginas |
 | `idle` | Bloquear Nostru cuando nadie usa el ordenador |
 | `host_permissions: https://*/*` | Imagenes y videos, direcciones `name@domain`, servidores de direcciones Lightning, nostru.net, el explorador de bloques y el inicio de sesion en los sitios que permitas |

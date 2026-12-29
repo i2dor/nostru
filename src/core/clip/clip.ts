@@ -1,3 +1,5 @@
+import { startOf, startingAt, tidySeen, titleInList, videoFile, videoOnPage, videoTitle, youtubeId, youtubeVideo, type Seen } from './video';
+
 // What the user picked on a web page with a right click, on its way into a new post. Nothing is posted by itself:
 // it waits in the text box until the user presses Post.
 export type Surface = 'panel' | 'tab';
@@ -8,6 +10,10 @@ export interface Clip {
   text?: string;
   link?: string;
   picture?: string;
+  video?: string; // the address of the file, where the video is one
+  shownOn?: string; // the page on another site that shows the YouTube video
+  start?: number; // the second that a YouTube video had reached
+  fromStart?: boolean; // the moment is offered, but was not what the user pointed at
   alt?: string; // what the page says about the picture, for people who cannot see it
   surface: Surface;
   windowId: number;
@@ -21,7 +27,7 @@ const MAX_TITLE = 200;
 const MAX_PICTURE_ADDRESS = 4_000_000; // some pages write the whole picture into its address
 const PICTURE_MS = 30_000;
 const MAX_ALT = 500; // the same as in the box under the picture
-const ALT_MS = 1000;
+const PAGE_MS = 1000;
 
 const TRACKING = /^(?:utm_.+|fbclid|gclid|gbraid|wbraid|dclid|msclkid|yclid|twclid|ttclid|igshid|igsh|mc_[ce]id|_hsenc|_hsmi|vero_id|wickedid)$/i;
 
@@ -44,24 +50,66 @@ export function plainLink(address: string | undefined): string | null {
   return url.href.replace(/#$/, '');
 }
 
-type Click = Pick<chrome.contextMenus.OnClickData, 'pageUrl' | 'selectionText' | 'linkUrl' | 'srcUrl' | 'mediaType'>;
+type Click = Pick<chrome.contextMenus.OnClickData, 'pageUrl' | 'selectionText' | 'linkUrl' | 'srcUrl' | 'mediaType' | 'frameUrl'>;
+type InPage = Pick<chrome.contextMenus.OnClickData, 'srcUrl' | 'frameId'>;
 type FromTab = Pick<chrome.tabs.Tab, 'title' | 'url' | 'windowId'>;
 
-// A picture counts before marked words, those before a link, and the page itself comes last
+// A picture counts before marked words, those before a video, that before a link, and the page itself comes last
 export function clipFrom(click: Click, tab: FromTab, surface: Surface, now = Date.now()): Clip | null {
   const page = plainLink(click.pageUrl ?? tab.url);
   if (!page) return null;
   const clip: Clip = { page, surface, windowId: tab.windowId, at: now };
   const text = click.selectionText?.trim();
   const link = plainLink(click.linkUrl);
-  if (click.mediaType === 'image' && click.srcUrl) clip.picture = click.srcUrl.length > MAX_PICTURE_ADDRESS ? 'about:blank' : click.srcUrl;
+  const listed = youtubeVideo(link);
+  // A click on the title or the small picture of a YouTube video means the video
+  if (listed && !text && (click.mediaType !== 'image' || youtubeSite(page) || smallPicture(click.srcUrl))) {
+    clip.page = listed;
+    if (!youtubeSite(page)) clip.shownOn = page;
+    const start = startOf(link ?? '');
+    if (start) clip.start = start; // the link was to a moment, as in a list of chapters
+    if (listed === youtubeVideo(page)) setTitle(clip, tab.title);
+  }
+  else if (click.mediaType === 'image' && click.srcUrl) clip.picture = click.srcUrl.length > MAX_PICTURE_ADDRESS ? 'about:blank' : click.srcUrl;
   else if (text) clip.text = text.length > MAX_TEXT ? `${text.slice(0, MAX_TEXT)}...` : text;
+  else if (click.mediaType === 'video') pointAtVideo(clip, click, tab);
   else if (link) clip.link = link;
   else {
-    const title = tab.title?.replace(/\s+/g, ' ').trim().slice(0, MAX_TITLE);
-    if (title && plainLink(title) === null) clip.title = title;
+    const player = youtubeVideo(click.frameUrl);
+    clip.page = player ?? youtubeVideo(page) ?? page;
+    if (player) clip.shownOn = page;
+    else setTitle(clip, tab.title); // around a player, the tab has the title of the page
   }
   return clip;
+}
+
+const smallPicture = (address: string | undefined) => /^https:\/\/(?:i\d*|img)\.(?:ytimg|youtube)\.com\//.test(address ?? '');
+const youtubeSite = (page: string) => /(?:^|\.)youtube\.com$/.test(new URL(page).hostname);
+
+function setTitle(clip: Clip, title: string | undefined): void {
+  const isVideo = !!youtubeVideo(clip.page);
+  const words = (isVideo ? videoTitle(title) : (title ?? '').replace(/\s+/g, ' ').trim()).slice(0, MAX_TITLE);
+  if (words && plainLink(words) === null) clip.title = words;
+}
+
+function pointAtVideo(clip: Clip, click: Click, tab: FromTab): void {
+  const player = youtubeVideo(click.frameUrl);
+  if (player) {
+    clip.shownOn = clip.page;
+    clip.page = player;
+    return;
+  }
+  const file = videoFile(click.srcUrl);
+  if (file) clip.video = file;
+  else clip.page = youtubeVideo(clip.page) ?? clip.page;
+  setTitle(clip, tab.title);
+}
+
+// Whether the page knows more about the click than Chrome tells
+export function asksPage(clip: Clip, click: Pick<Click, 'mediaType' | 'linkUrl'>): boolean {
+  if (clip.picture || clip.link) return true;
+  if (clip.text || clip.video) return false;
+  return click.mediaType === 'video' || !!youtubeVideo(clip.page);
 }
 
 // Runs inside the page, so it can use nothing from outside of it
@@ -75,6 +123,30 @@ export function altOnPage(address: string): string {
   return found.slice(0, 2000);
 }
 
+// Runs inside the page, so it can use nothing from outside of it. Gives the words of the link: on many sites the one over
+// a small picture has them only for people who cannot see it, and shows the length of a video. A short word such as
+// "here" says nothing.
+export function nameOfLink(address: string): string {
+  const useful = (words: string | null | undefined) => {
+    const line = (words ?? '').replace(/\s+/g, ' ').trim();
+    return /\p{L}.* .*\p{L}|\p{L}{8}/u.test(line) ? line : '';
+  };
+  for (const link of Array.from(document.querySelectorAll<HTMLAnchorElement>('a[href]'))) {
+    if (link.href !== address) continue;
+    const lines = link.innerText.split('\n').map(useful).sort((a, b) => b.length - a.length);
+    const name = useful(link.querySelector('h1, h2, h3, h4, h5, h6')?.textContent) || useful(link.getAttribute('aria-label'))
+      || useful(link.title) || lines[0] || useful(link.querySelector('img')?.alt);
+    if (name) return name.slice(0, 2000);
+  }
+  return '';
+}
+
+export function tidyName(found: unknown): string {
+  const name = typeof found === 'string' ? found.replace(/\s+/g, ' ').trim() : '';
+  if (plainLink(name) || /^\S+\.\S+$/.test(name)) return '';
+  return name.length > MAX_TITLE ? `${name.slice(0, MAX_TITLE)}...` : name;
+}
+
 const FILE_NAME = /^\S+\.(?:jpe?g|png|gif|webp|avif|svg|bmp)$/i;
 
 export function tidyAlt(found: unknown): string {
@@ -82,27 +154,67 @@ export function tidyAlt(found: unknown): string {
   return FILE_NAME.test(text) ? '' : text.slice(0, MAX_ALT);
 }
 
-// The description that the page gives to the picture under the click. Chrome does not hand it over with the click,
-// so Nostru looks it up in the page, once. Empty when there is none, or when the page is slow or out of reach.
-export async function altOf(click: Pick<chrome.contextMenus.OnClickData, 'srcUrl' | 'frameId'>, tabId: number | undefined): Promise<string> {
-  if (!click.srcUrl || click.srcUrl.length > MAX_PICTURE_ADDRESS || tabId === undefined) return '';
+// Chrome does not hand over the description of a picture or the moment of a video with the click, so Nostru looks them
+// up in the page, once. Undefined when the page is slow or out of reach.
+async function askPage(func: (address: string) => unknown, click: InPage, tabId: number | undefined, about = click.srcUrl ?? ''): Promise<unknown> {
+  if (tabId === undefined || about.length > MAX_PICTURE_ADDRESS) return undefined;
   try {
     const answer = await Promise.race([
       chrome.scripting.executeScript({
-        target: { tabId, frameIds: [click.frameId ?? 0] }, func: altOnPage, args: [click.srcUrl], injectImmediately: true,
+        target: { tabId, frameIds: [click.frameId ?? 0] }, func, args: [about], injectImmediately: true,
       }),
-      new Promise<null>(resolve => { setTimeout(() => resolve(null), ALT_MS); }),
+      new Promise<null>(resolve => { setTimeout(() => resolve(null), PAGE_MS); }),
     ]);
-    return tidyAlt(answer?.[0]?.result);
+    return answer?.[0]?.result;
   } catch {
-    return '';
+    return undefined;
   }
 }
 
-// The page that a picture or some words come from, which the user can leave out. A link, or the page itself, is what
-// the post is about.
+export async function altOf(click: InPage, tabId: number | undefined): Promise<string> {
+  return click.srcUrl ? tidyAlt(await askPage(altOnPage, click, tabId)) : '';
+}
+
+export function withSeen(clip: Clip, seen: Seen, onVideo: boolean): Clip {
+  if (youtubeVideo(clip.page)) {
+    const out = { ...clip };
+    if (!out.title) setTitle(out, seen.title);
+    if (seen.time) out.start = seen.time;
+    if (seen.time && !onVideo) out.fromStart = true;
+    return out;
+  }
+  const post = plainLink(seen.post);
+  if (!post || post === clip.page || new URL(post).host !== new URL(clip.page).host) return clip;
+  const { title: _ofTheList, ...rest } = clip;
+  return { ...rest, page: post };
+}
+
+export async function lookInPage(clip: Clip, click: InPage & Pick<Click, 'mediaType' | 'linkUrl'>, tab: Pick<chrome.tabs.Tab, 'id' | 'title'>): Promise<Clip> {
+  const found = await look(clip, click, tab.id);
+  // A player that does not say what it plays: the title of the page around it tells more than none
+  if (found.shownOn && !found.title) setTitle(found, tab.title);
+  return found;
+}
+
+async function look(clip: Clip, click: InPage & Pick<Click, 'mediaType' | 'linkUrl'>, tabId: number | undefined): Promise<Clip> {
+  if (clip.picture) {
+    const alt = await altOf(click, tabId);
+    return alt ? { ...clip, alt } : clip;
+  }
+  if (clip.link) {
+    const title = tidyName(await askPage(nameOfLink, click, tabId, click.linkUrl));
+    return title ? { ...clip, title } : clip;
+  }
+  const listed = youtubeId(click.linkUrl);
+  if (listed) return clip.title ? { ...clip } : withSeen(clip, tidySeen(await askPage(titleInList, click, tabId, listed)), true);
+  return withSeen(clip, tidySeen(await askPage(videoOnPage, click, tabId)), click.mediaType === 'video');
+}
+
+// The page that a picture, a video or some words come from, which the user can leave out. A link, or the page itself,
+// is what the post is about.
 export function sourceOf(clip: Clip): string | null {
-  return clip.picture || clip.text ? clip.page : null;
+  if (clip.shownOn) return clip.shownOn;
+  return clip.picture || clip.text || (clip.video && clip.video !== clip.page) ? clip.page : null;
 }
 
 // The address stands on a line of its own
@@ -122,11 +234,19 @@ export function withSource(content: string, address: string, on: boolean): strin
   return lines.join('\n');
 }
 
+// Puts one address in the place of another
+export function swapLine(content: string, from: string, to: string): string {
+  if (!hasSource(content, from)) return withSource(content, to, true);
+  return content.split('\n').map(line => (line.trim() === from ? to : line)).join('\n');
+}
+
 export function clipText(clip: Clip, source = true): string {
   if (clip.picture) return source ? clip.page : '';
   if (clip.text) return source ? `"${clip.text}"\n\n${clip.page}` : `"${clip.text}"`;
-  if (clip.link) return clip.link;
-  return clip.title ? `${clip.title}\n${clip.page}` : clip.page;
+  if (clip.link) return clip.title ? `${clip.title}\n${clip.link}` : clip.link;
+  const address = clip.video ?? (clip.start && !clip.fromStart ? startingAt(clip.page, clip.start) : clip.page);
+  const from = source ? sourceOf(clip) : null;
+  return `${clip.title ? `${clip.title}\n` : ''}${address}${from ? `\n\n${from}` : ''}`;
 }
 
 export async function saveClip(clip: Clip): Promise<void> {

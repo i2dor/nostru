@@ -1,6 +1,6 @@
 import { openInTab } from '../openPages';
 import { getOpenIn, getRightClick } from '../store/settings';
-import { altOf, clipFrom, saveClip } from './clip';
+import { asksPage, clipFrom, lookInPage, saveClip } from './clip';
 
 export const MENU_TITLE = 'Post on Nostr with Nostru';
 // The name of the entry says where Nostru opens. Chrome opens the side panel only at once after the click, so there
@@ -19,7 +19,7 @@ export function applyClipMenu(): Promise<void> {
       chrome.contextMenus.create({
         id: openIn === 'tab' ? IN_TAB : IN_PANEL,
         title: MENU_TITLE,
-        contexts: ['page', 'selection', 'link', 'image'],
+        contexts: ['page', 'selection', 'link', 'image', 'video'],
         documentUrlPatterns: ['http://*/*', 'https://*/*'],
       }, () => { void chrome.runtime.lastError; resolve(); });
     });
@@ -34,7 +34,7 @@ export function clipClicked(click: chrome.contextMenus.OnClickData, tab: chrome.
   if (inPanel) chrome.sidePanel.open({ windowId: tab.windowId }).catch(() => { /* the icon opens it too, and the clip waits */ });
   const clip = clipFrom(click, tab, inPanel ? 'panel' : 'tab');
   if (!clip) return;
-  const saved = clip.picture ? altOf(click, tab.id).then(alt => saveClip(alt ? { ...clip, alt } : clip)) : saveClip(clip);
+  const saved = asksPage(clip, click) ? lookInPage(clip, click, tab).then(saveClip) : saveClip(clip);
   saved
     .then(() => (inPanel ? undefined : openInTab()))
     .catch(() => { /* nothing was posted, the user can try again */ });

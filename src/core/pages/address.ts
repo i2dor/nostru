@@ -1,24 +1,13 @@
 import { plainLink } from '../clip/clip';
-
-const YOUTUBE = /^(?:www\.|m\.|music\.)?youtube\.com$/;
-
-// One video has many addresses: short ones, those of a playlist, those that start in the middle
-function videoOf(url: URL): string | null {
-  const id = url.hostname === 'youtu.be'
-    ? url.pathname.slice(1)
-    : YOUTUBE.test(url.hostname)
-      ? url.searchParams.get('v') ?? /^\/(?:shorts|live|embed)\/([^/]+)/.exec(url.pathname)?.[1]
-      : null;
-  return id && /^[\w-]{6,20}$/.test(id) ? `https://www.youtube.com/watch?v=${id}` : null;
-}
+import { youtubeVideo } from '../clip/video';
 
 // The address under which people talk about a page (NIP-73): without the part after #, and without tracking codes
 export function pageAddress(address: string | undefined): string | null {
   const plain = plainLink(address);
   if (!plain) return null;
-  const url = new URL(plain);
-  const video = videoOf(url);
+  const video = youtubeVideo(plain);
   if (video) return video;
+  const url = new URL(plain);
   url.hash = '';
   return url.href;
 }

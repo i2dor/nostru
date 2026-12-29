@@ -107,6 +107,10 @@ function StartSection({ onNavigate }: SectionProps) {
         out, untick <strong>Name the source</strong>. Add your own words and press <strong>Post</strong>; until then nothing is sent. To take the entry out of the menu, turn off{' '}
         <strong>Post with a right click</strong> in <strong>Settings</strong>.
       </P>
+      <P>
+        A video goes into the note as a link; Nostru does not copy it. For YouTube, <strong>Start at</strong> makes the link begin
+        where you were. YouTube shows a menu of its own first: right-click a second time in the same place for the one with Nostru.
+      </P>
 
       <H2>Comments on web pages</H2>
       <P>

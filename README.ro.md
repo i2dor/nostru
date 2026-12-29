@@ -16,7 +16,7 @@ Un client social Nostr construit ca extensie de browser (Chrome MV3). Permite ci
 | **Profiluri** | Vizualizarea oricarui profil Nostr, urmarire/anulare urmarire, numar de urmatori |
 | **Poze si video** | Arata postarile cu poze (NIP-68) si cu video (NIP-71) in feed, pe profiluri, in cautare si in citate, cu titlu, descriere si avertisment de continut. Daca un fisier lipseste, incearca celelalte servere. Raspunsurile tale la ele sunt comentarii (NIP-22) |
 | **Postare de poze** | Adauga, lipeste sau trage poze intr-o nota sau intr-un raspuns. Locul, ora si aparatul foto sunt sterse din fisier. La **Post**, poza merge pe mai multe servere Blossom alese de tine (kind 10063), iar nota le numeste pe toate (NIP-92) |
-| **Postare din orice pagina** | Click dreapta pe un text selectat, pe un link, pe o poza sau pe pagina si alege **Post on Nostr with Nostru**. Ajunge intr-o nota noua cu adresa paginii, fara coduri de urmarire, iar o poza vine cu descrierea ei (alt text). **Post** il apesi tu |
+| **Postare din orice pagina** | Click dreapta pe un text selectat, pe un link, pe o poza sau pe pagina si alege **Post on Nostr with Nostru**. Ajunge intr-o nota noua cu adresa paginii, fara coduri de urmarire, iar o poza vine cu descrierea ei (alt text). Un video ajunge ca link, la YouTube cu momentul la care erai. **Post** il apesi tu |
 | **Cautare** | Cautare full-text in note, profiluri, articole, poze si video, pe relay-uri publice de cautare. Filtre de autor, data, raspunsuri catre cineva (**Replying to**) si reteaua ta, plus cuvinte pe care vrei sa le excluzi |
 | **Reads, Media, Explore** | **Reads** arata numai articole, iar **Media** numai poze si video, ambele din reteaua ta. **Explore** are follow packs (NIP-51): citesti ce posteaza oamenii dintr-o lista sau ii urmaresti pe toti odata. Are si feeduri: ce i-a placut cel mai mult retelei tale in ultima zi, numarat pe dispozitivul tau, si feeduri facute de servicii (NIP-90), cerute fara numele tau |
 | **Comentarii la pagini web** | Oprite pana le pornesti. Daca cineva din reteaua ta a comentat pagina deschisa (NIP-22), pictograma arata cate comentarii sunt, iar panoul lateral le arata; poti raspunde sau scrie unul. Comentariile noi de la toate paginile sunt descarcate dinainte, iar adresele se compara pe dispozitivul tau, asa ca relay-urile nu afla ce pagini deschizi |
@@ -356,7 +356,7 @@ Relay-urile implicite sunt listate in `src/core/ndk/config.ts`. Fiecare cont are
 | `nativeMessaging` | Conectarea la host-ul local `nostru.sp` pentru scanare/sweep Silent Payment |
 | `notifications` | Notificari de sistem pentru mentiuni, zaps si DM-uri |
 | `alarms` | Sondare in fundal la fiecare 5 minute |
-| `scripting` | Pune codul de autentificare in pagini, numai cat timp **Sign in to websites with Nostru** este pornit. Citeste descrierea unei poze alese cu **Post on Nostr with Nostru** |
+| `scripting` | Pune codul de autentificare in pagini, numai cat timp **Sign in to websites with Nostru** este pornit. Citeste descrierea unei poze sau momentul unui video ales cu **Post on Nostr with Nostru** |
 | `contextMenus` | Intrarea **Post on Nostr with Nostru** din meniul de click dreapta. Nu da acces la pagini |
 | `idle` | Blocheaza Nostru cand nimeni nu foloseste calculatorul |
 | `host_permissions: https://*/*` | Imagini si videoclipuri, adrese `name@domain`, serverele adreselor Lightning, nostru.net, exploratorul de blocuri si autentificarea pe site-urile pe care le permiti |

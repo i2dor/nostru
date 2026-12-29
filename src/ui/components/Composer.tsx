@@ -4,7 +4,8 @@ import type { NDKEvent } from '@nostr-dev-kit/ndk';
 import { useNDK } from '../../core/ndk';
 import { publishNote } from '../../core/events/publish';
 import { getDraft, saveDraft, clearDraft } from '../../core/store/draft';
-import { clipText, fetchPicture, hasSource, sourceOf, withSource, type Clip } from '../../core/clip/clip';
+import { clipText, fetchPicture, hasSource, sourceOf, swapLine, withSource, type Clip } from '../../core/clip/clip';
+import { clock, startingAt } from '../../core/clip/video';
 import { getClipSource, setClipSource } from '../../core/store/settings';
 import { withPictures } from '../../core/media/blossom';
 import { useAccount } from '../context/AccountContext';
@@ -31,6 +32,7 @@ export function Composer({ onPublished, quoteText, quoteEventId, onQuoteConsumed
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [source, setSource] = useState<string | null>(null); // the page that the picture or the words come from
+  const [moment, setMoment] = useState<{ video: string; seconds: number } | null>(null); // where a video may start
   const pictures = usePictures(selfPubkey, open);
   const { clear: clearPictures, add: addPictures } = pictures;
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -63,6 +65,7 @@ export function Composer({ onPublished, quoteText, quoteEventId, onQuoteConsumed
       const before = (open ? content : selfPubkey ? await getDraft(selfPubkey) : '').trimEnd(); // nothing written is lost
       setContent(`${before}\n\n${clipText(clip, await getClipSource())}`);
       setSource(sourceOf(clip));
+      setMoment(clip.start ? { video: clip.page, seconds: clip.start } : null);
       setError('');
       setNotice('');
       setOpen(true);
@@ -102,6 +105,7 @@ export function Composer({ onPublished, quoteText, quoteEventId, onQuoteConsumed
     setHasDraft(!!content);
     setOpen(false);
     setSource(null);
+    setMoment(null);
     setError('');
     clearPictures();
   }, [content, selfPubkey, clearPictures]);
@@ -113,6 +117,7 @@ export function Composer({ onPublished, quoteText, quoteEventId, onQuoteConsumed
     setHasDraft(false);
     setOpen(false);
     setSource(null);
+    setMoment(null);
     setError('');
     clearPictures();
   }, [selfPubkey, clearPictures]);
@@ -141,6 +146,7 @@ export function Composer({ onPublished, quoteText, quoteEventId, onQuoteConsumed
       setHasDraft(false);
       setOpen(false);
       setSource(null);
+      setMoment(null);
       clearPictures();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to publish');
@@ -189,6 +195,21 @@ export function Composer({ onPublished, quoteText, quoteEventId, onQuoteConsumed
         rows={4}
         className="w-full text-sm bg-transparent outline-none resize-none placeholder:text-zinc-400 leading-relaxed"
       />
+      {moment && (
+        <label className="flex items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
+          <input
+            type="checkbox"
+            checked={hasSource(content, startingAt(moment.video, moment.seconds))}
+            onChange={e => {
+              const timed = startingAt(moment.video, moment.seconds);
+              handleContentChange(e.target.checked ? swapLine(content, moment.video, timed) : swapLine(content, timed, moment.video));
+            }}
+            disabled={busy}
+            className="accent-accent shrink-0"
+          />
+          <span>Start at {clock(moment.seconds)}</span>
+        </label>
+      )}
       {source && (
         <label className="flex items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
           <input

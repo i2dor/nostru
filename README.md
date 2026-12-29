@@ -42,7 +42,7 @@ Load `dist/chrome-mv3/` as an unpacked extension.
 | **Profiles** | View any Nostr profile, follow/unfollow, see follower counts |
 | **Pictures and videos** | Shows picture posts (NIP-68) and video posts (NIP-71) in the feed, on profiles, in search and inside quotes, with their title, description and content warning. Tries the other servers when a file is gone. Your replies to them are comments (NIP-22) |
 | **Post pictures** | Add, paste or drop pictures into a note or a reply. The place, the time and the camera are taken out of the file. On **Post** it goes to several Blossom servers of your choice (kind 10063), and the note names all the copies (NIP-92) |
-| **Post from any page** | Right-click marked words, a link, a picture or the page itself and choose **Post on Nostr with Nostru**. It goes into a new note with the address of the page, without tracking codes, and a picture brings its description (alt text) along. You press **Post** yourself |
+| **Post from any page** | Right-click marked words, a link, a picture or the page itself and choose **Post on Nostr with Nostru**. It goes into a new note with the address of the page, without tracking codes, and a picture brings its description (alt text) along. A video goes in as a link, on YouTube with the moment you were at. You press **Post** yourself |
 | **Search** | Full-text search across notes, profiles, long-form articles, pictures, and videos on public search relays. Filter by author, date, who gets the answers (**Replying to**) and your network, and leave out words |
 | **Reads, Media, Explore** | **Reads** shows only articles and **Media** only pictures and videos, both from your network. **Explore** has follow packs (NIP-51): read what a list of people posts, or follow them together. It also has feeds: what your network liked most in the last day, counted on your device, and feeds made by services (NIP-90), asked without your name |
 | **Comments on web pages** | Off until you turn it on. When someone from your network commented on the page you are on (NIP-22), the icon shows how many comments there are and the side panel shows them; you can answer or write your own. New comments on all pages are downloaded ahead and the addresses are compared on your device, so relays are not told which pages you open |
@@ -386,7 +386,7 @@ Default relays are listed in `src/core/ndk/config.ts`. Each account has its own 
 | `nativeMessaging` | Connect to `nostru.sp` local host for Silent Payment scan/sweep |
 | `notifications` | System notifications for mentions, zaps, DMs |
 | `alarms` | Background polling every 5 minutes |
-| `scripting` | Put the sign-in code in web pages, only while **Sign in to websites with Nostru** is on. Read the description of a picture that you pick with **Post on Nostr with Nostru** |
+| `scripting` | Put the sign-in code in web pages, only while **Sign in to websites with Nostru** is on. Read the description of a picture, or the moment of a video, that you pick with **Post on Nostr with Nostru** |
 | `contextMenus` | The **Post on Nostr with Nostru** entry in the right-click menu. It gives no access to pages |
 | `idle` | Lock Nostru when nobody uses the computer |
 | `host_permissions: https://*/*` | Pictures and videos, `name@domain` addresses, Lightning address servers, nostru.net, the block explorer, and signing in on the websites you allow |
