@@ -1,64 +1,61 @@
 # Privacy Policy
 
-**Nostru** is a browser extension for Chrome. This policy describes what data it accesses, where it goes, and what never leaves your device.
+**Nostru** is a browser extension for Chrome. This policy says what it stores, whom it contacts, and what never leaves your device.
 
 ---
 
-## What Nostru stores locally
+## What Nostru stores on your device
 
-| Data | Where | When cleared |
-|------|-------|-------------|
-| Your Nostr private key (nsec) | `chrome.storage.session` — memory only, never written to disk | When the browser closes or you sign out |
-| NWC connection URI | `chrome.storage.local` — encrypted by Chrome's storage API | When you remove it or uninstall the extension |
-| Relay list, mute list, block list | `chrome.storage.local` | When you remove them or uninstall |
-| Silent Payment birthday height and scan results | `chrome.storage.local` | When you clear them or uninstall |
+| Data | Where | When it goes away |
+|------|-------|-------------------|
+| Your Nostr private key (nsec) | `chrome.storage.local`, encrypted with your password (NIP-49). While the account is open, the unlocked key is in `chrome.storage.session`, which is memory only | The unlocked key when Nostru locks or the browser closes; the encrypted key when you remove the account |
+| With a signer app on your phone: the key of the connection to that app, in place of your nsec | The same two places, encrypted with your password | When you remove the account |
+| Your Silent Payments key, and the ones it replaced | `chrome.storage.local`, encrypted with a key made from your nsec | Not when you remove the account, only when you uninstall the extension, so that money sent to an old address can still be found |
+| Wallet link (Nostr Wallet Connect) | `chrome.storage.local`, encrypted with a key made from your nsec, or from the connection key if you use a signer app | When you disconnect the wallet or remove the account |
+| Relays, settings, and lists of blocked, muted, saved and pinned items; the draft of a note; the accounts close to yours in the network; what each website may do | `chrome.storage.local`, not encrypted | When you change them; the ones that belong to an account also when you remove it |
 
-No data is written to disk by Nostru outside of Chrome's storage APIs.
+Uninstalling the extension deletes all of it. **Export settings** saves a file only when you ask. It holds no keys, passwords, wallet link or website permissions.
 
 ---
 
 ## What Nostru never does
 
-- **Never sends your private key over any network.** The nsec stays in session memory. The derived scan private key is passed only to the local native host process (`nostru.sp`) via Chrome Native Messaging — a private OS pipe between the extension and your local machine. It is never included in any network request.
-- **No telemetry, analytics, or tracking.** Nostru contains no analytics scripts, no beacons, no crash reporters, and no third-party tracking code.
-- **No background data collection.** The background service worker runs only to poll for Nostr notifications and to handle Silent Payment scan/sweep requests you initiate.
-- **No advertising.** Nostru is not monetized through advertising and shares no data with advertisers.
+- **It never sends your private keys over the network.** To scan for or move Silent Payments, it passes the payment keys to the helper program on your own computer, through Chrome Native Messaging.
+- **No telemetry, analytics or tracking.** There are no analytics scripts, beacons or crash reports.
+- **No advertising**, and no data is sold or given to advertisers.
 
 ---
 
-## Network connections Nostru makes
+## Whom Nostru contacts
 
-Nostru connects to external services only for the features you use:
+Every service that Nostru contacts sees your IP address. Beyond that:
 
-| Service | What is sent | Why |
-|---------|-------------|-----|
-| **Nostr relays** (user-configured) | Nostr events signed with your public key; your IP address | Publishing and reading notes, profiles, DMs |
-| **LNURL / Lightning endpoints** | Invoice requests (no private key) | Resolving Lightning addresses for zaps |
-| **NWC relay** (user-configured) | NIP-47 encrypted payment requests | Sending zaps via Nostr Wallet Connect |
-| **Silent Payment index server** (user-configured, default: silentpayments.xyz) | Your IP address; block height range | Fetching per-block tweak data for SP scanning. **Your scan key is never sent.** |
-| **mempool.space** (optional, user-initiated) | Raw signed transaction | Broadcasting a sweep transaction if you click Broadcast |
+| Service | What it learns | When |
+|---------|----------------|------|
+| **Nostr relays** that you chose, and relays named by the people you read | Your public key, what you publish, and what you ask for. Private messages are encrypted, but relays see that a message was sent | While Nostru is open. In the background, every few minutes, to look for notifications |
+| **Search relays** (search.nos.today, relay.ditto.pub) | The words you search for | When you search |
+| **nostru.net**, the name service of Nostru | The name you type; if you claim it, also your public key. The name and the public key are then public | Only when you use **Claim a free name@nostru.net** on your profile |
+| **Servers of pictures and videos** in posts and profiles | Which file was opened | When a post or profile with such a file is on the screen |
+| **Domains of Nostr addresses** (name@domain) | Which name is checked | When a post or profile with such an address is on the screen |
+| **Lightning address servers** | The amount and the zap request, which holds your public key and your comment | When you send a zap |
+| **The relay of your wallet** | Encrypted payment requests | When you use the connected wallet |
+| **Relays for the signer app** (relay.nsec.app, relay.primal.net, relay.damus.io, or those of your app) | Encrypted requests to sign | When you connect or use a signer app |
+| **Silent Payments index server** (silentpayments.xyz, or the one you set) | The range of blocks that you scan, never a key | When you scan, through the helper program |
+| **mempool.space** (or the explorer you set) | The transaction or block that you ask about; the signed transaction when you press **Broadcast** | When you scan, look up or send a Silent Payment |
 
-Nostru does not connect to any Nostru-operated server. There is no backend.
-
----
-
-## Silent Payment native host
-
-When you use Silent Payment scanning or sweep, Nostru launches a local Python process (`nostru.sp`) via Chrome Native Messaging. This process:
-
-- Receives your derived scan private key via stdin
-- Queries the SP index server for block tweak data (no key sent)
-- Performs ECDH locally to find your UTXOs
-- Returns matching UTXOs or a signed transaction via stdout
-- Has no network access to your private key at any point
-
-The native host process runs on your device only and communicates exclusively through the OS pipe Chrome Native Messaging provides. It does not start automatically — it is launched on demand when you initiate a scan or sweep.
+What you publish on Nostr is public, and relays may keep it even after you ask them to delete it.
 
 ---
 
-## NIP-07 signing bridge
+## The helper program for Silent Payments
 
-Nostru injects a `window.nostr` object into web pages you visit, allowing web applications to request event signing. Each signing request shows a permission prompt. You control which sites can sign events and can revoke permissions at any time from the extension settings. Your private key is never exposed to the web page.
+Scanning for payments and moving them is done by a small Python program, `nostru-sp`, that you install yourself. Nostru starts it only when you use one of these features. It gets the keys it needs through a private channel of the operating system, does the calculations on your computer, and does not write the keys to disk. It contacts only the index server and the explorer named above.
+
+---
+
+## Signing in to websites
+
+Websites cannot see Nostru until you turn on **Settings**, **Connected sites**, **Sign in to websites with Nostru**. After that, Nostru gives the pages you open a `window.nostr` object, with which they can ask for your public key, a signature, or the encryption of a message. Nostru asks you for each website, account and type of action, and you can take a permission back in **Connected sites**. A website never gets your private key.
 
 ---
 
@@ -70,7 +67,7 @@ Nostru is not directed at children under 13 and does not knowingly collect any i
 
 ## Changes to this policy
 
-If this policy changes materially, the update will be noted in the release changelog at https://github.com/i2dor/nostru/releases.
+Every version of this policy can be seen in the history of this file at https://github.com/i2dor/nostru.
 
 ---
 
