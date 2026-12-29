@@ -15,7 +15,8 @@ Um cliente social Nostr construido como extensao de navegador (Chrome MV3). Perm
 | **Feed social** | Feed inicial via modelo outbox do Nostr (NDK), com respostas, reacoes, reposts e zaps |
 | **Perfis** | Ver qualquer perfil Nostr, seguir/deixar de seguir, ver contagem de seguidores |
 | **Fotos e videos** | Mostra publicacoes de fotos (NIP-68) e de video (NIP-71) no feed, nos perfis, na pesquisa e dentro das citacoes, com titulo, descricao e aviso de conteudo. Se um arquivo sumiu, tenta os outros servidores. Suas respostas sao comentarios (NIP-22) |
-| **Pesquisa** | Pesquisa de texto completo em notas, perfis, artigos, fotos e videos, em relays publicos de pesquisa, com filtros de autor e data |
+| **Pesquisa** | Pesquisa de texto completo em notas, perfis, artigos, fotos e videos, em relays publicos de pesquisa. Filtros de autor, data, respostas a alguem (**Replying to**) e sua rede, e palavras que voce quer excluir |
+| **Reads, Media, Explore** | **Reads** mostra so artigos e **Media** so fotos e videos, os dois da sua rede. **Explore** tem follow packs (NIP-51): leia o que uma lista de pessoas publica ou siga todas juntas. Tambem tem feeds: o que sua rede mais curtiu no ultimo dia, contado no seu dispositivo, e feeds feitos por servicos (NIP-90), pedidos sem o seu nome |
 | **Sua rede** | O feed Global mostra quem voce segue e as pessoas proximas delas; **Show everything** desliga o filtro. Se voce ainda nao segue ninguem, mostra contas populares |
 | **Mensagens diretas** | Mensagens privadas NIP-17: os relays nao veem quem as escreveu, e elas vao para os relays que a outra pessoa escolheu (kind 10050). As mensagens antigas NIP-04 tambem funcionam; antes de comecar uma conversa assim, o Nostru diz o que os relays veem |
 | **Carteira NWC** | Zaps Lightning com um clique via Nostr Wallet Connect; visualizacao de saldo |

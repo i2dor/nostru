@@ -14,7 +14,7 @@ const SAMPLE = 40;
 const SHOWN = 10;
 const ACTIVE_DAYS = 14;
 
-function PersonRow({ person, note, picked, onToggle }: { person: Person; note?: string; picked: boolean; onToggle: () => void }) {
+export function PersonRow({ person, note, picked, onToggle }: { person: Person; note?: string; picked: boolean; onToggle: () => void }) {
   const [noPicture, setNoPicture] = useState(false);
   return (
     <button
@@ -44,17 +44,44 @@ function PersonRow({ person, note, picked, onToggle }: { person: Person; note?: 
   );
 }
 
+// Follows several people in one go. onDone runs only when the list was published.
+export function useFollowMany(pubkey: string, isNew = false) {
+  const { ndk } = useNDK();
+  const confirm = useListActionConfirm();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  const followMany = async (targets: string[], onDone: () => void) => {
+    if (!ndk) return;
+    setBusy(true);
+    setError('');
+    let failed = false;
+    await runListAction({
+      // a new account cannot have a list yet, so there is nothing to lose
+      publish: async force => {
+        const fresh = await hasNoFollowsYet(pubkey);
+        await followAll(ndk, targets, { force: force || isNew || fresh, isNew: fresh });
+        await clearNoFollowsYet(pubkey);
+      },
+      confirm,
+      revert: () => { failed = true; },
+      onError: setError,
+    });
+    setBusy(false);
+    if (!failed) onDone();
+  };
+  return { followMany, busy, error };
+}
+
 export function FollowSuggestions({ pubkey, isNew, onDone }: { pubkey: string; isNew: boolean; onDone: () => void }) {
   const { ndk } = useNDK();
   const relayUrls = useConfiguredRelays();
   const popular = usePopular(true);
-  const confirm = useListActionConfirm();
   const [round, setRound] = useState(0);
   const [people, setPeople] = useState<Person[] | null>(null);
   const [maker, setMaker] = useState<Person>({ pubkey: MAKER, name: 'Nostru', about: '' });
   const [picked, setPicked] = useState<Map<string, Person>>(new Map());
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const { followMany, busy, error } = useFollowMany(pubkey, isNew);
   const seen = useRef(new Set<string>());
 
   useEffect(() => {
@@ -84,25 +111,7 @@ export function FollowSuggestions({ pubkey, isNew, onDone }: { pubkey: string; i
     return next;
   });
 
-  const follow = async () => {
-    if (!ndk) return;
-    setBusy(true);
-    setError('');
-    let failed = false;
-    await runListAction({
-      // a new account cannot have a list yet, so there is nothing to lose
-      publish: async force => {
-        const fresh = await hasNoFollowsYet(pubkey);
-        await followAll(ndk, Array.from(picked.keys()), { force: force || isNew || fresh, isNew: fresh });
-        await clearNoFollowsYet(pubkey);
-      },
-      confirm,
-      revert: () => { failed = true; },
-      onError: setError,
-    });
-    setBusy(false);
-    if (!failed) onDone();
-  };
+  const follow = () => followMany(Array.from(picked.keys()), onDone);
 
   const listed = people ?? [];
   const kept = Array.from(picked.values()).filter(p => p.pubkey !== MAKER && !listed.some(q => q.pubkey === p.pubkey));

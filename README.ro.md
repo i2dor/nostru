@@ -15,7 +15,8 @@ Un client social Nostr construit ca extensie de browser (Chrome MV3). Permite ci
 | **Feed social** | Feed principal via modelul outbox Nostr (NDK), cu raspunsuri, reactii, reposturi si zaps |
 | **Profiluri** | Vizualizarea oricarui profil Nostr, urmarire/anulare urmarire, numar de urmatori |
 | **Poze si video** | Arata postarile cu poze (NIP-68) si cu video (NIP-71) in feed, pe profiluri, in cautare si in citate, cu titlu, descriere si avertisment de continut. Daca un fisier lipseste, incearca celelalte servere. Raspunsurile tale la ele sunt comentarii (NIP-22) |
-| **Cautare** | Cautare full-text in note, profiluri, articole, poze si video, pe relay-uri publice de cautare, cu filtre de autor si data |
+| **Cautare** | Cautare full-text in note, profiluri, articole, poze si video, pe relay-uri publice de cautare. Filtre de autor, data, raspunsuri catre cineva (**Replying to**) si reteaua ta, plus cuvinte pe care vrei sa le excluzi |
+| **Reads, Media, Explore** | **Reads** arata numai articole, iar **Media** numai poze si video, ambele din reteaua ta. **Explore** are follow packs (NIP-51): citesti ce posteaza oamenii dintr-o lista sau ii urmaresti pe toti odata. Are si feeduri: ce i-a placut cel mai mult retelei tale in ultima zi, numarat pe dispozitivul tau, si feeduri facute de servicii (NIP-90), cerute fara numele tau |
 | **Reteaua ta** | Feed-ul Global arata oamenii pe care ii urmaresti si pe cei apropiati lor; **Show everything** opreste filtrul. Daca inca nu urmaresti pe nimeni, arata conturi populare |
 | **Mesaje directe** | Mesaje private NIP-17: relay-urile nu vad cine le-a scris, iar mesajele merg pe relay-urile alese de cealalta persoana (kind 10050). Merg si mesajele vechi NIP-04; inainte sa incepi o astfel de conversatie, Nostru iti spune ce vad relay-urile |
 | **Portofel NWC** | Zaps Lightning cu un clic via Nostr Wallet Connect; afisare sold |

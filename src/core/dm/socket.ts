@@ -89,6 +89,14 @@ interface Listener {
 // Asks one relay for the encrypted messages of `pubkey`. Good message relays give them only to their owner, so this
 // signs in when a key is there. Returns a function that ends it.
 export function listenForWraps(url: string, pubkey: string, key: Uint8Array | null, since: number | undefined, on: Listener): () => void {
+  return listen(url, { kinds: [1059], '#p': [pubkey], ...(since === undefined ? {} : { since }) }, key, {
+    ...on,
+    onEvent: event => { if (event.kind === 1059 && event.tags.some(t => t[0] === 'p' && t[1] === pubkey)) on.onEvent(event); },
+  });
+}
+
+// Whoever listens checks that the events are what was asked for
+export function listen(url: string, filter: Record<string, unknown>, key: Uint8Array | null, on: Listener): () => void {
   let ws: WebSocket;
   try {
     ws = new WebSocket(url);
@@ -103,7 +111,7 @@ export function listenForWraps(url: string, pubkey: string, key: Uint8Array | nu
     over = true;
     on.onGone?.();
   };
-  const ask = () => ws.send(JSON.stringify(['REQ', 'dm', { kinds: [1059], '#p': [pubkey], ...(since === undefined ? {} : { since }) }]));
+  const ask = () => ws.send(JSON.stringify(['REQ', 'dm', filter]));
   ws.onopen = () => { if (!over) ask(); };
   ws.onmessage = message => {
     if (over) return;
@@ -119,8 +127,7 @@ export function listenForWraps(url: string, pubkey: string, key: Uint8Array | nu
       } else if (id !== 'dm') {
         return;
       } else if (type === 'EVENT') {
-        const event = body as NostrEvent;
-        if (event.kind === 1059 && event.tags.some(t => t[0] === 'p' && t[1] === pubkey)) on.onEvent(event);
+        on.onEvent(body as NostrEvent);
       } else if (type === 'EOSE' && !signInId) {
         on.onStored?.();
       }

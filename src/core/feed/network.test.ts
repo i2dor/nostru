@@ -68,6 +68,8 @@ describe('the Global feed', () => {
     expect(globalFilters('retry', [], [])).toBe(null);
     expect(globalFilters('building', ready.entries, [])?.[0].authors).toEqual(ready.entries);
     expect(globalFilters('all', ready.entries, [])?.[0].authors).toBe(undefined);
+    expect(globalFilters('wot', ready.entries, [], [30023])?.[0]).toMatchObject({ kinds: [30023], authors: ready.entries });
+    expect(globalFilters('all', ready.entries, [], [30023])).toEqual([{ kinds: [30023], limit: 50 }]);
     const large = globalFilters('wot', Array.from({ length: 1200 }, (_, i) => hex(i)), []) ?? [];
     expect(large.map(f => f.authors?.length)).toEqual([250, 250, 250, 250, 200]);
   });

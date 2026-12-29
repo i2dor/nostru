@@ -44,6 +44,8 @@ import { ArticleView } from './screens/ArticleView';
 import { WalletProvider } from './context/WalletContext';
 import { ListActionProvider } from './context/ListActionContext';
 import { FeedView } from './feed/FeedView';
+import { PackView } from './explore/PackView';
+import { PopularView, ServiceFeedView } from './explore/FeedViews';
 import { truncateNpub, encodePubkey } from '../core/keys';
 import { getTheme, applyTheme } from '../core/store/theme';
 import { getWideLayout, setWideLayout } from '../core/store/settings';
@@ -337,6 +339,12 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
             <BookmarksScreen />
           ) : current.view === 'article' ? (
             <ArticleView event={current.event} />
+          ) : current.view === 'pack' ? (
+            <PackView key={current.pack.address} pack={current.pack} pubkey={pubkey} />
+          ) : current.view === 'service-feed' ? (
+            <ServiceFeedView key={current.service.address} service={current.service} pubkey={pubkey} />
+          ) : current.view === 'popular' ? (
+            <PopularView pubkey={pubkey} />
           ) : null}
         </div>
       )}

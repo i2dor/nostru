@@ -5,6 +5,7 @@ import { authorState } from '../../core/search/searchState';
 import { parseQuery } from '../../core/search/parseQuery';
 
 vi.mock('../feed/hooks', () => ({ useFeed: vi.fn(() => ({ events: [], eose: false })) }));
+vi.mock('../context/AccountContext', () => ({ useAccount: vi.fn(() => ({ session: { status: 'locked' } })) }));
 vi.mock('../components/NoteCard', () => ({ NoteCard: vi.fn(() => null) }));
 
 describe('buildFilter', () => {
@@ -48,6 +49,12 @@ describe('what a search asks, and where', () => {
     expect(filter['#t']).toEqual(['bitcoin']);
     expect('search' in filter).toBe(false);
     expect(filter.kinds).toEqual([30023]);
+  });
+
+  it('finds the answers that someone got, among notes', () => {
+    const filter = buildFilter('', 'notes', '', '', '', author);
+    expect(filter).toMatchObject({ kinds: [1, 1111], '#p': [author] });
+    expect('#p' in buildFilter('x', 'articles', '', '', '', author)).toBe(false);
   });
 
   it('never searches with half an author', () => {

@@ -85,20 +85,21 @@ export function globalMode(s: {
 // Posts, reposts, articles, pictures and videos. Only from people in the network: strangers' pictures are not asked for.
 export const NETWORK_KINDS: number[] = [1, 6, 16, 30023, ...MEDIA_KINDS];
 
-export function buildGlobalFilters(entries: string[]): NDKFilter[] {
-  if (entries.length === 0) return [{ kinds: [1], limit: 50 }];
+// kinds: for a feed that shows only some of them
+export function buildGlobalFilters(entries: string[], kinds?: number[]): NDKFilter[] {
+  if (entries.length === 0) return [{ kinds: kinds ?? [1], limit: 50 }];
   const authors = entries.slice(0, WOT_MAX);
   const out: NDKFilter[] = [];
   for (let i = 0; i < authors.length; i += AUTHORS_PER_FILTER) {
-    out.push({ kinds: NETWORK_KINDS, authors: authors.slice(i, i + AUTHORS_PER_FILTER), limit: 50 });
+    out.push({ kinds: kinds ?? NETWORK_KINDS, authors: authors.slice(i, i + AUTHORS_PER_FILTER), limit: 50 });
   }
   return out;
 }
 
 // null = ask nothing yet. Unfiltered posts are asked for only in 'all'.
 // popular: the accounts shown to someone who follows nobody, null while they load
-export function globalFilters(mode: GlobalMode, entries: string[], popular: string[] | null): NDKFilter[] | null {
+export function globalFilters(mode: GlobalMode, entries: string[], popular: string[] | null, kinds?: number[]): NDKFilter[] | null {
   if (mode === 'loading' || mode === 'retry') return null;
-  if (mode === 'no-follows') return popular && buildGlobalFilters(popular);
-  return buildGlobalFilters(mode === 'wot' || mode === 'building' ? entries : []);
+  if (mode === 'no-follows') return popular && buildGlobalFilters(popular, kinds);
+  return buildGlobalFilters(mode === 'wot' || mode === 'building' ? entries : [], kinds);
 }

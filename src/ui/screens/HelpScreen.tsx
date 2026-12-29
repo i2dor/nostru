@@ -81,6 +81,20 @@ function StartSection({ onNavigate }: SectionProps) {
         A key that you once typed into a browser stays as exposed as it was. For the full benefit, make a new key in the signer app.
       </P>
 
+      <H2>Feeds</H2>
+      <P>
+        <strong>Following</strong> shows the people you follow, <strong>Global</strong> also the people close to them.{' '}
+        <strong>Reads</strong> has only articles and <strong>Media</strong> only pictures and videos, from the same people.
+      </P>
+      <P>
+        <strong>Explore</strong>, <strong>Follow packs</strong> are lists of people that others made. Read what they post, or open{' '}
+        <strong>People</strong> to follow them together; tap a name to leave it out.
+      </P>
+      <P>
+        <strong>Explore</strong>, <strong>Feeds</strong> starts with what your network liked most in the last day, counted on your device.
+        The others are made by services of other people. Some are slow, and some no longer answer.
+      </P>
+
       <H2>Private messages</H2>
       <P>
         To write to someone, open their profile and press <strong>DM</strong>. Nostru sends the new kind of private message (NIP-17):

@@ -37,6 +37,8 @@ vi.mock('./screens/HelpScreen', () => ({ HelpScreen: vi.fn(() => null) }));
 vi.mock('./screens/EventRefView', () => ({ EventRefView: vi.fn(() => null) }));
 vi.mock('./screens/ArticleView', () => ({ ArticleView: vi.fn(() => null) }));
 vi.mock('./feed/FeedView', () => ({ FeedView: vi.fn(() => null) }));
+vi.mock('./explore/PackView', () => ({ PackView: vi.fn(() => null) }));
+vi.mock('./explore/FeedViews', () => ({ PopularView: vi.fn(() => null), ServiceFeedView: vi.fn(() => null) }));
 vi.mock('../core/keys', () => ({ truncateNpub: vi.fn(s => s), encodePubkey: vi.fn(s => s) }));
 vi.mock('../core/store/theme', () => ({ getTheme: vi.fn(), applyTheme: vi.fn() }));
 vi.mock('../core/store/settings', () => ({ getWideLayout: vi.fn(), setWideLayout: vi.fn() }));

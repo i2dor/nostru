@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useState, type ReactNode } from 'react';
 import type { NDKEvent } from '@nostr-dev-kit/ndk';
+import type { FeedService, Pack } from '../../core/feed/explore';
 
 type ThreadNav = { view: 'thread'; event: NDKEvent };
 type ProfileNav = { view: 'profile'; pubkey: string };
@@ -9,11 +10,15 @@ type EventRefNav = { view: 'event-ref'; eventId: string };
 type BookmarksNav = { view: 'bookmarks' };
 type FollowListNav = { view: 'follow-list'; pubkeys: string[]; title: string };
 type ArticleNav = { view: 'article'; event: NDKEvent };
-type NavState = { view: 'feed' } | ThreadNav | ProfileNav | ConversationNav | SearchNav | EventRefNav | BookmarksNav | FollowListNav | ArticleNav;
+type PackNav = { view: 'pack'; pack: Pack };
+type ServiceFeedNav = { view: 'service-feed'; service: FeedService };
+type PopularNav = { view: 'popular' };
+type Pushed = ThreadNav | ProfileNav | ConversationNav | SearchNav | EventRefNav | BookmarksNav | FollowListNav | ArticleNav | PackNav | ServiceFeedNav | PopularNav;
+type NavState = { view: 'feed' } | Pushed;
 
 interface NavContextValue {
   current: NavState;
-  push: (state: ThreadNav | ProfileNav | ConversationNav | SearchNav | EventRefNav | BookmarksNav | FollowListNav | ArticleNav) => void;
+  push: (state: Pushed) => void;
   pop: () => void;
   canPop: boolean;
 }
@@ -23,7 +28,7 @@ const NavContext = createContext<NavContextValue | null>(null);
 export function NavProvider({ children }: { children: ReactNode }) {
   const [stack, setStack] = useState<NavState[]>([{ view: 'feed' }]);
 
-  const push = useCallback((state: ThreadNav | ProfileNav | ConversationNav | SearchNav | EventRefNav | BookmarksNav | FollowListNav | ArticleNav) => {
+  const push = useCallback((state: Pushed) => {
     setStack(prev => [...prev, state]);
   }, []);
 

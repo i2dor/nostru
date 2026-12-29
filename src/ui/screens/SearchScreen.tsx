@@ -1,7 +1,8 @@
 import { useState, useCallback, useMemo } from 'react';
 import { IconSearch, IconX, IconAdjustments, IconUser, IconArticle, IconNote, IconPhoto, IconRefresh } from '@tabler/icons-react';
 import type { NDKFilter } from '@nostr-dev-kit/ndk';
-import { useCollect, useConfiguredRelays, useProfile } from '../feed/hooks';
+import { useBlocks, useCollect, useConfiguredRelays, useFollows, useMutes, useProfile, useWot } from '../feed/hooks';
+import { useAccount } from '../context/AccountContext';
 import { NoteCard } from '../components/NoteCard';
 import { ArticleCard } from '../components/ArticleCard';
 import { useNav } from '../context/NavContext';
@@ -10,6 +11,7 @@ import { parseQuery } from '../../core/search/parseQuery';
 import { MEDIA_KINDS } from '../../core/events/media';
 import { relaysForFilter } from '../../core/search/searchRelays';
 import { searchState, authorState } from '../../core/search/searchState';
+import { inScope, without, type Scope } from '../../core/search/narrow';
 
 type SearchKind = 'notes' | 'profiles' | 'articles' | 'media';
 
@@ -26,7 +28,13 @@ function dateToUnix(dateStr: string): number | undefined {
   return isNaN(ms) ? undefined : Math.floor(ms / 1000);
 }
 
-export function buildFilter(query: string, kind: SearchKind = 'notes', author = '', since = '', until = ''): NDKFilter {
+const SCOPES: { value: Scope; label: string }[] = [
+  { value: 'everyone', label: 'Everyone' },
+  { value: 'network', label: 'Your network' },
+  { value: 'follows', label: 'People you follow' },
+];
+
+export function buildFilter(query: string, kind: SearchKind = 'notes', author = '', since = '', until = '', replyingTo = ''): NDKFilter {
   const text = query.trim();
   const sinceTs = dateToUnix(since);
   const untilTs = dateToUnix(until);
@@ -37,6 +45,11 @@ export function buildFilter(query: string, kind: SearchKind = 'notes', author = 
   if (pubkey) base.authors = [pubkey];
   const [kinds, limit] = kind === 'profiles' ? [[0], 30] : kind === 'articles' ? [[30023], 20] : kind === 'media' ? [MEDIA_KINDS, 30] : [[1], 50];
   const f: NDKFilter = { ...base, kinds, limit };
+  const { pubkey: answered } = authorState(replyingTo);
+  if (answered && kind === 'notes') {
+    f.kinds = [1, 1111];
+    f['#p'] = [answered];
+  }
   if (kind !== 'profiles' && text.length > 1 && text.startsWith('#')) f['#t'] = [text.slice(1).toLowerCase()];
   else if (text) f.search = text;
   return f;
@@ -76,19 +89,35 @@ export function SearchScreen({ initialQuery = '' }: { initialQuery?: string }) {
   const [author, setAuthor] = useState('');
   const [since, setSince] = useState('');
   const [until, setUntil] = useState('');
+  const [excluded, setExcluded] = useState('');
+  const [replyingTo, setReplyingTo] = useState('');
+  const [scope, setScope] = useState<Scope>('everyone');
   const [showFilters, setShowFilters] = useState(false);
   const [retryKey, setRetryKey] = useState(0);
 
-  const hasFilters = author.trim() !== '' || since !== '' || until !== '' || kind !== 'notes';
-  const { pubkey: authorPubkey, invalid } = authorState(author);
+  const hasFilters = author.trim() !== '' || since !== '' || until !== '' || kind !== 'notes'
+    || excluded.trim() !== '' || replyingTo.trim() !== '' || scope !== 'everyone';
+  const { pubkey: authorPubkey, invalid: badAuthor } = authorState(author);
+  const { pubkey: answeredPubkey, invalid: badAnswered } = authorState(replyingTo);
+  const invalid = badAuthor || badAnswered;
 
   const filter = useMemo(
-    () => buildFilter(query, kind, author, since, until),
-    [query, kind, author, since, until],
+    () => buildFilter(query, kind, author, since, until, replyingTo),
+    [query, kind, author, since, until, replyingTo],
   );
 
-  const hasSearch = query.trim().length > 0 || !!authorPubkey;
-  const filters: NDKFilter[] | null = hasSearch && !invalid ? [filter] : null;
+  // The list of people is needed only for a search among them
+  const { session } = useAccount();
+  const me = session.status === 'unlocked' ? session.account.pubkey : '';
+  const { list: follows, uncertain, retry: retryFollows } = useFollows(scope === 'everyone' ? null : me);
+  const { entries: network } = useWot(me, follows, scope === 'network');
+  const people = scope === 'follows' ? follows : network;
+  const blocks = useBlocks();
+  const mutes = useMutes();
+
+  const hasSearch = query.trim().length > 0 || !!authorPubkey || (!!answeredPubkey && kind === 'notes');
+  const filters = hasSearch && !invalid ? inScope(filter, scope, people) : null;
+  const nobody = scope !== 'everyone' && follows?.length === 0;
 
   const configured = useConfiguredRelays();
   const relays = filters
@@ -96,13 +125,17 @@ export function SearchScreen({ initialQuery = '' }: { initialQuery?: string }) {
     : null;
 
   const update = useCollect(filters, relays as string[] | null, 5000, retryKey);
-  const state = searchState(update);
-  const enabled = filters !== null;
+  const found = searchState(update);
+  const enabled = hasSearch && !invalid;
 
   const events = useMemo(
-    () => (update?.events ?? []).slice().sort((a, b) => (b.created_at ?? 0) - (a.created_at ?? 0)),
-    [update],
+    () => without(update?.events ?? [], excluded)
+      .filter(ev => !blocks.has(ev.pubkey) && !mutes.has(ev.pubkey))
+      .sort((a, b) => (b.created_at ?? 0) - (a.created_at ?? 0)),
+    [update, excluded, blocks, mutes],
   );
+
+  const state = found === 'results' && events.length === 0 ? (update?.done ? 'empty' : 'loading') : found;
 
   const seenPubkeys = new Set<string>();
   const uniqueProfileEvents = kind === 'profiles'
@@ -136,7 +169,10 @@ export function SearchScreen({ initialQuery = '' }: { initialQuery?: string }) {
 
   const handleRetry = useCallback(() => {
     setRetryKey(k => k + 1);
-  }, []);
+    if (uncertain) retryFollows();
+  // retryFollows is new on each render and always does the same
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [uncertain]);
 
   return (
     <div className="flex flex-col h-full">
@@ -191,11 +227,51 @@ export function SearchScreen({ initialQuery = '' }: { initialQuery?: string }) {
                 value={author}
                 onChange={e => setAuthor(e.target.value)}
                 placeholder="Author pubkey or npub"
-                className={`w-full px-2 py-1.5 text-xs font-mono rounded border ${invalid ? 'border-red-400' : 'border-zinc-200 dark:border-zinc-700'} bg-transparent focus:outline-none focus:ring-1 focus:ring-accent`}
+                className={`w-full px-2 py-1.5 text-xs font-mono rounded border ${badAuthor ? 'border-red-400' : 'border-zinc-200 dark:border-zinc-700'} bg-transparent focus:outline-none focus:ring-1 focus:ring-accent`}
               />
-              {invalid && (
+              {badAuthor && (
                 <p className="text-xs text-red-500 mt-0.5">Not a valid npub or hex key</p>
               )}
+            </div>
+
+            {kind === 'notes' && (
+              <div>
+                <input
+                  type="text"
+                  value={replyingTo}
+                  onChange={e => setReplyingTo(e.target.value)}
+                  placeholder="Replying to: pubkey or npub"
+                  className={`w-full px-2 py-1.5 text-xs font-mono rounded border ${badAnswered ? 'border-red-400' : 'border-zinc-200 dark:border-zinc-700'} bg-transparent focus:outline-none focus:ring-1 focus:ring-accent`}
+                />
+                {badAnswered && (
+                  <p className="text-xs text-red-500 mt-0.5">Not a valid npub or hex key</p>
+                )}
+              </div>
+            )}
+
+            <input
+              type="text"
+              value={excluded}
+              onChange={e => setExcluded(e.target.value)}
+              placeholder="Leave out these words"
+              className="w-full px-2 py-1.5 text-xs rounded border border-zinc-200 dark:border-zinc-700 bg-transparent focus:outline-none focus:ring-1 focus:ring-accent"
+            />
+
+            <div className="flex flex-wrap items-center gap-1">
+              <span className="text-xs text-zinc-400 mr-1">Posted by</span>
+              {SCOPES.map(({ value, label }) => (
+                <button
+                  key={value}
+                  onClick={() => setScope(value)}
+                  className={`px-2 py-1 rounded text-xs transition-colors ${
+                    scope === value
+                      ? 'bg-accent text-white'
+                      : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
             </div>
 
             <div className="flex gap-2">
@@ -221,7 +297,7 @@ export function SearchScreen({ initialQuery = '' }: { initialQuery?: string }) {
 
             {hasFilters && (
               <button
-                onClick={() => { setKind('notes'); setAuthor(''); setSince(''); setUntil(''); }}
+                onClick={() => { setKind('notes'); setAuthor(''); setSince(''); setUntil(''); setExcluded(''); setReplyingTo(''); setScope('everyone'); }}
                 className="text-xs text-zinc-400 hover:text-red-500 transition-colors"
               >
                 Clear filters
@@ -239,14 +315,17 @@ export function SearchScreen({ initialQuery = '' }: { initialQuery?: string }) {
             <p className="text-xs">Try a keyword, #hashtag, or filter by author</p>
           </div>
         )}
-        {enabled && state === 'loading' && (
+        {enabled && nobody && (
+          <p className="py-12 text-center text-sm text-zinc-400">You are not following anyone yet.</p>
+        )}
+        {enabled && !nobody && !(uncertain && !filters) && state === 'loading' && (
           <div className="flex items-center justify-center h-full">
             <div className="w-5 h-5 rounded-full border-2 border-accent border-t-transparent animate-spin" />
           </div>
         )}
-        {enabled && state === 'no-answer' && (
+        {enabled && (state === 'no-answer' || (uncertain && !filters)) && (
           <div className="flex flex-col items-center justify-center h-full gap-3 text-zinc-400">
-            <p className="text-sm">Search relays did not answer</p>
+            <p className="text-sm">{uncertain && !filters ? 'Not enough relays answered to load your follow list.' : 'Search relays did not answer'}</p>
             <button
               onClick={handleRetry}
               className="flex items-center gap-1.5 px-3 py-1.5 text-xs bg-accent text-white rounded-lg hover:bg-accent/90 transition-colors"

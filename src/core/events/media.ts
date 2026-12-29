@@ -147,6 +147,15 @@ export function linkedFiles(tags: string[][]): Map<string, MediaFile> {
   return out;
 }
 
+const SHOWN_FILE = /https:\/\/\S+\.(?:jpe?g|png|gif|webp|avif|mp4|webm|mov|m4v)(?:[?#]\S*)?(?=\s|$)/i;
+
+// Whether a post is worth a place among pictures and videos: a media post, or a note with such a file in it
+export function hasMedia(post: Post): boolean {
+  const media = mediaOf(post);
+  if (media) return media.files.length > 0;
+  return post.kind === 1 && (SHOWN_FILE.test(post.content) || linkedFiles(post.tags).size > 0);
+}
+
 export function warningOf(tags: string[][]): { reason: string } | null {
   const tag = tags.find(t => t[0] === 'content-warning');
   return tag ? { reason: tag[1] ?? '' } : null;

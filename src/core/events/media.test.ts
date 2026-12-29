@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { captionOf, linkedFiles, mediaOf, shape, warningOf } from './media';
+import { captionOf, linkedFiles, mediaOf, shape, warningOf, hasMedia } from './media';
 
 const video = (tags: string[][], content = '', kind = 21) => ({ kind, content, tags });
 
@@ -90,5 +90,18 @@ describe('shape', () => {
     expect(shape({ type: 'image', urls: [], width: 1000, height: 500 }, 32)).toEqual({ width: 'min(100%, 1000px, 64rem)', aspectRatio: '1000 / 500' });
     expect(shape({ type: 'video', urls: [], width: 720, height: 1280 }, 24)).toEqual({ width: 'min(100%, 720px, 13.5rem)', aspectRatio: '720 / 1280' });
     expect(shape({ type: 'image', urls: [] }, 32)).toBeUndefined();
+  });
+});
+
+describe('hasMedia', () => {
+  const note = (content: string, tags: string[][] = []) => ({ kind: 1, content, tags });
+  it('finds pictures and videos in notes and media posts', () => {
+    expect(hasMedia(note('look https://a.test/b.JPG'))).toBe(true);
+    expect(hasMedia(note('https://a.test/b.mp4?x=1 wow'))).toBe(true);
+    expect(hasMedia(note('https://a.test/file', [['imeta', 'url https://a.test/file', 'm image/png']]))).toBe(true);
+    expect(hasMedia({ kind: 20, content: '', tags: [['imeta', 'url https://a.test/b.jpg', 'm image/jpeg']] })).toBe(true);
+    expect(hasMedia({ kind: 20, content: '', tags: [] })).toBe(false);
+    expect(hasMedia(note('https://a.test/b.jpg.html and http://a.test/b.jpg'))).toBe(false);
+    expect(hasMedia({ kind: 30023, content: 'https://a.test/b.jpg', tags: [] })).toBe(false);
   });
 });

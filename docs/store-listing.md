@@ -19,6 +19,8 @@ READ AND WRITE
 • Home feed that follows people across the relays they use
 • Threads, replies, reactions, reposts, profiles and search
 • A Global feed that shows people close to your network, so you see less spam
+• Articles, pictures and videos in tabs of their own
+• Follow packs, and a feed of what your network liked most
 • Encrypted private messages
 • Mute and block lists
 • Notifications for mentions, messages and zaps
