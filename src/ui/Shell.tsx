@@ -328,7 +328,7 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
           ) : current.view === 'follow-list' ? (
             <FollowListView pubkeys={current.pubkeys} title={current.title} />
           ) : current.view === 'conversation' ? (
-            <ConversationView peerPubkey={current.peerPubkey} />
+            <ConversationView key={current.peerPubkey} peerPubkey={current.peerPubkey} />
           ) : current.view === 'search' ? (
             <SearchScreen initialQuery={current.query} />
           ) : current.view === 'event-ref' ? (

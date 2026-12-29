@@ -15,6 +15,7 @@ import { applySites } from '../src/core/sites';
 import { lockIfIdle, watchIdle } from '../src/core/autoLock';
 import { openInTab, openWelcome } from '../src/core/openPages';
 import { runMigrationIfNeeded } from '../src/core/store/migration';
+import { countNewMessages } from '../src/core/dm/notify';
 
 interface SpRequest {
   type: 'sp:identify' | 'sp:scan' | 'sp:scan_tx' | 'sp:scan_esplora' | 'sp:sweep';
@@ -108,7 +109,7 @@ async function setLastSeen(activePubkey: string, ts: number): Promise<void> {
 }
 
 function notifTitle(kind: number): string {
-  if (kind === 4 || kind === 1059) return 'New message';
+  if (kind === 4) return 'New message';
   if (kind === 7) return 'New reaction';
   if (kind === 6 || kind === 16) return 'New repost';
   if (kind === 1111) return 'New comment';
@@ -117,7 +118,7 @@ function notifTitle(kind: number): string {
 }
 
 function notifBody(event: NostrEvent): string {
-  if (event.kind === 4 || event.kind === 1059) return 'You have a new private message';
+  if (event.kind === 4) return 'You have a new private message';
   const raw = event.content.trim();
   if (event.kind === 9735) return 'Someone zapped you';
   if (event.kind === 6 || event.kind === 16) return `From ${event.pubkey.slice(0, 8)}...`;
@@ -148,7 +149,7 @@ function fetchEventsFromRelay(
 
     ws.onopen = () => {
       ws.send(JSON.stringify(['REQ', subId, {
-        kinds: [1, 4, 6, 7, 16, 1059, 1111, 9735],
+        kinds: [1, 4, 6, 7, 16, 1111, 9735],
         '#p': [pubkey],
         since,
         limit: 20,
@@ -197,9 +198,19 @@ async function checkNotifications(): Promise<void> {
     const [relays, blocked] = await Promise.all([getSavedRelays(), getBlockedPubkeys(pubkey)]);
     const collected: NostrEvent[] = [];
 
-    await Promise.all(
-      relays.slice(0, 3).map(url => fetchEventsFromRelay(url, pubkey, since + 1, collected)),
-    );
+    const [newMessages] = await Promise.all([
+      countNewMessages(pubkey, await getActivePrivHex(), relays, blocked),
+      ...relays.slice(0, 3).map(url => fetchEventsFromRelay(url, pubkey, since + 1, collected)),
+    ]);
+
+    if (newMessages > 0) {
+      chrome.notifications.create(`dm-${Date.now()}`, {
+        type: 'basic',
+        iconUrl: ICON_URL,
+        title: newMessages === 1 ? 'New message' : 'New messages',
+        message: newMessages === 1 ? 'You have a new private message' : `You have ${newMessages} new private messages`,
+      });
+    }
 
     // Deduplicate by id; skip own events and blocked pubkeys
     const seen = new Set<string>();

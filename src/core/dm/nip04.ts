@@ -1,27 +1,27 @@
-import type NDK from '@nostr-dev-kit/ndk';
-import { NDKEvent, NDKRelaySet } from '@nostr-dev-kit/ndk';
-import { nip04, finalizeEvent, type NostrEvent } from 'nostr-tools';
+import { nip04, finalizeEvent, getPublicKey } from 'nostr-tools';
 import { hexToBytes } from '@noble/hashes/utils.js';
-import { DEFAULT_RELAYS } from '../ndk/config';
+import { deliver } from './socket';
 import type { DecryptedMessage } from './types';
 
+// The old kind of message. The text is encrypted, but every relay sees who writes to whom and when.
 export async function sendNip04(
-  ndk: NDK,
   privkeyHex: string,
   recipientPubkey: string,
   content: string,
-): Promise<void> {
+  relays: string[],
+): Promise<DecryptedMessage> {
   const privkey = hexToBytes(privkeyHex);
   const encrypted = await nip04.encrypt(privkeyHex, recipientPubkey, content);
-  const template = {
+  const event = finalizeEvent({
     kind: 4,
     content: encrypted,
     tags: [['p', recipientPubkey]],
     created_at: Math.floor(Date.now() / 1000),
-  };
-  const event = finalizeEvent(template, privkey);
-  const relaySet = NDKRelaySet.fromRelayUrls([...DEFAULT_RELAYS], ndk);
-  await new NDKEvent(ndk, event as NostrEvent).publish(relaySet);
+  }, privkey);
+  if (await deliver(relays, event, privkey) === 0) {
+    throw new Error('No relay took the message. Nothing was sent. Try again in a moment.');
+  }
+  return { id: event.id, from: getPublicKey(privkey), to: recipientPubkey, content, timestamp: event.created_at, protocol: 'nip04' };
 }
 
 export async function decryptNip04(

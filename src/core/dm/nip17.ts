@@ -1,30 +1,39 @@
-import type NDK from '@nostr-dev-kit/ndk';
-import { NDKEvent, NDKRelaySet } from '@nostr-dev-kit/ndk';
 import { nip44, nip59, getPublicKey, verifyEvent, getEventHash, type NostrEvent } from 'nostr-tools';
 import { hexToBytes } from '@noble/hashes/utils.js';
-import { DEFAULT_RELAYS } from '../ndk/config';
+import { deliver } from './socket';
 import type { DecryptedMessage } from './types';
 
+export interface SentMessage {
+  message: DecryptedMessage;
+  copyId: string;      // the event that holds the sender's own copy
+  copySaved: boolean;
+}
+
+// The recipient's copy goes only to the relays they chose for messages (kind 10050), the sender's own copy only to
+// the sender's relays. Nothing here signs in to the recipient's relays with the sender's key.
 export async function sendNip17(
-  ndk: NDK,
   privkeyHex: string,
   recipientPubkey: string,
   content: string,
-): Promise<void> {
+  theirRelays: string[],
+  myRelays: string[],
+): Promise<SentMessage> {
   const privkey = hexToBytes(privkeyHex);
   const myPubkey = getPublicKey(privkey);
-  const template = { kind: 14, content, tags: [['p', recipientPubkey]] };
+  const now = Math.floor(Date.now() / 1000);
+  const rumor = nip59.createRumor({ kind: 14, content, tags: [['p', recipientPubkey]], created_at: now }, privkey);
+  const wrapFor = (pubkey: string) => nip59.createWrap(nip59.createSeal(rumor, privkey, pubkey), pubkey) as NostrEvent;
 
-  const wrapForRecipient = nip59.wrapEvent(template, privkey, recipientPubkey);
-  const wrapForSelf = nip59.wrapEvent(template, privkey, myPubkey);
-
-  // Bypass outbox model: gift wraps use ephemeral keys with no NIP-65, so
-  // NDK would route to zero relays without an explicit set.
-  const relaySet = NDKRelaySet.fromRelayUrls([...DEFAULT_RELAYS], ndk);
-  await Promise.all([
-    new NDKEvent(ndk, wrapForRecipient as NostrEvent).publish(relaySet),
-    new NDKEvent(ndk, wrapForSelf as NostrEvent).publish(relaySet),
-  ]);
+  if (await deliver(theirRelays, wrapFor(recipientPubkey)) === 0) {
+    throw new Error('None of their message relays took it. Nothing was sent. Try again in a moment.');
+  }
+  const copy = wrapFor(myPubkey);
+  const copySaved = await deliver(myRelays, copy, privkey) > 0;
+  return {
+    message: { id: rumor.id, from: myPubkey, to: recipientPubkey, content, timestamp: now, protocol: 'nip17' },
+    copyId: copy.id,
+    copySaved,
+  };
 }
 
 export function decryptNip17GiftWrap(
@@ -59,17 +68,19 @@ export function decryptNip17GiftWrap(
     if (rumor.id && getEventHash(rumor) !== rumor.id) return null;
     const rumorId = rumor.id || getEventHash(rumor); // '' is treated as missing
 
-    // Step 7: Only accept kind 14 DM rumors
-    if (rumor.kind !== 14) return null;
+    // Step 7: Only accept messages (kind 14) and files (kind 15)
+    if (rumor.kind !== 14 && rumor.kind !== 15) return null;
 
-    const to = rumor.tags.find(t => t[0] === 'p')?.[1] ?? myPubkey;
+    const others = new Set(rumor.tags.filter(t => t[0] === 'p' && t[1] && t[1] !== rumor.pubkey).map(t => t[1]));
+    const to = [...others][0] ?? myPubkey;
     return {
       id: rumorId,
       from: rumor.pubkey,
       to,
-      content: rumor.content,
+      content: rumor.kind === 15 ? 'Sent a file. Nostru cannot open files in messages yet.' : rumor.content,
       timestamp: rumor.created_at,
       protocol: 'nip17',
+      ...(others.size > 1 ? { toGroup: true } : {}),
     };
   } catch {
     return null;

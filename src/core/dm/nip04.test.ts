@@ -1,28 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { generateSecretKey, getPublicKey, nip04 } from 'nostr-tools';
+import { generateSecretKey, getPublicKey, nip04, type NostrEvent } from 'nostr-tools';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { sendNip04, decryptNip04 } from './nip04';
 
-// mocks for sendNip04
-
-const mockPublish = vi.fn().mockResolvedValue(undefined);
-
-vi.mock('@nostr-dev-kit/ndk', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@nostr-dev-kit/ndk')>();
-  return {
-    ...actual,
-    NDKEvent: vi.fn().mockImplementation((_ndk: unknown, raw: unknown) => ({
-      ...(raw as object),
-      publish: mockPublish,
-    })),
-    NDKRelaySet: { fromRelayUrls: vi.fn().mockReturnValue({}) },
-  };
-});
-
-vi.mock('@noble/hashes/utils.js', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@noble/hashes/utils.js')>();
-  return actual; // use real hexToBytes - needed for real nip04 crypto
-});
+const { deliver } = vi.hoisted(() => ({ deliver: vi.fn() }));
+vi.mock('./socket', () => ({ deliver }));
 
 const senderPrivkey = generateSecretKey();
 const senderPrivkeyHex = bytesToHex(senderPrivkey);
@@ -32,30 +14,24 @@ const recipientPrivkey = generateSecretKey();
 const recipientPrivkeyHex = bytesToHex(recipientPrivkey);
 const recipientPubkey = getPublicKey(recipientPrivkey);
 
-const fakeNdk = {} as Parameters<typeof sendNip04>[0];
-
 // -------------------- sendNip04 --------------------
 
 describe('sendNip04', () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => { deliver.mockReset().mockResolvedValue(1); });
 
-  it('publishes exactly one event', async () => {
-    await sendNip04(fakeNdk, senderPrivkeyHex, recipientPubkey, 'hi');
-    expect(mockPublish).toHaveBeenCalledTimes(1);
+  it('gives one kind-4 event for the recipient to the relays it was told', async () => {
+    const message = await sendNip04(senderPrivkeyHex, recipientPubkey, 'hi', ['wss://a.test', 'wss://b.test']);
+    expect(deliver).toHaveBeenCalledTimes(1);
+    const [relays, event] = deliver.mock.calls[0] as unknown as [string[], NostrEvent];
+    expect(relays).toEqual(['wss://a.test', 'wss://b.test']);
+    expect(event.kind).toBe(4);
+    expect(event.tags).toEqual([['p', recipientPubkey]]);
+    expect(await decryptNip04(event, recipientPubkey, recipientPrivkeyHex)).toEqual(message);
   });
 
-  it('publishes a kind-4 event', async () => {
-    await sendNip04(fakeNdk, senderPrivkeyHex, recipientPubkey, 'hi');
-    const { NDKEvent } = await import('@nostr-dev-kit/ndk');
-    const [, ev] = vi.mocked(NDKEvent).mock.calls.at(-1) as unknown as [unknown, { kind: number }];
-    expect(ev.kind).toBe(4);
-  });
-
-  it('includes p-tag for recipient', async () => {
-    await sendNip04(fakeNdk, senderPrivkeyHex, recipientPubkey, 'hi');
-    const { NDKEvent } = await import('@nostr-dev-kit/ndk');
-    const [, ev] = vi.mocked(NDKEvent).mock.calls.at(-1) as unknown as [unknown, { tags: string[][] }];
-    expect(ev.tags.find((t: string[]) => t[0] === 'p')?.[1]).toBe(recipientPubkey);
+  it('fails when no relay took it', async () => {
+    deliver.mockResolvedValue(0);
+    await expect(sendNip04(senderPrivkeyHex, recipientPubkey, 'hi', ['wss://a.test'])).rejects.toThrow('Nothing was sent');
   });
 });
 

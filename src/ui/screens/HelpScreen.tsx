@@ -81,6 +81,22 @@ function StartSection({ onNavigate }: SectionProps) {
         A key that you once typed into a browser stays as exposed as it was. For the full benefit, make a new key in the signer app.
       </P>
 
+      <H2>Private messages</H2>
+      <P>
+        To write to someone, open their profile and press <strong>DM</strong>. Nostru sends the new kind of private message (NIP-17):
+        relays see that this person gets a message, but not who wrote it. It goes to the relays that the person chose for messages.
+        Like every server, a relay still sees your internet address.
+      </P>
+      <P>
+        To receive such messages, you need a public list of relays too. In <strong>Messages</strong>, choose up to three and press{' '}
+        <strong>Publish the list</strong>. If you already made one in another app, Nostru uses it.
+      </P>
+      <P>
+        Some apps know only the old kind (NIP-04), where relays see who writes to whom, and when. Nostru tells you before you start
+        such a conversation. When someone writes to you in the old way, your answer goes in the old way, so that they can read it.
+        If they can get the new kind, press <strong>Switch to NIP-17</strong>.
+      </P>
+
       <H2>Side panel or tab</H2>
       <P>
         The Nostru icon opens the side panel. To open a tab instead, go to <strong>Settings</strong>,{' '}

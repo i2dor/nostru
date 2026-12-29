@@ -35,7 +35,7 @@ Every service that Nostru contacts sees your IP address. Beyond that:
 
 | Service | What it learns | When |
 |---------|----------------|------|
-| **Nostr relays** that you chose, and relays named by the people you read | Your public key, what you publish, and what you ask for. Private messages are encrypted, but relays see that a message was sent | While Nostru is open. In the background, every few minutes, to look for notifications |
+| **Nostr relays** that you chose, and relays named by the people you read or write to | Your public key, what you publish, and what you ask for. Private messages are encrypted. With the new kind (NIP-17), relays see that someone got a message, but not who wrote it. With the old kind (NIP-04), they see who writes to whom, and when | While Nostru is open. In the background, every few minutes, to look for notifications |
 | **Search relays** (search.nos.today, relay.ditto.pub) | The words you search for | When you search |
 | **nostru.net**, the name service of Nostru | The name you type; if you claim or release it, also your public key, with a signature that proves the key is yours. The name and the public key are then public | Only when you use **Claim a free name@nostru.net** on your profile |
 | **Servers of pictures and videos** in posts and profiles | Which file was opened | When a post or profile with such a file is on the screen |

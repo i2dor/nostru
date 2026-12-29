@@ -17,7 +17,7 @@ Um cliente social Nostr construido como extensao de navegador (Chrome MV3). Perm
 | **Fotos e videos** | Mostra publicacoes de fotos (NIP-68) e de video (NIP-71) no feed, nos perfis, na pesquisa e dentro das citacoes, com titulo, descricao e aviso de conteudo. Se um arquivo sumiu, tenta os outros servidores. Suas respostas sao comentarios (NIP-22) |
 | **Pesquisa** | Pesquisa de texto completo em notas, perfis, artigos, fotos e videos, em relays publicos de pesquisa, com filtros de autor e data |
 | **Sua rede** | O feed Global mostra quem voce segue e as pessoas proximas delas; **Show everything** desliga o filtro. Se voce ainda nao segue ninguem, mostra contas populares |
-| **Mensagens diretas** | Mensagens cifradas NIP-04 e NIP-44 (kind 4 / 1059) |
+| **Mensagens diretas** | Mensagens privadas NIP-17: os relays nao veem quem as escreveu, e elas vao para os relays que a outra pessoa escolheu (kind 10050). As mensagens antigas NIP-04 tambem funcionam; antes de comecar uma conversa assim, o Nostru diz o que os relays veem |
 | **Carteira NWC** | Zaps Lightning com um clique via Nostr Wallet Connect; visualizacao de saldo |
 | **Listas de bloqueio/silencio** | Lista de silencio NIP-51 (kind 10000), publicada em relays; lista de bloqueio local |
 | **Chave no celular** | Opcional: a chave secreta fica em um app de assinatura como o Amber (NIP-46, escaneie um codigo) e nunca entra no navegador; cada assinatura e aprovada la. Mensagens privadas e Silent Payments ainda nao funcionam com uma conta assim. Para uma conta que ja esta no Nostru: **Settings**, **Account security**, **Move this key to your phone** |

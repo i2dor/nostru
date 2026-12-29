@@ -43,7 +43,7 @@ Load `dist/chrome-mv3/` as an unpacked extension.
 | **Pictures and videos** | Shows picture posts (NIP-68) and video posts (NIP-71) in the feed, on profiles, in search and inside quotes, with their title, description and content warning. Tries the other servers when a file is gone. Your replies to them are comments (NIP-22) |
 | **Search** | Full-text search across notes, profiles, long-form articles, pictures, and videos on public search relays, with author + date filters |
 | **Your network** | The Global feed shows the people you follow and the people close to them; **Show everything** turns the filter off. If you follow nobody yet, it shows popular accounts |
-| **Direct messages** | NIP-04 and NIP-44 encrypted messages (kind 4 / 1059) |
+| **Direct messages** | NIP-17 private messages: relays do not see who wrote them, and they go to the relays that the other person chose (kind 10050). Old NIP-04 messages work too; before you start such a conversation, Nostru tells you what relays see |
 | **NWC wallet** | One-click Lightning zaps via Nostr Wallet Connect; balance display |
 | **Block/mute lists** | NIP-51 mute list (kind 10000), published to relays; local block list |
 | **Key on your phone** | Optional: the secret key stays in a signer app such as Amber (NIP-46, scan a code) and never enters the browser; you approve each signature there. Private messages and Silent Payments do not work with such an account yet. For an account already in Nostru: **Settings**, **Account security**, **Move this key to your phone** |

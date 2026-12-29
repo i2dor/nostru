@@ -1,10 +1,12 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { IconSend } from '@tabler/icons-react';
-import { useConversations, useSendDM } from '../messages/hooks';
+import { useConversations, usePeerRelays, useSendDM } from '../messages/hooks';
+import { MessageRelaysBox } from '../messages/MessageRelaysBox';
+import { choosePath } from '../../core/dm/relays';
 import { useAccount } from '../context/AccountContext';
 import { useProfile } from '../feed/hooks';
 import { encodePubkey, truncateNpub } from '../../core/keys';
-import type { DecryptedMessage } from '../../core/dm/types';
+import type { DecryptedMessage, DmProtocol } from '../../core/dm/types';
 
 function formatTime(ts: number): string {
   return new Date(ts * 1000).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
@@ -22,7 +24,7 @@ function MessageBubble({ msg, isMine }: { msg: DecryptedMessage; isMine: boolean
       >
         <p className="break-words">{msg.content}</p>
         <p className={`text-[10px] mt-1 ${isMine ? 'text-white/60' : 'text-zinc-400'}`}>
-          {formatTime(msg.timestamp)}
+          {formatTime(msg.timestamp)}{msg.protocol === 'nip04' && ' · NIP-04'}{msg.toGroup && ' · sent to a group'}
         </p>
       </div>
     </div>
@@ -42,9 +44,10 @@ export function ConversationView({ peerPubkey }: { peerPubkey: string }) {
   const myPubkey = session.status === 'unlocked' ? session.account.pubkey : '';
   const conversation = conversations.find(c => c.peerPubkey === peerPubkey);
   const messages = conversation?.messages ?? [];
-  // Default to NIP-04 for universal compatibility; upgrade to NIP-17 only if the peer
-  // has already demonstrated they support it by sending us a gift wrap.
-  const peerProtocol = [...messages].reverse().find(m => m.from === peerPubkey)?.protocol ?? 'nip04';
+  const { peer, retry } = usePeerRelays(peerPubkey);
+  const [chosen, setChosen] = useState<DmProtocol | null>(null);
+  const [notice, setNotice] = useState('');
+  const path = peer && (chosen ?? choosePath(messages, peerPubkey, peer.list)); // null while Nostru looks
   const display = profile?.displayName ?? profile?.name ?? truncateNpub(encodePubkey(peerPubkey));
 
   useEffect(() => {
@@ -53,18 +56,20 @@ export function ConversationView({ peerPubkey }: { peerPubkey: string }) {
 
   const handleSend = useCallback(async () => {
     const trimmed = text.trim();
-    if (!trimmed || sending) return;
+    if (!trimmed || sending || !peer || !path || path === 'ask') return;
     setSending(true);
     setError('');
+    setNotice('');
     try {
-      await sendDM(peerPubkey, trimmed, peerProtocol);
+      const copySaved = await sendDM(peerPubkey, trimmed, path, peer);
       setText('');
+      if (!copySaved) setNotice('Sent. None of your relays kept your own copy, so it disappears here when you close Nostru.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Send failed');
     } finally {
       setSending(false);
     }
-  }, [text, sending, sendDM, peerPubkey, peerProtocol]);
+  }, [text, sending, sendDM, peerPubkey, path, peer]);
 
   const handleKeyDown = useCallback((e: React.KeyboardEvent) => {
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void handleSend(); }
@@ -75,7 +80,17 @@ export function ConversationView({ peerPubkey }: { peerPubkey: string }) {
       <div className="px-4 py-2 border-b border-zinc-100 dark:border-zinc-800 shrink-0">
         <p className="text-sm font-medium truncate">{display}</p>
         <p className="text-xs text-zinc-400 font-mono truncate">{encodePubkey(peerPubkey).slice(0, 20)}...</p>
+        <p className="text-xs text-zinc-400 mt-0.5">
+          {!path && 'Looking for the relays where they receive messages...'}
+          {path === 'nip17' && 'New private messages (NIP-17): relays do not see who wrote them.'}
+          {path === 'nip04' && 'Old messages (NIP-04): the text is encrypted, but relays see who writes to whom, and when.'}
+          {path === 'nip04' && Array.isArray(peer?.list) && (
+            <>{' '}<button type="button" onClick={() => setChosen('nip17')} className="text-accent hover:underline">Switch to NIP-17</button></>
+          )}
+        </p>
       </div>
+
+      {path === 'nip17' && <MessageRelaysBox onlyWhenMissing />}
 
       <div className="flex-1 overflow-y-auto px-3 py-3 space-y-2">
         {messages.length === 0 ? (
@@ -89,7 +104,22 @@ export function ConversationView({ peerPubkey }: { peerPubkey: string }) {
       </div>
 
       <div className="shrink-0 px-3 pb-3 pt-2 border-t border-zinc-100 dark:border-zinc-800">
-        {error && <p className="text-xs text-red-500 mb-1">{error}</p>}
+        {error && <p role="alert" className="text-xs text-red-500 mb-1">{error}</p>}
+        {notice && <p className="text-xs text-amber-600 dark:text-amber-400 mb-1">{notice}</p>}
+        {path === 'ask' && peer && (
+          <div className="mb-2 p-2.5 rounded-lg border border-amber-300 dark:border-amber-800 text-xs text-zinc-600 dark:text-zinc-300">
+            <p className="leading-relaxed">
+              {peer.list === 'uncertain'
+                ? 'Too few relays answered, so Nostru does not know whether this person can get the new private messages (NIP-17).'
+                : 'The app of this person does not take the new private messages (NIP-17) yet.'}{' '}
+              You can send the old kind (NIP-04): the text stays encrypted, but relays see that you write to each other, and when.
+            </p>
+            <div className="flex gap-3 mt-1.5">
+              <button type="button" onClick={retry} className="text-accent hover:underline">Look again</button>
+              <button type="button" onClick={() => setChosen('nip04')} className="text-accent hover:underline">Use the old kind</button>
+            </div>
+          </div>
+        )}
         <div className="flex items-end gap-2">
           <textarea
             value={text}
@@ -101,7 +131,7 @@ export function ConversationView({ peerPubkey }: { peerPubkey: string }) {
           />
           <button
             onClick={() => void handleSend()}
-            disabled={!text.trim() || sending}
+            disabled={!text.trim() || sending || !path || path === 'ask'}
             aria-label="Send"
             className="w-9 h-9 rounded-full bg-accent text-white flex items-center justify-center shrink-0 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-accent/90 transition-colors"
           >

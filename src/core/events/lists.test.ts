@@ -11,7 +11,7 @@ vi.mock('./fetch', () => ({
 }));
 
 import { fetchLatestEvent } from './fetch';
-import { publishRelayList, resetRelayList, publishMuteList, ListNotFoundError, UncertainRelaysError } from './lists';
+import { publishRelayList, resetRelayList, publishMuteList, publishMessageRelays, ListNotFoundError, UncertainRelaysError } from './lists';
 
 function makeNdk(fetchResult: FetchResult): NDK {
   const mockRelay = { status: NDKRelayStatus.CONNECTED };
@@ -154,5 +154,26 @@ describe('publishMuteList (diff-based, B1)', () => {
     const ev = vi.mocked(NDKEvent).mock.results[0].value as { tags: string[][] };
     expect(ev.tags).toContainEqual(['p', 'keep-pubkey']);
     expect(ev.tags.some(t => t[1] === 'remove-pubkey')).toBe(false);
+  });
+});
+
+describe('publishMessageRelays (NIP-17, kind 10050)', () => {
+  beforeEach(() => {
+    vi.mocked(NDKEvent).mockClear();
+    vi.mocked(fetchLatestEvent).mockClear();
+  });
+
+  it('starts a list, or replaces the relays and keeps the rest of an existing one', async () => {
+    await publishMessageRelays(makeNdk({ status: 'not_found', responded: 3, total: 4 }), ['wss://a.test']);
+    await publishMessageRelays(makeNdk(foundResult([['relay', 'wss://old.test'], ['alt', 'x']], 'c', 9_000_000_000)), ['wss://b.test']);
+    const [first, second] = vi.mocked(NDKEvent).mock.results.map(r => r.value as { kind: number; tags: string[][]; content: string; created_at: number });
+    expect(first).toMatchObject({ kind: 10050, tags: [['relay', 'wss://a.test']] });
+    expect(second).toMatchObject({ tags: [['relay', 'wss://b.test'], ['alt', 'x']], content: 'c', created_at: 9_000_000_001 });
+  });
+
+  it('publishes nothing when too few relays answered', async () => {
+    const ndk = makeNdk({ status: 'uncertain', responded: 1, total: 6 });
+    await expect(publishMessageRelays(ndk, ['wss://a.test'])).rejects.toBeInstanceOf(UncertainRelaysError);
+    expect(NDKEvent).not.toHaveBeenCalled();
   });
 });

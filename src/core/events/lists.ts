@@ -219,3 +219,22 @@ export async function resetRelayList(ndk: NDK, relays: RelayConfig[]): Promise<v
     recordPublished(pubkey, 10002, ev);
   });
 }
+
+// Relays for private messages (NIP-17, kind 10050). Replaces the relays and keeps anything else that is on the list.
+export async function publishMessageRelays(ndk: NDK, relays: string[]): Promise<void> {
+  return serial(10050, async () => {
+    const pubkey = await myPubkey(ndk);
+    const result = await fetchLatestEvent(ndk, { kinds: [10050], authors: [pubkey] });
+    if (result.status === 'uncertain') throw new UncertainRelaysError(result.responded, result.total);
+    const existing = result.status === 'found' ? result.event : null;
+    const ev = new NDKEvent(ndk, {
+      kind: 10050,
+      content: existing?.content ?? '',
+      tags: [...relays.map(url => ['relay', url]), ...(existing?.tags ?? []).filter(t => t[0] !== 'relay')],
+      created_at: nextTs(existing?.created_at),
+    });
+    await ev.sign();
+    await ev.publish();
+    recordPublished(pubkey, 10050, ev);
+  });
+}

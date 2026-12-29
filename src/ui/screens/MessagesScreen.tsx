@@ -1,5 +1,6 @@
 import { IconMail } from '@tabler/icons-react';
 import { useConversations } from '../messages/hooks';
+import { MessageRelaysBox } from '../messages/MessageRelaysBox';
 import { useRemoteSession } from '../context/AccountContext';
 import { useNav } from '../context/NavContext';
 import { useProfile, useBlocks } from '../feed/hooks';
@@ -58,16 +59,20 @@ export function MessagesScreen() {
 
   if (conversations.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center h-full gap-2 text-zinc-400">
-        <IconMail size={32} strokeWidth={1.5} />
-        <p className="text-sm">No messages yet</p>
-        <p className="text-xs">Private DMs will appear here</p>
+      <div className="flex flex-col h-full overflow-y-auto">
+        <MessageRelaysBox />
+        <div className="flex flex-1 flex-col items-center justify-center gap-2 px-8 py-6 text-center text-zinc-400">
+          <IconMail size={32} strokeWidth={1.5} />
+          <p className="text-sm">No messages yet</p>
+          <p className="text-xs">To write to someone, open their profile and press DM</p>
+        </div>
       </div>
     );
   }
 
   return (
     <div className="flex flex-col h-full overflow-y-auto">
+      <MessageRelaysBox />
       {conversations.map(conv => (
         <ConversationRow
           key={conv.peerPubkey}

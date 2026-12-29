@@ -3,26 +3,8 @@ import { generateSecretKey, getPublicKey, getEventHash, nip44, nip59, finalizeEv
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { sendNip17, decryptNip17GiftWrap } from './nip17';
 
-// mocks for sendNip17
-
-const mockPublish = vi.fn().mockResolvedValue(undefined);
-
-vi.mock('@nostr-dev-kit/ndk', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@nostr-dev-kit/ndk')>();
-  return {
-    ...actual,
-    NDKEvent: vi.fn().mockImplementation((_ndk: unknown, raw: unknown) => ({
-      ...(raw as object),
-      publish: mockPublish,
-    })),
-    NDKRelaySet: { fromRelayUrls: vi.fn().mockReturnValue({}) },
-  };
-});
-
-vi.mock('@noble/hashes/utils.js', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@noble/hashes/utils.js')>();
-  return actual; // use real hexToBytes - needed for real nip59 crypto
-});
+const { deliver } = vi.hoisted(() => ({ deliver: vi.fn() }));
+vi.mock('./socket', () => ({ deliver }));
 
 // --- real keypairs for round-trip tests ---
 
@@ -33,23 +15,56 @@ const senderPubkey = getPublicKey(senderPrivkey);
 const recipientPrivkey = generateSecretKey();
 const recipientPubkey = getPublicKey(recipientPrivkey);
 
-const fakeNdk = {} as Parameters<typeof sendNip17>[0];
+const theirs = ['wss://theirs.test'];
+const mine = ['wss://mine.test'];
 
 // -------------------- sendNip17 --------------------
 
 describe('sendNip17', () => {
-  beforeEach(() => vi.clearAllMocks());
+  type Delivery = [string[], NostrEvent, Uint8Array | undefined];
+  const deliveries = () => deliver.mock.calls as unknown as Delivery[];
+  beforeEach(() => { deliver.mockReset().mockResolvedValue(1); });
 
-  it('publishes exactly two gift wraps', async () => {
-    await sendNip17(fakeNdk, senderPrivkeyHex, recipientPubkey, 'hello');
-    expect(mockPublish).toHaveBeenCalledTimes(2);
+  it('sends one wrap to the relays of the recipient and one to our own, and both open to the same message', async () => {
+    const sent = await sendNip17(senderPrivkeyHex, recipientPubkey, 'hello', theirs, mine);
+    expect(deliveries().map(d => d[0])).toEqual([theirs, mine]);
+    const [forThem, forMe] = deliveries().map(d => d[1]);
+    expect([forThem.kind, forMe.kind]).toEqual([1059, 1059]);
+    expect(forThem.tags).toEqual([['p', recipientPubkey]]);
+    expect(forMe.tags).toEqual([['p', senderPubkey]]);
+    const read = decryptNip17GiftWrap(forThem, bytesToHex(recipientPrivkey), recipientPubkey);
+    expect(read).toEqual(sent.message);
+    expect(decryptNip17GiftWrap(forMe, senderPrivkeyHex, senderPubkey)).toEqual(sent.message);
+    expect(sent).toMatchObject({ copyId: forMe.id, copySaved: true });
   });
 
-  it('creates kind-1059 events', async () => {
-    await sendNip17(fakeNdk, senderPrivkeyHex, recipientPubkey, 'hello');
-    const { NDKEvent } = await import('@nostr-dev-kit/ndk');
-    const calls = vi.mocked(NDKEvent).mock.calls as unknown as [unknown, { kind: number }][];
-    expect(calls.every(([, ev]) => ev.kind === 1059)).toBe(true);
+  it('never shows the key of the sender to the relays of the recipient', async () => {
+    await sendNip17(senderPrivkeyHex, recipientPubkey, 'hello', theirs, mine);
+    const [toThem, toMe] = deliveries();
+    expect(toThem[2]).toBeUndefined();
+    expect(toThem[1].pubkey).not.toBe(senderPubkey);
+    expect(JSON.stringify(toThem[1])).not.toContain(senderPubkey);
+    expect(toMe[2]).toEqual(senderPrivkey);
+  });
+
+  it('hides when it was sent', async () => {
+    await sendNip17(senderPrivkeyHex, recipientPubkey, 'hello', theirs, mine);
+    const now = Math.floor(Date.now() / 1000);
+    for (const [, wrap] of deliveries()) {
+      expect(wrap.created_at).toBeLessThanOrEqual(now + 1);
+      expect(wrap.created_at).toBeGreaterThan(now - 2 * 24 * 3600 - 5);
+    }
+  });
+
+  it('fails, without a copy, when no relay of the recipient took it', async () => {
+    deliver.mockResolvedValue(0);
+    await expect(sendNip17(senderPrivkeyHex, recipientPubkey, 'hello', theirs, mine)).rejects.toThrow('Nothing was sent');
+    expect(deliver).toHaveBeenCalledTimes(1);
+  });
+
+  it('says so when only the own copy was not saved', async () => {
+    deliver.mockResolvedValueOnce(1).mockResolvedValueOnce(0);
+    expect((await sendNip17(senderPrivkeyHex, recipientPubkey, 'hello', theirs, mine)).copySaved).toBe(false);
   });
 });
 
@@ -96,6 +111,15 @@ describe('decryptNip17GiftWrap', () => {
 
     const msg = decryptNip17GiftWrap(wrap, bytesToHex(recipientPrivkey), recipientPubkey);
     expect(msg).toBeNull();
+  });
+
+  it('says that a file came, and marks a message that went to a group', () => {
+    const open = (kind: number, tags: string[][], content: string) => decryptNip17GiftWrap(
+      nip59.wrapEvent({ kind, content, tags }, senderPrivkey, recipientPubkey) as NostrEvent, bytesToHex(recipientPrivkey), recipientPubkey);
+    expect(open(15, [['p', recipientPubkey]], 'https://files.test/x')!.content).toContain('Sent a file');
+    expect(open(14, [['p', recipientPubkey]], 'one')!.toGroup).toBeUndefined();
+    expect(open(14, [['p', senderPubkey], ['p', recipientPubkey]], 'one')).toMatchObject({ to: recipientPubkey });
+    expect(open(14, [['p', recipientPubkey], ['p', 'c'.repeat(64)]], 'all')!.toGroup).toBe(true);
   });
 
   it('returns null when decryption fails (wrong key)', () => {
