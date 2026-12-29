@@ -225,6 +225,8 @@ cd nostru/tools/nostru-sp
 python3 install.py --extension-id=<YOUR_EXTENSION_ID>
 ```
 
+If you installed the helper with Nostru 0.1.0 or older, get the new code (`git pull`) and run the last command again: older versions could not search with the default server, and the network refused their sweep transactions.
+
 Find your extension ID at `chrome://extensions` (enable Developer mode). The Wallet screen also shows it, with the whole command, once Silent Payments are on.
 
 To verify the install:
@@ -291,10 +293,10 @@ The safest way to verify the full flow (receive, scan, sweep) without risking re
 ### What you need
 
 - Nostru installed and the native host set up (see Step 1 above)
-- A BIP-352-compatible sender wallet (Cake Wallet on mobile, or silentpayments.xyz/send for a web-based test)
+- A BIP-352-compatible sender wallet (for example Cake Wallet or Wasabi Wallet)
 - A small amount of mainnet Bitcoin to send (1000-5000 sat is enough; stay above the dust limit)
 
-Testnet is not recommended - the index at silentpayments.xyz covers mainnet only. If you run your own index you can use signet.
+Testnet is not recommended - the default index covers mainnet only.
 
 ### Step-by-step
 
@@ -322,7 +324,7 @@ In the Wallet screen, set **Birthday height** to the block height from step 1 an
 
 **6. Sweep**
 
-Enter any destination address (your main wallet, a fresh address, a faucet return address) and a fee rate, then click **Build sweep transaction**. Copy or broadcast the raw transaction.
+Enter an address of your own wallet that starts with `bc1` and a fee rate, then click **Build sweep transaction**. Copy or broadcast the raw transaction.
 
 ### What a successful test proves
 
@@ -337,7 +339,7 @@ Enter any destination address (your main wallet, a fresh address, a faucet retur
 
 - Keep the burner payment key until the money has been moved. Do not reuse the account.
 - If scan finds nothing, check that the birthday height is at or before the confirmation block and the tip height after it, and that the native host is running (`python3 install.py --verify`). If the SP index is unavailable, use **Check tx** or **Scan via Esplora**.
-- The index server sees your IP and scan range but not your private key or which UTXO is yours.
+- The index server sees your IP, the scan range and in which blocks a payment may be, but not your private key or which UTXO is yours.
 
 ---
 
@@ -352,9 +354,9 @@ Two methods find incoming Silent Payments in a range of blocks, and **Check tx**
 
 ### SP index
 
-The default is `https://silentpayments.xyz/api`. The server returns pre-computed `input_hash × A_sum` tweak data per block; the local host does the ECDH.
+The default is `https://silentpayments.dev/blindbit/mainnet`. Any server with the BlindBit oracle v1 API works, for example `https://bitview.space/blindbit/mainnet` or [your own](https://github.com/setavenger/blindbit-oracle). For each block the server returns the pre-computed `input_hash × A_sum` tweaks and a filter of the new outputs (BIP-158); the local host does the ECDH and asks for the outputs of a block only when the filter says that a payment may be there. Payments under 600 sats are left out. So is money that was already moved, unless you tick **Also show payments that you already moved**. The search then takes longer, and a block that may hold a payment is read whole from the block explorer (`https://mempool.space` by default).
 
-**Privacy:** the index server sees your IP and scan range (birthday to tip), but not your scan key or which UTXOs are yours.
+**Privacy:** the index server sees your IP, the scan range (birthday to tip) and the blocks whose outputs you ask for, which hints that a payment to you is in them. It does not see your scan key or which output is yours.
 
 ### Esplora
 
@@ -422,7 +424,7 @@ These are the practical risks and what to do about each:
 | **Address on your profile** | It stands next to your name, picture and NIP-05 domain. | Press **Put on my profile** only if you want that. Otherwise send the address directly to the people who pay you. |
 | **Older address from your npub** | Anyone can still compute it, so money sent there is tied to your npub. | Give people only the new address. |
 | **Relay IP exposure** | Every relay logs your IP alongside your npub. Multiple operators can correlate you across sessions. | Route relay traffic through Tor or a VPN before connecting. |
-| **SP index server** | The index server (default: silentpayments.xyz) sees your IP and your scan range (birthday block to tip). It does not see your private key or which UTXOs are yours. | Self-host an index, or route requests through Tor. Set a custom server URL in the Wallet screen. |
+| **SP index server** | The index server (default: silentpayments.dev) sees your IP, your scan range (birthday block to tip) and in which blocks a payment to you may be. It does not see your private key or which UTXOs are yours. | Self-host an index, or route requests through Tor. Set a custom server URL in the Wallet screen. |
 | **Transaction broadcast and lookups** | **Broadcast**, **Check tx** and **Find it for me** ask mempool.space, which sees your IP and the transaction or block that you ask about. | Use your own Bitcoin node, or copy the raw TX and submit it through Tor via a separate tool. |
 | **Search** | The search relays see your IP and the words you search for. | Use Tor or a VPN, or do not search for private things. |
 | **NWC URI** | Your `nostrwalletconnect://` URI is a bearer credential. Anyone who gets it can drain your wallet up to the configured spend limit. | Never post it, screenshot it, or paste it in a shared document. Treat it with the same care as your nsec. |

@@ -1,4 +1,5 @@
-export const BLOCKS_PER_SCAN = 1000;
+// Small enough to show progress often and to stop soon
+export const BLOCKS_PER_SCAN = 250;
 
 // Splits [from, to] into parts for the native host, which reads "end = start" as "no end given".
 // So no part is a single block.

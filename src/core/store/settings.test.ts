@@ -11,7 +11,7 @@ vi.stubGlobal('chrome', {
   },
 });
 
-import { getOpenIn, setOpenIn, getWideLayout, setWideLayout } from './settings';
+import { getOpenIn, setOpenIn, getShowMovedPayments, setShowMovedPayments, getWideLayout, setWideLayout } from './settings';
 
 beforeEach(() => {
   delete memStore['settings'];
@@ -32,5 +32,14 @@ describe('openIn', () => {
     expect(await getOpenIn()).toBe('tab');
     await setOpenIn('panel');
     expect(await getOpenIn()).toBe('panel');
+  });
+});
+
+describe('showMovedPayments', () => {
+  it('is off until turned on, and stays on', async () => {
+    expect(await getShowMovedPayments()).toBe(false);
+    await setShowMovedPayments(true);
+    await setWideLayout(true);
+    expect(await getShowMovedPayments()).toBe(true);
   });
 });

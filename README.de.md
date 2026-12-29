@@ -199,6 +199,8 @@ cd nostru/tools/nostru-sp
 python3 install.py --extension-id=<DEINE_ERWEITERUNGS-ID>
 ```
 
+Wer das Hilfsprogramm mit Nostru 0.1.0 oder aelter installiert hat, holt den neuen Code (`git pull`) und fuehrt den letzten Befehl noch einmal aus: aeltere Versionen konnten mit dem Standard-Server nicht suchen, und das Netzwerk lehnte ihre Sweep-Transaktionen ab.
+
 Deine Erweiterungs-ID findest du unter `chrome://extensions` (Entwicklermodus aktivieren). Der Wallet-Bildschirm zeigt sie auch an, mit dem ganzen Befehl, sobald Silent Payments eingeschaltet sind.
 
 Zur Ueberpruefung der Installation:
@@ -265,10 +267,10 @@ Der sicherste Weg, den gesamten Ablauf (empfangen, scannen, sweepen) ohne echte 
 ### Was du brauchst
 
 - Nostru installiert und den nativen Host eingerichtet (siehe Schritt 1 oben)
-- Eine BIP-352-kompatible Sender-Wallet (Cake Wallet auf Mobilgeraet oder silentpayments.xyz/send fuer einen webbasierten Test)
+- Eine BIP-352-kompatible Sender-Wallet (zum Beispiel Cake Wallet oder Wasabi Wallet)
 - Eine kleine Menge Mainnet-Bitcoin (1000-5000 Sat reichen; ueber dem Dust-Limit bleiben)
 
-Testnet wird nicht empfohlen - der Index von silentpayments.xyz deckt nur Mainnet ab.
+Testnet wird nicht empfohlen - der Standard-Index deckt nur Mainnet ab.
 
 ### Schritt fuer Schritt
 
@@ -296,7 +298,7 @@ Im Wallet-Bildschirm **Birthday height** auf die Blockhoehe aus Schritt 1 und **
 
 **6. Sweep**
 
-Zieladresse und Gebuehrenrate eingeben, dann **Build sweep transaction** klicken. Rohtransaktion kopieren oder senden.
+Eine Adresse der eigenen Wallet, die mit `bc1` beginnt, und die Gebuehrenrate eingeben, dann **Build sweep transaction** klicken. Rohtransaktion kopieren oder senden.
 
 ### Was ein erfolgreicher Test beweist
 
@@ -322,9 +324,9 @@ Zwei Methoden finden eingehende Silent Payments in einem Blockbereich, und **Che
 
 ### SP-Index
 
-Standard: `https://silentpayments.xyz/api`. Der Server liefert vorberechnete `input_hash × A_sum`-Tweak-Daten pro Block; der lokale Host fuehrt ECDH durch.
+Standard: `https://silentpayments.dev/blindbit/mainnet`. Jeder Server mit der BlindBit-Oracle-v1-API funktioniert, zum Beispiel `https://bitview.space/blindbit/mainnet` oder [ein eigener](https://github.com/setavenger/blindbit-oracle). Der Server liefert pro Block die vorberechneten `input_hash × A_sum`-Tweaks und einen Filter der neuen Ausgaenge (BIP-158); der lokale Host fuehrt ECDH durch und fragt die Ausgaenge eines Blocks nur ab, wenn laut Filter eine Zahlung darin sein kann. Zahlungen unter 600 Sat erscheinen nicht. Schon verschobenes Geld erscheint nur mit **Also show payments that you already moved**. Das dauert laenger, und ein Block mit einer moeglichen Zahlung wird ganz vom Block-Explorer gelesen (standardmaessig `https://mempool.space`).
 
-**Datenschutz:** Der Indexserver sieht deine IP und den Scanbereich (Geburts- bis Spitzenhoehe), aber nicht deinen Scan-Schluessel oder deine UTXOs.
+**Datenschutz:** Der Indexserver sieht deine IP, den Scanbereich (Geburts- bis Spitzenhoehe) und die Bloecke, deren Ausgaenge du abfragst. Das deutet an, dass dort eine Zahlung an dich ist. Deinen Scan-Schluessel und deinen Ausgang sieht er nicht.
 
 ### Esplora
 
@@ -395,7 +397,7 @@ Dies sind die praktischen Risiken und was dagegen zu tun ist:
 | **Adresse auf dem Profil** | Sie steht neben deinem Namen, deinem Bild und deiner NIP-05-Domain. | Klicke nur dann auf **Put on my profile**, wenn du das willst. Sonst schicke die Adresse direkt an die Leute, die dich bezahlen. |
 | **Aeltere Adresse aus dem npub** | Jeder kann sie weiterhin berechnen, also ist dorthin gesendetes Geld mit deinem npub verbunden. | Gib nur die neue Adresse weiter. |
 | **Relay-IP-Offenlegung** | Jedes Relay protokolliert deine IP zusammen mit deinem npub. Mehrere Betreiber koennen dich sitzungsuebergreifend korrelieren. | Leite Relay-Traffic ueber Tor oder ein VPN. |
-| **SP-Indexserver** | Der Indexserver (Standard: silentpayments.xyz) sieht deine IP und deinen Scan-Bereich (Geburtsblock bis Spitze). Er sieht weder deinen privaten Schluessel noch welche UTXOs dir gehoeren. | Betreibe einen eigenen Index oder leite Anfragen ueber Tor. Setze eine benutzerdefinierte Server-URL im Wallet-Bildschirm. |
+| **SP-Indexserver** | Der Indexserver (Standard: silentpayments.dev) sieht deine IP, deinen Scan-Bereich (Geburtsblock bis Spitze) und in welchen Bloecken eine Zahlung an dich sein kann. Er sieht weder deinen privaten Schluessel noch welche UTXOs dir gehoeren. | Betreibe einen eigenen Index oder leite Anfragen ueber Tor. Setze eine benutzerdefinierte Server-URL im Wallet-Bildschirm. |
 | **Transaktionen senden und nachschlagen** | **Broadcast**, **Check tx** und **Find it for me** fragen mempool.space. Es sieht deine IP und die Transaktion oder den Block, nach dem du fragst. | Verwende deinen eigenen Bitcoin-Knoten oder kopiere die Rohtransaktion und uebertrage sie ueber Tor mit einem separaten Tool. |
 | **Suche** | Die Such-Relays sehen deine IP und deine Suchwoerter. | Verwende Tor oder ein VPN, oder suche nicht nach privaten Dingen. |
 | **NWC-URI** | Deine `nostrwalletconnect://`-URI ist ein Bearer-Credential. Wer sie erhaelt, kann dein Wallet bis zum konfigurierten Ausgabelimit leeren. | Veroeffentliche sie niemals, mache keinen Screenshot davon und fuege sie nicht in ein gemeinsam genutztes Dokument ein. Behandle sie mit derselben Sorgfalt wie deinen nsec. |

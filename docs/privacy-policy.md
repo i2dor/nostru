@@ -40,7 +40,7 @@ Every service that Nostru contacts sees your IP address. Beyond that:
 | **Lightning address servers** | The amount and the zap request, which holds your public key and your comment | When you send a zap |
 | **The relay of your wallet** | Encrypted payment requests | When you use the connected wallet |
 | **Relays for the signer app** (relay.nsec.app, relay.primal.net, relay.damus.io, or those of your app) | Encrypted requests to sign | When you connect or use a signer app |
-| **Silent Payments index server** (silentpayments.xyz, or the one you set) | The range of blocks that you scan, never a key | When you scan, through the helper program |
+| **Silent Payments index server** (silentpayments.dev, or the one you set) | The range of blocks that you scan and the blocks where a payment to you may be, never a key | When you scan, through the helper program |
 | **mempool.space** (or the explorer you set) | The transaction or block that you ask about; the signed transaction when you press **Broadcast** | When you scan, look up or send a Silent Payment |
 
 What you publish on Nostr is public, and relays may keep it even after you ask them to delete it.

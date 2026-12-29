@@ -199,6 +199,8 @@ cd nostru/tools/nostru-sp
 python3 install.py --extension-id=<ID_EXTENSIE_TA>
 ```
 
+Daca ai instalat programul ajutator cu Nostru 0.1.0 sau mai vechi, ia codul nou (`git pull`) si ruleaza din nou ultima comanda: versiunile mai vechi nu puteau cauta cu serverul implicit, iar reteaua refuza tranzactiile lor de sweep.
+
 Gaseste ID-ul extensiei tale la `chrome://extensions` (activeaza modul Developer). Il arata si ecranul Wallet, cu toata comanda, dupa ce pornesti Silent Payments.
 
 Pentru a verifica instalarea:
@@ -265,10 +267,10 @@ Cea mai sigura modalitate de a verifica intregul flux (primire, scanare, sweep) 
 ### Ce ai nevoie
 
 - Nostru instalat si host-ul nativ configurat (vezi Pasul 1 de mai sus)
-- Un portofel compatibil BIP-352 pentru trimitere (Cake Wallet pe mobil sau silentpayments.xyz/send)
+- Un portofel compatibil BIP-352 pentru trimitere (de exemplu Cake Wallet sau Wasabi Wallet)
 - O mica cantitate de Bitcoin mainnet (1000-5000 sat; peste limita de dust)
 
-Testnet nu este recomandat - indexul de la silentpayments.xyz acopera numai mainnet.
+Testnet nu este recomandat - indexul implicit acopera numai mainnet.
 
 ### Pas cu pas
 
@@ -296,7 +298,7 @@ In ecranul Wallet, seteaza **Birthday height** la inaltimea blocului din pasul 1
 
 **6. Sweep**
 
-Introdu o adresa de destinatie si o rata de comision, apoi apasa **Build sweep transaction**. Copiaza sau transmite tranzactia.
+Introdu o adresa din portofelul tau, care incepe cu `bc1`, si o rata de comision, apoi apasa **Build sweep transaction**. Copiaza sau transmite tranzactia.
 
 ### Ce dovedeste un test reusit
 
@@ -322,9 +324,9 @@ Doua metode gasesc Silent Payments primite intr-un interval de blocuri, iar **Ch
 
 ### Index SP
 
-Implicit: `https://silentpayments.xyz/api`. Serverul returneaza date tweak precomputed per bloc; host-ul local face ECDH.
+Implicit: `https://silentpayments.dev/blindbit/mainnet`. Merge orice server cu API-ul BlindBit oracle v1, de exemplu `https://bitview.space/blindbit/mainnet` sau [unul propriu](https://github.com/setavenger/blindbit-oracle). Pentru fiecare bloc serverul da tweak-urile precalculate `input_hash × A_sum` si un filtru al iesirilor noi (BIP-158); host-ul local face ECDH si cere iesirile unui bloc numai cand filtrul arata ca poate fi o plata acolo. Platile sub 600 sat nu apar. Banii deja mutati apar numai daca bifezi **Also show payments that you already moved**, iar cautarea dureaza mai mult: un bloc care poate avea o plata e citit intreg de la exploratorul de blocuri (implicit `https://mempool.space`).
 
-**Confidentialitate:** serverul de index vede IP-ul tau si intervalul de scanare (de la birthday la varf), dar nu cheia ta de scanare si nici UTXO-urile tale.
+**Confidentialitate:** serverul de index vede IP-ul tau, intervalul de scanare (de la birthday la varf) si blocurile ale caror iesiri le ceri, ceea ce arata ca acolo poate fi o plata pentru tine. Nu vede cheia ta de scanare si nici care iesire e a ta.
 
 ### Esplora
 
@@ -395,7 +397,7 @@ Acestea sunt riscurile practice si ce poti face in fiecare caz:
 | **Adresa pe profil** | Sta langa numele, poza si domeniul tau NIP-05. | Apasa **Put on my profile** doar daca vrei asta. Altfel trimite adresa direct celor care te platesc. |
 | **Adresa mai veche, din npub** | Oricine o poate calcula in continuare, deci banii trimisi acolo sunt legati de npub-ul tau. | Da oamenilor doar adresa noua. |
 | **Expunerea IP la relay-uri** | Fiecare relay inregistreaza IP-ul tau impreuna cu npub-ul tau. Mai multi operatori pot corela sesiunile tale. | Directioneaza traficul de relay prin Tor sau un VPN. |
-| **Serverul de index SP** | Serverul de index (implicit: silentpayments.xyz) vede IP-ul tau si intervalul de scanare (blocul de nastere pana la varf). Nu vede cheia ta privata nici ce UTXOs iti apartin. | Gazdeste propriul index sau directioneaza cererile prin Tor. Seteaza un URL de server personalizat in ecranul Wallet. |
+| **Serverul de index SP** | Serverul de index (implicit: silentpayments.dev) vede IP-ul tau, intervalul de scanare (blocul de nastere pana la varf) si in ce blocuri poate fi o plata pentru tine. Nu vede cheia ta privata nici ce UTXOs iti apartin. | Gazdeste propriul index sau directioneaza cererile prin Tor. Seteaza un URL de server personalizat in ecranul Wallet. |
 | **Difuzarea si cautarea tranzactiilor** | **Broadcast**, **Check tx** si **Find it for me** intreaba mempool.space, care iti vede IP-ul si tranzactia sau blocul cautat. | Foloseste propriul nod Bitcoin sau copiaza TX-ul brut si trimite-l prin Tor cu un instrument separat. |
 | **Cautarea** | Relay-urile de cautare iti vad IP-ul si cuvintele cautate. | Foloseste Tor sau un VPN ori nu cauta lucruri private. |
 | **NWC URI** | URI-ul tau `nostrwalletconnect://` este o acreditare de tip bearer. Cine o obtine poate goli portofelul pana la limita de cheltuieli configurata. | Nu o publica niciodata, nu face screenshot si nu o lipi intr-un document partajat. Trateaz-o cu aceeasi atentie ca nsec-ul tau. |

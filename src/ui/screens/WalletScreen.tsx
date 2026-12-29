@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import {
-  IconWallet, IconUnlink, IconBolt, IconScan,
+  IconWallet, IconUnlink, IconBolt, IconScan, IconExternalLink,
   IconAlertTriangle, IconLoader2, IconBroadcast, IconChevronDown, IconChevronUp,
 } from '@tabler/icons-react';
 import { NDKSubscriptionCacheUsage } from '@nostr-dev-kit/ndk';
@@ -12,6 +12,8 @@ import { CopyButton } from '../components/CopyButton';
 import { PaymentAddress } from '../wallet/PaymentAddress';
 import { useSpKeys } from '../wallet/useSpKeys';
 import { newestBlock, scanParts } from '../../core/sp/scanRange';
+import { getShowMovedPayments, setShowMovedPayments } from '../../core/store/settings';
+import { DEFAULT_INDEX_SERVER, helperStatus, type HelperStatus } from '../../core/sp/helper';
 
 // ── NWC Wallet ────────────────────────────────────────────────────────────
 
@@ -109,6 +111,7 @@ interface SpUtxo {
   k: number;
   block_height: number;
   shared_secret: string;
+  spent?: boolean; // already moved, only when the search was asked for those too
 }
 
 interface SweepResult {
@@ -117,20 +120,51 @@ interface SweepResult {
   amountSats: number;
 }
 
-type SpStatus = 'checking' | 'not-installed' | 'ready' | 'error';
-
 function sendToBackground(msg: Record<string, unknown>): Promise<{ result?: unknown; error?: string }> {
   return new Promise(resolve => chrome.runtime.sendMessage(msg, resolve));
+}
+
+// The whole transaction ID, with ways to copy it and to look at the transaction
+function TxLinks({ txid, explorer }: { txid: string; explorer: string }) {
+  const base = explorer.trim().replace(/\/+$/, '') || 'https://mempool.space';
+  return (
+    <div className="flex flex-wrap gap-2">
+      <CopyButton text={txid} label="Copy transaction ID" />
+      {base.startsWith('https://') && (
+        <a
+          href={`${base}/tx/${txid}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="flex items-center gap-1 px-2 py-1 text-xs rounded border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors shrink-0"
+        >
+          <IconExternalLink size={12} /> Open in explorer
+        </a>
+      )}
+    </div>
+  );
+}
+
+function PaymentRow({ payment, explorer, moved = false }: { payment: SpUtxo; explorer: string; moved?: boolean }) {
+  return (
+    <li className="space-y-1.5 text-xs bg-zinc-50 dark:bg-zinc-900 rounded px-2 py-1.5">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-zinc-500">{payment.block_height ? `Block ${payment.block_height}` : 'Not in a block yet'}, output {payment.vout}</span>
+        <span className={`tabular-nums font-medium ${moved ? 'text-zinc-500' : 'text-zinc-700 dark:text-zinc-300'}`}>{payment.value.toLocaleString()} sats</span>
+      </div>
+      <p className="font-mono text-zinc-500 break-all select-all">{payment.txid}</p>
+      <TxLinks txid={payment.txid} explorer={explorer} />
+    </li>
+  );
 }
 
 function SpSection() {
   const { ndk } = useNDK();
   const { session } = useAccount();
 
-  const [status, setStatus] = useState<SpStatus>('checking');
+  const [status, setStatus] = useState<HelperStatus>('checking');
   const [open, setOpen] = useState(false);
 
-  const [server, setServer] = useState('https://silentpayments.xyz/api');
+  const [server, setServer] = useState(DEFAULT_INDEX_SERVER);
   const [birthday, setBirthday] = useState('');
   const [tip, setTip] = useState('');
   const [scanning, setScanning] = useState(false);
@@ -143,9 +177,13 @@ function SpSection() {
   const [explorer, setExplorer] = useState('https://mempool.space');
   const [scanningEsplora, setScanningEsplora] = useState(false);
   const [scanEsploraErr, setScanEsploraErr] = useState('');
+  const [nothingIn, setNothingIn] = useState<'' | 'tx' | 'esplora'>('');
   const [discovering, setDiscovering] = useState(false);
   const [discoverErr, setDiscoverErr] = useState('');
   const [utxos, setUtxos] = useState<SpUtxo[]>([]);
+  const [moved, setMoved] = useState<SpUtxo[]>([]);
+  const [showMoved, setShowMoved] = useState(false);
+  useEffect(() => { getShowMovedPayments().then(setShowMoved).catch(() => { /* stays off */ }); }, []);
 
   const [dest, setDest] = useState('');
   const [feeRate, setFeeRate] = useState('5');
@@ -164,34 +202,36 @@ function SpSection() {
   const paymentIndex = source?.index;
   const since = paymentMode === 'independent' && paymentIndex === 1 ? sp?.settings.since : undefined;
   const currentKey = sp?.key;
-  useEffect(() => { stopScan.current = true; setUtxos([]); setSweepResult(null); setProgress(''); }, [currentKey]); // the list of keys has moved
+  useEffect(() => { stopScan.current = true; setUtxos([]); setMoved([]); setSweepResult(null); setProgress(''); setNothingIn(''); }, [currentKey]); // the list of keys has moved
   const canScan = !!sp && (sp.settings.on || checkOld);
   const busy = scanning || scanningTx || scanningEsplora || sweeping;
 
   const extensionId = chrome.runtime.id;
+  const needsInstall = status === 'not-installed' || status === 'outdated';
   const installCmd = `python3 install.py --extension-id=${extensionId}`;
 
-  useEffect(() => {
-    sendToBackground({ type: 'sp:identify' }).then(res => {
-      if (res?.error) {
-        setStatus('not-installed');
-      } else {
-        setStatus('ready');
-      }
-    }).catch(() => setStatus('not-installed'));
+  const checkHelper = useCallback(() => {
+    setStatus('checking');
+    sendToBackground({ type: 'sp:identify' }).then(res => setStatus(helperStatus(res))).catch(() => setStatus('not-installed'));
   }, []);
+  useEffect(checkHelper, [checkHelper]);
 
   // In parts, so that the whole range is covered and what was found shows on the way
   const handleScan = useCallback(async () => {
     setScanErr('');
     setProgress('');
+    setNothingIn('');
     setUtxos([]);
+    setMoved([]);
     setSweepResult(null);
     const from = parseInt(birthday, 10);
     if (!(from > 0)) { setScanErr('Fill in the birthday height, or press "Find it for me".'); return; }
     stopScan.current = false;
     setScanning(true);
     let next = from;
+    let reached = from;
+    let count = 0;
+    let movedCount = 0;
     try {
       const to = tip ? parseInt(tip, 10) : await newestBlock(explorer.trim() || 'https://mempool.space');
       if (to < from) throw new Error(`The tip height (${to}) is lower than the birthday height (${from}).`);
@@ -199,31 +239,41 @@ function SpSection() {
         if (stopScan.current) { setProgress(`Stopped. Searched up to block ${birthdayHeight - 1} of ${to}.`); return; }
         next = birthdayHeight;
         setProgress(`Searching blocks ${birthdayHeight} to ${tipHeight} of ${to}...`);
-        const res = await sendToBackground({ type: 'sp:scan', server, birthdayHeight, tipHeight, paymentMode, paymentIndex });
-        const data = res?.result as { status: string; utxos?: SpUtxo[]; error?: string } | undefined;
+        const res = await sendToBackground({ type: 'sp:scan', server, birthdayHeight, tipHeight, includeMoved: showMoved, explorer: explorer.trim() || undefined, paymentMode, paymentIndex });
+        const data = res?.result as { status: string; utxos?: SpUtxo[]; error?: string; tip?: number } | undefined;
         if (res?.error || data?.status !== 'ok') throw new Error(res?.error ?? data?.error ?? 'Unexpected answer from the helper program');
-        const found = data.utxos ?? [];
+        const found = (data.utxos ?? []).filter(u => !u.spent);
+        const gone = (data.utxos ?? []).filter(u => u.spent);
         if (found.length > 0) setUtxos(old => [...old, ...found]);
+        if (gone.length > 0) setMoved(old => [...old, ...gone]);
+        count += found.length;
+        movedCount += gone.length;
+        reached = data.tip ?? tipHeight;
       }
-      setProgress(`Searched up to block ${to}.`);
+      const nothing = !showMoved ? ' No money waits there. Payments that you already moved are not shown.'
+        : movedCount ? ' No money waits there. The payments below were already moved.' : ' No payment there.';
+      setProgress(`Searched up to block ${reached}.${count ? '' : nothing}`);
     } catch (e) {
       setProgress(next > from ? `Searched up to block ${next - 1}. To go on, use ${next} as the birthday height.` : '');
       setScanErr(e instanceof Error ? e.message : 'Scan failed');
     } finally {
       setScanning(false);
     }
-  }, [server, explorer, birthday, tip, paymentMode, paymentIndex]);
+  }, [server, explorer, birthday, tip, showMoved, paymentMode, paymentIndex]);
 
   const handleScanTx = useCallback(async () => {
     setScanTxErr('');
+    setProgress('');
+    setNothingIn('');
     setUtxos([]);
+    setMoved([]);
     setSweepResult(null);
     setScanningTx(true);
     try {
       const res = await sendToBackground({ type: 'sp:scan_tx', txid: txid.trim(), paymentMode, paymentIndex });
       if (res?.error) { setScanTxErr(res.error); return; }
       const data = res?.result as { status: string; utxos?: SpUtxo[]; error?: string };
-      if (data?.status === 'ok') setUtxos(data.utxos ?? []);
+      if (data?.status === 'ok') { setUtxos(data.utxos ?? []); if (!data.utxos?.length) setNothingIn('tx'); }
       else setScanTxErr(data?.error ?? 'Unexpected answer from the helper program');
     } catch (e) {
       setScanTxErr(e instanceof Error ? e.message : 'Scan failed');
@@ -234,7 +284,10 @@ function SpSection() {
 
   const handleScanEsplora = useCallback(async () => {
     setScanEsploraErr('');
+    setProgress('');
+    setNothingIn('');
     setUtxos([]);
+    setMoved([]);
     setSweepResult(null);
     setScanningEsplora(true);
     try {
@@ -248,7 +301,7 @@ function SpSection() {
       });
       if (res?.error) { setScanEsploraErr(res.error); return; }
       const data = res?.result as { status: string; utxos?: SpUtxo[]; error?: string };
-      if (data?.status === 'ok') setUtxos(data.utxos ?? []);
+      if (data?.status === 'ok') { setUtxos(data.utxos ?? []); if (!data.utxos?.length) setNothingIn('esplora'); }
       else setScanEsploraErr(data?.error ?? 'Unexpected answer from the helper program');
     } catch (e) {
       setScanEsploraErr(e instanceof Error ? e.message : 'Scan failed');
@@ -360,7 +413,7 @@ function SpSection() {
           <span className="text-sm font-medium">Silent Payments</span>
           <InfoTip text="One Bitcoin address that you can give to everyone. Each payment lands on a different address on the blockchain, so nobody can see what you received. Nostru finds the payments on your computer." />
           {status === 'checking' && <IconLoader2 size={13} className="animate-spin text-zinc-400" />}
-          {status === 'not-installed' && <IconAlertTriangle size={13} className="text-amber-400" />}
+          {needsInstall && <IconAlertTriangle size={13} className="text-amber-400" />}
           {status === 'ready' && utxos.length > 0 && (
             <span className="text-xs bg-accent/10 text-accent px-1.5 py-0.5 rounded-full">
               {utxos.length} UTXO{utxos.length !== 1 ? 's' : ''}
@@ -381,16 +434,18 @@ function SpSection() {
               {checkOld ? 'Close' : 'Look for payments to an older address'}
             </button>
           )}
-          {canScan && status === 'not-installed' && (
+          {canScan && needsInstall && (
             <div className="space-y-3 p-3 rounded-lg bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800">
               <p className="text-xs font-medium text-amber-700 dark:text-amber-400">
-                To find payments, Nostru needs a small helper program on this computer. Chrome alone cannot search the blockchain. Install it once, in three steps:
+                {status === 'outdated'
+                  ? 'The helper program on this computer is an older version, which cannot search for payments or move the money. Put the new one over it, in three steps:'
+                  : 'To find payments, Nostru needs a small helper program on this computer. Chrome alone cannot search the blockchain. Install it once, in three steps:'}
               </p>
               <ol className="text-xs text-zinc-600 dark:text-zinc-400 space-y-1 list-decimal list-inside">
                 <li>
-                  Open the Terminal and get the code:{' '}
+                  {status === 'outdated' ? 'Open the Terminal and update the code you have:' : 'Open the Terminal and get the code:'}{' '}
                   <code className="font-mono text-[10px] bg-zinc-100 dark:bg-zinc-800 px-1 rounded">
-                    git clone https://github.com/i2dor/nostru
+                    {status === 'outdated' ? 'git -C nostru pull' : 'git clone https://github.com/i2dor/nostru'}
                   </code>
                 </li>
                 <li>
@@ -414,12 +469,7 @@ function SpSection() {
                 <code className="font-mono text-[10px]">{extensionId}</code>
               </p>
               <button
-                onClick={() => {
-                  setStatus('checking');
-                  sendToBackground({ type: 'sp:identify' }).then(res => {
-                    setStatus(res?.error ? 'not-installed' : 'ready');
-                  }).catch(() => setStatus('not-installed'));
-                }}
+                onClick={checkHelper}
                 className="text-xs text-accent hover:underline"
               >
                 I installed it, check again
@@ -436,8 +486,11 @@ function SpSection() {
                   disabled={busy}
                   onChange={e => {
                     setSourceId(e.target.value);
+                    setProgress('');
+                    setNothingIn('');
                     // what was found belongs to the other address and only its key can spend it
                     setUtxos([]);
+                    setMoved([]);
                     setSweepResult(null);
                     setBroadcastResult('');
                   }}
@@ -496,6 +549,16 @@ function SpSection() {
                   />
                 </div>
               </div>
+              <label className="flex items-start gap-2 text-xs text-zinc-500">
+                <input
+                  type="checkbox"
+                  checked={showMoved}
+                  disabled={busy}
+                  onChange={e => { setShowMoved(e.target.checked); void setShowMovedPayments(e.target.checked); }}
+                  className="mt-0.5 accent-accent"
+                />
+                Also show payments that you already moved. The search takes longer.
+              </label>
               <button
                 onClick={() => void handleScan()}
                 disabled={busy}
@@ -522,6 +585,7 @@ function SpSection() {
                   : <><IconScan size={14} /> Scan via Esplora</>}
               </button>
               {scanEsploraErr && <p className="text-xs text-red-500">{scanEsploraErr}</p>}
+              {nothingIn === 'esplora' && <p className="text-xs text-zinc-500">These blocks hold no payment to the address chosen above.</p>}
 
 
               <div className="border-t border-zinc-100 dark:border-zinc-800 pt-3 space-y-2">
@@ -545,7 +609,19 @@ function SpSection() {
                   </button>
                 </div>
                 {scanTxErr && <p className="text-xs text-red-500">{scanTxErr}</p>}
+                {nothingIn === 'tx' && <p className="text-xs text-zinc-500">This transaction holds no payment to the address chosen above.</p>}
               </div>
+
+              {moved.length > 0 && (
+                <div className="space-y-2">
+                  <p className="text-xs font-medium text-zinc-500">
+                    Already moved: {moved.length} payment{moved.length !== 1 ? 's' : ''} - total {moved.reduce((s, u) => s + u.value, 0).toLocaleString()} sats
+                  </p>
+                  <ul className="space-y-1">
+                    {moved.map(u => <PaymentRow key={`${u.txid}:${u.vout}`} payment={u} explorer={explorer} moved />)}
+                  </ul>
+                </div>
+              )}
 
               {utxos.length > 0 && (
                 <div className="space-y-2">
@@ -554,12 +630,7 @@ function SpSection() {
                     <span className="text-zinc-700 dark:text-zinc-300">{totalSats.toLocaleString()} sats</span>
                   </p>
                   <ul className="space-y-1">
-                    {utxos.map(u => (
-                      <li key={`${u.txid}:${u.vout}`} className="flex items-center justify-between text-xs font-mono bg-zinc-50 dark:bg-zinc-900 rounded px-2 py-1.5">
-                        <span className="text-zinc-500 truncate max-w-[120px]">{u.txid.slice(0, 10)}...:{u.vout}</span>
-                        <span className="text-zinc-700 dark:text-zinc-300 tabular-nums">{u.value.toLocaleString()} sats</span>
-                      </li>
-                    ))}
+                    {utxos.map(u => <PaymentRow key={`${u.txid}:${u.vout}`} payment={u} explorer={explorer} />)}
                   </ul>
 
                   <div className="pt-2 space-y-2 border-t border-zinc-100 dark:border-zinc-800">
@@ -568,7 +639,7 @@ function SpSection() {
                       type="text"
                       value={dest}
                       onChange={e => setDest(e.target.value)}
-                      placeholder="bc1p... (any Bitcoin address)"
+                      placeholder="bc1... (an address in your own wallet)"
                       className="w-full px-2 py-1.5 text-xs font-mono rounded border border-zinc-200 dark:border-zinc-700 bg-transparent focus:outline-none focus:ring-1 focus:ring-accent"
                     />
                     <div className="flex items-center gap-2">
@@ -621,15 +692,10 @@ function SpSection() {
                           {broadcastResult}
                         </p>
                       )}
+                      {/^Broadcast OK: txid [0-9a-f]{64}$/.test(broadcastResult) && <TxLinks txid={broadcastResult.slice(-64)} explorer="https://mempool.space" />}
                     </div>
                   )}
                 </div>
-              )}
-
-              {!scanning && utxos.length === 0 && !scanErr && (
-                <p className="text-xs text-zinc-400 text-center py-2">
-                  No payments found yet. Try scanning from a lower birthday height.
-                </p>
               )}
             </div>
           )}

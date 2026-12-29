@@ -177,7 +177,7 @@ function ScanSection(_: SectionProps) {
       <ol className="list-decimal list-inside space-y-2 mb-3">
         <Li>Clone the repo: <Code>git clone https://github.com/i2dor/nostru</Code></Li>
         <Li>Enter the tools dir: <Code>cd nostru/tools/nostru-sp</Code></Li>
-        <Li>Run: <Code>python3 install.py --extension-id=YOUR_ID</Code><br />Your extension ID is shown in the Wallet screen setup wizard.</Li>
+        <Li>Run: <Code>python3 install.py --extension-id=YOUR_ID</Code><br />Your extension ID is shown in the Wallet screen setup wizard. If you already have the code, get the new one with <Code>git pull</Code> before this step.</Li>
         <Li>Verify: <Code>python3 install.py --verify</Code></Li>
       </ol>
 
@@ -192,13 +192,13 @@ function ScanSection(_: SectionProps) {
 
       <H2>Scan backends</H2>
       <ul className="list-disc list-inside space-y-2 mb-3">
-        <Li><strong>SP index</strong> - default. Fast. Queries a BIP-352 index server for pre-computed tweak data. The server sees your IP and scan range, not your key.</Li>
+        <Li><strong>SP index</strong> - default. Fast. Asks an index server for public data about each block (BlindBit v1); the default is silentpayments.dev. The server sees your IP, the blocks that you search and in which block a match may be, never your key. Payments under 600 sats are left out, and so is money already moved, unless you tick <strong>Also show payments that you already moved</strong>. Nostru then reads the blocks with a match whole from the block explorer.</Li>
         <Li><strong>Esplora</strong> - no index needed. Fetches raw blocks locally. Limited to 20 blocks per run.</Li>
       </ul>
 
       <H2>After scanning</H2>
       <P>
-        Found UTXOs appear in the Wallet screen. Enter a destination address and fee rate,
+        Found UTXOs appear in the Wallet screen. Enter an address that starts with bc1 and a fee rate,
         then click <strong>Build sweep transaction</strong>. The helper program signs on your computer. You can copy the raw transaction or broadcast directly to mempool.space.
       </P>
     </>

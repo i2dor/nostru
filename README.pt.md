@@ -199,6 +199,8 @@ cd nostru/tools/nostru-sp
 python3 install.py --extension-id=<SEU_ID_DE_EXTENSAO>
 ```
 
+Se voce instalou o programa auxiliar com o Nostru 0.1.0 ou anterior, baixe o codigo novo (`git pull`) e execute de novo o ultimo comando: as versoes anteriores nao conseguiam pesquisar com o servidor padrao e a rede recusava as suas transacoes de sweep.
+
 Encontre seu ID de extensao em `chrome://extensions` (ative o modo desenvolvedor). A tela Wallet tambem o mostra, com o comando completo, quando Silent Payments esta ligado.
 
 Para verificar a instalacao:
@@ -265,10 +267,10 @@ A forma mais segura de verificar o fluxo completo (receber, varrer, sweep) sem a
 ### O que voce precisa
 
 - Nostru instalado e o host nativo configurado (ver Passo 1 acima)
-- Uma carteira compativel com BIP-352 para enviar (Cake Wallet no celular ou silentpayments.xyz/send)
+- Uma carteira compativel com BIP-352 para enviar (por exemplo Cake Wallet ou Wasabi Wallet)
 - Uma pequena quantidade de Bitcoin mainnet (1000-5000 sat; acima do limite de dust)
 
-Testnet nao e recomendado - o indice do silentpayments.xyz cobre apenas mainnet.
+Testnet nao e recomendado - o indice padrao cobre apenas mainnet.
 
 ### Passo a passo
 
@@ -296,7 +298,7 @@ Na tela Wallet, defina **Birthday height** como a altura de bloco do passo 1 e *
 
 **6. Sweep**
 
-Insira um endereco de destino e uma taxa de comissao, depois clique em **Build sweep transaction**. Copie ou transmita a transacao.
+Insira um endereco da sua propria carteira que comece com `bc1` e uma taxa de comissao, depois clique em **Build sweep transaction**. Copie ou transmita a transacao.
 
 ### O que uma teste bem-sucedida prova
 
@@ -322,9 +324,9 @@ Dois metodos encontram Silent Payments recebidos em um intervalo de blocos, e **
 
 ### Indice SP
 
-Padrao: `https://silentpayments.xyz/api`. O servidor retorna dados tweak precomputados `input_hash × A_sum` por bloco; o host local faz o ECDH.
+Padrao: `https://silentpayments.dev/blindbit/mainnet`. Serve qualquer servidor com a API v1 do BlindBit oracle, por exemplo `https://bitview.space/blindbit/mainnet` ou [um proprio](https://github.com/setavenger/blindbit-oracle). Para cada bloco o servidor retorna os tweaks precomputados `input_hash × A_sum` e um filtro das saidas novas (BIP-158); o host local faz o ECDH e pede as saidas de um bloco apenas quando o filtro indica que pode haver um pagamento. Nao aparecem pagamentos abaixo de 600 sat. O dinheiro que ja foi movido so aparece se voce marcar **Also show payments that you already moved**, e entao demora mais: um bloco que pode ter um pagamento e lido inteiro do explorador de blocos (por padrao `https://mempool.space`).
 
-**Privacidade:** o servidor de indice ve seu IP e o intervalo de varredura (nascimento ate ponta), mas nao sua chave de varredura nem seus UTXOs.
+**Privacidade:** o servidor de indice ve seu IP, o intervalo de varredura (nascimento ate ponta) e os blocos cujas saidas voce pede, o que indica que ali pode haver um pagamento para voce. Nao ve sua chave de varredura nem qual saida e sua.
 
 ### Esplora
 
@@ -395,7 +397,7 @@ Estes sao os riscos praticos e o que fazer em cada caso:
 | **Endereco no perfil** | Aparece ao lado do seu nome, da sua foto e do seu dominio NIP-05. | Clique em **Put on my profile** apenas se quiser isso. Caso contrario, envie o endereco diretamente a quem paga voce. |
 | **Endereco antigo, do npub** | Qualquer pessoa ainda pode calcula-lo, entao o dinheiro enviado para la fica ligado ao seu npub. | De as pessoas apenas o endereco novo. |
 | **Exposicao de IP nos relays** | Cada relay registra o seu IP junto ao seu npub. Varios operadores podem correlacionar voce entre sessoes. | Roteie o trafego de relay pelo Tor ou uma VPN. |
-| **Servidor de indice SP** | O servidor de indice (padrao: silentpayments.xyz) ve o seu IP e o seu intervalo de varredura (bloco inicial ate a ponta). Nao ve a sua chave privada nem quais UTXOs sao seus. | Hospede o seu proprio indice ou roteie as requisicoes pelo Tor. Defina uma URL de servidor personalizada na tela de Wallet. |
+| **Servidor de indice SP** | O servidor de indice (padrao: silentpayments.dev) ve o seu IP, o seu intervalo de varredura (bloco inicial ate a ponta) e em quais blocos pode haver um pagamento para voce. Nao ve a sua chave privada nem quais UTXOs sao seus. | Hospede o seu proprio indice ou roteie as requisicoes pelo Tor. Defina uma URL de servidor personalizada na tela de Wallet. |
 | **Transmissao e consulta de transacoes** | **Broadcast**, **Check tx** e **Find it for me** consultam o mempool.space, que ve seu IP e a transacao ou o bloco consultado. | Use o seu proprio no Bitcoin ou copie a TX bruta e envie pelo Tor com uma ferramenta separada. |
 | **Pesquisa** | Os relays de pesquisa veem seu IP e as palavras pesquisadas. | Use Tor ou uma VPN, ou nao pesquise coisas privadas. |
 | **NWC URI** | Sua URI `nostrwalletconnect://` e uma credencial de portador. Quem a obtiver pode esvaziar a sua carteira ate o limite de gasto configurado. | Nunca a publique, tire screenshot ou cole em um documento compartilhado. Trate-a com o mesmo cuidado que o seu nsec. |

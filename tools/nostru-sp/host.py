@@ -4,9 +4,10 @@ Nostru Silent Payments native host.
 Protocol: Chrome native messaging (4-byte LE length prefix).
 Deps    : zero external packages; pure Python 3.9+ stdlib only.
 """
-import sys, json, struct, hashlib, os, urllib.request, urllib.error
-from concurrent.futures import ThreadPoolExecutor
-from typing import Any
+from __future__ import annotations
+import sys, json, struct, hashlib, os, time, urllib.request, urllib.error
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
+from typing import Any, Optional
 
 # ── secp256k1 ──────────────────────────────────────────────────────────────
 
@@ -16,12 +17,12 @@ Gx = 0x79BE667EF9DCBBAC55A06295CE870B07029BFCDB2DCE28D959F2815B16F81798
 Gy = 0x483ADA7726A3C4655DA4FBFC0E1108A8FD17B448A68554199C47D08FFB10D4B8
 
 # A point is either a (x, y) tuple or None (point at infinity)
-Point = tuple[int, int] | None
+Point = Optional[tuple[int, int]]
 INF: Point = None
 
 
 def _inv(x: int) -> int:
-    return pow(x, P - 2, P)
+    return pow(x, -1, P)
 
 
 def point_add(p1: Point, p2: Point) -> Point:
@@ -37,13 +38,62 @@ def point_add(p1: Point, p2: Point) -> Point:
     return (x3, (lam * (x1 - x3) - y1) % P)
 
 
+# Jacobian coordinates (x = X/Z^2, y = Y/Z^3) need one inversion per multiplication instead of hundreds
+def _jac_double(X: int, Y: int, Z: int) -> tuple[int, int, int]:
+    A = X * X % P; B = Y * Y % P; C = B * B % P
+    D = 2 * ((X + B) * (X + B) - A - C) % P
+    E = 3 * A
+    X3 = (E * E - 2 * D) % P
+    return X3, (E * (D - X3) - 8 * C) % P, 2 * Y * Z % P
+
+
+def _jac_add_affine(X: int, Y: int, Z: int, x: int, y: int) -> tuple[int, int, int]:
+    if not Z: return x, y, 1
+    ZZ = Z * Z % P
+    H = (x * ZZ - X) % P
+    R = (y * ZZ * Z - Y) % P
+    if not H: return _jac_double(X, Y, Z) if not R else (1, 1, 0)
+    HH = H * H % P; HHH = H * HH % P; V = X * HH % P
+    X3 = (R * R - HHH - 2 * V) % P
+    return X3, (R * (V - X3) - Y * HHH) % P, Z * H % P
+
+
+def _to_affine(X: int, Y: int, Z: int) -> Point:
+    if not Z: return INF
+    zi = _inv(Z); zi2 = zi * zi % P
+    return (X * zi2 % P, Y * zi2 * zi % P)
+
+
+_G_TABLE: list[list[tuple[int, int]]] = []   # j * 16^i * G, made at the first use
+
+
+def _mul_g(k: int) -> Point:
+    if not _G_TABLE:
+        base: Point = G
+        for _ in range(64):
+            row: list[Any] = []
+            pt: Point = INF
+            for _ in range(15):
+                pt = point_add(pt, base)
+                row.append(pt)
+            _G_TABLE.append(row)
+            base = point_add(pt, base)
+    acc = (1, 1, 0)
+    for row in _G_TABLE:
+        if k & 15: acc = _jac_add_affine(*acc, *row[(k & 15) - 1])
+        k >>= 4
+    return _to_affine(*acc)
+
+
 def point_mul(k: int, p: Point) -> Point:
-    r: Point = INF
-    while k:
-        if k & 1: r = point_add(r, p)
-        p = point_add(p, p)
-        k >>= 1
-    return r
+    k %= N
+    if p is None or not k: return INF
+    if p == G: return _mul_g(k)
+    acc = (1, 1, 0)
+    for bit in bin(k)[2:]:
+        acc = _jac_double(*acc)
+        if bit == '1': acc = _jac_add_affine(*acc, *p)
+    return _to_affine(*acc)
 
 
 G = (Gx, Gy)
@@ -55,6 +105,7 @@ def point_from_bytes(b: bytes):
     x = int.from_bytes(b[1:], 'big')
     y2 = (pow(x, 3, P) + 7) % P
     y  = pow(y2, (P + 1) // 4, P)
+    if y * y % P != y2: raise ValueError("not a point on the curve")
     if (y & 1) != (b[0] & 1): y = P - y
     return (x, y)
 
@@ -138,6 +189,9 @@ def decode_address(addr: str) -> tuple[int, bytes]:
 
 
 def spk_from_address(addr: str) -> bytes:
+    if not addr.strip().lower().startswith('bc1'):
+        raise ValueError('use an address that starts with bc1')
+    addr = addr.strip()
     ver, prog = decode_address(addr)
     op = 0x00 if ver == 0 else 0x50 + ver
     return bytes([op, len(prog)]) + prog
@@ -169,12 +223,9 @@ def bip341_sighash(version: int, locktime: int, inputs: list[dict[str, Any]],
     amounts   = h(*[le64(i['value']) for i in inputs])
     spks_data = b''.join(varint(len(bytes.fromhex(i['scriptpubkey']))) + bytes.fromhex(i['scriptpubkey']) for i in inputs)
     spks_hash = h(spks_data)
-    seqs      = h(*[b'\xff\xff\xff\xff' for _ in inputs])
+    seqs      = h(*[le32(i.get('sequence', 0xffffffff)) for i in inputs])
     outs_data = b''.join(le64(o['value']) + varint(len(bytes.fromhex(o['scriptpubkey']))) + bytes.fromhex(o['scriptpubkey']) for o in outputs)
     outs_hash = h(outs_data)
-
-    inp = inputs[in_idx]
-    inp_spk = bytes.fromhex(inp['scriptpubkey'])
 
     preimage = (
         b'\x00'              # epoch
@@ -187,11 +238,7 @@ def bip341_sighash(version: int, locktime: int, inputs: list[dict[str, Any]],
         + seqs
         + outs_hash
         + b'\x00'            # spend_type: key path, no annex
-        + bytes.fromhex(inp['txid'])[::-1] + le32(inp['vout'])
-        + le64(inp['value'])
-        + varint(len(inp_spk)) + inp_spk
-        + b'\xff\xff\xff\xff'
-        + le32(in_idx)
+        + le32(in_idx)       # the input itself is written out only with ANYONECANPAY
     )
     return tagged_hash('TapSighash', preimage)
 
@@ -220,19 +267,164 @@ def sp_spend_scalar(b_spend: int, shared: bytes, k: int) -> int:
     return (b_spend + t_k) % N
 
 
-# ── Index server HTTP client ───────────────────────────────────────────────
+# ── Index server (BlindBit oracle v1 API) ──────────────────────────────────
+# For each block: the tweaks of its transactions, a filter of its new taproot outputs (BIP-158),
+# and, only when the filter says that a payment may be there, the outputs themselves.
 
-def fetch_tweaks(server: str, start: int, end: int) -> list[Any]:
-    url = f"{server.rstrip('/')}/v1/index/block-tweaks?start_height={start}&end_height={end}"
-    req = urllib.request.Request(url, headers={
-        'Accept': 'application/json',
-        'User-Agent': 'nostru-sp/1.0',
-    })
+DEFAULT_INDEX    = 'https://silentpayments.dev/blindbit/mainnet'
+TAPROOT_HEIGHT   = 709632
+SMALLEST_PAYMENT = 600     # sats; the index leaves out transactions with nothing larger
+_INDEX_WORKERS   = 12
+_MASK = (1 << 64) - 1
+
+
+def index_get(server: str, path: str) -> Any:
+    req = urllib.request.Request(f"{server.rstrip('/')}/{path}", headers={
+        'Accept': 'application/json', 'User-Agent': 'nostru-sp/1.1'})
+    error: Exception = RuntimeError('no answer')
+    for wait in (1, 3, 0):
+        try:
+            with urllib.request.urlopen(req, timeout=30) as r:
+                return json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            error = e
+            if e.code in (400, 404): break
+        except (OSError, ValueError) as e:
+            error = e
+        time.sleep(wait)
+    raise RuntimeError(f'Index server: {error} ({path})')
+
+
+def siphash24(k0: int, k1: int, data: bytes) -> int:
+    v0, v1 = k0 ^ 0x736f6d6570736575, k1 ^ 0x646f72616e646f6d
+    v2, v3 = k0 ^ 0x6c7967656e657261, k1 ^ 0x7465646279746573
+    tail = len(data) & 7
+    end = len(data) - tail
+    words = [int.from_bytes(data[i:i + 8], 'little') for i in range(0, end, 8)]
+    words.append(int.from_bytes(data[end:], 'little') | (len(data) & 0xff) << 56)
+    for m in words + [None]:
+        if m is None: v2 ^= 0xff
+        else: v3 ^= m
+        for _ in range(4 if m is None else 2):
+            v0 = (v0 + v1) & _MASK; v1 = (v1 << 13 | v1 >> 51) & _MASK; v1 ^= v0; v0 = (v0 << 32 | v0 >> 32) & _MASK
+            v2 = (v2 + v3) & _MASK; v3 = (v3 << 16 | v3 >> 48) & _MASK; v3 ^= v2
+            v0 = (v0 + v3) & _MASK; v3 = (v3 << 21 | v3 >> 43) & _MASK; v3 ^= v0
+            v2 = (v2 + v1) & _MASK; v1 = (v1 << 17 | v1 >> 47) & _MASK; v1 ^= v2; v2 = (v2 << 32 | v2 >> 32) & _MASK
+        if m is not None: v0 ^= m
+    return v0 ^ v1 ^ v2 ^ v3
+
+
+def filter_may_hold(filter_hex: str, block_hash: str, items: list[bytes]) -> bool:
+    """BIP-158 Golomb-coded set, P = 19 and M = 784931. Never misses one; may be wrong once in 784931 times."""
+    data = bytes.fromhex(filter_hex)
+    size = {0xfd: 2, 0xfe: 4, 0xff: 8}.get(data[0], 0) if data else 0
+    count = int.from_bytes(data[1:1 + size], 'little') if size else (data[0] if data else 0)
+    if not count or not items: return False
+    key = bytes.fromhex(block_hash)[::-1]
+    k0, k1 = int.from_bytes(key[:8], 'little'), int.from_bytes(key[8:16], 'little')
+    wanted = {siphash24(k0, k1, i) * count * 784931 >> 64 for i in items}
+    bits = bin(int.from_bytes(b'\x01' + data[1 + size:], 'big'))[3:]
+    value = pos = 0
+    for _ in range(count):
+        stop = bits.index('0', pos)
+        value += (stop - pos << 19) + int(bits[stop + 1:stop + 20], 2)
+        pos = stop + 20
+        if value in wanted: return True
+    return False
+
+
+def block_matches(tweaks: list[str], filt: dict[str, Any], b_scan: int, B_spend_b: bytes) -> list[str]:
+    """The shared secrets of a block whose first output the filter may hold; one false hit brings them all."""
+    secrets, keys = [], []
+    for tweak in tweaks:
+        shared = sp_shared_secret(b_scan, tweak)
+        secrets.append(shared.hex())
+        keys.append(sp_output_pubkey(shared, B_spend_b, 0)[1:])
+    return secrets if filter_may_hold(filt['data'], filt['block_hash'], keys) else []
+
+
+def match_outputs(utxos: list[dict[str, Any]], secrets: list[str], B_spend_b: bytes, height: int,
+                  include_moved: bool = False) -> list[dict[str, Any]]:
+    by_key = {u['scriptpubkey'][4:]: u for u in utxos}
+    found: list[dict[str, Any]] = []
+    for secret in secrets:
+        k = 0
+        while True:
+            x = sp_output_pubkey(bytes.fromhex(secret), B_spend_b, k)[1:].hex()
+            u = by_key.get(x)
+            if u is None: break
+            spent = bool(u.get('spent'))
+            if include_moved or not spent:
+                found.append({'txid': u['txid'], 'vout': u['vout'], 'value': u['value'], 'x_only_pubkey': x,
+                              'k': k, 'block_height': height, 'shared_secret': secret,
+                              **({'spent': True} if spent else {})})
+            k += 1
+    return found
+
+
+def taproot_outputs(raw: bytes, block_hash: str) -> list[dict[str, Any]]:
+    """The taproot outputs of a whole block, in the form that the index server uses."""
+    if hashlib.sha256(hashlib.sha256(raw[:80]).digest()).digest()[::-1].hex() != block_hash:
+        raise ValueError('another block')
+    pos = 80
+
+    def take(n: int) -> bytes:
+        nonlocal pos
+        pos += n
+        if pos > len(raw): raise ValueError('the block is cut short')
+        return raw[pos - n:pos]
+
+    def number() -> int:
+        first = take(1)[0]
+        return first if first < 0xfd else int.from_bytes(take({0xfd: 2, 0xfe: 4, 0xff: 8}[first]), 'little')
+
+    out: list[dict[str, Any]] = []
+    for _ in range(number()):
+        version = take(4)
+        segwit = raw[pos] == 0
+        if segwit: take(2)
+        start = pos
+        inputs = number()
+        for _ in range(inputs): take(36); take(number()); take(4)
+        keys = []
+        for vout in range(number()):
+            value = int.from_bytes(take(8), 'little')
+            spk = take(number())
+            if len(spk) == 34 and spk[:2] == b'\x51\x20':
+                keys.append((vout, value, spk.hex()))
+        body = raw[start:pos]
+        if segwit:
+            for _ in range(inputs):
+                for _ in range(number()): take(number())
+        locktime = take(4)
+        if keys:
+            txid = hashlib.sha256(hashlib.sha256(version + body + locktime).digest()).digest()[::-1].hex()
+            out += [{'txid': txid, 'vout': n, 'value': value, 'scriptpubkey': spk} for n, value, spk in keys]
+    if pos != len(raw): raise ValueError('the block has an unknown form')
+    return out
+
+
+def fetch_block(explorer: str, block_hash: str) -> bytes:
+    req = urllib.request.Request(f"{explorer.rstrip('/')}/api/block/{block_hash}/raw", headers={'User-Agent': 'nostru-sp/1.1'})
+    error: Exception = RuntimeError('no answer')
+    for wait in (1, 3, 0):
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                return r.read()  # type: ignore[no-any-return]
+        except OSError as e:
+            error = e
+        time.sleep(wait)
+    raise RuntimeError(f'Block explorer: {error}')
+
+
+def all_outputs(explorer: str, block_hash: str, utxos: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The index server forgets a transaction once its outputs are spent, so the whole block is read for those."""
+    waiting = {u['scriptpubkey'] for u in utxos if not u.get('spent')}
     try:
-        with urllib.request.urlopen(req, timeout=30) as r:
-            return json.loads(r.read())
-    except urllib.error.URLError as e:
-        raise RuntimeError(f"Index server unreachable: {e}")
+        outputs = taproot_outputs(fetch_block(explorer, block_hash), block_hash)
+    except ValueError as e:
+        raise RuntimeError(f'Block explorer: {e}')
+    return [{**o, 'spent': o['scriptpubkey'] not in waiting} for o in outputs]
 
 
 # ── Txid-targeted scan helpers ────────────────────────────────────────────
@@ -255,58 +447,58 @@ def fetch_tx(txid: str) -> dict[str, Any]:
         raise RuntimeError(f'Could not fetch tx from mempool.space: {e}')
 
 
-def extract_eligible_inputs(vin: list[dict[str, Any]]) -> list[tuple[bytes, bytes, bytes]]:
-    """Return (txid_le_32, vout_le4, pubkey_33) for BIP-352 eligible inputs."""
-    eligible: list[tuple[bytes, bytes, bytes]] = []
-    for inp in vin:
-        txid_le = bytes.fromhex(inp['txid'])[::-1]
-        vout_le  = inp['vout'].to_bytes(4, 'little')
-        prevout  = inp.get('prevout') or {}
-        ptype    = prevout.get('scriptpubkey_type', '')
-        witness  = inp.get('witness', [])
-
-        # P2WPKH: witness = [sig, pubkey]
-        if ptype in ('v0_p2wpkh', 'p2wpkh') and len(witness) == 2:
-            try:
-                pk = bytes.fromhex(witness[1])
-                if len(pk) == 33:
-                    eligible.append((txid_le, vout_le, pk))
-            except ValueError:
-                pass
-
-        # P2SH-P2WPKH: p2sh prevout, witness = [sig, pubkey]
-        elif ptype == 'p2sh' and len(witness) == 2:
-            try:
-                pk = bytes.fromhex(witness[1])
-                if len(pk) == 33:
-                    eligible.append((txid_le, vout_le, pk))
-            except ValueError:
-                pass
-
-        # P2TR key path: witness = [schnorr_sig] only (64 bytes, no annex)
-        elif ptype in ('v1_p2tr', 'p2tr') and len(witness) == 1:
-            spk = prevout.get('scriptpubkey', '')
-            if len(spk) == 68 and spk[:4] == '5120':
-                x_only = bytes.fromhex(spk[4:])
-                eligible.append((txid_le, vout_le, b'\x02' + x_only))  # lift_x -> even y
-
-    return eligible
+# x coordinate of the BIP-341 point that nobody has the key of; a taproot input made with it is skipped
+_NUMS_H = '50929b74c1a04954b78b4b6035e97a5e078a5a0f28ec96d547bfee9ace803ac0'
 
 
-def sp_tweak_from_inputs(eligible: list[tuple[bytes, bytes, bytes]]) -> str:
+def input_pubkey(inp: dict[str, Any]) -> bytes | None:
+    """The public key of a BIP-352 eligible input: P2PKH, P2WPKH, P2SH-P2WPKH or P2TR."""
+    prevout   = inp.get('prevout') or {}
+    spk       = prevout.get('scriptpubkey') or ''
+    ptype     = prevout.get('scriptpubkey_type', '')
+    witness   = inp.get('witness') or []
+    scriptsig = inp.get('scriptsig') or ''
+    key = ''
+    if ptype in ('v1_p2tr', 'p2tr') and len(spk) == 68 and spk[:4] == '5120':
+        if len(witness) > 1 and witness[-1][:2] == '50':
+            witness = witness[:-1]                          # annex
+        if len(witness) > 1 and witness[-1][2:66] == _NUMS_H:
+            return None
+        key = '02' + spk[4:]
+    elif ptype in ('v0_p2wpkh', 'p2wpkh') and len(witness) == 2:
+        key = witness[1]
+    elif ptype == 'p2sh' and len(witness) == 2 and scriptsig[:6] == '160014':
+        key = witness[1]
+    elif ptype == 'p2pkh' and scriptsig[-68:-66] == '21':   # <signature> <33-byte key>
+        key = scriptsig[-66:]
+    if len(key) != 66 or key[:2] not in ('02', '03'):
+        return None
+    try:
+        raw = bytes.fromhex(key)
+        point_from_bytes(raw)
+        return raw
+    except ValueError:
+        return None
+
+
+def eligible_pubkeys(vin: list[dict[str, Any]]) -> list[bytes]:
+    return [pk for pk in map(input_pubkey, vin) if pk]
+
+
+def sp_tweak_from_inputs(vin: list[dict[str, Any]]) -> str:
     """Compute BIP-352 tweak point: input_hash * A_sum. Returns 33-byte compressed hex."""
     A_sum: Point = INF
-    for _, _, pk in eligible:
+    for pk in eligible_pubkeys(vin):
         A_sum = point_add(A_sum, point_from_bytes(pk))
     if A_sum is None:
         raise ValueError('Sum of input pubkeys is point at infinity')
     A_sum_bytes = point_to_bytes(A_sum)
 
-    outpoints = [txid_le + vout_le for txid_le, vout_le, _ in eligible]
-    lowest = min(outpoints)
+    # the smallest outpoint of all inputs, also of those without an eligible key
+    lowest = min(bytes.fromhex(i['txid'])[::-1] + le32(i['vout']) for i in vin)
 
     h = int.from_bytes(tagged_hash('BIP0352/Inputs', lowest + A_sum_bytes), 'big') % N
-    tweak_pt = point_mul(h, point_from_bytes(A_sum_bytes))
+    tweak_pt = point_mul(h, A_sum)
     if tweak_pt is None:
         raise ValueError('Tweak point is point at infinity')
     return point_to_bytes(tweak_pt).hex()
@@ -334,9 +526,6 @@ def _fetch_text(url: str) -> str:
 
 def check_sp_in_tx(tx: dict[str, Any], b_scan: int, B_spend_b: bytes) -> list[dict[str, Any]]:
     """BIP-352 receive check on a single transaction. Returns matched UTXOs."""
-    eligible = extract_eligible_inputs(tx.get('vin', []))
-    if not eligible:
-        return []
     p2tr: list[tuple[int, bytes, dict[str, Any]]] = []
     for i, out in enumerate(tx.get('vout', [])):
         try:
@@ -345,10 +534,10 @@ def check_sp_in_tx(tx: dict[str, Any], b_scan: int, B_spend_b: bytes) -> list[di
             continue
         if len(spk) == 34 and spk[:2] == b'\x51\x20':
             p2tr.append((i, spk[2:], out))
-    if not p2tr:
+    if not p2tr or not eligible_pubkeys(tx.get('vin', [])):
         return []
     try:
-        shared = sp_shared_secret(b_scan, sp_tweak_from_inputs(eligible))
+        shared = sp_shared_secret(b_scan, sp_tweak_from_inputs(tx['vin']))
     except Exception:
         return []
     bh = (tx.get('status') or {}).get('block_height', 0)
@@ -420,17 +609,23 @@ def action_scan_esplora(req: dict[str, Any]) -> dict[str, Any]:
         page_starts = list(range(0, tx_count, 25))
 
         def _get_page(start: int, _h: str = bh_hash) -> list[dict[str, Any]]:
-            try:
-                url = f'{explorer}/api/block/{_h}/txs' + (f'/{start}' if start else '')
-                result = _fetch_json(url)
-                return result if isinstance(result, list) else []
-            except Exception:
-                return []
+            url = f'{explorer}/api/block/{_h}/txs' + (f'/{start}' if start else '')
+            for wait in (1, 3, 0):
+                try:
+                    result = _fetch_json(url)
+                    if isinstance(result, list): return result
+                except RuntimeError:
+                    pass
+                time.sleep(wait)
+            raise RuntimeError(f'Block {height}: some transactions could not be read, so a payment may be missed. Try again later.')
 
-        with ThreadPoolExecutor(max_workers=_ESPLORA_WORKERS) as pool:
-            for page in pool.map(_get_page, page_starts):
-                for tx in page:
-                    found.extend(check_sp_in_tx(tx, b_scan, B_spend_b))
+        try:
+            with ThreadPoolExecutor(max_workers=_ESPLORA_WORKERS) as pool:
+                for page in pool.map(_get_page, page_starts):
+                    for tx in page:
+                        found.extend(check_sp_in_tx(tx, b_scan, B_spend_b))
+        except RuntimeError as e:
+            return {'status': 'error', 'error': str(e)}
 
     return {'status': 'ok', 'utxos': found}
 
@@ -445,9 +640,19 @@ def action_scan_tx(req: dict[str, Any]) -> dict[str, Any]:
         tx = fetch_tx(txid)
     except RuntimeError as e:
         return {'status': 'error', 'error': str(e)}
-    if not extract_eligible_inputs(tx.get('vin', [])):
-        return {'status': 'error', 'error': 'No eligible inputs (need P2WPKH, P2SH-P2WPKH, or P2TR key-path)'}
-    return {'status': 'ok', 'utxos': check_sp_in_tx(tx, b_scan, B_spend_b)}
+    if not eligible_pubkeys(tx.get('vin', [])):
+        return {'status': 'error', 'error': 'This transaction cannot hold a Silent Payment: none of its inputs has a usable public key'}
+    found = check_sp_in_tx(tx, b_scan, B_spend_b)
+    if found:
+        try:
+            spends = _fetch_json(f'https://mempool.space/api/tx/{txid}/outspends')
+            unspent = [u for u in found if not spends[u['vout']]['spent']]
+        except Exception:
+            unspent = found         # not known; the network refuses a second spend anyway
+        if not unspent:
+            return {'status': 'error', 'error': 'The payment is yours, but its money was already moved.'}
+        found = unspent
+    return {'status': 'ok', 'utxos': found}
 
 
 # ── Sweep transaction builder ──────────────────────────────────────────────
@@ -502,70 +707,67 @@ def build_sweep_tx(utxos: list[dict[str, Any]], dest_spk: bytes, fee_rate: int, 
 # ── Action handlers ────────────────────────────────────────────────────────
 
 def action_identify(_req: dict[str, Any]) -> dict[str, Any]:
-    return {'status': 'ok', 'version': '1.0.0', 'name': 'nostru.sp',
+    return {'status': 'ok', 'version': '1.1.0', 'name': 'nostru.sp',
             'capabilities': ['scan', 'sweep']}
 
 
 def action_scan(req: dict[str, Any]) -> dict[str, Any]:
-    b_scan      = int(req['scan_priv'], 16)
-    B_spend_hex = req['spend_pub']              # 33-byte compressed hex
-    B_spend_b   = bytes.fromhex(B_spend_hex)
-    server      = req.get('server', 'https://silentpayments.xyz/api')
+    b_scan    = int(req['scan_priv'], 16)
+    B_spend_b = bytes.fromhex(req['spend_pub'])
+    server    = req.get('server', DEFAULT_INDEX)
     if not isinstance(server, str) or not server.startswith('https://'):
         return {'status': 'error', 'error': 'server must be an https:// URL'}
-    birthday    = int(req.get('birthday_height', 0))
-    tip_raw     = int(req.get('tip_height', 0))
-    tip         = tip_raw if tip_raw > birthday else birthday + 1000
+    birthday  = int(req.get('birthday_height', 0))
+    tip       = int(req.get('tip_height', 0))
 
-    CHUNK = 100
-    found = []
+    # "tweaks" leaves out the transactions whose outputs are all spent; "tweak-index" has them all
+    moved     = req.get('include_moved') is True
+    tweaks_of = 'tweak-index' if moved else 'tweaks'
+    explorer  = req.get('explorer') or 'https://mempool.space'
+    if not isinstance(explorer, str) or not explorer.startswith('https://'):
+        return {'status': 'error', 'error': 'explorer must be an https:// URL'}
 
-    for start in range(birthday, tip + 1, CHUNK):
-        end = min(start + CHUNK - 1, tip)
-        try:
-            blocks = fetch_tweaks(server, start, end)
-        except RuntimeError as e:
-            return {'status': 'error', 'error': str(e)}
+    try:
+        newest = int(index_get(server, 'block-height')['block_height'])
+    except (RuntimeError, KeyError, TypeError, ValueError) as e:
+        return {'status': 'error', 'error': f'This address does not answer as a Silent Payments index server (BlindBit v1). {e}'}
+    if tip <= birthday: tip = min(birthday + 1000, newest)
+    if newest < tip <= newest + 3: tip = newest     # the index needs a moment after a new block
+    if tip > newest:
+        return {'status': 'error', 'error': f'The index server has only reached block {newest}. Use {newest} as the tip height, or try again in a few minutes.'}
+    heights = range(max(birthday, TAPROOT_HEIGHT), tip + 1)
 
-        for block in blocks:
-            bh = block.get('height') or block.get('block_height', 0)
-            for tx in block.get('txs', []):
-                tweak = tx.get('tweak') or tx.get('tweak_point')
-                if not tweak:
-                    continue
-                try:
-                    shared = sp_shared_secret(b_scan, tweak)
-                    # BIP-352: k counts matched outputs, not vout index
-                    p2tr: list[tuple[int, bytes, dict[str, Any]]] = []
-                    for i, out in enumerate(tx.get('outputs', [])):
-                        spk = bytes.fromhex(out.get('scriptpubkey', ''))
-                        if len(spk) == 34 and spk[:2] == b'\x51\x20':
-                            p2tr.append((i, spk[2:], out))
-                    matched: set[int] = set()
-                    k = 0
-                    while True:
-                        P_k = sp_output_pubkey(shared, B_spend_b, k)
-                        x_k = P_k[1:]
-                        m = next((idx for idx, (vi, x, _) in enumerate(p2tr)
-                                  if vi not in matched and x == x_k), None)
-                        if m is None:
-                            break
-                        vi, x_only, out = p2tr[m]
-                        matched.add(vi)
-                        found.append({
-                            'txid':          tx['txid'],
-                            'vout':          out.get('vout', vi),
-                            'value':         out['value'],
-                            'x_only_pubkey': x_only.hex(),
-                            'k':             k,
-                            'block_height':  bh,
-                            'shared_secret': shared.hex(),
-                        })
-                        k += 1
-                except Exception:
-                    continue
+    hashes: dict[int, str] = {}
 
-    return {'status': 'ok', 'utxos': found}
+    def fetch(height: int) -> tuple[list[str], dict[str, Any]]:
+        tweaks = index_get(server, f'{tweaks_of}/{height}?dustLimit={SMALLEST_PAYMENT}') or []
+        if not tweaks: return [], {'data': '', 'block_hash': ''}
+        filt = index_get(server, f'filter/new-utxos/{height}')
+        hashes[height] = bytes.fromhex(filt['block_hash']).hex()
+        return tweaks, filt
+
+    found: list[dict[str, Any]] = []
+    # the search itself takes all processor cores, but starting them pays off only for many blocks
+    cores = ProcessPoolExecutor(os.cpu_count()) if len(heights) >= 30 and __name__ == '__main__' else None
+    try:
+        with ThreadPoolExecutor(_INDEX_WORKERS) as net:
+            for part in (heights[i:i + 100] for i in range(0, len(heights), 100)):
+                blocks = net.map(fetch, part)
+                if cores:
+                    jobs = [cores.submit(block_matches, t, f, b_scan, B_spend_b) for t, f in blocks]
+                    results = [j.result() for j in jobs]
+                else:
+                    results = [block_matches(t, f, b_scan, B_spend_b) for t, f in blocks]
+                for height, secrets in zip(part, results):
+                    if secrets:
+                        outputs = index_get(server, f'utxos/{height}') or []
+                        if moved: outputs = all_outputs(explorer, hashes[height], outputs)
+                        found += match_outputs(outputs, secrets, B_spend_b, height, moved)
+    except Exception as e:
+        return {'status': 'error', 'error': str(e) or type(e).__name__}
+    finally:
+        if cores: cores.shutdown()
+    return {'status': 'ok', 'utxos': found, 'tip': tip}
 
 
 def action_sweep(req: dict[str, Any]) -> dict[str, Any]:

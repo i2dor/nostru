@@ -4,6 +4,7 @@ import { actionFor, previewFor, siteOrigin } from '../src/core/nip07/policy';
 import { getDecision, rememberDecision, removeOldPermissions } from '../src/core/store/permissions';
 import type { ApprovalResult, PendingApproval, BridgeNip07Request } from '../src/core/nip07/types';
 import { resolveScanKeys, type PaymentMode } from '../src/core/sp/scanKeys';
+import { DEFAULT_INDEX_SERVER } from '../src/core/sp/helper';
 import { sessionKeyForActive, requireConsistentSession } from '../src/core/keys/session';
 import { hexToBytes } from '../src/core/keys/crypto';
 import { executeRemote, type RemoteSession } from '../src/core/remote/signer';
@@ -19,6 +20,7 @@ interface SpRequest {
   server?: string;
   birthdayHeight?: number;
   tipHeight?: number;
+  includeMoved?: boolean;
   txid?: string;
   explorer?: string;
   utxos?: unknown[];
@@ -390,9 +392,11 @@ async function handleSpRequest(req: SpRequest): Promise<unknown> {
       action:          'scan',
       scan_priv:       keys.scanPriv,
       spend_pub:       keys.spendPub,
-      server:          req.server ?? 'https://silentpayments.xyz/api',
+      server:          req.server ?? DEFAULT_INDEX_SERVER,
       birthday_height: req.birthdayHeight ?? 0,
       tip_height:      req.tipHeight ?? 0,
+      include_moved:   req.includeMoved === true,
+      explorer:        req.explorer,
     });
   }
 

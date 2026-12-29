@@ -9,9 +9,10 @@ interface AppSettings {
   wotEnabled: boolean;
   sitesOn: boolean; // web pages may ask Nostru to sign in and to sign
   lockAfter: LockAfter;
+  showMovedPayments: boolean; // the payment search lists those already moved too, which takes longer
 }
 
-const DEFAULTS: AppSettings = { wideLayout: false, openIn: 'panel', wotEnabled: true, sitesOn: false, lockAfter: 15 };
+const DEFAULTS: AppSettings = { wideLayout: false, openIn: 'panel', wotEnabled: true, sitesOn: false, lockAfter: 15, showMovedPayments: false };
 
 async function load(): Promise<AppSettings> {
   const result = await chrome.storage.local.get(KEY);
@@ -55,6 +56,14 @@ export async function getSitesOn(): Promise<boolean> {
 
 export async function setSitesOn(value: boolean): Promise<void> {
   await save({ sitesOn: value });
+}
+
+export async function getShowMovedPayments(): Promise<boolean> {
+  return (await load()).showMovedPayments === true;
+}
+
+export async function setShowMovedPayments(value: boolean): Promise<void> {
+  await save({ showMovedPayments: value });
 }
 
 export async function getLockAfter(): Promise<LockAfter> {

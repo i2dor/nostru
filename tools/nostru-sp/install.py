@@ -7,6 +7,7 @@ Usage:
   python3 install.py --extension-id=<chrome-extension-id>
   python3 install.py --uninstall
 """
+from __future__ import annotations
 import sys, os, json, shutil, argparse, platform, stat, subprocess, textwrap
 
 MANIFEST_NAME  = 'nostru.sp'
@@ -193,9 +194,10 @@ def verify() -> None:
     if not os.path.exists(host):
         print('  [!] host.py not found here - run from the tools/nostru-sp directory')
         return
+    request = b'{"action":"identify"}'
     result = subprocess.run(
         [sys.executable, host],
-        input=b'\x12\x00\x00\x00{"action":"identify"}',
+        input=len(request).to_bytes(4, 'little') + request,
         capture_output=True, timeout=10,
     )
     if len(result.stdout) >= 4:
