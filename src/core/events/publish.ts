@@ -2,20 +2,33 @@ import type NDK from '@nostr-dev-kit/ndk';
 import { NDKEvent, NDKRelaySet } from '@nostr-dev-kit/ndk';
 import { fetchLatestEvent, recordPublished } from './fetch';
 import { ListNotFoundError, UncertainRelaysError } from './lists';
+import { buildReplyTags } from './nip10';
+import { buildCommentTags, COMMENT_KIND } from './nip22';
 
 function nextTs(oldTs: number | undefined): number {
   return Math.max(Math.floor(Date.now() / 1000), (oldTs ?? 0) + 1);
 }
 
-export async function publishNote(ndk: NDK, content: string, tags: string[][] = []): Promise<NDKEvent> {
+async function publishText(ndk: NDK, kind: number, content: string, tags: string[][]): Promise<NDKEvent> {
   const event = new NDKEvent(ndk, {
-    kind: 1,
+    kind,
     content: content.trim(),
     tags,
   });
   await event.sign();
   await event.publish();
   return event;
+}
+
+export function publishNote(ndk: NDK, content: string, tags: string[][] = []): Promise<NDKEvent> {
+  return publishText(ndk, 1, content, tags);
+}
+
+// Notes answer notes (NIP-10). Everything else, such as a picture, a video or a comment, gets a comment (NIP-22).
+export function publishReply(ndk: NDK, parent: NDKEvent, content: string): Promise<NDKEvent> {
+  return (parent.kind ?? 1) === 1
+    ? publishText(ndk, 1, content, buildReplyTags(parent))
+    : publishText(ndk, COMMENT_KIND, content, buildCommentTags(parent));
 }
 
 // Every relay in use, plus the ones that handed us the post: each keeps its own copy
@@ -25,11 +38,11 @@ export function relaysHolding(ndk: NDK, event: NDKEvent): string[] {
   return Array.from(urls);
 }
 
-export async function publishDeletion(ndk: NDK, eventId: string, eventKind: number, relayUrls: string[] = []): Promise<void> {
+export async function publishDeletion(ndk: NDK, eventId: string, eventKind: number, relayUrls: string[] = [], address: string | null = null): Promise<void> {
   const event = new NDKEvent(ndk);
   event.kind = 5;
   event.content = '';
-  event.tags = [['e', eventId], ['k', String(eventKind)]];
+  event.tags = [['e', eventId], ...(address ? [['a', address]] : []), ['k', String(eventKind)]];
   await event.sign();
   if (relayUrls.length > 0) await event.publish(NDKRelaySet.fromRelayUrls(relayUrls, ndk));
   else await event.publish();

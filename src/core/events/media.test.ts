@@ -1,0 +1,94 @@
+import { describe, it, expect } from 'vitest';
+import { captionOf, linkedFiles, mediaOf, shape, warningOf } from './media';
+
+const video = (tags: string[][], content = '', kind = 21) => ({ kind, content, tags });
+
+describe('mediaOf', () => {
+  it('leaves other posts alone', () => {
+    expect(mediaOf({ kind: 1, content: 'hello', tags: [['imeta', 'url https://a.test/1.jpg']] })).toBeNull();
+    expect(mediaOf({ content: 'hello', tags: [] })).toBeNull();
+  });
+
+  it('reads every picture of a picture post, with its other addresses, size and description', () => {
+    const post = { kind: 20, content: '', tags: [
+      ['title', 'Two boats'],
+      ['imeta', 'url https://a.test/1.jpg', 'm image/jpeg', 'dim 300x200', 'alt A red boat', 'fallback https://b.test/1.jpg', 'fallback https://c.test/1.jpg'],
+      ['imeta', 'url https://a.test/2'],
+    ] };
+    expect(mediaOf(post)).toEqual({ title: 'Two boats', files: [
+      { type: 'image', urls: ['https://a.test/1.jpg', 'https://b.test/1.jpg', 'https://c.test/1.jpg'], alt: 'A red boat', width: 300, height: 200 },
+      { type: 'image', urls: ['https://a.test/2'], alt: undefined, width: undefined, height: undefined },
+    ] });
+  });
+
+  it('makes one video out of its versions: up to 720p first, then larger ones, and no streams', () => {
+    const media = mediaOf(video([
+      ['title', 'Film'],
+      ['imeta', 'dim 3840x2160', 'url https://a.test/4k.mp4', 'm video/mp4', 'image https://a.test/4k.jpg'],
+      ['imeta', 'dim 1920x1080', 'url https://a.test/1080.mp4', 'm video/mp4'],
+      ['imeta', 'dim 640x360', 'url https://a.test/360.mp4', 'm video/mp4'],
+      ['imeta', 'dim 720x1280', 'url https://a.test/720.mp4', 'm video/mp4', 'fallback https://b.test/720.mp4'],
+      ['imeta', 'url https://a.test/list.m3u8', 'm application/x-mpegURL'],
+      ['imeta', 'url https://a.test/sound.m4a', 'm audio/mp4'],
+    ]));
+    expect(media?.files).toHaveLength(1);
+    expect(media?.files[0].urls).toEqual([
+      'https://a.test/720.mp4', 'https://b.test/720.mp4', 'https://a.test/360.mp4', 'https://a.test/1080.mp4', 'https://a.test/4k.mp4',
+    ]);
+    expect(media?.files[0]).toMatchObject({ type: 'video', poster: 'https://a.test/4k.jpg', width: 720, height: 1280 });
+  });
+
+  it('reads older video posts, which name the file in a tag of its own', () => {
+    const media = mediaOf(video([['url', 'https://a.test/old.mp4'], ['thumb', 'https://a.test/old.jpg'], ['dim', '640x480']], '', 34235));
+    expect(media?.files[0]).toMatchObject({ urls: ['https://a.test/old.mp4'], poster: 'https://a.test/old.jpg', width: 640 });
+  });
+
+  it('gives a link when there is only a stream, and nothing when there is no file', () => {
+    expect(mediaOf(video([['imeta', 'url https://a.test/list.m3u8']]))).toEqual({ title: '', files: [], link: 'https://a.test/list.m3u8' });
+    expect(mediaOf(video([['title', 'Lost']]))).toEqual({ title: 'Lost', files: [], link: undefined });
+  });
+
+  it('takes only https addresses, and no made up sizes', () => {
+    const bad = ['http://a.test/1.jpg', 'javascript:alert(1)', 'data:image/svg+xml,x', 'https://name:word@a.test/1.jpg', 'not an address', ''];
+    for (const url of bad) expect(mediaOf({ kind: 20, content: '', tags: [['imeta', `url ${url}`]] })?.files).toEqual([]);
+    const post = { kind: 20, content: '', tags: [['imeta', 'url https://a.test/1.jpg', 'dim 0x99999', 'fallback http://b.test/1.jpg']] };
+    expect(mediaOf(post)?.files[0]).toEqual({ type: 'image', urls: ['https://a.test/1.jpg'], alt: undefined });
+  });
+});
+
+describe('captionOf', () => {
+  it('drops the addresses of files that are shown anyway, and keeps the rest', () => {
+    const post = video([['imeta', 'url https://a.test/v.mp4', 'm video/mp4']], 'My trip\nhttps://a.test/v.mp4\nmore at https://a.test/blog');
+    expect(captionOf(post, mediaOf(post)!)).toBe('My trip\n\nmore at https://a.test/blog');
+  });
+});
+
+describe('linkedFiles', () => {
+  it('knows the files of an ordinary note whose addresses do not end like a file', () => {
+    const files = linkedFiles([
+      ['imeta', 'url https://a.test/abc', 'm image/webp', 'dim 10x20'],
+      ['imeta', 'url https://a.test/def', 'm video/mp4', 'image https://a.test/def.jpg'],
+      ['imeta', 'url https://a.test/doc', 'm application/pdf'],
+      ['p', 'someone'],
+    ]);
+    expect([...files.keys()]).toEqual(['https://a.test/abc', 'https://a.test/def']);
+    expect(files.get('https://a.test/abc')).toMatchObject({ type: 'image', width: 10, height: 20 });
+    expect(files.get('https://a.test/def')).toMatchObject({ type: 'video', poster: 'https://a.test/def.jpg' });
+  });
+});
+
+describe('warningOf', () => {
+  it('finds a content warning, with or without a reason', () => {
+    expect(warningOf([['content-warning', 'blood']])).toEqual({ reason: 'blood' });
+    expect(warningOf([['content-warning']])).toEqual({ reason: '' });
+    expect(warningOf([['t', 'cats']])).toBeNull();
+  });
+});
+
+describe('shape', () => {
+  it('keeps the place of a file whose size is known, within the largest height', () => {
+    expect(shape({ type: 'image', urls: [], width: 1000, height: 500 }, 32)).toEqual({ width: 'min(100%, 1000px, 64rem)', aspectRatio: '1000 / 500' });
+    expect(shape({ type: 'video', urls: [], width: 720, height: 1280 }, 24)).toEqual({ width: 'min(100%, 720px, 13.5rem)', aspectRatio: '720 / 1280' });
+    expect(shape({ type: 'image', urls: [] }, 32)).toBeUndefined();
+  });
+});

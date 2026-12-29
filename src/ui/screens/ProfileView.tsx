@@ -25,6 +25,7 @@ import { addMute, removeMute } from '../../core/store/mutes';
 import { publishMuteList, fetchNip51List, UncertainRelaysError } from '../../core/events/lists';
 import { follow, unfollow } from '../../core/events/follows';
 import { publishProfile } from '../../core/events/publish';
+import { isMediaKind, linkedFiles, MEDIA_KINDS } from '../../core/events/media';
 import { fetchLatestEvent } from '../../core/events/fetch';
 import { runListAction } from '../../core/events/listAction';
 import { UncertainRelaysNotice } from '../components/ListNotFoundConfirm';
@@ -38,12 +39,12 @@ import { useAccount } from '../context/AccountContext';
 import { useNav } from '../context/NavContext';
 import { checkName, claimName, releaseName, PubkeyTakenError } from '../../core/names/nostruNet';
 
-const IMAGE_RE = /https?:\/\/\S+\.(?:jpg|jpeg|png|gif|webp|avif)(?:[?#]\S*)?/i;
+const FILE_RE = /https?:\/\/\S+\.(?:jpg|jpeg|png|gif|webp|avif|mp4|webm|mov|m4v)(?:[?#]\S*)?/i;
 
 type ProfileTab = 'posts' | 'replies' | 'media' | 'likes' | 'zaps' | 'you';
 
 function isReply(ev: NDKEvent): boolean {
-  return ev.tags.some(t => t[0] === 'e');
+  return !isMediaKind(ev.kind) && ev.tags.some(t => t[0] === 'e');
 }
 
 function Spinner() {
@@ -635,7 +636,7 @@ export function ProfileView({ pubkey }: { pubkey: string }) {
     [followerFeed.events],
   );
 
-  const kind1 = useFeed({ kinds: [1], authors: [pubkey], limit: 100 }, !!ndk);
+  const own = useFeed({ kinds: [1, ...MEDIA_KINDS] as number[], authors: [pubkey], limit: 100 }, !!ndk);
   const likeFeed = useFeed(
     { kinds: [7], authors: [pubkey], limit: 50 },
     !!ndk && activeTab === 'likes',
@@ -649,15 +650,15 @@ export function ProfileView({ pubkey }: { pubkey: string }) {
     !!ndk && activeTab === 'you' && !isSelf && !!selfPubkey,
   );
 
-  const posts = kind1.events.filter(ev => !isReply(ev));
-  const replies = kind1.events.filter(isReply);
-  const media = kind1.events.filter(ev => IMAGE_RE.test(ev.content));
+  const posts = own.events.filter(ev => !isReply(ev));
+  const replies = own.events.filter(isReply);
+  const media = own.events.filter(ev => isMediaKind(ev.kind) || FILE_RE.test(ev.content) || linkedFiles(ev.tags).size > 0);
 
   const tabContent: () => { events: NDKEvent[] | null; eose: boolean; component?: 'like' | 'zap' } = () => {
     switch (activeTab) {
-      case 'posts': return { events: posts, eose: kind1.eose };
-      case 'replies': return { events: replies, eose: kind1.eose };
-      case 'media': return { events: media, eose: kind1.eose };
+      case 'posts': return { events: posts, eose: own.eose };
+      case 'replies': return { events: replies, eose: own.eose };
+      case 'media': return { events: media, eose: own.eose };
       case 'likes': return { events: likeFeed.events, eose: likeFeed.eose, component: 'like' };
       case 'zaps': return { events: zapFeed.events, eose: zapFeed.eose, component: 'zap' };
       case 'you': return { events: youFeed.events, eose: youFeed.eose };

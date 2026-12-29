@@ -1,4 +1,5 @@
 import type { NDKEvent } from '@nostr-dev-kit/ndk';
+import { mediaOf } from '../events/media';
 
 const URL_RE = /https?:\/\/\S+/g;
 
@@ -15,6 +16,10 @@ function hashtagCount(event: NDKEvent): number {
 }
 
 export function isSpam(event: NDKEvent): boolean {
+  // Pictures and videos often have no words and many hashtags. Without a file they are of no use.
+  const media = mediaOf(event);
+  if (media) return media.files.length === 0 && !media.link;
+
   const content = event.content ?? '';
 
   // Hashtag stuffing

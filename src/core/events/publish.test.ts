@@ -6,7 +6,7 @@ import type { FetchResult } from './fetch';
 vi.mock('@nostr-dev-kit/ndk');
 vi.mock('./fetch', () => ({ fetchLatestEvent: vi.fn(), recordPublished: vi.fn() }));
 
-import { publishDeletion, publishProfile, relaysHolding } from './publish';
+import { publishDeletion, publishProfile, publishReply, relaysHolding } from './publish';
 import { fetchLatestEvent } from './fetch';
 
 type FakeEvent = {
@@ -58,6 +58,22 @@ describe('publishDeletion', () => {
     await publishDeletion(makeNdk(), 'xyz789', 30023);
     const ev = vi.mocked(NDKEvent).mock.results[0].value as FakeEvent;
     expect(ev.tags).toContainEqual(['k', '30023']);
+  });
+
+  it('names the lasting address of a post that can be edited', async () => {
+    await publishDeletion(makeNdk(), 'v2', 34235, [], '34235:anna:trip');
+    const ev = vi.mocked(NDKEvent).mock.results[0].value as FakeEvent;
+    expect(ev.tags).toEqual([['e', 'v2'], ['a', '34235:anna:trip'], ['k', '34235']]);
+  });
+
+  it('answers a note with a note, and a picture with a comment', async () => {
+    const parent = (kind: number) => ({ id: 'x', pubkey: 'anna', kind, tags: [] }) as unknown as NDKEvent;
+    await publishReply(makeNdk(), parent(1), ' hi ');
+    await publishReply(makeNdk(), parent(20), 'nice');
+    const [note, comment] = vi.mocked(NDKEvent).mock.calls.map(c => c[1] as unknown as { kind: number; content: string; tags: string[][] });
+    expect(note).toEqual({ kind: 1, content: 'hi', tags: [['p', 'anna'], ['e', 'x', '', 'reply']] });
+    expect(comment.kind).toBe(1111);
+    expect(comment.tags).toContainEqual(['K', '20']);
   });
 
   it('calls sign before publish', async () => {

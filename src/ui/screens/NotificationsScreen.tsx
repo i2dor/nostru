@@ -3,18 +3,20 @@ import { NDKSubscriptionCacheUsage, type NDKEvent } from '@nostr-dev-kit/ndk';
 import { useAccount } from '../context/AccountContext';
 import { useFeed, useProfile, useBlocks } from '../feed/hooks';
 import { encodePubkey, truncateNpub } from '../../core/keys';
+import { COMMENT_KIND } from '../../core/events/nip22';
 import { useNav } from '../context/NavContext';
 
 function notificationIcon(kind: number) {
   if (kind === 7) return <IconHeart size={14} className="text-red-400" />;
-  if (kind === 6) return <IconRepeat size={14} className="text-green-400" />;
+  if (kind === 6 || kind === 16) return <IconRepeat size={14} className="text-green-400" />;
   if (kind === 9735) return <IconBolt size={14} className="text-zap" />;
   return <IconAt size={14} className="text-accent" />;
 }
 
 function notificationLabel(kind: number): string {
   if (kind === 7) return 'reacted';
-  if (kind === 6) return 'reposted';
+  if (kind === 6 || kind === 16) return 'reposted';
+  if (kind === COMMENT_KIND) return 'commented';
   if (kind === 9735) return 'zapped';
   return 'mentioned you';
 }
@@ -26,7 +28,7 @@ function NotificationRow({ event }: { event: NDKEvent }) {
   const kind = event.kind ?? 1;
 
   const handleClick = () => {
-    if (kind === 1) {
+    if (kind === 1 || kind === COMMENT_KIND) {
       push({ view: 'thread', event });
     } else {
       const targetId = event.tags.find(t => t[0] === 'e')?.[1];
@@ -46,7 +48,7 @@ function NotificationRow({ event }: { event: NDKEvent }) {
           <span className="font-medium">{display}</span>{' '}
           <span className="text-zinc-500">{notificationLabel(kind)}</span>
         </p>
-        {event.content && (
+        {event.content && kind !== 6 && kind !== 16 && ( // a repost carries the whole post as code
           <p className="text-xs text-zinc-400 truncate">{event.content}</p>
         )}
       </div>
@@ -62,7 +64,7 @@ export function NotificationsScreen() {
   const blocks = useBlocks();
   const since = Math.floor(Date.now() / 1000) - 86400 * 30; // last 30 days
   const { events: raw, eose } = useFeed(
-    { kinds: [1, 6, 7, 9735] as number[], '#p': [myPubkey], since, limit: 100 },
+    { kinds: [1, 6, 7, 16, COMMENT_KIND, 9735] as number[], '#p': [myPubkey], since, limit: 100 },
     !!myPubkey,
     { cacheUsage: NDKSubscriptionCacheUsage.ONLY_RELAY },
   );

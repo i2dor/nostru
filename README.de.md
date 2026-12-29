@@ -14,7 +14,8 @@ Ein Nostr-Social-Client als Browser-Erweiterung (Chrome MV3). Ermoeglicht das Le
 |----------|--------------|
 | **Social Feed** | Startseiten-Feed ueber das Nostr-Outbox-Modell (NDK), mit Antworten, Reaktionen, Reposts und Zaps |
 | **Profile** | Beliebige Nostr-Profile anzeigen, folgen/entfolgen, Follower-Anzahl einsehen |
-| **Suche** | Volltextsuche ueber Notizen, Profile und Artikel auf oeffentlichen Such-Relays, mit Autor- und Datumsfiltern |
+| **Bilder und Videos** | Zeigt Bildbeitraege (NIP-68) und Videobeitraege (NIP-71) im Feed, in Profilen, in der Suche und in Zitaten, mit Titel, Beschreibung und Inhaltswarnung. Fehlt eine Datei, werden die anderen Server versucht. Deine Antworten darauf sind Kommentare (NIP-22) |
+| **Suche** | Volltextsuche ueber Notizen, Profile, Artikel, Bilder und Videos auf oeffentlichen Such-Relays, mit Autor- und Datumsfiltern |
 | **Dein Netzwerk** | Der Global-Feed zeigt die Leute, denen du folgst, und die Leute in ihrer Naehe; **Show everything** schaltet den Filter aus. Folgst du noch niemandem, zeigt er beliebte Konten |
 | **Direktnachrichten** | Verschluesselte Nachrichten NIP-04 und NIP-44 (kind 4 / 1059) |
 | **NWC-Wallet** | Lightning-Zaps per Klick via Nostr Wallet Connect; Saldoanzeige |

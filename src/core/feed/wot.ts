@@ -1,4 +1,5 @@
 import type { NDKFilter } from '@nostr-dev-kit/ndk';
+import { MEDIA_KINDS } from '../events/media';
 
 export const WOT_MAX = 2000;
 const THIRD_CIRCLE_SOURCES = 200;
@@ -81,12 +82,15 @@ export function globalMode(s: {
   return s.building ? 'building' : 'wot';
 }
 
+// Posts, reposts, articles, pictures and videos. Only from people in the network: strangers' pictures are not asked for.
+export const NETWORK_KINDS: number[] = [1, 6, 16, 30023, ...MEDIA_KINDS];
+
 export function buildGlobalFilters(entries: string[]): NDKFilter[] {
   if (entries.length === 0) return [{ kinds: [1], limit: 50 }];
   const authors = entries.slice(0, WOT_MAX);
   const out: NDKFilter[] = [];
   for (let i = 0; i < authors.length; i += AUTHORS_PER_FILTER) {
-    out.push({ kinds: [1, 6, 30023] as number[], authors: authors.slice(i, i + AUTHORS_PER_FILTER), limit: 50 });
+    out.push({ kinds: NETWORK_KINDS, authors: authors.slice(i, i + AUTHORS_PER_FILTER), limit: 50 });
   }
   return out;
 }

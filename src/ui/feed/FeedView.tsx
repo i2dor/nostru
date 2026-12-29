@@ -1,5 +1,6 @@
 import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import { NDKEvent } from '@nostr-dev-kit/ndk';
+import { verifyEvent } from 'nostr-tools';
 import { IconRepeat } from '@tabler/icons-react';
 import { useNDK } from '../../core/ndk';
 import { NoteCard } from '../components/NoteCard';
@@ -13,7 +14,8 @@ import { encodePubkey, truncateNpub } from '../../core/keys';
 import { isSpam } from '../../core/feed/spamFilter';
 import { getSpamFilterEnabled } from '../../core/store/spamFilter';
 import { getWotEnabled } from '../../core/store/settings';
-import { globalMode, globalFilters } from '../../core/feed/wot';
+import { globalMode, globalFilters, NETWORK_KINDS } from '../../core/feed/wot';
+import { SHOWN_KINDS } from '../../core/events/media';
 
 function Spinner() {
   return (
@@ -48,7 +50,7 @@ type RawNostrEvent = {
   kind: number;
   content: string;
   tags: string[][];
-  sig?: string;
+  sig: string;
 };
 
 function RepostCard({ event }: { event: NDKEvent }) {
@@ -61,7 +63,8 @@ function RepostCard({ event }: { event: NDKEvent }) {
     // Try to parse original event from content (NIP-18)
     try {
       const data = JSON.parse(event.content) as RawNostrEvent;
-      if (data.id && data.pubkey && typeof data.kind === 'number') {
+      // The copy inside a repost is only as good as its author's signature
+      if (data.id && data.pubkey && typeof data.kind === 'number' && verifyEvent(data)) {
         const ev = new NDKEvent(ndk ?? undefined, data);
         setOriginalEvent(ev);
         return;
@@ -78,6 +81,9 @@ function RepostCard({ event }: { event: NDKEvent }) {
     return () => { cancelled = true; };
   }, [event, ndk]);
 
+  const kind = originalEvent?.kind ?? Number(event.tags.find(t => t[0] === 'k')?.[1] ?? 1);
+  if (!SHOWN_KINDS.includes(kind)) return null;
+
   return (
     <div className="border-b border-zinc-100 dark:border-zinc-800">
       <div className="flex items-center gap-1.5 px-4 pt-2 pb-0 text-xs text-zinc-400">
@@ -85,7 +91,7 @@ function RepostCard({ event }: { event: NDKEvent }) {
         <span className="truncate">{reposterName} reposted</span>
       </div>
       {originalEvent
-        ? <NoteCard event={originalEvent} />
+        ? (originalEvent.kind === 30023 ? <ArticleCard event={originalEvent} /> : <NoteCard event={originalEvent} />)
         : <div className="px-4 py-3 text-xs text-zinc-400">Loading...</div>
       }
     </div>
@@ -93,7 +99,7 @@ function RepostCard({ event }: { event: NDKEvent }) {
 }
 
 function EventCard({ event, onQuote }: { event: NDKEvent; onQuote?: (url: string, eventId: string) => void }) {
-  if (event.kind === 6) return <RepostCard event={event} />;
+  if (event.kind === 6 || event.kind === 16) return <RepostCard event={event} />;
   if (event.kind === 30023) return <ArticleCard event={event} />;
   return <NoteCard event={event} onQuote={onQuote} />;
 }
@@ -109,7 +115,7 @@ function FollowingFeed({ follows, followsUncertain, retryFollows, optimistic, on
   const blocks = useBlocks();
   const mutes = useMutes();
   const filter = useMemo(
-    () => ({ kinds: [1, 6, 30023] as number[], authors: follows ?? [], limit: 50 }),
+    () => ({ kinds: NETWORK_KINDS, authors: follows ?? [], limit: 50 }),
     [follows],
   );
   const { events, eose } = useFeed(filter, follows !== null && follows.length > 0);

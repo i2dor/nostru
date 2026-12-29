@@ -49,4 +49,10 @@ describe('isSpam', () => {
   it('passes a short but meaningful note', () => {
     expect(isSpam(makeEvent('gm'))).toBe(false);
   });
+
+  it('lets a picture without words through, but not one without a file', () => {
+    const post = (tags: string[][]) => ({ ...makeEvent('', tags), kind: 20 }) as ReturnType<typeof makeEvent>;
+    expect(isSpam(post([['imeta', 'url https://a.test/1.jpg']]))).toBe(false);
+    expect(isSpam(post([['title', 'Nothing here']]))).toBe(true);
+  });
 });

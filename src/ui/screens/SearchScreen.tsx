@@ -1,5 +1,5 @@
 import { useState, useCallback, useMemo } from 'react';
-import { IconSearch, IconX, IconAdjustments, IconUser, IconArticle, IconNote, IconRefresh } from '@tabler/icons-react';
+import { IconSearch, IconX, IconAdjustments, IconUser, IconArticle, IconNote, IconPhoto, IconRefresh } from '@tabler/icons-react';
 import type { NDKFilter } from '@nostr-dev-kit/ndk';
 import { useCollect, useConfiguredRelays, useProfile } from '../feed/hooks';
 import { NoteCard } from '../components/NoteCard';
@@ -7,15 +7,17 @@ import { ArticleCard } from '../components/ArticleCard';
 import { useNav } from '../context/NavContext';
 import { encodePubkey, truncateNpub } from '../../core/keys';
 import { parseQuery } from '../../core/search/parseQuery';
+import { MEDIA_KINDS } from '../../core/events/media';
 import { relaysForFilter } from '../../core/search/searchRelays';
 import { searchState, authorState } from '../../core/search/searchState';
 
-type SearchKind = 'notes' | 'profiles' | 'articles';
+type SearchKind = 'notes' | 'profiles' | 'articles' | 'media';
 
 const KIND_OPTIONS: { value: SearchKind; label: string; icon: React.ElementType }[] = [
   { value: 'notes', label: 'Notes', icon: IconNote },
   { value: 'profiles', label: 'Profiles', icon: IconUser },
   { value: 'articles', label: 'Articles', icon: IconArticle },
+  { value: 'media', label: 'Pictures and videos', icon: IconPhoto },
 ];
 
 function dateToUnix(dateStr: string): number | undefined {
@@ -33,7 +35,7 @@ export function buildFilter(query: string, kind: SearchKind = 'notes', author = 
   if (untilTs) base.until = untilTs;
   const { pubkey } = authorState(author);
   if (pubkey) base.authors = [pubkey];
-  const [kinds, limit] = kind === 'profiles' ? [[0], 30] : kind === 'articles' ? [[30023], 20] : [[1], 50];
+  const [kinds, limit] = kind === 'profiles' ? [[0], 30] : kind === 'articles' ? [[30023], 20] : kind === 'media' ? [MEDIA_KINDS, 30] : [[1], 50];
   const f: NDKFilter = { ...base, kinds, limit };
   if (kind !== 'profiles' && text.length > 1 && text.startsWith('#')) f['#t'] = [text.slice(1).toLowerCase()];
   else if (text) f.search = text;
@@ -147,7 +149,7 @@ export function SearchScreen({ initialQuery = '' }: { initialQuery?: string }) {
               value={input}
               onChange={e => setInput(e.target.value)}
               onKeyDown={handleKeyDown}
-              placeholder={kind === 'profiles' ? 'Search profiles...' : kind === 'articles' ? 'Search articles...' : 'Search notes or #hashtag...'}
+              placeholder={kind === 'profiles' ? 'Search profiles...' : kind === 'articles' ? 'Search articles...' : kind === 'media' ? 'Search pictures and videos...' : 'Search notes or #hashtag...'}
               className="flex-1 text-sm bg-transparent focus:outline-none placeholder:text-zinc-400"
             />
             {input && (
@@ -167,7 +169,7 @@ export function SearchScreen({ initialQuery = '' }: { initialQuery?: string }) {
 
         {showFilters && (
           <div className="space-y-2 pt-1">
-            <div className="flex gap-1">
+            <div className="flex flex-wrap gap-1">
               {KIND_OPTIONS.map(({ value, label, icon: Icon }) => (
                 <button
                   key={value}
@@ -265,7 +267,7 @@ export function SearchScreen({ initialQuery = '' }: { initialQuery?: string }) {
         {state === 'results' && kind === 'articles' && events.map(ev => (
           <ArticleCard key={ev.id} event={ev} />
         ))}
-        {state === 'results' && kind === 'notes' && events.map(ev => <NoteCard key={ev.id} event={ev} />)}
+        {state === 'results' && (kind === 'notes' || kind === 'media') && events.map(ev => <NoteCard key={ev.id} event={ev} />)}
       </div>
     </div>
   );

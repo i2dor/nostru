@@ -17,11 +17,14 @@ import { publishBookmarkList, publishMuteList, publishPinList } from '../../core
 import { runListAction } from '../../core/events/listAction';
 import { addBookmark, removeBookmark } from '../../core/store/bookmarks';
 import { addMute, removeMute } from '../../core/store/mutes';
+import { addressOf } from '../../core/events/deletion';
+import { captionOf, isMediaKind, linkedFiles, mediaOf, type MediaFile } from '../../core/events/media';
 import { addPin, removePin } from '../../core/store/pins';
 import { addDeletedNote } from '../../core/store/deletedNotes';
 import { useListActionConfirm, useShowMessage } from '../context/ListActionContext';
 import { useNav } from '../context/NavContext';
 import { ZapModal } from './ZapModal';
+import { MediaFiles, Picture, QuotedBody, Video } from './MediaFiles';
 import { RewriteNote } from './RewriteNote';
 
 const IMAGE_EXT = /\.(jpg|jpeg|png|gif|webp|avif|bmp|svg)(\?[^)\s]*)?$/i;
@@ -33,8 +36,8 @@ type NaddrData = { identifier: string; pubkey: string; ndkKind: number; relays?:
 
 type Segment =
   | { kind: 'text'; value: string }
-  | { kind: 'image'; url: string }
-  | { kind: 'video'; url: string }
+  | { kind: 'image'; url: string; file?: MediaFile }
+  | { kind: 'video'; url: string; file?: MediaFile }
   | { kind: 'url'; url: string }
   | { kind: 'hashtag'; tag: string }
   | { kind: 'nostr-profile'; pubkey: string; raw: string }
@@ -43,7 +46,7 @@ type Segment =
 
 const TOKEN_RE = /(https?:\/\/\S+)|(#[\w-￿]+)|(nostr:[a-z0-9]+)/gi;
 
-function parseSegments(content: string): Segment[] {
+function parseSegments(content: string, files?: Map<string, MediaFile>): Segment[] {
   const segments: Segment[] = [];
   let last = 0;
   let m: RegExpExecArray | null;
@@ -74,6 +77,9 @@ function parseSegments(content: string): Segment[] {
       }
     } else if (token.startsWith('#')) {
       segments.push({ kind: 'hashtag', tag: token.slice(1) });
+    } else if (files?.has(token)) {
+      const file = files.get(token)!;
+      segments.push({ kind: file.type, url: token, file });
     } else if (VIDEO_EXT.test(token)) {
       segments.push({ kind: 'video', url: token });
     } else if (IMAGE_EXT.test(token) || IMAGE_HOSTS.test(token)) {
@@ -161,7 +167,7 @@ function EmbeddedNote({ eventId }: { eventId: string }) {
           <IconArrowUpRight size={13} />
         </button>
       </div>
-      <p className="text-zinc-700 dark:text-zinc-300 whitespace-pre-wrap break-words line-clamp-6 leading-relaxed">{ev.content}</p>
+      <QuotedBody event={ev} className="text-zinc-700 dark:text-zinc-300 whitespace-pre-wrap break-words line-clamp-6 leading-relaxed" />
     </div>
   );
 }
@@ -179,7 +185,7 @@ function EmbeddedAddress({ identifier, pubkey, ndkKind }: NaddrData) {
   const authorProfile = useProfile(pubkey);
   const authorName = authorProfile?.displayName ?? authorProfile?.name ?? truncateNpub(encodePubkey(pubkey));
   const title = ev?.tags.find(t => t[0] === 'title')?.[1] ?? ev?.tags.find(t => t[0] === 'name')?.[1];
-  if (!ev) return <span className="inline-block text-xs text-zinc-400 italic">loading article...</span>;
+  if (!ev) return <span className="inline-block text-xs text-zinc-400 italic">loading...</span>;
   const eventId = ev.id;
   return (
     <div className="mt-1 rounded-xl border border-zinc-200 dark:border-zinc-700 px-3 py-2 text-sm space-y-1">
@@ -188,14 +194,20 @@ function EmbeddedAddress({ identifier, pubkey, ndkKind }: NaddrData) {
         {ev.created_at && <span className="shrink-0 text-zinc-400">{relativeTime(ev.created_at)}</span>}
         <button
           className="ml-auto shrink-0 text-zinc-400 hover:text-accent transition-colors"
-          aria-label="Open article"
+          aria-label="Open post"
           onClick={e => { e.stopPropagation(); push({ view: 'event-ref', eventId }); }}
         >
           <IconArrowUpRight size={13} />
         </button>
       </div>
-      {title && <p className="font-semibold text-zinc-800 dark:text-zinc-200 text-sm leading-snug">{title}</p>}
-      <p className="text-zinc-600 dark:text-zinc-400 whitespace-pre-wrap break-words line-clamp-4 leading-relaxed text-xs">{ev.content.slice(0, 300)}</p>
+      {isMediaKind(ev.kind) ? (
+        <QuotedBody event={ev} className="text-zinc-600 dark:text-zinc-400 whitespace-pre-wrap break-words line-clamp-4 leading-relaxed text-xs" />
+      ) : (
+        <>
+          {title && <p className="font-semibold text-zinc-800 dark:text-zinc-200 text-sm leading-snug">{title}</p>}
+          <p className="text-zinc-600 dark:text-zinc-400 whitespace-pre-wrap break-words line-clamp-4 leading-relaxed text-xs">{ev.content.slice(0, 300)}</p>
+        </>
+      )}
     </div>
   );
 }
@@ -264,9 +276,9 @@ function TryImage({ url, onImageClick }: { url: string; onImageClick?: (u: strin
   );
 }
 
-function ContentRenderer({ content, onImageClick }: { content: string; onImageClick?: (url: string) => void }) {
+function ContentRenderer({ content, files, onImageClick }: { content: string; files?: Map<string, MediaFile>; onImageClick?: (url: string) => void }) {
   const { push } = useNav();
-  const segments = parseSegments(content);
+  const segments = parseSegments(content, files);
   const inlineSegs = segments.filter(s => s.kind !== 'image' && s.kind !== 'video' && s.kind !== 'nostr-event' && s.kind !== 'nostr-address');
   const imageSegs = segments.filter(s => s.kind === 'image') as Extract<Segment, { kind: 'image' }>[];
   const urlSegs = segments.filter(s => s.kind === 'url') as Extract<Segment, { kind: 'url' }>[];
@@ -292,7 +304,7 @@ function ContentRenderer({ content, onImageClick }: { content: string; onImageCl
         </p>
       )}
       {imageSegs.map((seg, i) => (
-        onImageClick ? (
+        seg.file ? <Picture key={i} file={seg.file} onClick={onImageClick} /> : onImageClick ? (
           <button key={i} onClick={e => { e.stopPropagation(); onImageClick(seg.url); }} className="block w-full text-left">
             <img src={seg.url} alt="" loading="lazy" className="rounded-lg max-h-[32rem] max-w-full object-contain cursor-zoom-in"
               onError={e => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }} />
@@ -309,7 +321,7 @@ function ContentRenderer({ content, onImageClick }: { content: string; onImageCl
         <TryImage key={`try-${i}`} url={seg.url} onImageClick={onImageClick} />
       ))}
       {videoSegs.map((seg, i) => (
-        <video key={i} src={seg.url} controls preload="metadata" className="rounded-lg max-h-[24rem] max-w-full" onClick={e => e.stopPropagation()} />
+        <Video key={i} file={seg.file ?? { type: 'video', urls: [seg.url] }} />
       ))}
       {eventSegs.map((seg, i) => <EmbeddedNote key={i} eventId={seg.eventId} />)}
       {addressSegs.map((seg, i) => <EmbeddedAddress key={i} identifier={seg.identifier} pubkey={seg.pubkey} ndkKind={seg.ndkKind} relays={seg.relays} />)}
@@ -364,6 +376,7 @@ export function NoteCard({ event, pinned = false, showDeleted = false, onQuote }
   const showMessage = useShowMessage();
 
   const contentWarning = event.tags.find(t => t[0] === 'content-warning');
+  const media = mediaOf(event);
   const name = profile?.displayName ?? profile?.name;
   const picture = profile?.picture ?? undefined;
   const display = name ?? truncateNpub(encodePubkey(event.pubkey));
@@ -462,7 +475,7 @@ export function NoteCard({ event, pinned = false, showDeleted = false, onQuote }
 
   const requestDeletion = useCallback(async () => {
     if (!ndk || !selfPubkey) throw new Error('locked');
-    await publishDeletion(ndk, event.id, event.kind ?? 1, relaysHolding(ndk, event));
+    await publishDeletion(ndk, event.id, event.kind ?? 1, relaysHolding(ndk, event), addressOf(event));
     await addDeletedNote(selfPubkey, event.id);
   }, [ndk, selfPubkey, event]);
 
@@ -555,7 +568,14 @@ export function NoteCard({ event, pinned = false, showDeleted = false, onQuote }
                 className="text-xs text-accent hover:underline">Show anyway</button>
             </div>
           ) : (
-            <ContentRenderer content={event.content} onImageClick={url => { setLightboxUrl(url); }} />
+            <>
+              <MediaFiles event={event} onImageClick={setLightboxUrl} />
+              <ContentRenderer
+                content={media ? captionOf(event, media) : event.content}
+                files={media ? undefined : linkedFiles(event.tags)}
+                onImageClick={setLightboxUrl}
+              />
+            </>
           )}
 
           <div className="flex items-center gap-4 pt-1">

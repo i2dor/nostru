@@ -241,12 +241,12 @@ export function useNip05(identifier: string | undefined, pubkey: string): boolea
 
 export function useNoteStats(note: NDKEvent): { likes: number; reposts: number; zaps: number; deleted: boolean } {
   const { events } = useFeed(
-    { kinds: [5, 6, 7, 9735] as number[], '#e': [note.id] },
+    { kinds: [5, 6, 7, 16, 9735] as number[], '#e': [note.id] },
     !!note.id,
   );
   return useMemo(() => ({
     likes: events.filter(e => e.kind === 7).length,
-    reposts: events.filter(e => e.kind === 6).length,
+    reposts: events.filter(e => e.kind === 6 || e.kind === 16).length,
     zaps: events.filter(e => e.kind === 9735).length,
     deleted: isDeletedBy(note, events),
   }), [events, note]);

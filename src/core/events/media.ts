@@ -1,0 +1,160 @@
+// Pictures (NIP-68) and videos (NIP-71) are posts of their own kind. The files are named in "imeta" tags (NIP-92),
+// which ordinary notes may carry too.
+export const PICTURE_KIND = 20;
+export const VIDEO_KINDS = [21, 22, 34235, 34236];
+export const MEDIA_KINDS = [PICTURE_KIND, ...VIDEO_KINDS];
+
+// What the feed can show. A repost of anything else is left out.
+export const SHOWN_KINDS = [1, 30023, ...MEDIA_KINDS];
+
+export interface MediaFile {
+  type: 'image' | 'video';
+  urls: string[]; // the same file on several servers, or smaller and larger versions of one video, the best first
+  poster?: string;
+  alt?: string;
+  width?: number;
+  height?: number;
+}
+
+export interface MediaPostData {
+  title: string;
+  files: MediaFile[];
+  link?: string; // a file that Chrome cannot show here
+}
+
+type Post = { kind?: number; content: string; tags: string[][] };
+type Meta = { url: string; fallback: string[]; mime: string; images: string[]; alt?: string; width?: number; height?: number };
+
+const STREAM_FILE = /\.m3u8(?:[?#]|$)/i;
+const VIDEO_FILE = /\.(?:mp4|webm|mov|m4v|ogv)(?:[?#]|$)/i;
+const COMFORTABLE = 1280 * 720;
+const MAX_SIDE = 20_000;
+const MAX_FILES = 30;
+
+export function isMediaKind(kind: number | undefined): boolean {
+  return MEDIA_KINDS.includes(kind ?? 1);
+}
+
+// Plain http would show the file, and who looks at it, to everyone on the way
+function safeUrl(value: string | undefined): string | null {
+  try {
+    const url = new URL(value ?? '');
+    return url.protocol === 'https:' && !url.username && !url.password ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
+function sizeOf(dim: string | undefined): { width?: number; height?: number } {
+  const [, w, h] = /^(\d{1,5})x(\d{1,5})$/.exec(dim ?? '') ?? [];
+  const width = Number(w), height = Number(h);
+  return width > 0 && height > 0 && width <= MAX_SIDE && height <= MAX_SIDE ? { width, height } : {};
+}
+
+function metaOf(tag: string[]): Meta | null {
+  const all = (key: string) => tag.slice(1).filter(s => s.startsWith(`${key} `)).map(s => s.slice(key.length + 1).trim());
+  const url = safeUrl(all('url')[0]);
+  if (!url) return null;
+  const safe = (values: string[]) => values.flatMap(v => safeUrl(v) ?? []);
+  return {
+    url,
+    fallback: safe(all('fallback')),
+    mime: (all('m')[0] ?? '').toLowerCase(),
+    images: safe([...all('image'), ...all('thumb')]),
+    alt: all('alt')[0] || undefined,
+    ...sizeOf(all('dim')[0]),
+  };
+}
+
+function metas(tags: string[][]): Meta[] {
+  return tags.filter(t => t[0] === 'imeta').slice(0, MAX_FILES).flatMap(t => metaOf(t) ?? []);
+}
+
+const unique = (values: string[]) => [...new Set(values)];
+
+// Large enough to look good, small enough to start fast: up to 720p, then the larger ones, then those of unknown size
+function byComfort(a: Meta, b: Meta): number {
+  const rank = (m: Meta) => {
+    const pixels = (m.width ?? 0) * (m.height ?? 0);
+    if (pixels === 0) return Infinity;
+    return pixels <= COMFORTABLE ? COMFORTABLE - pixels : pixels;
+  };
+  const x = rank(a), y = rank(b);
+  return x === y ? 0 : x - y;
+}
+
+function pictureFile(m: Meta): MediaFile {
+  return { type: 'image', urls: unique([m.url, ...m.fallback]), alt: m.alt, width: m.width, height: m.height };
+}
+
+function isStream(m: Meta): boolean {
+  return STREAM_FILE.test(m.url) || m.mime.includes('mpegurl');
+}
+
+// null for a post that is not a picture or a video
+export function mediaOf(post: Post): MediaPostData | null {
+  if (!isMediaKind(post.kind)) return null;
+  const first = (name: string) => post.tags.find(t => t[0] === name)?.[1];
+  const title = (first('title') ?? '').trim();
+  const found = metas(post.tags);
+
+  if (post.kind === PICTURE_KIND) {
+    return { title, files: found.filter(m => !m.mime || m.mime.startsWith('image/')).map(pictureFile) };
+  }
+
+  // Older video posts name the file in a tag of its own
+  if (found.length === 0) {
+    const url = safeUrl(first('url'));
+    if (url) found.push({ url, fallback: [], mime: (first('m') ?? '').toLowerCase(), images: [], ...sizeOf(first('dim')) });
+  }
+  // The tags of one post are versions of the same video. A sound track on its own is not one of them.
+  const versions = found.filter(m => !m.mime.startsWith('audio/') && !m.mime.startsWith('image/'));
+  const playable = versions.filter(m => !isStream(m)).sort(byComfort);
+  if (playable.length === 0) return { title, files: [], link: versions[0]?.url };
+  const [best] = playable;
+  return {
+    title,
+    files: [{
+      type: 'video',
+      urls: unique(playable.flatMap(m => [m.url, ...m.fallback])),
+      poster: found.flatMap(m => m.images)[0] ?? safeUrl(first('image') ?? first('thumb')) ?? undefined,
+      alt: best.alt ?? first('alt'),
+      width: best.width,
+      height: best.height,
+    }],
+  };
+}
+
+// The description, without the addresses of files that are shown anyway
+export function captionOf(post: Post, media: MediaPostData): string {
+  const shown = new Set(media.files.flatMap(f => f.urls));
+  return post.content.split(/(\s+)/).filter(word => !shown.has(safeUrl(word) ?? '')).join('').trim();
+}
+
+// For links in ordinary notes: what the author says about each file. Keys are the addresses as written in the note.
+export function linkedFiles(tags: string[][]): Map<string, MediaFile> {
+  const out = new Map<string, MediaFile>();
+  for (const tag of tags) {
+    if (tag[0] !== 'imeta') continue;
+    const m = metaOf(tag);
+    const written = tag.find(s => s.startsWith('url '))?.slice(4).trim();
+    if (!m || !written) continue;
+    if (m.mime.startsWith('image/')) out.set(written, pictureFile(m));
+    else if (m.mime.startsWith('video/') || (!m.mime && VIDEO_FILE.test(m.url))) {
+      out.set(written, { ...pictureFile(m), type: 'video', poster: m.images[0] });
+    }
+  }
+  return out;
+}
+
+export function warningOf(tags: string[][]): { reason: string } | null {
+  const tag = tags.find(t => t[0] === 'content-warning');
+  return tag ? { reason: tag[1] ?? '' } : null;
+}
+
+// Keeps the place of the file while it loads, so the posts below it do not jump
+export function shape(file: MediaFile, maxRem: number): { width: string; aspectRatio: string } | undefined {
+  const { width: w, height: h } = file;
+  if (!w || !h) return undefined;
+  return { width: `min(100%, ${w}px, ${Math.round((maxRem * w * 100) / h) / 100}rem)`, aspectRatio: `${w} / ${h}` };
+}

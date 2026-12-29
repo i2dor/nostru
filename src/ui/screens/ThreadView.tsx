@@ -2,8 +2,8 @@ import { useState, useCallback, useEffect, useMemo } from 'react';
 import { IconSend } from '@tabler/icons-react';
 import { type NDKEvent, type NDKSubscription } from '@nostr-dev-kit/ndk';
 import { useNDK } from '../../core/ndk';
-import { publishNote } from '../../core/events/publish';
-import { buildReplyTags } from '../../core/events/nip10';
+import { publishReply } from '../../core/events/publish';
+import { COMMENT_KIND } from '../../core/events/nip22';
 import { NoteCard } from '../components/NoteCard';
 import { useFeed } from '../feed/hooks';
 
@@ -78,7 +78,7 @@ export function ThreadView({ event }: { event: NDKEvent }) {
   }, [ndk, event.id, parentIdsKey]);
 
   const { events: replies, eose } = useFeed(
-    { kinds: [1], '#e': [event.id], limit: 100 },
+    { kinds: [1, COMMENT_KIND] as number[], '#e': [event.id], limit: 100 },
     !!ndk,
   );
 
@@ -87,7 +87,7 @@ export function ThreadView({ event }: { event: NDKEvent }) {
     setError('');
     setBusy(true);
     try {
-      await publishNote(ndk, replyContent, buildReplyTags(event));
+      await publishReply(ndk, event, replyContent);
       setReplyContent('');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to publish');

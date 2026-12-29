@@ -28,6 +28,15 @@ export default defineContentScript({
         return;
       }
 
+      // After an update Chrome cuts this script off from Nostru until the page is loaded again
+      if (!chrome.runtime?.id) {
+        window.postMessage(
+          { ext: 'nostru', type: 'nip07-response', id, error: 'Nostru was updated. Reload this page and try again.' },
+          origin,
+        );
+        return;
+      }
+
       chrome.runtime
         .sendMessage({ type: 'nip07-request', id, method, params })
         .then((resp: unknown) => {

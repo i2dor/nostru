@@ -14,7 +14,8 @@ Um cliente social Nostr construido como extensao de navegador (Chrome MV3). Perm
 |--------|-----------|
 | **Feed social** | Feed inicial via modelo outbox do Nostr (NDK), com respostas, reacoes, reposts e zaps |
 | **Perfis** | Ver qualquer perfil Nostr, seguir/deixar de seguir, ver contagem de seguidores |
-| **Pesquisa** | Pesquisa de texto completo em notas, perfis e artigos, em relays publicos de pesquisa, com filtros de autor e data |
+| **Fotos e videos** | Mostra publicacoes de fotos (NIP-68) e de video (NIP-71) no feed, nos perfis, na pesquisa e dentro das citacoes, com titulo, descricao e aviso de conteudo. Se um arquivo sumiu, tenta os outros servidores. Suas respostas sao comentarios (NIP-22) |
+| **Pesquisa** | Pesquisa de texto completo em notas, perfis, artigos, fotos e videos, em relays publicos de pesquisa, com filtros de autor e data |
 | **Sua rede** | O feed Global mostra quem voce segue e as pessoas proximas delas; **Show everything** desliga o filtro. Se voce ainda nao segue ninguem, mostra contas populares |
 | **Mensagens diretas** | Mensagens cifradas NIP-04 e NIP-44 (kind 4 / 1059) |
 | **Carteira NWC** | Zaps Lightning com um clique via Nostr Wallet Connect; visualizacao de saldo |

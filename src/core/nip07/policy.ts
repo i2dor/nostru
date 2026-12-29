@@ -18,6 +18,9 @@ const SIGN_LABEL: Record<number, string> = {
   7: 'React to a post',
   13: 'Send a private message',
   16: 'Repost',
+  20: 'Publish a picture',
+  21: 'Publish a video',
+  22: 'Publish a short video',
   62: 'Ask relays to erase your account',
   1111: 'Publish a comment',
   1984: 'Report a user or a post',
@@ -30,6 +33,8 @@ const SIGN_LABEL: Record<number, string> = {
   22242: 'Sign in to a relay',
   27235: 'Sign in to a website',
   30023: 'Publish an article',
+  34235: 'Publish a video',
+  34236: 'Publish a short video',
   30352: 'Change your payment address',
 };
 

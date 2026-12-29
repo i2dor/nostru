@@ -110,7 +110,8 @@ async function setLastSeen(activePubkey: string, ts: number): Promise<void> {
 function notifTitle(kind: number): string {
   if (kind === 4 || kind === 1059) return 'New message';
   if (kind === 7) return 'New reaction';
-  if (kind === 6) return 'New repost';
+  if (kind === 6 || kind === 16) return 'New repost';
+  if (kind === 1111) return 'New comment';
   if (kind === 9735) return 'New zap';
   return 'New mention';
 }
@@ -119,6 +120,7 @@ function notifBody(event: NostrEvent): string {
   if (event.kind === 4 || event.kind === 1059) return 'You have a new private message';
   const raw = event.content.trim();
   if (event.kind === 9735) return 'Someone zapped you';
+  if (event.kind === 6 || event.kind === 16) return `From ${event.pubkey.slice(0, 8)}...`;
   if (event.kind === 7) return `${raw || '+'} from ${event.pubkey.slice(0, 8)}...`;
   return raw.slice(0, 120) || 'View note';
 }
@@ -146,7 +148,7 @@ function fetchEventsFromRelay(
 
     ws.onopen = () => {
       ws.send(JSON.stringify(['REQ', subId, {
-        kinds: [1, 4, 6, 7, 1059, 9735],
+        kinds: [1, 4, 6, 7, 16, 1059, 1111, 9735],
         '#p': [pubkey],
         since,
         limit: 20,
