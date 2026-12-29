@@ -13,7 +13,8 @@ type ArticleNav = { view: 'article'; event: NDKEvent };
 type PackNav = { view: 'pack'; pack: Pack };
 type ServiceFeedNav = { view: 'service-feed'; service: FeedService };
 type PopularNav = { view: 'popular' };
-type Pushed = ThreadNav | ProfileNav | ConversationNav | SearchNav | EventRefNav | BookmarksNav | FollowListNav | ArticleNav | PackNav | ServiceFeedNav | PopularNav;
+type PageNav = { view: 'page' }; // the web page next to the side panel
+type Pushed = ThreadNav | ProfileNav | ConversationNav | SearchNav | EventRefNav | BookmarksNav | FollowListNav | ArticleNav | PackNav | ServiceFeedNav | PopularNav | PageNav;
 type NavState = { view: 'feed' } | Pushed;
 
 interface NavContextValue {

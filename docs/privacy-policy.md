@@ -15,6 +15,7 @@
 | Wallet link (Nostr Wallet Connect) | `chrome.storage.local`, encrypted with a key made from your nsec, or from the connection key if you use a signer app | When you disconnect the wallet or remove the account |
 | Relays, settings, and lists of blocked, muted, saved and pinned items; the draft of a note; the accounts close to yours in the network; what each website may do | `chrome.storage.local`, not encrypted | When you change them; the ones that belong to an account, like its relays and picture servers, also when you remove it |
 | What you pick on a web page with **Post on Nostr with Nostru**: the marked words, the link, or the picture with its description, and the address and title of the page | `chrome.storage.session`, which is memory only, then the text box of a new post | When the text box takes it, or after ten minutes |
+| With **Comments on web pages** on: public comments that people made on web pages. The address of the page you are on is compared with them on your device and is not kept | `chrome.storage.session`, which is memory only | When you turn it off, remove the account or close the browser |
 
 Uninstalling the extension deletes all of it. **Export settings** saves a file only when you ask. It holds no keys, passwords, wallet link or website permissions.
 
@@ -36,7 +37,7 @@ Every service that Nostru contacts sees your IP address. Beyond that:
 
 | Service | What it learns | When |
 |---------|----------------|------|
-| **Nostr relays** that you chose, and relays named by the people you read or write to | Your public key, what you publish, and what you ask for. Private messages are encrypted. With the new kind (NIP-17), relays see that someone got a message, but not who wrote it. With the old kind (NIP-04), they see who writes to whom, and when | While Nostru is open. In the background, every few minutes, to look for notifications |
+| **Nostr relays** that you chose, and relays named by the people you read or write to | Your public key, what you publish, and what you ask for. Private messages are encrypted. With the new kind (NIP-17), relays see that someone got a message, but not who wrote it. With the old kind (NIP-04), they see who writes to whom, and when | While Nostru is open. In the background, every few minutes, to look for notifications. With **Comments on web pages** on, also for the new comments on all pages; the relays are not told which page you are on, unless you open its comments or press **Look for older comments** |
 | **purplepag.es**, a relay that keeps the public relay lists of most accounts | Your public key and those of people you read or write to | When Nostru looks for the relays that someone uses |
 | **Search relays** (search.nos.today, relay.ditto.pub) | The words you search for. If you search only among **People you follow** or **Your network**, also the public keys of these people | When you search |
 | **Feed services** that you open in **Explore**, **Feeds** | That someone asked for the feed. The request is signed with a key made for that one question, so it does not show who you are. A feed made for one person needs your public key; Nostru asks you before it sends it, and relays can then see the request | When you open such a feed |

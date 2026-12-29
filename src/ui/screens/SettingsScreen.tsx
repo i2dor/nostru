@@ -22,7 +22,7 @@ import { runListAction } from '../../core/events/listAction';
 import { versionLabel } from '../../core/build';
 import { useListActionConfirm } from '../context/ListActionContext';
 import { encodePubkey, truncateNpub } from '../../core/keys';
-import { getLockAfter, setLockAfter, type LockAfter, getOpenIn, setOpenIn, getRightClick, setRightClick, getWotEnabled, setWotEnabled, type OpenIn } from '../../core/store/settings';
+import { getLockAfter, setLockAfter, type LockAfter, getOpenIn, setOpenIn, getRightClick, setRightClick, getPageComments, setPageComments, getWotEnabled, setWotEnabled, type OpenIn } from '../../core/store/settings';
 import { getSpamFilterEnabled, setSpamFilterEnabled } from '../../core/store/spamFilter';
 
 interface RelayStatus {
@@ -245,6 +245,7 @@ export function SettingsScreen({ onOpenWallet, onOpenPermissions, onOpenHelp, na
   );
   const [openIn, setOpenInState] = useState<OpenIn>('panel');
   const [rightClick, setRightClickState] = useState(true);
+  const [pageComments, setPageCommentsState] = useState(false);
   const [spamFilterState, setSpamFilterState] = useState(true);
   const [wotEnabledState, setWotEnabledState] = useState(true);
   const blocks = useBlocks();
@@ -256,6 +257,7 @@ export function SettingsScreen({ onOpenWallet, onOpenPermissions, onOpenHelp, na
     getSavedRelays(selfPubkey).then(setRelays);
     getOpenIn().then(setOpenInState);
     getRightClick().then(setRightClickState);
+    getPageComments().then(setPageCommentsState);
     getSpamFilterEnabled().then(setSpamFilterState);
     getWotEnabled().then(setWotEnabledState);
   }, [selfPubkey]);
@@ -427,6 +429,11 @@ export function SettingsScreen({ onOpenWallet, onOpenPermissions, onOpenHelp, na
     await setRightClick(v);
   }, []);
 
+  const handlePageCommentsChange = useCallback(async (v: boolean) => {
+    setPageCommentsState(v);
+    await setPageComments(v);
+  }, []);
+
   const handleSpamFilterChange = useCallback(async (v: boolean) => {
     setSpamFilterState(v);
     await setSpamFilterEnabled(v);
@@ -494,6 +501,20 @@ export function SettingsScreen({ onOpenWallet, onOpenPermissions, onOpenHelp, na
           </div>
           <span className={`w-8 h-4 rounded-full transition-colors relative shrink-0 ml-4 ${rightClick ? 'bg-accent' : 'bg-zinc-300 dark:bg-zinc-600'}`}>
             <span className={`absolute top-0.5 w-3 h-3 rounded-full bg-white shadow transition-transform ${rightClick ? 'translate-x-4' : 'translate-x-0.5'}`} />
+          </span>
+        </button>
+        <button
+          onClick={() => void handlePageCommentsChange(!pageComments)}
+          role="switch"
+          aria-checked={pageComments}
+          className="flex items-center justify-between w-full py-2 text-left"
+        >
+          <div>
+            <span className="text-sm">Comments on web pages</span>
+            <p className="text-xs text-zinc-400 mt-0.5">The Nostru icon and the side panel show what your network says about the page you are on. Relays are not told which pages you open</p>
+          </div>
+          <span className={`w-8 h-4 rounded-full transition-colors relative shrink-0 ml-4 ${pageComments ? 'bg-accent' : 'bg-zinc-300 dark:bg-zinc-600'}`}>
+            <span className={`absolute top-0.5 w-3 h-3 rounded-full bg-white shadow transition-transform ${pageComments ? 'translate-x-4' : 'translate-x-0.5'}`} />
           </span>
         </button>
       </section>

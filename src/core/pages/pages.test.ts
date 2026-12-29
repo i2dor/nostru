@@ -1,0 +1,185 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { NostrEvent } from 'nostr-tools';
+
+const { asked, answers, wot } = vi.hoisted(() => ({
+  asked: [] as { url: string; filter: Record<string, unknown> }[],
+  answers: { events: [] as unknown[], stored: true },
+  wot: { entries: [] as string[] },
+}));
+vi.mock('../dm/socket', () => ({
+  listen: (url: string, filter: Record<string, unknown>, _key: null, on: { onEvent: (e: unknown) => void; onStored: () => void; onGone: () => void }) => {
+    asked.push({ url, filter });
+    setTimeout(() => {
+      answers.events.forEach(on.onEvent);
+      if (answers.stored) on.onStored();
+      else on.onGone();
+    });
+    return () => {};
+  },
+}));
+vi.mock('nostr-tools', () => ({ verifyEvent: (e: { sig: string }) => e.sig === 'good' }));
+vi.mock('../store/wot', () => ({ getWotCache: async () => ({ entries: wot.entries }) }));
+vi.mock('../store/blocks', () => ({ getBlocks: async () => ['blocked'] }));
+vi.mock('../store/mutes', () => ({ getMutes: async () => [] }));
+
+let session: Record<string, unknown> = {};
+const setBadgeText = vi.fn(async (_badge: { tabId?: number; text: string }) => {});
+vi.stubGlobal('chrome', {
+  storage: {
+    session: {
+      get: async (key: string) => ({ [key]: session[key] }),
+      set: async (values: Record<string, unknown>) => { Object.assign(session, values); },
+      remove: async (keys: string[]) => { for (const key of keys) delete session[key]; },
+    },
+  },
+  action: { setBadgeText },
+});
+
+import { pageAddress, pageKey, writtenForms } from './address';
+import { showBadge } from './badge';
+import { forgetPages, getPageCache, getPageCounts, savePageCache, savePageFollows } from './cache';
+import { countByPage, inThreads, isPageComment, pageCommentTags, pageOf } from './comments';
+import { recount, refreshPages } from './refresh';
+
+const PAGE = 'https://example.org/article';
+let serial = 0;
+const comment = (over: Partial<NostrEvent> = {}): NostrEvent => ({
+  id: `id${++serial}`, pubkey: 'friend', kind: 1111, created_at: 1000 + serial, tags: pageCommentTags(PAGE), content: 'Good', sig: 'good', ...over,
+});
+
+beforeEach(() => {
+  session = {};
+  asked.length = 0;
+  answers.events = [];
+  answers.stored = true;
+  wot.entries = ['friend', 'blocked'];
+  setBadgeText.mockClear();
+});
+
+describe('the address of a page', () => {
+  it('has no part after # and no tracking codes, and is null for pages of the browser', () => {
+    expect(pageAddress('https://example.org/article?id=5&utm_source=x#part')).toBe('https://example.org/article?id=5');
+    expect(pageAddress('chrome://settings')).toBeNull();
+    expect(pageAddress(undefined)).toBeNull();
+  });
+
+  it('is one for all ways to write it, and different pages stay different', () => {
+    const same = ['https://example.org/article', 'http://www.example.org/article/', 'https://EXAMPLE.org/article#top', 'https://example.org/article?fbclid=1'];
+    expect(new Set(same.map(pageKey)).size).toBe(1);
+    expect(pageKey('https://example.org/a?x=1&y=2')).toBe(pageKey('https://example.org/a?y=2&x=1'));
+    expect(pageKey('https://example.org/a?x=1')).not.toBe(pageKey('https://example.org/a?x=2'));
+    expect(pageKey('https://example.org/')).toBe(pageKey('https://example.org'));
+  });
+
+  it('is one for all addresses of a video', () => {
+    const video = 'https://www.youtube.com/watch?v=abcdefghijk';
+    for (const other of ['https://youtu.be/abcdefghijk?t=30', 'https://m.youtube.com/watch?list=L1&v=abcdefghijk', 'https://www.youtube.com/shorts/abcdefghijk']) {
+      expect(pageAddress(other)).toBe(video);
+    }
+    expect(pageAddress('https://www.youtube.com/@someone')).toBe('https://www.youtube.com/@someone');
+  });
+
+  it('is asked for with and without a slash at the end', () => {
+    expect(writtenForms(PAGE)).toEqual([PAGE, `${PAGE}/`]);
+    expect(writtenForms(`${PAGE}/`)).toEqual([`${PAGE}/`, PAGE]);
+    expect(writtenForms(`${PAGE}?id=5`)).toEqual([`${PAGE}?id=5`]);
+  });
+});
+
+describe('comments', () => {
+  it('belong to a page only when their root is a web page', () => {
+    expect(pageOf(comment())).toBe(PAGE);
+    expect(pageOf(comment({ tags: [['E', 'x'], ['K', '1']] }))).toBeNull();
+    expect(pageOf(comment({ tags: [['I', 'isbn:123'], ['K', 'isbn']] }))).toBeNull();
+    expect(pageOf(comment({ kind: 1 }))).toBeNull();
+    expect(pageOf(comment({ tags: [['I', 'javascript:alert(1)'], ['K', 'web']] }))).toBeNull();
+  });
+
+  it('are left out when empty, far too long or from the future', () => {
+    expect(isPageComment(comment(), 5000)).toBe(true);
+    expect(isPageComment(comment({ content: ' ' }), 5000)).toBe(false);
+    expect(isPageComment(comment({ content: 'x'.repeat(10_001) }), 5000)).toBe(false);
+    expect(isPageComment(comment({ created_at: 9000 }), 5000)).toBe(false);
+  });
+
+  it('are counted per page, only from the given people', () => {
+    const counts = countByPage([comment(), comment({ tags: pageCommentTags(`${PAGE}/`) }), comment({ pubkey: 'spam' })], new Set(['friend']));
+    expect(counts).toEqual({ 'example.org/article': 2 });
+  });
+
+  it('stand under the comment they answer, the newest talk first', () => {
+    const answer = (id: string, to: string, at: number) => comment({ id, created_at: at, tags: [['I', PAGE], ['K', 'web'], ['e', to], ['k', '1111']] });
+    const events = [comment({ id: 'old', created_at: 1 }), answer('a2', 'old', 9), answer('a1', 'old', 5), answer('a11', 'a1', 6), comment({ id: 'new', created_at: 4 }), answer('lost', 'gone', 2)];
+    expect(inThreads(events).map(({ event, depth }) => `${event.id}:${depth}`)).toEqual(['new:0', 'lost:0', 'old:0', 'a1:1', 'a11:2', 'a2:1']);
+  });
+});
+
+describe('looking for new comments', () => {
+  const relays = ['wss://a', 'wss://b'];
+
+  it('never names a page to the relays, and asks for the network alone only the first time', async () => {
+    answers.events = [comment()];
+    await refreshPages('me', relays);
+    expect(asked).toHaveLength(4);
+    for (const { filter } of asked) {
+      expect(filter).toMatchObject({ kinds: [1111], '#K': ['web'] });
+      expect(filter['#I']).toBeUndefined();
+      expect(filter['#i']).toBeUndefined();
+    }
+    expect(asked.filter(a => a.filter.authors)).toHaveLength(2);
+
+    await refreshPages('me', relays); // too soon
+    expect(asked).toHaveLength(4);
+
+    const cache = (await getPageCache('me'))!;
+    await savePageCache('me', { ...cache, at: cache.at - 11 * 60_000 }, new Set());
+    await refreshPages('me', relays);
+    expect(asked.slice(4).map(a => a.filter.authors)).toEqual([undefined, undefined]);
+    expect(asked[4].filter.since as number).toBeGreaterThan(asked[0].filter.since as number);
+  });
+
+  it('keeps each good comment once and counts those of the network, without blocked people', async () => {
+    const good = comment();
+    answers.events = [good, good, comment({ sig: 'bad' }), comment({ pubkey: 'stranger' }), comment({ pubkey: 'blocked' })];
+    await refreshPages('me', relays);
+    expect((await getPageCache('me'))!.events.map(e => e.pubkey).sort()).toEqual(['blocked', 'friend', 'stranger']);
+    expect(await getPageCounts('me')).toEqual({ 'example.org/article': 1 });
+  });
+
+  it('counts the user and the people followed also without a list of the network', async () => {
+    wot.entries = [];
+    answers.events = [comment({ pubkey: 'me' }), comment({ pubkey: 'followed' }), comment({ pubkey: 'stranger' })];
+    await refreshPages('me', relays);
+    expect(await getPageCounts('me')).toEqual({ 'example.org/article': 1 });
+    await savePageFollows('me', ['followed']);
+    await recount('me');
+    expect(await getPageCounts('me')).toEqual({ 'example.org/article': 2 });
+  });
+
+  it('starts from the same place again when no relay answered', async () => {
+    answers.stored = false;
+    await refreshPages('me', relays);
+    expect((await getPageCache('me'))!.at).toBe(0);
+  });
+
+  it('keeps the network when spam fills the space', async () => {
+    const spam = Array.from({ length: 400 }, () => comment({ pubkey: 'spam', content: 'x'.repeat(9000), created_at: 9999 }));
+    await savePageCache('me', { at: 1, events: [...spam, comment()] }, new Set(['friend']));
+    const kept = (await getPageCache('me'))!.events;
+    expect(kept.length).toBeLessThan(400);
+    expect(kept[0].pubkey).toBe('friend');
+  });
+});
+
+describe('the number on the icon', () => {
+  it('shows on a page with comments, and goes away elsewhere, when turned off and when forgotten', async () => {
+    answers.events = [comment()];
+    await refreshPages('me', ['wss://a']);
+    await showBadge({ id: 1, url: `${PAGE}/?utm_source=x` }, 'me');
+    await showBadge({ id: 1, url: 'https://example.org/' }, 'me');
+    await showBadge({ id: 1, url: PAGE }, null);
+    await forgetPages('me');
+    await showBadge({ id: 1, url: PAGE }, 'me');
+    expect(setBadgeText.mock.calls.map(([badge]) => badge.text)).toEqual(['1', '', '', '']);
+  });
+});

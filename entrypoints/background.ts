@@ -11,11 +11,14 @@ import { sessionKeyForActive, requireConsistentSession } from '../src/core/keys/
 import { hexToBytes } from '../src/core/keys/crypto';
 import { executeRemote, type RemoteSession } from '../src/core/remote/signer';
 import type { RemoteInfo } from '../src/core/store/accounts';
-import { getOpenIn, getSitesOn } from '../src/core/store/settings';
+import { getOpenIn, getPageComments, getSitesOn } from '../src/core/store/settings';
 import { applySites } from '../src/core/sites';
 import { lockIfIdle, watchIdle } from '../src/core/autoLock';
 import { openInTab, openWelcome } from '../src/core/openPages';
 import { applyClipMenu, clipClicked } from '../src/core/clip/menu';
+import { recount, refreshPages } from '../src/core/pages/refresh';
+import { showBadge, showBadges } from '../src/core/pages/badge';
+import { forgetPages } from '../src/core/pages/cache';
 import { runMigrationIfNeeded } from '../src/core/store/migration';
 import { countNewMessages } from '../src/core/dm/notify';
 
@@ -238,6 +241,22 @@ async function applyOpenIn(): Promise<void> {
   await chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: (await getOpenIn()) === 'panel' });
 }
 
+// --- comments on web pages ---
+
+async function lookForPageComments(): Promise<void> {
+  const active = await getActivePubkey();
+  const pubkey = await getPageComments() ? active : null;
+  if (active && !pubkey) await forgetPages(active);
+  await showBadges(pubkey); // what is known already, or nothing when it is turned off
+  if (!pubkey) return;
+  await refreshPages(pubkey, await getReadRelays(pubkey));
+  await showBadges(pubkey);
+}
+
+async function badgeFor(tabId: number): Promise<void> {
+  await showBadge(await chrome.tabs.get(tabId), await getPageComments() ? await getActivePubkey() : null);
+}
+
 // --- automatic lock ---
 
 const LOCK_ALARM = 'lock-later';
@@ -262,7 +281,25 @@ export default defineBackground(() => {
   chrome.idle.onStateChanged.addListener(state => {
     if (state !== 'active') lockWhenIdle().catch(() => { /* tried again when the state changes */ });
   });
+  lookForPageComments().catch(() => { /* tried again at the next alarm */ });
+  chrome.tabs.onActivated.addListener(({ tabId }) => { badgeFor(tabId).catch(() => { /* the tab was closed */ }); });
+  chrome.tabs.onUpdated.addListener((tabId, change) => {
+    if (change.url || change.status === 'complete') badgeFor(tabId).catch(() => { /* the tab was closed */ });
+  });
+  chrome.storage.session.onChanged.addListener(changes => {
+    if (!Object.keys(changes).some(key => key.startsWith('nostru:pageCounts:'))) return;
+    getPageComments().then(on => (on ? getActivePubkey() : null)).then(showBadges).catch(() => { /* shown at the next page */ });
+  });
   chrome.storage.local.onChanged.addListener(changes => {
+    if (Object.keys(changes).some(key => /^(?:wot|blocks|mutes):/.test(key))) {
+      getPageComments().then(on => (on ? getActivePubkey() : null)).then(pubkey => (pubkey ? recount(pubkey) : undefined)).catch(() => { /* counted again at the next look */ });
+    }
+    const { oldValue: before, newValue: after } = changes[ACCOUNTS_KEY] ?? {};
+    for (const { pubkey } of (before as AccountsStore | undefined)?.accounts ?? []) {
+      if ((after as AccountsStore | undefined)?.accounts.some(a => a.pubkey === pubkey)) continue;
+      forgetPages(pubkey).catch(() => { /* it is gone when the browser closes */ });
+    }
+    if ('settings' in changes || ACCOUNTS_KEY in changes) lookForPageComments().catch(() => { /* tried again at the next alarm */ });
     if (!('settings' in changes)) return;
     applyOpenIn().catch(() => { /* Chrome keeps the last choice */ });
     applyClipMenu().catch(() => { /* Chrome keeps the last menu */ });
@@ -332,6 +369,7 @@ export default defineBackground(() => {
   chrome.alarms.onAlarm.addListener(alarm => {
     if (alarm.name === ALARM_NAME) {
       checkNotifications().catch(() => { /* silent failure */ });
+      lookForPageComments().catch(() => { /* tried again at the next alarm */ });
     }
     if (alarm.name === LOCK_ALARM) lockWhenIdle().catch(() => { /* tried again when the state changes */ });
   });

@@ -12,10 +12,11 @@ interface AppSettings {
   rightClick: boolean; // an entry in Chrome's right-click menu that starts a post
   showAlt: boolean; // the description of a picture also stands in the post; the last choice counts
   clipSource: boolean; // such a post names the page; the last choice counts
+  pageComments: boolean; // what people say about the web page that is open
   showMovedPayments: boolean; // the payment search lists those already moved too, which takes longer
 }
 
-const DEFAULTS: AppSettings = { wideLayout: false, openIn: 'panel', wotEnabled: true, sitesOn: false, lockAfter: 15, rightClick: true, clipSource: true, showAlt: true, showMovedPayments: false };
+const DEFAULTS: AppSettings = { wideLayout: false, openIn: 'panel', wotEnabled: true, sitesOn: false, lockAfter: 15, rightClick: true, clipSource: true, showAlt: true, pageComments: false, showMovedPayments: false };
 
 async function load(): Promise<AppSettings> {
   const result = await chrome.storage.local.get(KEY);
@@ -67,6 +68,14 @@ export async function getRightClick(): Promise<boolean> {
 
 export async function setRightClick(value: boolean): Promise<void> {
   await save({ rightClick: value });
+}
+
+export async function getPageComments(): Promise<boolean> {
+  return (await load()).pageComments === true;
+}
+
+export async function setPageComments(value: boolean): Promise<void> {
+  await save({ pageComments: value });
 }
 
 export async function getShowAlt(): Promise<boolean> {

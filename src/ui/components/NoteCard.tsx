@@ -26,6 +26,8 @@ import { useNav } from '../context/NavContext';
 import { ZapModal } from './ZapModal';
 import { MediaFiles, Picture, QuotedBody, Video } from './MediaFiles';
 import { RewriteNote } from './RewriteNote';
+import { pageOf } from '../../core/pages/comments';
+import { shortAddress } from '../../core/pages/address';
 
 const IMAGE_EXT = /\.(jpg|jpeg|png|gif|webp|avif|bmp|svg)(\?[^)\s]*)?$/i;
 const VIDEO_EXT = /\.(mp4|webm|mov|m4v|ogv|avi)(\?[^)\s]*)?$/i;
@@ -334,10 +336,11 @@ function StatCount({ n }: { n: number }) {
   return <span className="text-xs tabular-nums">{n}</span>;
 }
 
-export function NoteCard({ event, pinned = false, showDeleted = false, onQuote }: {
+export function NoteCard({ event, pinned = false, showDeleted = false, hidePage = false, onQuote }: {
   event: NDKEvent;
   pinned?: boolean;
   showDeleted?: boolean; // says that the post is gone, where a gap would puzzle the reader
+  hidePage?: boolean; // the web page that a comment is about, where the screen already names it
   onQuote?: (url: string, eventId: string) => void;
 }) {
   const ts = event.created_at ?? 0;
@@ -377,6 +380,7 @@ export function NoteCard({ event, pinned = false, showDeleted = false, onQuote }
 
   const contentWarning = event.tags.find(t => t[0] === 'content-warning');
   const media = mediaOf(event);
+  const page = hidePage ? null : pageOf(event);
   const name = profile?.displayName ?? profile?.name;
   const picture = profile?.picture ?? undefined;
   const display = name ?? truncateNpub(encodePubkey(event.pubkey));
@@ -555,6 +559,11 @@ export function NoteCard({ event, pinned = false, showDeleted = false, onQuote }
             {verified && <IconRosetteDiscountCheckFilled size={14} className="text-accent shrink-0" aria-label="NIP-05 verified" />}
             <span className="text-xs text-zinc-400 shrink-0 ml-auto">{relativeTime(ts)}</span>
           </div>
+
+          {page && (
+            <a href={page} target="_blank" rel="noopener noreferrer" title={page} onClick={e => e.stopPropagation()}
+              className="block text-xs text-zinc-400 truncate hover:text-accent hover:underline">About {shortAddress(page)}</a>
+          )}
 
           {rewriting ? (
             <RewriteNote text={event.content} onPublish={handleRewrite} onCancel={() => setRewriting(false)} />

@@ -11,7 +11,7 @@ vi.stubGlobal('chrome', {
   },
 });
 
-import { getOpenIn, setOpenIn, getRightClick, setRightClick, getClipSource, setClipSource, getShowAlt, setShowAlt, getShowMovedPayments, setShowMovedPayments, getWideLayout, setWideLayout } from './settings';
+import { getOpenIn, setOpenIn, getRightClick, setRightClick, getClipSource, setClipSource, getShowAlt, setShowAlt, getPageComments, setPageComments, getShowMovedPayments, setShowMovedPayments, getWideLayout, setWideLayout } from './settings';
 
 beforeEach(() => {
   delete memStore['settings'];
@@ -42,6 +42,15 @@ describe('rightClick', () => {
     await setRightClick(false);
     expect(await getRightClick()).toBe(false);
     expect(await getOpenIn()).toBe('tab');
+  });
+});
+
+describe('pageComments', () => {
+  it('is off until turned on', async () => {
+    memStore['settings'] = { openIn: 'tab' };
+    expect(await getPageComments()).toBe(false);
+    await setPageComments(true);
+    expect(await getPageComments()).toBe(true);
   });
 });
 

@@ -108,6 +108,19 @@ function StartSection({ onNavigate }: SectionProps) {
         <strong>Post with a right click</strong> in <strong>Settings</strong>.
       </P>
 
+      <H2>Comments on web pages</H2>
+      <P>
+        Turn on <strong>Comments on web pages</strong> in <strong>Settings</strong>. When someone from your network commented on
+        the page you are on, the Nostru icon shows how many comments there are. Open the side panel and press the line above the
+        feed to read them, to answer, or to write one yourself. Comments made in other Nostr apps are there too.
+      </P>
+      <P>
+        Nostru gets the new comments on all pages every few minutes and compares the addresses on your device, so relays are not
+        told which pages you open. When you open the comments of a page, Nostru asks for their likes and answers, and{' '}
+        <strong>Look for older comments</strong> asks for that page. From these two a relay can tell which page it is.
+        Your own comment is public, with the address of the page.
+      </P>
+
       <H2>Feeds</H2>
       <P>
         <strong>Following</strong> shows the people you follow, <strong>Global</strong> also the people close to them.{' '}

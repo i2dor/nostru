@@ -4,6 +4,7 @@ import { fetchLatestEvent, recordPublished } from './fetch';
 import { ListNotFoundError, UncertainRelaysError } from './lists';
 import { buildReplyTags } from './nip10';
 import { buildCommentTags, COMMENT_KIND } from './nip22';
+import { pageCommentTags } from '../pages/comments';
 
 function nextTs(oldTs: number | undefined): number {
   return Math.max(Math.floor(Date.now() / 1000), (oldTs ?? 0) + 1);
@@ -29,6 +30,11 @@ export function publishReply(ndk: NDK, parent: NDKEvent, content: string, tags: 
   return (parent.kind ?? 1) === 1
     ? publishText(ndk, 1, content, [...buildReplyTags(parent), ...tags])
     : publishText(ndk, COMMENT_KIND, content, [...buildCommentTags(parent), ...tags]);
+}
+
+// A comment on a web page (NIP-22, NIP-73)
+export function publishPageComment(ndk: NDK, page: string, content: string, tags: string[][] = []): Promise<NDKEvent> {
+  return publishText(ndk, COMMENT_KIND, content, [...pageCommentTags(page), ...tags]);
 }
 
 // Every relay in use, plus the ones that handed us the post: each keeps its own copy

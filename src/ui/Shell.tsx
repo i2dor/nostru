@@ -53,6 +53,8 @@ import { isNewAccount, clearNewAccount } from '../core/store/newAccount';
 import { RelayListBox } from './components/RelayListBox';
 import { openInTab } from '../core/openPages';
 import { useClip } from './clip/useClip';
+import { PageBar } from './pages/PageBar';
+import { PageView } from './pages/PageView';
 
 type MainView = 'app' | 'permissions' | 'settings' | 'wallet' | 'addAccount' | 'help' | 'suggestions';
 
@@ -353,6 +355,8 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
             <ServiceFeedView key={current.service.address} service={current.service} pubkey={pubkey} />
           ) : current.view === 'popular' ? (
             <PopularView pubkey={pubkey} />
+          ) : current.view === 'page' ? (
+            <PageView pubkey={pubkey} />
           ) : null}
         </div>
       )}
@@ -378,6 +382,7 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
       </nav>
       <main className={`flex-1 overflow-hidden ${isOverlay || current.view !== 'feed' ? 'hidden' : ''}`}>
         <div className={`h-full flex flex-col ${activeTab !== 0 ? 'hidden' : ''}`}>
+          {narrow && <PageBar pubkey={pubkey} />}
           <RelayListBox pubkey={pubkey} />
           <div className="flex-1 min-h-0">
             {/* With other relays the feed starts again, or it would go on asking those it opened with */}

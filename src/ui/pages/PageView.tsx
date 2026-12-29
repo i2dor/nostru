@@ -1,0 +1,130 @@
+import { useMemo, useState } from 'react';
+import type { NDKEvent } from '@nostr-dev-kit/ndk';
+import { IconSend } from '@tabler/icons-react';
+import type { NostrEvent } from 'nostr-tools';
+import { useNDK } from '../../core/ndk';
+import { publishPageComment } from '../../core/events/publish';
+import { withPictures } from '../../core/media/blossom';
+import { shortAddress } from '../../core/pages/address';
+import { inThreads } from '../../core/pages/comments';
+import { NoteCard } from '../components/NoteCard';
+import { AttachButton, PictureTray } from '../media/PictureTray';
+import { takesPictures, usePictures } from '../media/usePictures';
+import { useOpenPage, usePageComments, type OpenPage } from './hooks';
+
+function Threads({ events }: { events: NDKEvent[] }) {
+  const placed = useMemo(() => {
+    const cards = new Map(events.map(event => [event.id, event]));
+    return inThreads(events.map(event => event.rawEvent() as NostrEvent)).map(({ event, depth }) => ({ event: cards.get(event.id)!, depth }));
+  }, [events]);
+  return (
+    <>
+      {placed.map(({ event, depth }) => (
+        <div key={event.id} style={{ marginLeft: `${Math.min(depth, 3) * 0.75}rem` }} className={depth ? 'border-l-2 border-zinc-100 dark:border-zinc-800' : ''}>
+          <NoteCard event={event} hidePage />
+        </div>
+      ))}
+    </>
+  );
+}
+
+export function PageView({ pubkey }: { pubkey: string }) {
+  const { ndk } = useNDK();
+  const open = useOpenPage(true);
+  const [text, setText] = useState('');
+  const [held, setHeld] = useState<OpenPage | null>(null); // the page that the comment was started on
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [showOthers, setShowOthers] = useState(false);
+  const [asked, setAsked] = useState('');
+  const pictures = usePictures(pubkey, false);
+  const writing = text.trim() !== '' || pictures.items.length > 0;
+  const page = writing && held ? held : open;
+  const { near, others, asking, askRelays, add } = usePageComments(pubkey, page?.address ?? null);
+
+  if (!page) {
+    return <p className="px-4 py-10 text-center text-sm text-zinc-400">Open a web page next to Nostru to see what people say about it.</p>;
+  }
+
+  const hold = () => { if (!writing) setHeld(page); };
+  const publish = async () => {
+    if (!ndk || busy || !writing || !pictures.ready) return;
+    setBusy(true);
+    setError('');
+    try {
+      const { urls, tags, failed, descriptions } = await pictures.upload();
+      add(await publishPageComment(ndk, page.address, withPictures(text, urls, descriptions), tags));
+      setText('');
+      pictures.clear();
+      if (failed.length) setError(`Posted. Not every server has the pictures: ${failed.join(', ')}.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not publish the comment');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const total = near.length + others.length;
+  return (
+    <div className="h-full overflow-y-auto">
+      <div className="px-4 py-3 border-b border-zinc-100 dark:border-zinc-800">
+        <p className="text-sm font-medium break-words">{page.title || shortAddress(page.address)}</p>
+        <p className="text-xs text-zinc-400 break-all">{page.address}</p>
+        {writing && held && open && open.address !== held.address && (
+          <p className="mt-1 text-xs text-amber-600 dark:text-amber-400">You are on another page now. Your comment stays with this one.</p>
+        )}
+      </div>
+
+      <div className="border-b border-zinc-100 dark:border-zinc-800 p-3 space-y-2 bg-zinc-50 dark:bg-zinc-900/50">
+        <textarea
+          {...takesPictures(files => { hold(); pictures.add(files); })}
+          value={text}
+          onChange={e => { hold(); setText(e.target.value); }}
+          onKeyDown={e => { if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') void publish(); }}
+          placeholder="Say something about this page..."
+          rows={3}
+          className="w-full text-sm bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-700 rounded-lg px-3 py-2 outline-none resize-none placeholder:text-zinc-400 leading-relaxed"
+        />
+        <PictureTray pictures={pictures} busy={busy} />
+        {error && <p role="alert" className="text-xs text-red-500">{error}</p>}
+        <div className="flex items-center justify-between gap-3" onClickCapture={hold}>
+          <AttachButton pictures={pictures} disabled={busy} />
+          <span className="flex-1 text-xs text-zinc-400">Everyone can see your comment and the address above.</span>
+          <button
+            type="button"
+            onClick={() => void publish()}
+            disabled={busy || !writing || !pictures.ready || !ndk}
+            className="flex items-center gap-1.5 px-3 py-1.5 text-xs bg-accent text-white rounded-lg hover:bg-accent/90 disabled:opacity-50 transition-colors font-medium shrink-0"
+          >
+            <IconSend size={13} />
+            {busy ? 'Posting...' : 'Comment'}
+          </button>
+        </div>
+      </div>
+
+      <Threads events={showOthers ? [...near, ...others] : near} />
+
+      <div className="px-4 py-4 space-y-2 text-xs text-zinc-400 text-center">
+        {near.length === 0 && !showOthers && <p>Nobody from your network commented here lately.</p>}
+        {others.length > 0 && (
+          <button type="button" onClick={() => setShowOthers(s => !s)} className="text-accent hover:underline">
+            {showOthers ? 'Show only your network' : `Show ${others.length} from outside your network`}
+          </button>
+        )}
+        <p>
+          <button
+            type="button"
+            onClick={() => { setAsked(page.address); askRelays(); }}
+            disabled={asking || !ndk}
+            className="text-accent hover:underline disabled:opacity-40"
+          >
+            {asking ? 'Asking...' : 'Look for older comments'}
+          </button>
+          {asked === page.address && !asking
+            ? total === 0 ? ' There are none on your relays.' : ''
+            : ' Your relays then learn that you are on this page.'}
+        </p>
+      </div>
+    </div>
+  );
+}
