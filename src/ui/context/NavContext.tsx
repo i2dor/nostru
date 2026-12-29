@@ -20,6 +20,7 @@ interface NavContextValue {
   current: NavState;
   push: (state: Pushed) => void;
   pop: () => void;
+  home: () => void; // back to the feed at once
   canPop: boolean;
 }
 
@@ -36,11 +37,13 @@ export function NavProvider({ children }: { children: ReactNode }) {
     setStack(prev => prev.length > 1 ? prev.slice(0, -1) : prev);
   }, []);
 
+  const home = useCallback(() => setStack([{ view: 'feed' }]), []);
+
   const current = stack[stack.length - 1];
   const canPop = stack.length > 1;
 
   return (
-    <NavContext.Provider value={{ current, push, pop, canPop }}>
+    <NavContext.Provider value={{ current, push, pop, home, canPop }}>
       {children}
     </NavContext.Provider>
   );

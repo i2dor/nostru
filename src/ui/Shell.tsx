@@ -52,6 +52,7 @@ import { getWideLayout, setWideLayout } from '../core/store/settings';
 import { isNewAccount, clearNewAccount } from '../core/store/newAccount';
 import { RelayListBox } from './components/RelayListBox';
 import { openInTab } from '../core/openPages';
+import { useClip } from './clip/useClip';
 
 type MainView = 'app' | 'permissions' | 'settings' | 'wallet' | 'addAccount' | 'help' | 'suggestions';
 
@@ -166,7 +167,7 @@ const NAV_ITEMS = [
 ];
 
 function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
-  const { current, pop, canPop } = useNav();
+  const { current, pop, home, canPop } = useNav();
   const [activeTab, setActiveTab] = useState(0);
   const [mainView, setMainView] = useState<MainView>('app');
   const [wideLayout, setWideLayoutState] = useState(false);
@@ -174,6 +175,11 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
   const rootRef = useRef<HTMLDivElement>(null);
   const [findKey, setFindKey] = useState(0);
   const relayUrls = useConfiguredRelays();
+  const { clip, done: clipDone } = useClip(narrow, () => {
+    home();
+    setMainView('app');
+    setActiveTab(0);
+  });
 
   useEffect(() => {
     getWideLayout().then(setWideLayoutState);
@@ -375,7 +381,7 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
           <RelayListBox pubkey={pubkey} />
           <div className="flex-1 min-h-0">
             {/* With other relays the feed starts again, or it would go on asking those it opened with */}
-            {relayUrls && <FeedView key={relayUrls.join(' ')} pubkey={pubkey} onFindPeople={() => setMainView('suggestions')} />}
+            {relayUrls && <FeedView key={relayUrls.join(' ')} pubkey={pubkey} onFindPeople={() => setMainView('suggestions')} clip={clip} onClipDone={clipDone} />}
           </div>
         </div>
         <div className={`h-full ${activeTab !== 1 ? 'hidden' : ''}`}><NotificationsScreen /></div>

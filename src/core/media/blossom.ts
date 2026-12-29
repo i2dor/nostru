@@ -112,16 +112,23 @@ export async function uploadPicture(ndk: NDK, picture: Picture, servers: string[
   return result;
 }
 
+const oneLine = (text: string) => text.trim().replace(/\s+/g, ' ');
+
 // NIP-92: what the post says about the file, for apps and for people who cannot see it
 export function pictureTag(picture: Picture, urls: string[], alt: string): string[] {
   const [url, ...copies] = urls;
-  const words = alt.trim().replace(/\s+/g, ' ');
+  const words = oneLine(alt);
   return [
     'imeta', `url ${url}`, `m ${picture.type}`, `x ${picture.hash}`, `dim ${picture.width}x${picture.height}`, `size ${picture.bytes.length}`,
     ...(words ? [`alt ${words}`] : []), ...copies.map(copy => `fallback ${copy}`),
   ];
 }
 
-export function withPictures(text: string, urls: string[]): string {
-  return [text.trim(), urls.join('\n')].filter(Boolean).join('\n\n');
+// `descriptions` are the ones that everyone should read in the post, above the address of the source when it ends with it
+export function withPictures(text: string, urls: string[], descriptions: string[] = [], source: string | null = null): string {
+  const words = [...new Set(descriptions.map(oneLine))].filter(line => line && !text.split('\n').some(own => oneLine(own) === line)).join('\n');
+  const written = text.trim();
+  const ending = source && (written === source || written.endsWith(`\n${source}`)) ? source : '';
+  const own = ending ? written.slice(0, -ending.length).trim() : written;
+  return [own, words, ending, urls.join('\n')].filter(Boolean).join('\n\n');
 }

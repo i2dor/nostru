@@ -16,6 +16,7 @@ Um cliente social Nostr construido como extensao de navegador (Chrome MV3). Perm
 | **Perfis** | Ver qualquer perfil Nostr, seguir/deixar de seguir, ver contagem de seguidores |
 | **Fotos e videos** | Mostra publicacoes de fotos (NIP-68) e de video (NIP-71) no feed, nos perfis, na pesquisa e dentro das citacoes, com titulo, descricao e aviso de conteudo. Se um arquivo sumiu, tenta os outros servidores. Suas respostas sao comentarios (NIP-22) |
 | **Publicar fotos** | Adicione, cole ou arraste fotos para uma nota ou resposta. O lugar, a hora e a camera sao retirados do arquivo. Com **Post** a foto vai para varios servidores Blossom que voce escolhe (kind 10063), e a nota nomeia todas as copias (NIP-92) |
+| **Publicar de qualquer pagina** | Clique com o botao direito em um texto marcado, um link, uma foto ou na pagina e escolha **Post on Nostr with Nostru**. Vai para uma nota nova com o endereco da pagina, sem codigos de rastreamento, e uma foto traz a sua descricao (texto alternativo). **Post** voce mesmo aperta |
 | **Pesquisa** | Pesquisa de texto completo em notas, perfis, artigos, fotos e videos, em relays publicos de pesquisa. Filtros de autor, data, respostas a alguem (**Replying to**) e sua rede, e palavras que voce quer excluir |
 | **Reads, Media, Explore** | **Reads** mostra so artigos e **Media** so fotos e videos, os dois da sua rede. **Explore** tem follow packs (NIP-51): leia o que uma lista de pessoas publica ou siga todas juntas. Tambem tem feeds: o que sua rede mais curtiu no ultimo dia, contado no seu dispositivo, e feeds feitos por servicos (NIP-90), pedidos sem o seu nome |
 | **Sua rede** | O feed Global mostra quem voce segue e as pessoas proximas delas; **Show everything** desliga o filtro. Se voce ainda nao segue ninguem, mostra contas populares |
@@ -354,7 +355,8 @@ Os relays padrao estao listados em `src/core/ndk/config.ts`. Cada conta tem os s
 | `nativeMessaging` | Conectar ao host local `nostru.sp` para varredura/sweep Silent Payment |
 | `notifications` | Notificacoes do sistema para mencoes, zaps e DMs |
 | `alarms` | Sondagem em segundo plano a cada 5 minutos |
-| `scripting` | Colocar o codigo de login nas paginas, apenas enquanto **Sign in to websites with Nostru** esta ligado |
+| `scripting` | Colocar o codigo de login nas paginas, apenas enquanto **Sign in to websites with Nostru** esta ligado. Ler a descricao de uma foto que voce escolhe com **Post on Nostr with Nostru** |
+| `contextMenus` | A entrada **Post on Nostr with Nostru** no menu do botao direito. Nao da acesso as paginas |
 | `idle` | Bloquear o Nostru quando ninguem usa o computador |
 | `host_permissions: https://*/*` | Imagens e videos, enderecos `name@domain`, servidores de enderecos Lightning, nostru.net, o explorador de blocos e o login nos sites que voce permitir |
 

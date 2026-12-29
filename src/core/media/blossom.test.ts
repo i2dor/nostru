@@ -105,4 +105,13 @@ describe('the post', () => {
     expect(withPictures('', ['u1'])).toBe('u1');
     expect(withPictures('Hi', [])).toBe('Hi');
   });
+
+  it('puts the descriptions that everyone should read above the source, once', () => {
+    const page = 'https://news.test/a';
+    expect(withPictures(`Hi\n\n${page}`, ['u1', 'u2'], [' A \n cat ', '', 'A cat', 'A dog'], page)).toBe(`Hi\n\nA cat\nA dog\n\n${page}\n\nu1\nu2`);
+    expect(withPictures(`\n\n${page}`, ['u1'], ['A cat'], page)).toBe(`A cat\n\n${page}\n\nu1`);
+    expect(withPictures('Hi', ['u1'], ['A cat'], page)).toBe('Hi\n\nA cat\n\nu1');
+    expect(withPictures('A cat', ['u1'], ['A cat'])).toBe('A cat\n\nu1');
+    expect(withPictures('Category', ['u1'], ['Cat'])).toBe('Category\n\nCat\n\nu1');
+  });
 });

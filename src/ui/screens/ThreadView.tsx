@@ -93,8 +93,8 @@ export function ThreadView({ event }: { event: NDKEvent }) {
     setError('');
     setBusy(true);
     try {
-      const { urls, tags, failed } = await pictures.upload();
-      await publishReply(ndk, event, withPictures(replyContent, urls), tags);
+      const { urls, tags, failed, descriptions } = await pictures.upload();
+      await publishReply(ndk, event, withPictures(replyContent, urls, descriptions), tags);
       setReplyContent('');
       pictures.clear();
       if (failed.length) setError(`Posted. Not every server has the pictures: ${failed.join(', ')}.`);

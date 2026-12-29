@@ -98,6 +98,16 @@ function StartSection({ onNavigate }: SectionProps) {
         When one of them goes away, the others still have it. Everyone can see it there, and deleting the post does not delete the picture.
       </P>
 
+      <H2>Posting from any page</H2>
+      <P>
+        Mark some words on a web page, or point at a link or a picture, then right-click and choose{' '}
+        <strong>Post on Nostr with Nostru</strong>. It goes into a new note, with the address of the page. A picture
+        brings its description along, if the page has one; you can change it, and choose with{' '}
+        <strong>Show the description in the post too</strong> whether everyone reads it or only people who cannot see the picture. To leave the address
+        out, untick <strong>Name the source</strong>. Add your own words and press <strong>Post</strong>; until then nothing is sent. To take the entry out of the menu, turn off{' '}
+        <strong>Post with a right click</strong> in <strong>Settings</strong>.
+      </P>
+
       <H2>Feeds</H2>
       <P>
         <strong>Following</strong> shows the people you follow, <strong>Global</strong> also the people close to them.{' '}

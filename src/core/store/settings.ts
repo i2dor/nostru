@@ -9,10 +9,13 @@ interface AppSettings {
   wotEnabled: boolean;
   sitesOn: boolean; // web pages may ask Nostru to sign in and to sign
   lockAfter: LockAfter;
+  rightClick: boolean; // an entry in Chrome's right-click menu that starts a post
+  showAlt: boolean; // the description of a picture also stands in the post; the last choice counts
+  clipSource: boolean; // such a post names the page; the last choice counts
   showMovedPayments: boolean; // the payment search lists those already moved too, which takes longer
 }
 
-const DEFAULTS: AppSettings = { wideLayout: false, openIn: 'panel', wotEnabled: true, sitesOn: false, lockAfter: 15, showMovedPayments: false };
+const DEFAULTS: AppSettings = { wideLayout: false, openIn: 'panel', wotEnabled: true, sitesOn: false, lockAfter: 15, rightClick: true, clipSource: true, showAlt: true, showMovedPayments: false };
 
 async function load(): Promise<AppSettings> {
   const result = await chrome.storage.local.get(KEY);
@@ -56,6 +59,30 @@ export async function getSitesOn(): Promise<boolean> {
 
 export async function setSitesOn(value: boolean): Promise<void> {
   await save({ sitesOn: value });
+}
+
+export async function getRightClick(): Promise<boolean> {
+  return (await load()).rightClick !== false;
+}
+
+export async function setRightClick(value: boolean): Promise<void> {
+  await save({ rightClick: value });
+}
+
+export async function getShowAlt(): Promise<boolean> {
+  return (await load()).showAlt !== false;
+}
+
+export async function setShowAlt(value: boolean): Promise<void> {
+  await save({ showAlt: value });
+}
+
+export async function getClipSource(): Promise<boolean> {
+  return (await load()).clipSource !== false;
+}
+
+export async function setClipSource(value: boolean): Promise<void> {
+  await save({ clipSource: value });
 }
 
 export async function getShowMovedPayments(): Promise<boolean> {

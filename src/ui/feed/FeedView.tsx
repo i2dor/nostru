@@ -1,6 +1,7 @@
 import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import type { NDKEvent } from '@nostr-dev-kit/ndk';
 import { Composer } from '../components/Composer';
+import type { Clip } from '../../core/clip/clip';
 import { ExploreTab } from '../explore/ExploreTab';
 import { EmptyState, EventCard, Spinner } from './EventCard';
 import {
@@ -217,7 +218,12 @@ function GlobalFeed({ show, pubkey, follows, followsUncertain, retryFollows, opt
 type Tab = 'following' | Show | 'explore';
 const TABS: Tab[] = ['following', 'global', 'reads', 'media', 'explore'];
 
-export function FeedView({ pubkey, onFindPeople }: { pubkey: string; onFindPeople: () => void }) {
+export function FeedView({ pubkey, onFindPeople, clip, onClipDone }: {
+  pubkey: string;
+  onFindPeople: () => void;
+  clip?: Clip | null;
+  onClipDone?: () => void;
+}) {
   const [tab, setTab] = useState<Tab>('following');
   const [optimistic, setOptimistic] = useState<NDKEvent[]>([]);
   const [quoteText, setQuoteText] = useState('');
@@ -245,6 +251,8 @@ export function FeedView({ pubkey, onFindPeople }: { pubkey: string; onFindPeopl
         quoteText={quoteText}
         quoteEventId={quoteEventId}
         onQuoteConsumed={handleQuoteConsumed}
+        clip={clip}
+        onClipDone={onClipDone}
       />
 
       <div className="flex border-b border-zinc-100 dark:border-zinc-800 shrink-0">

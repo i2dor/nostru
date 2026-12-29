@@ -15,6 +15,7 @@ import { getOpenIn, getSitesOn } from '../src/core/store/settings';
 import { applySites } from '../src/core/sites';
 import { lockIfIdle, watchIdle } from '../src/core/autoLock';
 import { openInTab, openWelcome } from '../src/core/openPages';
+import { applyClipMenu, clipClicked } from '../src/core/clip/menu';
 import { runMigrationIfNeeded } from '../src/core/store/migration';
 import { countNewMessages } from '../src/core/dm/notify';
 
@@ -253,6 +254,7 @@ async function lockWhenIdle(): Promise<void> {
 
 export default defineBackground(() => {
   applyOpenIn().catch(() => { /* Chrome keeps the last choice */ });
+  applyClipMenu().catch(() => { /* Chrome keeps the last menu */ });
   // Code that runs in web pages cannot read what Nostru saves
   chrome.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' }).catch(() => { /* tried again at the next start */ });
   applySites().catch(() => { /* tried again at the next start */ });
@@ -263,10 +265,12 @@ export default defineBackground(() => {
   chrome.storage.local.onChanged.addListener(changes => {
     if (!('settings' in changes)) return;
     applyOpenIn().catch(() => { /* Chrome keeps the last choice */ });
+    applyClipMenu().catch(() => { /* Chrome keeps the last menu */ });
     applySites().catch(() => { /* tried again at the next start */ });
     watchIdle().catch(() => { /* Chrome keeps the last interval */ });
   });
   chrome.action.onClicked.addListener(() => { void openInTab(); });
+  chrome.contextMenus.onClicked.addListener(clipClicked);
 
   // NIP-07 message handler
   chrome.runtime.onMessage.addListener(

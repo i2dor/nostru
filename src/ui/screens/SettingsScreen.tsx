@@ -22,7 +22,7 @@ import { runListAction } from '../../core/events/listAction';
 import { versionLabel } from '../../core/build';
 import { useListActionConfirm } from '../context/ListActionContext';
 import { encodePubkey, truncateNpub } from '../../core/keys';
-import { getLockAfter, setLockAfter, type LockAfter, getOpenIn, setOpenIn, getWotEnabled, setWotEnabled, type OpenIn } from '../../core/store/settings';
+import { getLockAfter, setLockAfter, type LockAfter, getOpenIn, setOpenIn, getRightClick, setRightClick, getWotEnabled, setWotEnabled, type OpenIn } from '../../core/store/settings';
 import { getSpamFilterEnabled, setSpamFilterEnabled } from '../../core/store/spamFilter';
 
 interface RelayStatus {
@@ -244,6 +244,7 @@ export function SettingsScreen({ onOpenWallet, onOpenPermissions, onOpenHelp, na
     () => document.documentElement.classList.contains('dark') ? 'dark' : 'light',
   );
   const [openIn, setOpenInState] = useState<OpenIn>('panel');
+  const [rightClick, setRightClickState] = useState(true);
   const [spamFilterState, setSpamFilterState] = useState(true);
   const [wotEnabledState, setWotEnabledState] = useState(true);
   const blocks = useBlocks();
@@ -254,6 +255,7 @@ export function SettingsScreen({ onOpenWallet, onOpenPermissions, onOpenHelp, na
   const loadSaved = useCallback(() => {
     getSavedRelays(selfPubkey).then(setRelays);
     getOpenIn().then(setOpenInState);
+    getRightClick().then(setRightClickState);
     getSpamFilterEnabled().then(setSpamFilterState);
     getWotEnabled().then(setWotEnabledState);
   }, [selfPubkey]);
@@ -420,6 +422,11 @@ export function SettingsScreen({ onOpenWallet, onOpenPermissions, onOpenHelp, na
     await setOpenIn(v);
   }, []);
 
+  const handleRightClickChange = useCallback(async (v: boolean) => {
+    setRightClickState(v);
+    await setRightClick(v);
+  }, []);
+
   const handleSpamFilterChange = useCallback(async (v: boolean) => {
     setSpamFilterState(v);
     await setSpamFilterEnabled(v);
@@ -475,6 +482,20 @@ export function SettingsScreen({ onOpenWallet, onOpenPermissions, onOpenHelp, na
             ))}
           </div>
         </div>
+        <button
+          onClick={() => void handleRightClickChange(!rightClick)}
+          role="switch"
+          aria-checked={rightClick}
+          className="flex items-center justify-between w-full py-2 text-left"
+        >
+          <div>
+            <span className="text-sm">Post with a right click</span>
+            <p className="text-xs text-zinc-400 mt-0.5">On web pages, the right-click menu has <strong>Post on Nostr with Nostru</strong></p>
+          </div>
+          <span className={`w-8 h-4 rounded-full transition-colors relative shrink-0 ml-4 ${rightClick ? 'bg-accent' : 'bg-zinc-300 dark:bg-zinc-600'}`}>
+            <span className={`absolute top-0.5 w-3 h-3 rounded-full bg-white shadow transition-transform ${rightClick ? 'translate-x-4' : 'translate-x-0.5'}`} />
+          </span>
+        </button>
       </section>
 
       <section className="px-4 py-4 border-b border-zinc-100 dark:border-zinc-800">

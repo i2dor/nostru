@@ -4,6 +4,8 @@ import type { NDKEvent } from '@nostr-dev-kit/ndk';
 import { useNDK } from '../../core/ndk';
 import { publishNote } from '../../core/events/publish';
 import { getDraft, saveDraft, clearDraft } from '../../core/store/draft';
+import { clipText, fetchPicture, hasSource, sourceOf, withSource, type Clip } from '../../core/clip/clip';
+import { getClipSource, setClipSource } from '../../core/store/settings';
 import { withPictures } from '../../core/media/blossom';
 import { useAccount } from '../context/AccountContext';
 import { AttachButton, PictureTray } from '../media/PictureTray';
@@ -14,9 +16,11 @@ interface ComposerProps {
   quoteText?: string;
   quoteEventId?: string;
   onQuoteConsumed?: () => void;
+  clip?: Clip | null; // picked on a web page with a right click
+  onClipDone?: () => void;
 }
 
-export function Composer({ onPublished, quoteText, quoteEventId, onQuoteConsumed }: ComposerProps) {
+export function Composer({ onPublished, quoteText, quoteEventId, onQuoteConsumed, clip, onClipDone }: ComposerProps) {
   const { ndk } = useNDK();
   const { session } = useAccount();
   const selfPubkey = (session.status === 'unlocked' || session.status === 'locked') ? session.account.pubkey : null;
@@ -26,8 +30,9 @@ export function Composer({ onPublished, quoteText, quoteEventId, onQuoteConsumed
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [source, setSource] = useState<string | null>(null); // the page that the picture or the words come from
   const pictures = usePictures(selfPubkey, open);
-  const { clear: clearPictures } = pictures;
+  const { clear: clearPictures, add: addPictures } = pictures;
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const quoteEventIdRef = useRef('');
@@ -51,6 +56,31 @@ export function Composer({ onPublished, quoteText, quoteEventId, onQuoteConsumed
     }, 0);
   }, [quoteText, quoteEventId, onQuoteConsumed]);
 
+  useEffect(() => {
+    if (!clip) return;
+    onClipDone?.();
+    void (async () => {
+      const before = (open ? content : selfPubkey ? await getDraft(selfPubkey) : '').trimEnd(); // nothing written is lost
+      setContent(`${before}\n\n${clipText(clip, await getClipSource())}`);
+      setSource(sourceOf(clip));
+      setError('');
+      setNotice('');
+      setOpen(true);
+      setTimeout(() => {
+        textareaRef.current?.focus();
+        textareaRef.current?.setSelectionRange(before.length, before.length);
+      }, 0);
+      if (!clip.picture) return;
+      try {
+        addPictures([await fetchPicture(clip.picture)], clip.alt);
+      } catch {
+        setError('The page did not give this picture to Nostru. Copy the picture there and paste it here.');
+      }
+    })();
+    // Only a new clip counts, not what is written meanwhile
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clip]);
+
   const scheduleAutoSave = useCallback((text: string) => {
     if (!selfPubkey) return;
     if (saveTimer.current) clearTimeout(saveTimer.current);
@@ -71,6 +101,7 @@ export function Composer({ onPublished, quoteText, quoteEventId, onQuoteConsumed
     if (selfPubkey) void saveDraft(selfPubkey, content);
     setHasDraft(!!content);
     setOpen(false);
+    setSource(null);
     setError('');
     clearPictures();
   }, [content, selfPubkey, clearPictures]);
@@ -81,6 +112,7 @@ export function Composer({ onPublished, quoteText, quoteEventId, onQuoteConsumed
     setContent('');
     setHasDraft(false);
     setOpen(false);
+    setSource(null);
     setError('');
     clearPictures();
   }, [selfPubkey, clearPictures]);
@@ -99,7 +131,7 @@ export function Composer({ onPublished, quoteText, quoteEventId, onQuoteConsumed
       const tags: string[][] = [];
       if (quoteEventIdRef.current) tags.push(['q', quoteEventIdRef.current]);
       const uploaded = await pictures.upload();
-      const event = await publishNote(ndk, withPictures(content, uploaded.urls), [...tags, ...uploaded.tags]);
+      const event = await publishNote(ndk, withPictures(content, uploaded.urls, uploaded.descriptions, source), [...tags, ...uploaded.tags]);
       if (uploaded.failed.length) setNotice(`Posted. Not every server has the pictures: ${uploaded.failed.join(', ')}.`);
       quoteEventIdRef.current = '';
       onPublished(event);
@@ -108,13 +140,14 @@ export function Composer({ onPublished, quoteText, quoteEventId, onQuoteConsumed
       setContent('');
       setHasDraft(false);
       setOpen(false);
+      setSource(null);
       clearPictures();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to publish');
     } finally {
       setBusy(false);
     }
-  }, [ndk, content, busy, onPublished, selfPubkey, pictures, clearPictures]);
+  }, [ndk, content, busy, onPublished, selfPubkey, pictures, clearPictures, source]);
 
   if (!open) {
     return (
@@ -156,6 +189,22 @@ export function Composer({ onPublished, quoteText, quoteEventId, onQuoteConsumed
         rows={4}
         className="w-full text-sm bg-transparent outline-none resize-none placeholder:text-zinc-400 leading-relaxed"
       />
+      {source && (
+        <label className="flex items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
+          <input
+            type="checkbox"
+            checked={hasSource(content, source)}
+            onChange={e => {
+              handleContentChange(withSource(content, source, e.target.checked));
+              void setClipSource(e.target.checked);
+            }}
+            disabled={busy}
+            className="accent-accent shrink-0"
+          />
+          <span className="shrink-0">Name the source</span>
+          <span className="truncate text-zinc-400" title={source}>{source}</span>
+        </label>
+      )}
       <PictureTray pictures={pictures} busy={busy} />
       {error && <p className="text-xs text-red-500">{error}</p>}
       <div className="flex items-center justify-between">

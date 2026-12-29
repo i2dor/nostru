@@ -4,6 +4,8 @@ import { fetchLatestEvent, onPublished } from '../../core/events/fetch';
 import { DEFAULT_SERVERS, SERVERS_KIND, pictureTag, serversIn, uploadPicture, type Upload } from '../../core/media/blossom';
 import { preparePicture, type Picture } from '../../core/media/prepare';
 import { getMediaServers, mediaServersKey } from '../../core/store/mediaServers';
+import { getShowAlt, setShowAlt } from '../../core/store/settings';
+import { useStoredFlag } from '../feed/hooks';
 
 export const MAX_PICTURES = 10;
 
@@ -52,6 +54,7 @@ export function usePictures(pubkey: string | null, active: boolean) {
   const [items, setItems] = useState<Attached[]>([]);
   const servers = useMediaServers(pubkey, active || items.length > 0);
   const [note, setNote] = useState('');
+  const showAlt = useStoredFlag('settings', getShowAlt);
   const previews = useRef(new Set<string>());
   const sent = useRef(new Map<string, Upload>()); // by hash, so that a second try does not send them again
 
@@ -64,12 +67,12 @@ export function usePictures(pubkey: string | null, active: boolean) {
   }, []);
   useEffect(() => clear, [clear, pubkey]); // another account starts without them
 
-  const add = useCallback((files: File[]) => {
+  const add = useCallback((files: File[], alt = '') => {
     const room = Math.max(0, MAX_PICTURES - items.length);
     setNote(files.length > room ? `A post takes up to ${MAX_PICTURES} pictures.` : '');
     for (const file of files.slice(0, room)) {
       const id = ++lastId;
-      setItems(list => [...list, { id, name: file.name, alt: '' }]);
+      setItems(list => [...list, { id, name: file.name, alt }]);
       const change = (part: Partial<Attached>) => setItems(list => list.map(item => (item.id === id ? { ...item, ...part } : item)));
       preparePicture(file).then(picture => {
         const preview = URL.createObjectURL(new Blob([picture.bytes], { type: picture.type }));
@@ -83,7 +86,7 @@ export function usePictures(pubkey: string | null, active: boolean) {
   const describe = useCallback((id: number, alt: string) => setItems(list => list.map(item => (item.id === id ? { ...item, alt } : item))), []);
 
   // Gives what the post says about its pictures, and a line for each server that does not have them all
-  const upload = useCallback(async (): Promise<{ urls: string[]; tags: string[][]; failed: string[] }> => {
+  const upload = useCallback(async (): Promise<{ urls: string[]; tags: string[][]; failed: string[]; descriptions: string[] }> => {
     const out = { urls: [] as string[], tags: [] as string[][], failed: [] as string[] };
     for (const { picture, alt } of items) {
       if (!picture) continue;
@@ -95,13 +98,13 @@ export function usePictures(pubkey: string | null, active: boolean) {
       out.tags.push(pictureTag(picture, done.urls, alt));
       out.failed.push(...done.failed);
     }
-    return { ...out, failed: [...new Set(out.failed)] };
-  }, [items, ndk, servers]);
+    return { ...out, failed: [...new Set(out.failed)], descriptions: showAlt ? items.map(item => item.alt) : [] };
+  }, [items, ndk, servers, showAlt]);
 
   const count = items.filter(item => item.picture).length;
   // A picture that could not be used blocks the post until it is taken out, so that nobody posts without it by mistake
   const ready = items.length === 0 || (count === items.length && servers !== null);
-  return { items, note, servers, count, ready, add, remove, describe, upload, clear };
+  return { items, note, servers, count, ready, add, remove, describe, showAlt, setShowAlt, upload, clear };
 }
 
 export type Pictures = ReturnType<typeof usePictures>;

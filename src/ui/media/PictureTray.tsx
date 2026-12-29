@@ -66,6 +66,18 @@ export function PictureTray({ pictures, busy }: { pictures: Pictures; busy: bool
           </button>
         </div>
       ))}
+      {items.some(item => item.alt.trim()) && (
+        <label className="flex items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
+          <input
+            type="checkbox"
+            checked={pictures.showAlt}
+            onChange={e => void pictures.setShowAlt(e.target.checked)}
+            disabled={busy}
+            className="accent-accent shrink-0"
+          />
+          <span>Show the description in the post too</span>
+        </label>
+      )}
       {note && <p className="text-xs text-amber-600 dark:text-amber-400">{note}</p>}
       <p className="text-xs text-zinc-400 leading-relaxed">
         {servers

@@ -20,6 +20,7 @@ READ AND WRITE
 • Threads, replies, reactions, reposts, profiles and search
 • A Global feed that shows people close to your network, so you see less spam
 • Articles, pictures and videos in tabs of their own
+• Right-click a text, a link or a picture on any page to start a post with it
 • Post pictures without the place and time hidden in them, with copies on several servers
 • Follow packs, and a feed of what your network liked most
 • Encrypted private messages
@@ -77,7 +78,8 @@ Nostru is a client for the Nostr social network in Chrome's side panel. It lets 
 | `notifications` | Tells the user about new mentions, private messages and zaps. |
 | `alarms` | Checks for new notifications every few minutes, and locks the account after a time without activity. |
 | `idle` | Notices that the user is away or that the screen is locked, so that Nostru can lock the account. |
-| `scripting` | Adds the sign-in script (window.nostr) to web pages, only after the user turns on "Sign in to websites with Nostru". While it is off, no script is added to any page. |
+| `scripting` | Adds the sign-in script (window.nostr) to web pages, only after the user turns on "Sign in to websites with Nostru". While it is off, no script stays in any page. When the user picks a picture with "Post on Nostr with Nostru", Nostru reads the description (alt text) of that one picture from the page, once. |
+| `contextMenus` | Adds one entry, "Post on Nostr with Nostru", to the right-click menu on web pages. It puts the marked text, link, picture or page address into a new post, which the user then sends or drops. The user can turn it off. |
 | `nativeMessaging` | Talks to an optional helper program that the user installs. It finds and moves the user's Silent Payments on the user's own computer, so that payment keys are never sent over the network. |
 | `https://*/*` | Nostr is not run from one server. Nostru has to reach servers that are not known in advance: the domain of a user's Nostr name, a person's Lightning address server, media servers and the block explorer that the user chose. It is also needed for sign-in, which the user turns on, on the websites that the user visits. |
 | `http://*/* (optional)` | Asked for only if the user wants to sign in to websites that have no HTTPS, such as a local development server. |

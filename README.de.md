@@ -16,6 +16,7 @@ Ein Nostr-Social-Client als Browser-Erweiterung (Chrome MV3). Ermoeglicht das Le
 | **Profile** | Beliebige Nostr-Profile anzeigen, folgen/entfolgen, Follower-Anzahl einsehen |
 | **Bilder und Videos** | Zeigt Bildbeitraege (NIP-68) und Videobeitraege (NIP-71) im Feed, in Profilen, in der Suche und in Zitaten, mit Titel, Beschreibung und Inhaltswarnung. Fehlt eine Datei, werden die anderen Server versucht. Deine Antworten darauf sind Kommentare (NIP-22) |
 | **Bilder posten** | Bilder in eine Notiz oder Antwort einfuegen oder hineinziehen. Ort, Zeit und Kamera werden aus der Datei entfernt. Mit **Post** geht das Bild an mehrere Blossom-Server deiner Wahl (kind 10063), und die Notiz nennt alle Kopien (NIP-92) |
+| **Von jeder Seite posten** | Rechtsklick auf markierten Text, einen Link, ein Bild oder die Seite und **Post on Nostr with Nostru** waehlen. Es kommt in eine neue Notiz mit der Adresse der Seite, ohne Tracking-Codes, und ein Bild bringt seine Beschreibung (Alt-Text) mit. **Post** drueckst du selbst |
 | **Suche** | Volltextsuche ueber Notizen, Profile, Artikel, Bilder und Videos auf oeffentlichen Such-Relays. Filter fuer Autor, Datum, Antworten an jemanden (**Replying to**) und dein Netzwerk; unerwuenschte Woerter lassen sich ausschliessen |
 | **Reads, Media, Explore** | **Reads** zeigt nur Artikel und **Media** nur Bilder und Videos, beides aus deinem Netzwerk. **Explore** hat Follow Packs (NIP-51): Lies, was die Leute auf einer Liste schreiben, oder folge ihnen zusammen. Dazu kommen Feeds: was deinem Netzwerk am letzten Tag am besten gefiel, auf deinem Geraet gezaehlt, und Feeds von Diensten (NIP-90), ohne deinen Namen angefragt |
 | **Dein Netzwerk** | Der Global-Feed zeigt die Leute, denen du folgst, und die Leute in ihrer Naehe; **Show everything** schaltet den Filter aus. Folgst du noch niemandem, zeigt er beliebte Konten |
@@ -354,7 +355,8 @@ Standard-Relays sind in `src/core/ndk/config.ts` aufgelistet. Jedes Konto hat se
 | `nativeMessaging` | Verbindung zum lokalen Host `nostru.sp` fuer Silent-Payment-Scan/-Sweep |
 | `notifications` | Systembenachrichtigungen fuer Erwaehungen, Zaps und DMs |
 | `alarms` | Hintergrundabfrage alle 5 Minuten |
-| `scripting` | Setzt den Anmeldecode in Webseiten ein, nur solange **Sign in to websites with Nostru** an ist |
+| `scripting` | Setzt den Anmeldecode in Webseiten ein, nur solange **Sign in to websites with Nostru** an ist. Liest die Beschreibung eines Bildes, das du mit **Post on Nostr with Nostru** waehlst |
+| `contextMenus` | Der Eintrag **Post on Nostr with Nostru** im Rechtsklickmenue. Gibt keinen Zugriff auf Seiten |
 | `idle` | Sperrt Nostru, wenn niemand den Computer benutzt |
 | `host_permissions: https://*/*` | Bilder und Videos, `name@domain`-Adressen, Server von Lightning-Adressen, nostru.net, der Block-Explorer und die Anmeldung auf den Webseiten, die du erlaubst |
 

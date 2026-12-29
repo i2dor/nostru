@@ -11,7 +11,7 @@ vi.stubGlobal('chrome', {
   },
 });
 
-import { getOpenIn, setOpenIn, getShowMovedPayments, setShowMovedPayments, getWideLayout, setWideLayout } from './settings';
+import { getOpenIn, setOpenIn, getRightClick, setRightClick, getClipSource, setClipSource, getShowAlt, setShowAlt, getShowMovedPayments, setShowMovedPayments, getWideLayout, setWideLayout } from './settings';
 
 beforeEach(() => {
   delete memStore['settings'];
@@ -32,6 +32,27 @@ describe('openIn', () => {
     expect(await getOpenIn()).toBe('tab');
     await setOpenIn('panel');
     expect(await getOpenIn()).toBe('panel');
+  });
+});
+
+describe('rightClick', () => {
+  it('is on until turned off, also for settings saved by an older version', async () => {
+    memStore['settings'] = { openIn: 'tab' };
+    expect(await getRightClick()).toBe(true);
+    await setRightClick(false);
+    expect(await getRightClick()).toBe(false);
+    expect(await getOpenIn()).toBe('tab');
+  });
+});
+
+describe('clipSource', () => {
+  it('is on until the user leaves the source out, then stays that way', async () => {
+    expect(await getClipSource()).toBe(true);
+    await setClipSource(false);
+    expect(await getClipSource()).toBe(false);
+    expect(await getShowAlt()).toBe(true);
+    await setShowAlt(false);
+    expect(await getShowAlt()).toBe(false);
   });
 });
 
