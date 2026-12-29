@@ -16,6 +16,21 @@ export function scanParts(from: number, to: number): [number, number][] {
   return parts;
 }
 
+const DAY = 24 * 3600;
+
+// A day earlier, since clocks and block times are never exact
+export const startOfSearch = (madeAt: number) => madeAt - DAY;
+
+export const dayOf = (seconds: number) => new Date(seconds * 1000).toISOString().slice(0, 10);
+
+// The last block before a moment, in seconds
+export async function blockBefore(seconds: number): Promise<number> {
+  const res = await fetch(`https://mempool.space/api/v1/mining/blocks/timestamp/${Math.max(0, Math.floor(seconds))}`);
+  const height = res.ok ? Number((await res.json() as { height?: unknown }).height) : NaN;
+  if (!Number.isInteger(height) || height <= 0) throw new Error('Could not find out the block of that day. Fill in the birthday height.');
+  return height;
+}
+
 export async function newestBlock(explorer: string): Promise<number> {
   const res = await fetch(`${explorer.replace(/\/+$/, '')}/api/blocks/tip/height`);
   const height = res.ok ? Number(await res.text()) : NaN;

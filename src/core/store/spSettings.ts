@@ -2,7 +2,8 @@
 export interface SpSettings {
   on: boolean;
   saved: boolean; // the user said that the payment key is saved outside Nostru
-  since?: number; // when the key was made here, in seconds: nothing can have been paid to it before
+  since?: number; // up to 0.1.1: when the key in use was made here, in seconds
+  made?: Record<string, number>; // the same for every key made here (see newPaymentKey.ts): nothing can have been paid to it before
 }
 
 const keyFor = (pubkey: string) => `nostru:sp:${pubkey}`;

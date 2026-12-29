@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { newestBlock, scanParts } from './scanRange';
+import { blockBefore, newestBlock, scanParts, startOfSearch } from './scanRange';
 
 describe('scanParts', () => {
   it('covers every block once, up to the newest one', () => {
@@ -17,6 +17,22 @@ describe('scanParts', () => {
   it('handles one block and a range that ends before it starts', () => {
     expect(scanParts(900000, 900000)).toEqual([[899999, 900000]]);
     expect(scanParts(10, 9)).toEqual([]);
+  });
+});
+
+describe('blockBefore', () => {
+  it('asks for a moment a day before the address was made', async () => {
+    const fetchMock = vi.fn(async () => ({ ok: true, json: async () => ({ height: 929976 }) }));
+    vi.stubGlobal('fetch', fetchMock);
+    expect(await blockBefore(startOfSearch(1798556400))).toBe(929976);
+    expect(fetchMock).toHaveBeenCalledWith('https://mempool.space/api/v1/mining/blocks/timestamp/1798470000');
+  });
+
+  it('says so when it cannot find the block, and never starts somewhere else', async () => {
+    for (const answer of [{ ok: false }, { ok: true, json: async () => ({}) }]) {
+      vi.stubGlobal('fetch', vi.fn(async () => answer));
+      await expect(blockBefore(1798470000)).rejects.toThrow('Fill in the birthday height');
+    }
   });
 });
 

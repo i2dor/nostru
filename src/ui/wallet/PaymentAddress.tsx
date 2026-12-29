@@ -5,7 +5,8 @@ import { fetchNip352Address, publishNip352Address } from '../../core/events/nip3
 import { isSpAddress, privToXonlyPubHex } from '../../core/nsp';
 import { getCustomSpAddress, setCustomSpAddress } from '../../core/store/customSp';
 import { encodePaymentKey, parsePaymentKey } from '../../core/store/paymentKey';
-import { addressOf } from '../../core/sp/sources';
+import { addressOf, type PaymentSource } from '../../core/sp/sources';
+import { dayOf } from '../../core/sp/scanRange';
 import { CopyButton } from '../components/CopyButton';
 import type { SpKeys } from './useSpKeys';
 
@@ -40,17 +41,35 @@ function TextForm({ label, action, onSubmit, onCancel }: {
   );
 }
 
-function PaymentKeyRow({ paymentKey }: { paymentKey: string }) {
+function PaymentKeyRow({ paymentKey, since, older = false }: { paymentKey: string; since?: number; older?: boolean }) {
   const [shown, setShown] = useState(false);
   const text = encodePaymentKey(paymentKey);
   return (
     <div className="space-y-1">
-      <p className="text-xs font-medium text-red-500">This is a secret key, not an address. Never give it to anyone.</p>
+      {!older && <p className="text-xs font-medium text-red-500">This is a secret key, not an address. Never give it to anyone.</p>}
       <p className="text-xs font-mono break-all">{shown ? text : `${text.slice(0, 10)}${'•'.repeat(12)}`}</p>
       <div className="flex items-center gap-3">
         <button type="button" onClick={() => setShown(s => !s)} className={linkClass}>{shown ? 'Hide' : 'Show'}</button>
         <CopyButton text={text} label="Copy payment key" />
       </div>
+      {since && <p className="text-xs text-zinc-500">Made here on {dayOf(since)}. A search for its payments can start on that day.</p>}
+    </div>
+  );
+}
+
+// The numbers are the ones that "Look for payments to" shows
+function OlderKeys({ keys, sources }: { keys: string[]; sources: PaymentSource[] }) {
+  return (
+    <div className="space-y-3 pt-3 border-t border-zinc-100 dark:border-zinc-800">
+      <p className="text-xs text-zinc-500">Your older addresses still work. Each has its own key, secret too: only that key can spend what arrives there.</p>
+      {keys.map((k, i) => (
+        <div key={k} className="space-y-1">
+          <p className="text-xs text-zinc-500">
+            Payment address before ({i + 1}): <span className="font-mono">{short(addressOf(k))}</span>
+          </p>
+          <PaymentKeyRow paymentKey={k} since={sources[i + 1]?.since} older />
+        </div>
+      ))}
     </div>
   );
 }
@@ -58,7 +77,7 @@ function PaymentKeyRow({ paymentKey }: { paymentKey: string }) {
 export function PaymentAddress({ pubkey, sp }: { pubkey: string; sp: SpKeys }) {
   const { ndk } = useNDK();
   const [custom, setCustom] = useState<string | null>(null);
-  const [form, setForm] = useState<'key' | 'custom' | null>(null);
+  const [form, setForm] = useState<'key' | 'new' | 'custom' | null>(null);
   const [showKey, setShowKey] = useState(false);
   const [published, setPublished] = useState<string | null | undefined>(undefined); // undefined = not known yet
   const [busy, setBusy] = useState(false);
@@ -73,8 +92,9 @@ export function PaymentAddress({ pubkey, sp }: { pubkey: string; sp: SpKeys }) {
     return () => { active = false; };
   }, [ndk, pubkey]);
 
-  const { settings, key } = sp;
+  const { settings, key, oldKeys } = sp;
   const address = custom ?? (key ? addressOf(key) : null);
+  const keyWord = oldKeys.length > 0 ? 'payment keys' : 'payment key';
 
   const run = async (work: () => Promise<void>) => {
     setBusy(true);
@@ -97,7 +117,7 @@ export function PaymentAddress({ pubkey, sp }: { pubkey: string; sp: SpKeys }) {
 
   const keyForm = (
     <TextForm
-      label="Payment key (nostrupay1...)"
+      label="Payment key (nostrupay1...). Each key has its own address."
       action="Use this key"
       onCancel={() => setForm(null)}
       onSubmit={async text => { await sp.turnOn(parsePaymentKey(text, sp.socialPrivHex)); setForm(null); }}
@@ -145,7 +165,7 @@ export function PaymentAddress({ pubkey, sp }: { pubkey: string; sp: SpKeys }) {
           Only this key can spend the money sent to your address. Your nsec and your password do not bring it back. Keep
           it where you keep your nsec.
         </p>
-        <PaymentKeyRow paymentKey={key} />
+        <PaymentKeyRow paymentKey={key} since={sp.sources[0]?.since} />
         <button type="button" onClick={() => void run(() => sp.change({ saved: true }))} disabled={busy} className={mainClass}>
           I saved it, show my address
         </button>
@@ -183,16 +203,34 @@ export function PaymentAddress({ pubkey, sp }: { pubkey: string; sp: SpKeys }) {
       </div>
       {errorLine}
 
-      {showKey && key && <PaymentKeyRow paymentKey={key} />}
+      {showKey && key && <PaymentKeyRow key={key} paymentKey={key} since={sp.sources[0]?.since} />}
+      {showKey && oldKeys.length > 0 && <OlderKeys keys={oldKeys} sources={sp.sources} />}
       {form === 'key' && keyForm}
+      {form === 'new' && (
+        <div className="space-y-2 p-3 rounded-lg bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed">
+          <p className="font-medium text-amber-700 dark:text-amber-400">Make a new address?</p>
+          <p>People can then pay you at a new address (sp1...). It has its own payment key, so Nostru asks you to save that key first.</p>
+          <p>
+            <strong>Your old address keeps working, so keep its key too.</strong> Only that key can spend what arrives there.
+            Nostru keeps it under <strong>Payment keys</strong>. To look for payments to the old address, choose{' '}
+            <strong>Payment address before (1)</strong>.
+          </p>
+          {published === address && <p>Your profile keeps the old address until you press <strong>Put on my profile</strong>.</p>}
+          <div className="flex gap-3">
+            <button type="button" onClick={() => void run(async () => { await sp.newKey(); setForm(null); setShowKey(false); })} disabled={busy} className={linkClass}>Make a new address</button>
+            <button type="button" onClick={() => setForm(null)} disabled={busy} className="text-xs text-zinc-500 hover:underline">Cancel</button>
+          </div>
+        </div>
+      )}
       {form === 'custom' && (
         <TextForm label="Address from another wallet (sp1...)" action="Use this address" onCancel={() => setForm(null)} onSubmit={t => saveCustom(t.trim())} />
       )}
       {custom && <p className="text-xs text-zinc-400">Look for payments to this address in the other wallet, not here.</p>}
 
       <div className="flex flex-wrap gap-x-3 gap-y-1">
-        {key && <button type="button" onClick={() => setShowKey(s => !s)} className={linkClass}>{showKey ? 'Close payment key' : 'Payment key'}</button>}
-        <button type="button" onClick={() => setForm('key')} className={linkClass}>Use another payment key</button>
+        {key && !custom && <button type="button" onClick={() => setForm('new')} className={linkClass}>New address</button>}
+        {key && <button type="button" onClick={() => setShowKey(s => !s)} className={linkClass}>{showKey ? `Close ${keyWord}` : oldKeys.length > 0 ? `Payment keys (${oldKeys.length + 1})` : 'Payment key'}</button>}
+        <button type="button" onClick={() => setForm('key')} className={linkClass}>Use a saved payment key</button>
         {custom
           ? <button type="button" onClick={() => void run(() => saveCustom(null))} className={linkClass}>Use my own address</button>
           : <button type="button" onClick={() => setForm('custom')} className={linkClass}>Use another wallet's address</button>}

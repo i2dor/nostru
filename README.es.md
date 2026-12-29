@@ -52,7 +52,7 @@ Una direccion Silent Payment (`sp1...`, BIP-352) es una sola direccion que puede
 | **Una clave solo para pagos** | La clave de pago es aleatoria y no tiene relacion con tu clave Nostr. Nadie puede calcular esta direccion a partir de tu npub, y tu nsec por si solo no puede gastar el dinero. |
 | **La guardas tu** | La clave de pago empieza por `nostrupay1`. **Ni tu nsec ni tu contrasena la recuperan.** Nostru muestra la direccion solo cuando pulsas **I saved it, show my address**. |
 | **Tu decides quien la ve** | La direccion no esta en tu perfil hasta que pulsas **Put on my profile**. Entonces Nostru la publica como evento kind 30352 ([NIP-352](docs/nip-352.md)), y cualquiera que abra tu perfil puede pagarte. |
-| **Puedes cambiarla** | **Use another payment key** cambia a una clave que tu pegas. Las claves anteriores se conservan, asi que sigues encontrando los pagos a las direcciones antiguas. |
+| **Puedes cambiarla** | **New address** crea una direccion nueva con su propia clave de pago; **Use a saved payment key** cambia a la direccion de una clave que tu pegas. Las claves anteriores se conservan, asi que sigues encontrando los pagos a las direcciones antiguas. |
 | **Funciona con otra billetera** | **Use another wallet's address** usa una direccion de otra billetera Silent Payments. Esos pagos se buscan en esa billetera, no en Nostru. |
 | **Puedes parar** | **Remove from profile** quita la direccion del perfil y **Turn off** desactiva la funcion. Los relays y la gente pueden conservar una copia de la direccion, asi que aun puede llegar dinero alli. Nostru conserva las claves. |
 
@@ -223,17 +223,19 @@ Desbloquea Nostru, abre **Wallet** y luego **Silent Payments**.
 2. En el recuadro **Save your payment key first**, pulsa **Show** o **Copy payment key** y guarda la clave donde guardas tu nsec.
 3. Pulsa **I saved it, show my address**.
 
-Para volver a ver la clave mas tarde, pulsa **Payment key**.
+Para volver a ver la clave mas tarde, pulsa **Payment key**. Si antes usaste otras claves, el boton se llama **Payment keys** y las muestra todas.
 
 ### Paso 3 - Escanear pagos
 
-En **Wallet**, **Silent Payments**, elige la direccion en **Look for payments to**. Indica **Birthday height**, el bloque donde empieza la busqueda (**Find it for me** lo rellena). Deja **Tip height (opt)** vacio para buscar hasta el bloque mas nuevo; Nostru pregunta su numero al endpoint Esplora. Luego elige un metodo:
+En **Wallet**, **Silent Payments**, elige la direccion en **Look for payments to**. **Birthday height** es el bloque donde empieza la busqueda: dejalo vacio para una direccion creada aqui por Nostru, que conoce el dia y empieza un dia antes. Para cualquier otra direccion, rellenalo (**Find it for me** lo estima por tu publicacion mas antigua). Deja **Tip height (opt)** vacio para buscar hasta el bloque mas nuevo; Nostru pregunta su numero al endpoint Esplora. Luego elige un metodo:
 
 | Metodo | Campo | Boton |
 |---------|-------|-------|
 | **Indice SP** (por defecto) | SP index server | **Scan for payments** |
 | **Esplora** | Esplora endpoint (max. 20 bloques) | **Scan via Esplora** |
 | **Una transaccion** | txid | **Check tx** |
+
+Un pago nuevo aparece tras su primera confirmacion. Para verlo antes, usa **Check tx** con el ID de la transaccion.
 
 En todos, el host local realiza ECDH con tu clave de escaneo. Ningun dato de clave privada sale de tu dispositivo. Ver [Backends de escaneo](#backends-de-escaneo) para mas detalles.
 
@@ -398,7 +400,7 @@ Estos son los riesgos practicos y que hacer ante cada uno:
 | **Direccion antigua, del npub** | Cualquiera puede calcularla todavia, asi que el dinero enviado alli queda unido a tu npub. | Da solo la direccion nueva. |
 | **Exposicion de IP en relays** | Cada relay registra tu IP junto a tu npub. Varios operadores pueden correlacionarte entre sesiones. | Enruta el trafico de relay a traves de Tor o una VPN. |
 | **Servidor de indice SP** | El servidor de indice (por defecto: silentpayments.dev) ve tu IP, tu rango de escaneo (bloque inicial hasta la punta) y en que bloques puede haber un pago para ti. No ve tu clave privada ni que UTXOs te pertenecen. | Aloja tu propio indice o enruta las solicitudes a traves de Tor. Establece una URL de servidor personalizada en la pantalla de Wallet. |
-| **Difusion y consulta de transacciones** | **Broadcast**, **Check tx** y **Find it for me** preguntan a mempool.space, que ve tu IP y la transaccion o el bloque consultado. | Usa tu propio nodo Bitcoin o copia la TX en bruto y enviala a traves de Tor con una herramienta separada. |
+| **Difusion y consulta de transacciones** | **Broadcast**, **Check tx**, **Find it for me** y un **Birthday height** vacio preguntan a mempool.space, que ve tu IP y la transaccion o el bloque consultado. | Usa tu propio nodo Bitcoin o copia la TX en bruto y enviala a traves de Tor con una herramienta separada. |
 | **Busqueda** | Los relays de busqueda ven tu IP y las palabras que buscas. | Usa Tor o una VPN, o no busques cosas privadas. |
 | **NWC URI** | Tu URI `nostrwalletconnect://` es una credencial de portador. Quien la obtenga puede vaciar tu wallet hasta el limite de gasto configurado. | Nunca la publiques, hagas captura de pantalla ni la pegues en un documento compartido. Tratala con el mismo cuidado que tu nsec. |
 | **Metadatos kind:0 son permanentes** | Nombre, imagen, NIP-05 y bio se publican en relays y quedan permanentemente vinculados a tu npub - y a la direccion, si pones una en tu perfil. | Revisa tu perfil antes de poner la direccion en el. |

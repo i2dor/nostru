@@ -11,7 +11,7 @@ import { InfoTip } from '../components/InfoTip';
 import { CopyButton } from '../components/CopyButton';
 import { PaymentAddress } from '../wallet/PaymentAddress';
 import { useSpKeys } from '../wallet/useSpKeys';
-import { newestBlock, scanParts } from '../../core/sp/scanRange';
+import { blockBefore, dayOf, newestBlock, scanParts, startOfSearch } from '../../core/sp/scanRange';
 import { getShowMovedPayments, setShowMovedPayments } from '../../core/store/settings';
 import { DEFAULT_INDEX_SERVER, helperStatus, type HelperStatus } from '../../core/sp/helper';
 
@@ -166,6 +166,7 @@ function SpSection() {
 
   const [server, setServer] = useState(DEFAULT_INDEX_SERVER);
   const [birthday, setBirthday] = useState('');
+  const [found, setFound] = useState(''); // the block that "Find it for me" filled in, for the address chosen then
   const [tip, setTip] = useState('');
   const [scanning, setScanning] = useState(false);
   const [scanErr, setScanErr] = useState('');
@@ -200,9 +201,9 @@ function SpSection() {
   const source = sp?.sources.find(s => s.id === sourceId) ?? sp?.sources[0];
   const paymentMode = source?.mode;
   const paymentIndex = source?.index;
-  const since = paymentMode === 'independent' && paymentIndex === 1 ? sp?.settings.since : undefined;
+  const since = source?.since;
   const currentKey = sp?.key;
-  useEffect(() => { stopScan.current = true; setUtxos([]); setMoved([]); setSweepResult(null); setProgress(''); setNothingIn(''); }, [currentKey]); // the list of keys has moved
+  useEffect(() => { stopScan.current = true; setUtxos([]); setMoved([]); setSweepResult(null); setProgress(''); setNothingIn(''); setBirthday(b => (b === found ? '' : b)); }, [currentKey]); // the list of keys has moved
   const canScan = !!sp && (sp.settings.on || checkOld);
   const busy = scanning || scanningTx || scanningEsplora || sweeping;
 
@@ -224,10 +225,20 @@ function SpSection() {
     setUtxos([]);
     setMoved([]);
     setSweepResult(null);
-    const from = parseInt(birthday, 10);
-    if (!(from > 0)) { setScanErr('Fill in the birthday height, or press "Find it for me".'); return; }
+    let from = parseInt(birthday, 10);
+    if (!(from > 0) && (birthday || !since)) {
+      setScanErr(`${birthday ? '' : 'Nostru does not know when this address was made. '}Fill in the birthday height, or press "Find it for me".`);
+      return;
+    }
     stopScan.current = false;
     setScanning(true);
+    if (!birthday && since) {
+      try { from = await blockBefore(startOfSearch(since)); } catch (e) {
+        setScanErr(e instanceof Error ? e.message : 'Scan failed');
+        setScanning(false);
+        return;
+      }
+    }
     let next = from;
     let reached = from;
     let count = 0;
@@ -252,14 +263,16 @@ function SpSection() {
       }
       const nothing = !showMoved ? ' No money waits there. Payments that you already moved are not shown.'
         : movedCount ? ' No money waits there. The payments below were already moved.' : ' No payment there.';
-      setProgress(`Searched up to block ${reached}.${count ? '' : nothing}`);
+      // The search reads blocks, so it cannot see a payment that still waits for one
+      const waiting = tip ? '' : ' A new payment shows after its first confirmation. To see it sooner, use Check tx with its transaction ID.';
+      setProgress(`Searched up to block ${reached}.${count ? '' : nothing + waiting}`);
     } catch (e) {
       setProgress(next > from ? `Searched up to block ${next - 1}. To go on, use ${next} as the birthday height.` : '');
       setScanErr(e instanceof Error ? e.message : 'Scan failed');
     } finally {
       setScanning(false);
     }
-  }, [server, explorer, birthday, tip, showMoved, paymentMode, paymentIndex]);
+  }, [server, explorer, birthday, since, tip, showMoved, paymentMode, paymentIndex]);
 
   const handleScanTx = useCallback(async () => {
     setScanTxErr('');
@@ -317,8 +330,8 @@ function SpSection() {
     setDiscovering(true);
     setDiscoverErr('');
     try {
-      let oldestTs = since;
-      if (!oldestTs) {
+      let start = since && startOfSearch(since);
+      if (!start) {
         // Fetch up to 500 recent events from relays; take the oldest timestamp
         // as an approximation of when this npub first appeared.
         const events = await ndk.fetchEvents(
@@ -327,21 +340,17 @@ function SpSection() {
         );
         if (!events.size) throw new Error('No events found on connected relays');
 
-        oldestTs = [...events].reduce(
+        const oldestTs = [...events].reduce(
           (min, ev) => Math.min(min, ev.created_at ?? Infinity),
           Infinity,
         );
+        if (!isFinite(oldestTs)) throw new Error('Could not read event timestamps');
+        // Apply a 1-week safety margin: npub may have been shared before first event.
+        start = oldestTs - 7 * 24 * 3600;
       }
-      if (!isFinite(oldestTs)) throw new Error('Could not read event timestamps');
-
-      // Apply a 1-week safety margin: npub may have been shared before first event.
-      const safeTs = Math.max(0, oldestTs - 7 * 24 * 3600);
-
-      const res = await fetch(`https://mempool.space/api/v1/mining/blocks/timestamp/${safeTs}`);
-      if (!res.ok) throw new Error(`Block lookup failed: ${res.status}`);
-      const data = await res.json() as { height: number };
-
-      setBirthday(String(data.height));
+      const height = String(await blockBefore(start));
+      setBirthday(height);
+      setFound(height);
     } catch (e) {
       setDiscoverErr(e instanceof Error ? e.message : 'Discovery failed');
     } finally {
@@ -486,6 +495,7 @@ function SpSection() {
                   disabled={busy}
                   onChange={e => {
                     setSourceId(e.target.value);
+                    if (birthday === found) setBirthday(''); // it was for the other address
                     setProgress('');
                     setNothingIn('');
                     // what was found belongs to the other address and only its key can spend it
@@ -524,7 +534,7 @@ function SpSection() {
                     type="number"
                     value={birthday}
                     onChange={e => setBirthday(e.target.value)}
-                    placeholder="e.g. 840000"
+                    placeholder={since ? 'automatic' : 'e.g. 840000'}
                     className="w-full px-2 py-1.5 text-xs rounded border border-zinc-200 dark:border-zinc-700 bg-transparent focus:outline-none focus:ring-1 focus:ring-accent"
                   />
                   <button
@@ -536,6 +546,8 @@ function SpSection() {
                       ? <><IconLoader2 size={10} className="animate-spin" />Discovering...</>
                       : 'Find it for me'}
                   </button>
+                  {!birthday && since && <p className="text-xs text-zinc-500 mt-0.5">Empty: the search starts on {dayOf(startOfSearch(since))}, a day before this address was made.</p>}
+                  {birthday && birthday === found && !since && <p className="text-xs text-zinc-500 mt-0.5">A guess from your posts. If you gave this address to someone earlier, start earlier.</p>}
                   {discoverErr && <p className="text-xs text-red-500 mt-0.5">{discoverErr}</p>}
                 </div>
                 <div className="flex-1">

@@ -152,9 +152,10 @@ function IdentitySection(_: SectionProps) {
       <H2>Save it</H2>
       <ul className="list-disc list-inside space-y-1 mb-3">
         <Li>It is a secret, like your nsec. The address you give to people starts with <Code>sp1</Code>.</Li>
-        <Li>It starts with <Code>nostrupay1</Code>. In the Wallet screen, press <strong>Payment key</strong> to see it again.</Li>
+        <Li>It starts with <Code>nostrupay1</Code>. In the Wallet screen, press <strong>Payment key</strong> to see it again. If you used other keys before, the button reads <strong>Payment keys</strong> and shows them all.</Li>
         <Li>Your nsec and your password do not bring it back. Without it, the money is lost.</Li>
         <Li>On another computer, press <strong>I already have a payment key</strong> and paste it.</Li>
+        <Li>Each address has its own payment key. <strong>New address</strong> gives you a new one of each. Keep the old key too: only it can spend what still arrives at the old address.</Li>
       </ul>
 
       <H2>Older addresses</H2>
@@ -186,8 +187,15 @@ function ScanSection(_: SectionProps) {
         The block where the search starts. Too early only takes longer; too late misses payments.
       </P>
       <P>
-        <strong>Find it for me</strong> uses the day your payment key was made here, or your oldest post on
-        your relays.
+        For an address made here, leave it empty: Nostru knows the day and starts a day earlier. For any other address,
+        such as one from a payment key that you pasted, fill in the block. <strong>Find it for me</strong> then guesses it
+        from your oldest post on your relays.
+      </P>
+
+      <H2>New payments</H2>
+      <P>
+        A new payment shows in a search after its first confirmation. To see it sooner, use <strong>Check tx</strong>{' '}
+        with its transaction ID.
       </P>
 
       <H2>Scan backends</H2>

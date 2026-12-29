@@ -52,7 +52,7 @@ O adresa Silent Payment (`sp1...`, BIP-352) este o singura adresa pe care o poti
 | **O cheie doar pentru plati** | Cheia de plata este aleatoare si nu are legatura cu cheia ta Nostr. Nimeni nu poate calcula aceasta adresa din npub-ul tau, iar nsec-ul singur nu poate cheltui banii. |
 | **O salvezi tu** | Cheia de plata incepe cu `nostrupay1`. **Nsec-ul si parola nu o aduc inapoi.** Nostru arata adresa abia dupa ce apesi **I saved it, show my address**. |
 | **Tu decizi cine o vede** | Adresa nu este pe profil pana nu apesi **Put on my profile**. Nostru o publica atunci ca event kind 30352 ([NIP-352](docs/nip-352.md)), si oricine iti deschide profilul te poate plati. |
-| **O poti schimba** | **Use another payment key** trece la o cheie pe care o lipesti tu. Cheile folosite inainte sunt pastrate, deci gasesti in continuare platile catre adresele mai vechi. |
+| **O poti schimba** | **New address** face o adresa noua, cu cheia ei de plata, iar **Use a saved payment key** trece la adresa unei chei pe care o lipesti tu. Cheile folosite inainte sunt pastrate, deci gasesti in continuare platile catre adresele mai vechi. |
 | **Merge si cu alt portofel** | **Use another wallet's address** foloseste o adresa din alt portofel Silent Payments. Platile acelea le cauti in portofelul respectiv, nu in Nostru. |
 | **Te poti opri** | **Remove from profile** scoate adresa de pe profil, iar **Turn off** opreste functia. Relay-urile si oamenii pot pastra o copie a adresei, asa ca pot veni bani si dupa aceea. Nostru pastreaza cheile. |
 
@@ -223,17 +223,19 @@ Deblocheaza Nostru, deschide **Wallet**, apoi **Silent Payments**.
 2. In caseta **Save your payment key first**, apasa **Show** sau **Copy payment key** si pastreaza cheia acolo unde iti tii nsec-ul.
 3. Apasa **I saved it, show my address**.
 
-Ca sa revezi cheia mai tarziu, apasa **Payment key**.
+Ca sa revezi cheia mai tarziu, apasa **Payment key**. Daca ai folosit si alte chei, butonul se numeste **Payment keys** si le arata pe toate.
 
 ### Pasul 3 - Scanarea pentru plati
 
-In **Wallet**, **Silent Payments**, alege adresa la **Look for payments to**. Seteaza **Birthday height**, blocul de la care incepe cautarea (**Find it for me** il completeaza). Lasa **Tip height (opt)** gol ca sa cauti pana la cel mai nou bloc; Nostru ii afla numarul de la Esplora endpoint. Apoi alege o metoda:
+In **Wallet**, **Silent Payments**, alege adresa la **Look for payments to**. **Birthday height** e blocul de la care incepe cautarea: lasa-l gol pentru o adresa facuta aici de Nostru, care stie ziua si incepe cu o zi mai devreme. Pentru orice alta adresa, completeaza-l (**Find it for me** il estimeaza dupa cea mai veche postare a ta). Lasa **Tip height (opt)** gol ca sa cauti pana la cel mai nou bloc; Nostru ii afla numarul de la Esplora endpoint. Apoi alege o metoda:
 
 | Metoda | Camp | Buton |
 |--------|------|-------|
 | **Index SP** (implicit) | SP index server | **Scan for payments** |
 | **Esplora** | Esplora endpoint (max 20 blocuri) | **Scan via Esplora** |
 | **O singura tranzactie** | txid | **Check tx** |
+
+O plata noua apare dupa prima confirmare. Ca sa o vezi mai devreme, foloseste **Check tx** cu ID-ul tranzactiei.
 
 In toate, host-ul local efectueaza ECDH cu cheia ta de scanare. Nicio informatie despre cheia privata nu paraseste dispozitivul. Vezi [Metode de scanare](#metode-de-scanare) pentru detalii.
 
@@ -398,7 +400,7 @@ Acestea sunt riscurile practice si ce poti face in fiecare caz:
 | **Adresa mai veche, din npub** | Oricine o poate calcula in continuare, deci banii trimisi acolo sunt legati de npub-ul tau. | Da oamenilor doar adresa noua. |
 | **Expunerea IP la relay-uri** | Fiecare relay inregistreaza IP-ul tau impreuna cu npub-ul tau. Mai multi operatori pot corela sesiunile tale. | Directioneaza traficul de relay prin Tor sau un VPN. |
 | **Serverul de index SP** | Serverul de index (implicit: silentpayments.dev) vede IP-ul tau, intervalul de scanare (blocul de nastere pana la varf) si in ce blocuri poate fi o plata pentru tine. Nu vede cheia ta privata nici ce UTXOs iti apartin. | Gazdeste propriul index sau directioneaza cererile prin Tor. Seteaza un URL de server personalizat in ecranul Wallet. |
-| **Difuzarea si cautarea tranzactiilor** | **Broadcast**, **Check tx** si **Find it for me** intreaba mempool.space, care iti vede IP-ul si tranzactia sau blocul cautat. | Foloseste propriul nod Bitcoin sau copiaza TX-ul brut si trimite-l prin Tor cu un instrument separat. |
+| **Difuzarea si cautarea tranzactiilor** | **Broadcast**, **Check tx**, **Find it for me** si un **Birthday height** gol intreaba mempool.space, care iti vede IP-ul si tranzactia sau blocul cautat. | Foloseste propriul nod Bitcoin sau copiaza TX-ul brut si trimite-l prin Tor cu un instrument separat. |
 | **Cautarea** | Relay-urile de cautare iti vad IP-ul si cuvintele cautate. | Foloseste Tor sau un VPN ori nu cauta lucruri private. |
 | **NWC URI** | URI-ul tau `nostrwalletconnect://` este o acreditare de tip bearer. Cine o obtine poate goli portofelul pana la limita de cheltuieli configurata. | Nu o publica niciodata, nu face screenshot si nu o lipi intr-un document partajat. Trateaz-o cu aceeasi atentie ca nsec-ul tau. |
 | **Metadatele kind:0 sunt permanente** | Numele, imaginea, NIP-05 si bio-ul sunt publicate pe relay-uri si legate permanent de npub-ul tau - si de adresa, daca ai pus una pe profil. | Revizuieste profilul inainte sa pui adresa pe el. |

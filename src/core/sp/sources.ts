@@ -7,6 +7,7 @@ export interface PaymentSource {
   index: number;
   label: string;
   address: string;
+  since?: number; // when it was made here, in seconds, if Nostru knows
 }
 
 export const addressOf = (paymentPrivHex: string) => deriveNspAddress(privToXonlyPubHex(paymentPrivHex));
