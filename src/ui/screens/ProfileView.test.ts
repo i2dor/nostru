@@ -28,6 +28,7 @@ vi.mock('../components/NoteCard', () => ({ NoteCard: vi.fn(() => null) }));
 vi.mock('../components/ZapModal', () => ({ ZapModal: vi.fn(() => null) }));
 vi.mock('nostr-tools', () => ({ nip19: { npubEncode: vi.fn(s => s), noteEncode: vi.fn(s => s), decode: vi.fn() } }));
 vi.mock('../../core/keys', () => ({ encodePubkey: vi.fn(s => s), truncateNpub: vi.fn(s => s) }));
+vi.mock('../../core/names/nostruNet', () => ({ checkName: vi.fn(), claimName: vi.fn(), releaseName: vi.fn(), PubkeyTakenError: class PubkeyTakenError extends Error {} }));
 
 describe('ProfileView module API', () => {
   it('exports ProfileView as a function', async () => {

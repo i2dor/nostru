@@ -35,6 +35,7 @@ import { nip19 } from 'nostr-tools';
 import { encodePubkey, truncateNpub } from '../../core/keys';
 import { useAccount } from '../context/AccountContext';
 import { useNav } from '../context/NavContext';
+import { checkName, claimName, releaseName, PubkeyTakenError } from '../../core/names/nostruNet';
 
 const IMAGE_RE = /https?:\/\/\S+\.(?:jpg|jpeg|png|gif|webp|avif)(?:[?#]\S*)?/i;
 
@@ -258,45 +259,66 @@ interface EditState {
 const NOSTRU_NAME_RE = /^[a-z0-9][a-z0-9_-]{0,28}[a-z0-9]$|^[a-z0-9]$/;
 
 function Nip05ClaimWidget({ pubkey, onClaim }: { pubkey: string; onClaim: (identifier: string) => void }) {
+  const { ndk } = useNDK();
+  const { session } = useAccount();
+  const remote = session.status === 'unlocked' ? session.account.remote : undefined;
   const [name, setName] = useState('');
   const [avail, setAvail] = useState<'idle' | 'checking' | 'available' | 'taken' | 'invalid'>('idle');
   const [claiming, setClaiming] = useState(false);
   const [claimErr, setClaimErr] = useState('');
   const [claimed, setClaimed] = useState(false);
+  const [pubkeyTaken, setPubkeyTaken] = useState<string | null>(null);
+  const [releaseConfirm, setReleaseConfirm] = useState(false);
+  const [releasing, setReleasing] = useState(false);
+  const [releaseErr, setReleaseErr] = useState('');
 
   useEffect(() => {
     if (!name) { setAvail('idle'); return; }
     if (!NOSTRU_NAME_RE.test(name)) { setAvail('invalid'); return; }
     setAvail('checking');
-    const t = setTimeout(async () => {
-      try {
-        const r = await fetch(`https://nostru.net/check?name=${encodeURIComponent(name)}`);
-        const d = await r.json() as { available: boolean };
-        setAvail(d.available ? 'available' : 'taken');
-      } catch { setAvail('idle'); }
+    const t = setTimeout(() => {
+      checkName(name)
+        .then(d => setAvail(d.available ? 'available' : 'taken'))
+        .catch(() => setAvail('idle'));
     }, 400);
     return () => clearTimeout(t);
   }, [name]);
 
   const handleClaim = async () => {
-    if (claiming || avail !== 'available') return;
+    if (claiming || avail !== 'available' || !ndk) return;
     setClaiming(true);
     setClaimErr('');
+    setPubkeyTaken(null);
     try {
-      const r = await fetch('https://nostru.net/claim', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, pubkey }),
-      });
-      const d = await r.json() as { ok?: boolean; error?: string };
-      if (r.ok) {
-        setClaimed(true);
-        onClaim(`${name}@nostru.net`);
+      await claimName(ndk, name, pubkey);
+      setClaimed(true);
+      onClaim(`${name}@nostru.net`);
+    } catch (err) {
+      if (err instanceof PubkeyTakenError) {
+        setPubkeyTaken(err.owned);
       } else {
-        setClaimErr(d.error ?? 'Claim failed');
+        setClaimErr(err instanceof Error ? err.message : 'Claim failed');
       }
-    } catch { setClaimErr('Network error'); }
-    finally { setClaiming(false); }
+    } finally { setClaiming(false); }
+  };
+
+  const handleRelease = async () => {
+    if (!pubkeyTaken || releasing || !ndk) return;
+    setReleasing(true);
+    setReleaseErr('');
+    try {
+      await releaseName(ndk, pubkeyTaken, pubkey);
+      setReleaseConfirm(false);
+      setPubkeyTaken(null);
+      if (name && NOSTRU_NAME_RE.test(name)) {
+        setAvail('checking');
+        checkName(name)
+          .then(d => setAvail(d.available ? 'available' : 'taken'))
+          .catch(() => setAvail('idle'));
+      }
+    } catch (err) {
+      setReleaseErr(err instanceof Error ? err.message : 'Release failed');
+    } finally { setReleasing(false); }
   };
 
   if (claimed) return (
@@ -304,6 +326,51 @@ function Nip05ClaimWidget({ pubkey, onClaim }: { pubkey: string; onClaim: (ident
       <IconCheck size={11} /> {name}@nostru.net claimed - save profile to publish
     </p>
   );
+
+  if (pubkeyTaken !== null) {
+    if (releaseConfirm) return (
+      <div className="mt-2 pt-2 border-t border-zinc-100 dark:border-zinc-800">
+        <p className="text-xs text-zinc-500 mb-2">Release {pubkeyTaken}@nostru.net? Anyone will be able to claim it.</p>
+        <div className="flex gap-2">
+          <button
+            onClick={() => void handleRelease()}
+            disabled={releasing}
+            className="px-3 py-1.5 text-xs font-medium rounded bg-red-500 text-white disabled:opacity-40 transition-colors"
+          >
+            {releasing ? <span className="w-3 h-3 border-2 border-white/30 border-t-white rounded-full animate-spin inline-block" /> : 'Release'}
+          </button>
+          <button
+            onClick={() => setReleaseConfirm(false)}
+            disabled={releasing}
+            className="px-3 py-1.5 text-xs font-medium rounded bg-zinc-200 dark:bg-zinc-700 text-zinc-700 dark:text-zinc-200 disabled:opacity-40 transition-colors"
+          >
+            Cancel
+          </button>
+        </div>
+        {releasing && remote && <p className="text-xs text-zinc-400 mt-1">Approve it on your phone.</p>}
+        {releaseErr && <p className="text-xs text-red-400 mt-1">{releaseErr}</p>}
+      </div>
+    );
+    return (
+      <div className="mt-2 pt-2 border-t border-zinc-100 dark:border-zinc-800">
+        <p className="text-xs text-zinc-500 mb-2">This account already has {pubkeyTaken}@nostru.net.</p>
+        <div className="flex gap-2">
+          <button
+            onClick={() => onClaim(`${pubkeyTaken}@nostru.net`)}
+            className="px-3 py-1.5 text-xs font-medium rounded bg-accent text-white transition-colors"
+          >
+            Use it
+          </button>
+          <button
+            onClick={() => setReleaseConfirm(true)}
+            className="px-3 py-1.5 text-xs font-medium rounded bg-zinc-200 dark:bg-zinc-700 text-zinc-700 dark:text-zinc-200 transition-colors"
+          >
+            Release it
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="mt-2 pt-2 border-t border-zinc-100 dark:border-zinc-800">
@@ -325,7 +392,8 @@ function Nip05ClaimWidget({ pubkey, onClaim }: { pubkey: string; onClaim: (ident
           {claiming ? <span className="w-3 h-3 border-2 border-white/30 border-t-white rounded-full animate-spin inline-block" /> : 'Claim'}
         </button>
       </div>
-      {avail === 'available' && <p className="text-xs text-green-500 mt-1">{name}@nostru.net is available</p>}
+      {claiming && remote      && <p className="text-xs text-zinc-400 mt-1">Approve it on your phone.</p>}
+      {avail === 'available' && !claiming && <p className="text-xs text-green-500 mt-1">{name}@nostru.net is available</p>}
       {avail === 'taken'     && <p className="text-xs text-red-400 mt-1">{name}@nostru.net is taken or reserved</p>}
       {avail === 'invalid'   && <p className="text-xs text-zinc-400 mt-1">Only a-z, 0-9, hyphens, underscores</p>}
       {claimErr              && <p className="text-xs text-red-400 mt-1">{claimErr}</p>}

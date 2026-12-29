@@ -34,7 +34,7 @@ Every service that Nostru contacts sees your IP address. Beyond that:
 |---------|----------------|------|
 | **Nostr relays** that you chose, and relays named by the people you read | Your public key, what you publish, and what you ask for. Private messages are encrypted, but relays see that a message was sent | While Nostru is open. In the background, every few minutes, to look for notifications |
 | **Search relays** (search.nos.today, relay.ditto.pub) | The words you search for | When you search |
-| **nostru.net**, the name service of Nostru | The name you type; if you claim it, also your public key. The name and the public key are then public | Only when you use **Claim a free name@nostru.net** on your profile |
+| **nostru.net**, the name service of Nostru | The name you type; if you claim or release it, also your public key, with a signature that proves the key is yours. The name and the public key are then public | Only when you use **Claim a free name@nostru.net** on your profile |
 | **Servers of pictures and videos** in posts and profiles | Which file was opened | When a post or profile with such a file is on the screen |
 | **Domains of Nostr addresses** (name@domain) | Which name is checked | When a post or profile with such an address is on the screen |
 | **Lightning address servers** | The amount and the zap request, which holds your public key and your comment | When you send a zap |
