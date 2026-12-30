@@ -3,7 +3,8 @@ import type { Pack } from '../../core/feed/explore';
 import { choosePeople, type Person } from '../../core/feed/popular';
 import { buildGlobalFilters } from '../../core/feed/wot';
 import { EmptyState, EventCard, Spinner } from '../feed/EventCard';
-import { useBlocks, useCollect, useConfiguredRelays, useFollows, useMutes, useProfile } from '../feed/hooks';
+import { HidesContext, useHides } from '../feed/rules';
+import { useCollect, useConfiguredRelays, useFollows, useProfile } from '../feed/hooks';
 import { useNav } from '../context/NavContext';
 import { encodePubkey, truncateNpub } from '../../core/keys';
 import { PersonRow, useFollowMany } from '../screens/FollowSuggestions';
@@ -11,14 +12,13 @@ import { PersonRow, useFollowMany } from '../screens/FollowSuggestions';
 function Posts({ pack }: { pack: Pack }) {
   const configured = useConfiguredRelays();
   const update = useCollect(buildGlobalFilters(pack.people), configured, 8000);
-  const blocks = useBlocks();
-  const mutes = useMutes();
+  const hides = useHides();
   const events = useMemo(
-    () => (update?.events ?? []).filter(ev => !blocks.has(ev.pubkey) && !mutes.has(ev.pubkey)).sort((a, b) => (b.created_at ?? 0) - (a.created_at ?? 0)),
-    [update, blocks, mutes],
+    () => (update?.events ?? []).filter(ev => !hides(ev)).sort((a, b) => (b.created_at ?? 0) - (a.created_at ?? 0)),
+    [update, hides],
   );
   if (events.length === 0) return update?.done ? <EmptyState text="No recent posts from these people." /> : <Spinner />;
-  return <>{events.map(ev => <EventCard key={ev.id} event={ev} />)}</>;
+  return <HidesContext.Provider value={hides}>{events.map(ev => <EventCard key={ev.id} event={ev} />)}</HidesContext.Provider>;
 }
 
 function People({ pack, pubkey }: { pack: Pack; pubkey: string }) {

@@ -18,7 +18,7 @@ function describe(file: SettingsFile, added: number | null): string {
     : added === 0
       ? 'Your lists stay as they are.'
       : `Your blocked, muted, saved and pinned lists gain ${added} ${added === 1 ? 'entry' : 'entries'}. Nothing is removed from them.`;
-  return `${relays}Theme and switches are set as in the file. ${lists}`;
+  return `${relays}Theme, switches and filters are set as in the file; its hidden words are added to yours. ${lists}`;
 }
 
 export function SettingsTransfer({ pubkey, onImported }: { pubkey: string | null; onImported: (file: SettingsFile) => Promise<void> }) {
@@ -61,7 +61,7 @@ export function SettingsTransfer({ pubkey, onImported }: { pubkey: string | null
     <section className="px-4 py-4 border-b border-zinc-100 dark:border-zinc-800">
       <h2 className="text-xs font-semibold text-zinc-400 uppercase tracking-wide mb-1">Move your settings</h2>
       <p className="text-xs text-zinc-400 leading-relaxed mb-3">
-        The file holds your switches, relays, and blocked, muted, saved and pinned lists. It never holds your keys,
+        The file holds your switches, feed filters, relays, and blocked, muted, saved and pinned lists. It never holds your keys,
         passwords or wallet link: save those separately.
       </p>
       <div className="flex gap-2">

@@ -1,15 +1,18 @@
 import { useState, useMemo, useCallback, useRef } from 'react';
 import type { NDKEvent } from '@nostr-dev-kit/ndk';
+import { IconFilter, IconFilterFilled } from '@tabler/icons-react';
 import { Composer } from '../components/Composer';
 import type { Clip } from '../../core/clip/clip';
 import type { Draft } from '../../core/store/drafts';
+import { FeedFilters, filtersOn } from '../components/FeedFilters';
 import { ExploreTab } from '../explore/ExploreTab';
 import { EmptyState, EventCard, Spinner } from './EventCard';
 import { OlderPosts, useShown } from './OlderPosts';
 import {
-  useAllPosts, useFollows, useBlocks, useMutes,
+  useAllPosts, useFollows,
   useWot, usePopular, useCollect, useConfiguredRelays, useStoredFlag,
 } from './hooks';
+import { HidesContext, useFeedRules, useHides } from './rules';
 import { isSpam } from '../../core/feed/spamFilter';
 import { getSpamFilterEnabled } from '../../core/store/spamFilter';
 import { getWotEnabled } from '../../core/store/settings';
@@ -25,6 +28,7 @@ function FindPeopleButton({ onClick }: { onClick: () => void }) {
   );
 }
 
+const FILTERED = 'Your filters hide all that came. Press the funnel above to change them.';
 const NONE: NDKEvent[] = [];
 const NOBODY: string[] = []; // Explore has something to show without the follow list too
 
@@ -41,13 +45,12 @@ function FollowingFeed({ follows, followsUncertain, retryFollows, optimistic, on
   optimistic: NDKEvent[];
   onFindPeople: () => void;
 }) {
-  const blocks = useBlocks();
-  const mutes = useMutes();
+  const hides = useHides(true);
   const { events, busy, over, older } = useAllPosts(follows, NETWORK_KINDS);
   const [shown, showMore] = useShown();
   const all = useMemo(
-    () => mergeWithOptimistic(events, optimistic).filter(ev => !blocks.has(ev.pubkey) && !mutes.has(ev.pubkey)),
-    [events, optimistic, blocks, mutes],
+    () => mergeWithOptimistic(events, optimistic).filter(ev => !hides(ev)),
+    [events, optimistic, hides],
   );
 
   if (follows === null && !followsUncertain) return <Spinner />;
@@ -81,7 +84,7 @@ function FollowingFeed({ follows, followsUncertain, retryFollows, optimistic, on
       {all.slice(0, shown).map(ev => <EventCard key={ev.id} event={ev} />)}
       {/* Someone who follows nobody has only the note they just wrote */}
       {!!follows?.length && (
-        <OlderPosts have={all.length} shown={shown} busy={busy} over={over} empty="No notes from people you follow." onShow={showMore} onLoad={older} />
+        <OlderPosts have={all.length} shown={shown} busy={busy} over={over} empty={events.length > 0 ? FILTERED : 'No notes from people you follow.'} onShow={showMore} onLoad={older} />
       )}
     </div>
   );
@@ -103,8 +106,7 @@ function GlobalFeed({ show, pubkey, follows, followsUncertain, retryFollows, opt
   retryFollows: () => void;
   optimistic: NDKEvent[];
 }) {
-  const blocks = useBlocks();
-  const mutes = useMutes();
+  const hides = useHides(show === 'global');
   const spamFilter = useStoredFlag('spam_filter_enabled', getSpamFilterEnabled);
   // Pictures of strangers are never asked for
   const onlyNetwork = show === 'media';
@@ -137,10 +139,10 @@ function GlobalFeed({ show, pubkey, follows, followsUncertain, retryFollows, opt
     () => mergeWithOptimistic(rawEvents, optimistic)
       .slice()
       .sort((a, b) => (b.created_at ?? 0) - (a.created_at ?? 0))
-      .filter(ev => !blocks.has(ev.pubkey) && !mutes.has(ev.pubkey) && !(spamFilter && show === 'global' && isSpam(ev))),
+      .filter(ev => !hides(ev) && !(spamFilter && show === 'global' && isSpam(ev))),
     // rawEvents identity changes on every tick - spread into a stable dep
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [rawEvents.length, optimistic, blocks, mutes, spamFilter],
+    [rawEvents.length, optimistic, hides, spamFilter],
   );
   const shown = useMemo(() => {
     if (show === 'media') return all.filter(hasMedia);
@@ -213,7 +215,7 @@ function GlobalFeed({ show, pubkey, follows, followsUncertain, retryFollows, opt
       )}
       {shown.length === 0 && !update?.done && <Spinner />}
       {shown.map(ev => <EventCard key={ev.id} event={ev} />)}
-      {shown.length === 0 && update?.done && <EmptyState text={NOTHING[show]} />}
+      {shown.length === 0 && update?.done && <EmptyState text={rawEvents.length > 0 && all.length === 0 ? FILTERED : NOTHING[show]} />}
     </div>
   );
 }
@@ -235,6 +237,9 @@ export function FeedView({ pubkey, onFindPeople, clip, onClipDone, quoted, onQuo
 }) {
   const [tab, setTab] = useState<Tab>('following');
   const [optimistic, setOptimistic] = useState<NDKEvent[]>([]);
+  const [filtering, setFiltering] = useState(false);
+  const filtered = filtersOn(useFeedRules());
+  const hidesReposted = useHides();
   const { list: follows, uncertain: followsUncertain, retry: retryFollows } = useFollows(pubkey);
 
   const handlePublished = useCallback((event: NDKEvent) => {
@@ -269,29 +274,48 @@ export function FeedView({ pubkey, onFindPeople, clip, onClipDone, quoted, onQuo
             {t}
           </button>
         ))}
+        <button
+          type="button"
+          onClick={() => setFiltering(f => !f)}
+          aria-expanded={filtering}
+          aria-label="Filters for the feed"
+          title={filtered ? 'Filters for the feed (some are on)' : 'Filters for the feed'}
+          className={`px-2.5 transition-colors ${filtered || filtering ? 'text-accent' : 'text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-300'}`}
+        >
+          {filtered ? <IconFilterFilled size={15} /> : <IconFilter size={15} />}
+        </button>
       </div>
 
-      <div className="flex-1 overflow-y-auto">
-        {tab === 'following'
-          ? <FollowingFeed
-              onFindPeople={onFindPeople}
-              follows={follows}
-              followsUncertain={followsUncertain}
-              retryFollows={retryFollows}
-              optimistic={optimistic}
-            />
-          : tab === 'explore'
-          ? <ExploreTab key={pubkey} pubkey={pubkey} follows={followsUncertain ? NOBODY : follows} />
-          : <GlobalFeed
-              key={`${pubkey}-${tab}`}
-              show={tab}
-              pubkey={pubkey}
-              follows={follows}
-              followsUncertain={followsUncertain}
-              retryFollows={retryFollows}
-              optimistic={tab === 'global' ? optimistic : NONE}
-            />}
-      </div>
+      {filtering && (
+        <div className="max-h-[60%] shrink-0 overflow-y-auto border-b border-zinc-100 dark:border-zinc-800 px-4 py-3">
+          <FeedFilters />
+          <button type="button" onClick={() => setFiltering(false)} className="mt-3 text-xs text-accent hover:underline">Done</button>
+        </div>
+      )}
+
+      <HidesContext.Provider value={hidesReposted}>
+        <div className="flex-1 overflow-y-auto">
+          {tab === 'following'
+            ? <FollowingFeed
+                onFindPeople={onFindPeople}
+                follows={follows}
+                followsUncertain={followsUncertain}
+                retryFollows={retryFollows}
+                optimistic={optimistic}
+              />
+            : tab === 'explore'
+            ? <ExploreTab key={pubkey} pubkey={pubkey} follows={followsUncertain ? NOBODY : follows} />
+            : <GlobalFeed
+                key={`${pubkey}-${tab}`}
+                show={tab}
+                pubkey={pubkey}
+                follows={follows}
+                followsUncertain={followsUncertain}
+                retryFollows={retryFollows}
+                optimistic={tab === 'global' ? optimistic : NONE}
+              />}
+        </div>
+      </HidesContext.Provider>
     </div>
   );
 }

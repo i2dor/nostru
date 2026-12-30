@@ -1,11 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useContext, useEffect, useState } from 'react';
 import { NDKEvent } from '@nostr-dev-kit/ndk';
 import { verifyEvent } from 'nostr-tools';
 import { IconRepeat } from '@tabler/icons-react';
 import { useNDK } from '../../core/ndk';
 import { NoteCard } from '../components/NoteCard';
 import { ArticleCard } from '../components/ArticleCard';
+import { useAccount } from '../context/AccountContext';
 import { useProfile } from './hooks';
+import { HidesContext } from './rules';
 import { encodePubkey, truncateNpub } from '../../core/keys';
 import { SHOWN_KINDS } from '../../core/events/media';
 
@@ -33,6 +35,8 @@ type RawNostrEvent = {
 
 function RepostCard({ event }: { event: NDKEvent }) {
   const { ndk } = useNDK();
+  const { session } = useAccount();
+  const hides = useContext(HidesContext);
   const reposterProfile = useProfile(event.pubkey);
   const reposterName = reposterProfile?.displayName ?? reposterProfile?.name ?? truncateNpub(encodePubkey(event.pubkey));
   const [originalEvent, setOriginalEvent] = useState<NDKEvent | null>(null);
@@ -61,6 +65,8 @@ function RepostCard({ event }: { event: NDKEvent }) {
 
   const kind = originalEvent?.kind ?? Number(event.tags.find(t => t[0] === 'k')?.[1] ?? 1);
   if (!SHOWN_KINDS.includes(kind)) return null;
+  const mine = session.status === 'unlocked' && session.account.pubkey === event.pubkey;
+  if (!mine && originalEvent && hides?.(originalEvent)) return null;
 
   return (
     <div className="border-b border-zinc-100 dark:border-zinc-800">

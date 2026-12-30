@@ -156,9 +156,19 @@ export function hasMedia(post: Post): boolean {
   return post.kind === 1 && (SHOWN_FILE.test(post.content) || linkedFiles(post.tags).size > 0);
 }
 
-export function warningOf(tags: string[][]): { reason: string } | null {
+// Hashtags by which people mark such posts themselves, when their app has no better way
+const SENSITIVE_TAGS = ['nsfw', 'nsfl', 'porn', 'porno', 'hentai', 'xxx', 'nudes', 'nudity', 'onlyfans', 'boobs'];
+const SENSITIVE_TEXT = new RegExp(`(?:^|\\s)#(${SENSITIVE_TAGS.join('|')})(?![\\p{L}\\p{N}_])`, 'iu');
+
+// Whether the author marked a post as sensitive: with a content warning (NIP-36), a label (NIP-32) or a hashtag
+export function warningOf(tags: string[][], content = ''): { reason: string } | null {
   const tag = tags.find(t => t[0] === 'content-warning');
-  return tag ? { reason: tag[1] ?? '' } : null;
+  if (tag) return { reason: tag[1] ?? '' };
+  const label = tags.find(t => t[0] === 'l' && t[2] === 'content-warning');
+  if (label) return { reason: label[1] ?? '' };
+  const hashtag = tags.find(t => t[0] === 't' && SENSITIVE_TAGS.includes((t[1] ?? '').replace(/^#/, '').toLowerCase()))?.[1]
+    ?? SENSITIVE_TEXT.exec(content)?.[1];
+  return hashtag ? { reason: `#${hashtag.replace(/^#/, '').toLowerCase()}` } : null;
 }
 
 // Keeps the place of the file while it loads, so the posts below it do not jump

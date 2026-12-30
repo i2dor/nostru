@@ -7,7 +7,8 @@ import { addressOfEvent, newestVersions, rankLiked, type FeedItems, type FeedSer
 import { askFeedService, type ServiceAnswer } from '../../core/feed/feedService';
 import { getWotEnabled } from '../../core/store/settings';
 import { EmptyState, EventCard, Spinner } from '../feed/EventCard';
-import { useBlocks, useCollect, useConfiguredRelays, useFollows, useMutes, useStoredFlag, useWot } from '../feed/hooks';
+import { HidesContext, useHides } from '../feed/rules';
+import { useCollect, useConfiguredRelays, useFollows, useStoredFlag, useWot } from '../feed/hooks';
 
 const DAY = 24 * 3600;
 const AUTHORS_PER_FILTER = 250;
@@ -21,29 +22,28 @@ function ItemList({ items, notes }: { items: FeedItems; notes?: Map<string, stri
     ...items.addresses.filter(a => SHOWN_KINDS.includes(a.kind)).slice(0, 30).map(a => ({ kinds: [a.kind as number], authors: [a.pubkey], '#d': [a.d] })),
   ], [items]);
   const update = useCollect(filters.length ? filters : null, configured, 8000);
-  const blocks = useBlocks();
-  const mutes = useMutes();
+  const hides = useHides();
   const events = useMemo(() => {
     const place = new Map([...items.ids, ...items.addresses.map(a => `${a.kind}:${a.pubkey}:${a.d}`)].map((key, i) => [key, i]));
     const at = (ev: { id: string }) => place.get(ev.id) ?? place.get(addressOfEvent(ev as Parameters<typeof addressOfEvent>[0])) ?? place.size;
     const all = update?.events ?? [];
     const fixed = all.filter(ev => place.has(ev.id));
     return [...fixed, ...newestVersions(all.filter(ev => !place.has(ev.id)))]
-      .filter(ev => !blocks.has(ev.pubkey) && !mutes.has(ev.pubkey))
+      .filter(ev => !hides(ev))
       .sort((a, b) => at(a) - at(b));
-  }, [update, items, blocks, mutes]);
+  }, [update, items, hides]);
 
   if (filters.length === 0) return <EmptyState text="This feed is empty." />;
-  if (events.length === 0) return update?.done ? <EmptyState text="Your relays do not have these posts." /> : <Spinner />;
+  if (events.length === 0) return update?.done ? <EmptyState text={update.events.length > 0 ? 'Your filters hide these posts.' : 'Your relays do not have these posts.'} /> : <Spinner />;
   return (
-    <>
+    <HidesContext.Provider value={hides}>
       {events.map(ev => (
         <div key={ev.id}>
           {notes?.get(ev.id) && <p className="px-4 pt-2 text-xs text-zinc-400">{notes.get(ev.id)}</p>}
           <EventCard event={ev} />
         </div>
       ))}
-    </>
+    </HidesContext.Provider>
   );
 }
 

@@ -1,7 +1,10 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
+import { IconAlertTriangle } from '@tabler/icons-react';
 import { marked } from 'marked';
 import type { NDKEvent } from '@nostr-dev-kit/ndk';
+import { warningOf } from '../../core/events/media';
 import { useProfile } from '../feed/hooks';
+import { useFeedRules } from '../feed/rules';
 import { encodePubkey, truncateNpub } from '../../core/keys';
 import { exactTime } from '../../core/time';
 import { sanitizeHtml } from '../../core/sanitize';
@@ -18,7 +21,10 @@ export function ArticleView({ event }: { event: NDKEvent }) {
   const picture = profile?.picture;
 
   const title = getTag(event, 'title') || 'Untitled';
-  const image = getTag(event, 'image');
+  const { sensitive } = useFeedRules();
+  const [revealed, setRevealed] = useState(false);
+  const warning = sensitive === 'show' || revealed ? null : warningOf(event.tags, event.content);
+  const image = warning ? '' : getTag(event, 'image');
   const publishedAt = getTag(event, 'published_at');
   const ts = publishedAt ? parseInt(publishedAt, 10) : (event.created_at ?? 0);
 
@@ -53,7 +59,14 @@ export function ArticleView({ event }: { event: NDKEvent }) {
         </div>
       </div>
 
-      <div
+      {warning ? (
+        <div className="m-4 rounded-lg border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-900/20 px-3 py-2 space-y-1">
+          <p className="flex items-center gap-1.5 text-amber-600 dark:text-amber-400 text-xs font-medium">
+            <IconAlertTriangle size={13} /> Content warning{warning.reason ? `: ${warning.reason}` : ''}
+          </p>
+          <button type="button" onClick={() => setRevealed(true)} className="text-xs text-accent hover:underline">Show anyway</button>
+        </div>
+      ) : <div
         className="px-4 py-4 prose prose-sm prose-zinc dark:prose-invert max-w-none
           prose-headings:font-semibold prose-headings:text-zinc-800 dark:prose-headings:text-zinc-100
           prose-p:text-zinc-700 dark:prose-p:text-zinc-300 prose-p:leading-relaxed
@@ -63,7 +76,7 @@ export function ArticleView({ event }: { event: NDKEvent }) {
           prose-blockquote:border-l-accent prose-blockquote:text-zinc-500
           prose-img:rounded-lg prose-img:max-h-96 prose-img:object-contain"
         dangerouslySetInnerHTML={{ __html: html }}
-      />
+      />}
     </div>
   );
 }

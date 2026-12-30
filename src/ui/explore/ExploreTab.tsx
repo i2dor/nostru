@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { IconChevronRight, IconFlame, IconRobot, IconUsersGroup } from '@tabler/icons-react';
+import { IconChevronRight, IconDice5, IconFlame, IconRobot, IconUsersGroup } from '@tabler/icons-react';
 import {
   FEED_JOB, PACK_KIND, SERVICE_KIND, newestVersions, readFeedService, readPack, sortPacks, type Pack,
 } from '../../core/feed/explore';
@@ -131,6 +131,7 @@ function Feeds() {
 type Part = 'packs' | 'feeds';
 
 export function ExploreTab({ pubkey, follows }: { pubkey: string; follows: string[] | null }) {
+  const { push } = useNav();
   const [part, setPart] = useState<Part>('packs');
   const choice = (value: Part, label: string) => (
     <button
@@ -146,6 +147,12 @@ export function ExploreTab({ pubkey, follows }: { pubkey: string; follows: strin
   );
   return (
     <div>
+      <Row
+        icon={<IconDice5 size={18} />}
+        title="I am lucky"
+        about="A post, an article or a person you do not follow, picked at random from your wider network"
+        onClick={() => push({ view: 'lucky' })}
+      />
       <div className="flex gap-2 px-4 pt-3 pb-1">
         {choice('packs', 'Follow packs')}
         {choice('feeds', 'Feeds')}

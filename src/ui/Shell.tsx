@@ -52,6 +52,7 @@ import { ArticleView } from './screens/ArticleView';
 import { WalletProvider } from './context/WalletContext';
 import { ListActionProvider } from './context/ListActionContext';
 import { FeedView } from './feed/FeedView';
+import { LuckyView } from './explore/LuckyView';
 import { PackView } from './explore/PackView';
 import { PopularView, ServiceFeedView } from './explore/FeedViews';
 import { truncateNpub, encodePubkey } from '../core/keys';
@@ -424,6 +425,8 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
             <ServiceFeedView key={current.service.address} service={current.service} pubkey={pubkey} />
           ) : current.view === 'popular' ? (
             <PopularView pubkey={pubkey} />
+          ) : current.view === 'lucky' ? (
+            <LuckyView pubkey={pubkey} />
           ) : current.view === 'drafts' ? (
             <DraftsScreen />
           ) : current.view === 'page' ? (

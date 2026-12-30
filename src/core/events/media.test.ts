@@ -83,6 +83,14 @@ describe('warningOf', () => {
     expect(warningOf([['content-warning']])).toEqual({ reason: '' });
     expect(warningOf([['t', 'cats']])).toBeNull();
   });
+
+  it('takes a label or a hashtag for one', () => {
+    expect(warningOf([['L', 'content-warning'], ['l', 'nudity', 'content-warning']])).toEqual({ reason: 'nudity' });
+    expect(warningOf([['l', 'en', 'ISO-639-1']])).toBeNull();
+    expect(warningOf([['t', 'NSFW']])).toEqual({ reason: '#nsfw' });
+    expect(warningOf([], 'look #nsfw')).toEqual({ reason: '#nsfw' });
+    expect(warningOf([], 'nsfw is a word, #nsfwhatever another')).toBeNull();
+  });
 });
 
 describe('shape', () => {

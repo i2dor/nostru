@@ -24,6 +24,7 @@ import { versionLabel } from '../../core/build';
 import { useListActionConfirm } from '../context/ListActionContext';
 import { encodePubkey, truncateNpub } from '../../core/keys';
 import { getLockAfter, setLockAfter, type LockAfter, getOpenIn, setOpenIn, getRightClick, setRightClick, getPageComments, setPageComments, getMarkPages, setMarkPages, getWotEnabled, setWotEnabled, type OpenIn } from '../../core/store/settings';
+import { FeedFilters } from '../components/FeedFilters';
 import { getSpamFilterEnabled, setSpamFilterEnabled } from '../../core/store/spamFilter';
 
 interface RelayStatus {
@@ -549,6 +550,7 @@ export function SettingsScreen({ onOpenWallet, onOpenPermissions, onOpenHelp, na
             <span className={`absolute top-0.5 w-3 h-3 rounded-full bg-white shadow transition-transform ${spamFilterState ? 'translate-x-4' : 'translate-x-0.5'}`} />
           </span>
         </button>
+        <div className="mt-3"><FeedFilters /></div>
       </section>
 
       <section className="px-4 py-4 border-b border-zinc-100 dark:border-zinc-800">

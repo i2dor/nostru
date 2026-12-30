@@ -19,6 +19,8 @@ READ AND WRITE
 • Home feed that follows people across the relays they use
 • Threads, replies, reactions, reposts, quotes, profiles and search
 • A Global feed that shows people close to your network, so you see less spam
+• Feed filters: kinds of posts, hidden words and hashtags, and sensitive posts covered, hidden or shown
+• I am lucky: a post, an article or a person at random, from the people around those you follow
 • Articles, pictures and videos in tabs of their own
 • Right-click a text, a link or a picture on any page to start a post with it
 • Drafts, and posts that go out on the day and at the hour you choose

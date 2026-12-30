@@ -1,5 +1,7 @@
 import type { NDKEvent } from '@nostr-dev-kit/ndk';
+import { warningOf } from '../../core/events/media';
 import { useDeleted, useProfile } from '../feed/hooks';
+import { useFeedRules } from '../feed/rules';
 import { encodePubkey, truncateNpub } from '../../core/keys';
 import { useNav } from '../context/NavContext';
 import { exactTime, relativeTime } from '../../core/time';
@@ -15,8 +17,12 @@ export function ArticleCard({ event }: { event: NDKEvent }) {
   const name = profile?.displayName ?? profile?.name ?? truncateNpub(encodePubkey(event.pubkey));
 
   const title = getTag(event, 'title') || 'Untitled';
-  const image = getTag(event, 'image');
-  const summary = getTag(event, 'summary') || event.content.slice(0, 200).replace(/[#*`[\]]/g, '');
+  const { sensitive } = useFeedRules();
+  const warning = sensitive === 'show' ? null : warningOf(event.tags, event.content);
+  const image = warning ? '' : getTag(event, 'image');
+  const summary = warning
+    ? `Content warning${warning.reason ? `: ${warning.reason}` : ''}`
+    : getTag(event, 'summary') || event.content.slice(0, 200).replace(/[#*`[\]]/g, '');
   const publishedAt = getTag(event, 'published_at');
   const ts = publishedAt ? parseInt(publishedAt, 10) : (event.created_at ?? 0);
 

@@ -3,6 +3,7 @@ import { IconRosetteDiscountCheckFilled, IconUserSearch } from '@tabler/icons-re
 import { encodePubkey, truncateNpub } from '../../core/keys';
 import { shortAddress } from '../../core/pages/address';
 import { authorOfSite, authorsOnPage, namesSite, type PageAuthor as Found } from '../../core/pages/author';
+import { FollowButton } from '../components/FollowButton';
 import { useNav } from '../context/NavContext';
 import { useNip05, useProfile } from '../feed/hooks';
 import { useFollowing } from '../feed/useFollowing';
@@ -22,7 +23,7 @@ function Person({ me, found, address }: { me: string; found: Found; address: str
   const { pubkey } = found;
   const profile = useProfile(pubkey);
   const checked = useNip05(profile?.nip05 ?? undefined, pubkey);
-  const { isFollowing, busy, uncertain, error, toggle, retry } = useFollowing(me, pubkey);
+  const following = useFollowing(me, pubkey);
   const [noPicture, setNoPicture] = useState(false);
   const name = profile?.displayName ?? profile?.name ?? truncateNpub(encodePubkey(pubkey));
   const picture = profile?.picture ?? profile?.image;
@@ -43,17 +44,9 @@ function Person({ me, found, address }: { me: string; found: Found; address: str
           {whereFound(found, address)}
           {namesSite({ website: profile?.website, nip05: profile?.nip05 }, checked === true, address) && ' Their profile names this site too.'}
         </p>
-        {error && <p role="alert" className="text-xs text-red-500">{error}</p>}
+        {following.error && <p role="alert" className="text-xs text-red-500">{following.error}</p>}
       </div>
-      {pubkey === me ? <span className="text-xs text-zinc-400 pt-1.5">You</span> : uncertain ? (
-        <button type="button" onClick={retry} className="shrink-0 pt-1.5 text-xs text-accent hover:underline">Look again</button>
-      ) : (
-        <button type="button" onClick={() => void toggle()} disabled={busy || isFollowing === null}
-          className={`shrink-0 px-3 py-1 text-xs font-medium rounded-full border transition-colors disabled:opacity-50 ${
-            isFollowing ? 'border-zinc-300 dark:border-zinc-600 text-zinc-500 hover:border-red-400 hover:text-red-500' : 'bg-accent border-accent text-white hover:bg-accent/90'}`}>
-          {isFollowing ? 'Following' : 'Follow'}
-        </button>
-      )}
+      {pubkey === me ? <span className="text-xs text-zinc-400 pt-1.5">You</span> : <FollowButton following={following} />}
     </div>
   );
 }

@@ -172,6 +172,18 @@ function StartSection({ onNavigate }: SectionProps) {
         <strong>Reads</strong> has only articles and <strong>Media</strong> only pictures and videos, from the same people.
       </P>
       <P>
+        The funnel above the feed opens the filters: which kinds of posts <strong>Following</strong> and <strong>Global</strong> show,
+        words and hashtags that hide a post, and what happens with sensitive posts (NSFW). Nostru covers a post when its author marked it,
+        with a content warning or a hashtag such as #nsfw; it does not look at the pictures. Words hide posts in the feeds and in{' '}
+        <strong>Explore</strong>, not on a profile, in an open post or in <strong>Search</strong>. The filters are the same for all accounts
+        on this computer, and stand in <strong>Settings</strong>, <strong>Feed</strong> too.
+      </P>
+      <P>
+        <strong>Explore</strong>, <strong>I am lucky</strong> picks a post, an article or a person at random, from the people around those
+        you follow, whom you do not follow yet. Press the button again for another one. Posts come from any day of the last year. What you
+        muted, blocked or filtered does not come up, and sensitive posts only if you chose <strong>Show</strong> for them.
+      </P>
+      <P>
         <strong>Explore</strong>, <strong>Follow packs</strong> are lists of people that others made. Read what they post, or open{' '}
         <strong>People</strong> to follow them together; tap a name to leave it out.
       </P>

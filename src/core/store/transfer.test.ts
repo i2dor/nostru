@@ -66,6 +66,25 @@ describe('importSettings', () => {
   });
 });
 
+describe('feed filters', () => {
+  const RULES = 'nostru:feedRules';
+  const fileWith = (feedRules: unknown) => parseSettingsFile(JSON.stringify({ app: 'nostru', type: 'settings', version: 1, settings: { feedRules } }));
+
+  it('travel with the settings, and words are added to those already there', async () => {
+    store = { [RULES]: { sensitive: 'hide', words: ['cats'], off: ['answers'] } };
+    const text = JSON.stringify(await exportSettings(ME));
+    store = { [RULES]: { sensitive: 'cover', words: ['dogs'], off: [] } };
+    await importSettings(parseSettingsFile(text), ME);
+    expect(store[RULES]).toEqual({ sensitive: 'hide', words: ['dogs', 'cats'], off: ['answers'] });
+  });
+
+  it('a file does not uncover sensitive posts', async () => {
+    store = { [RULES]: { sensitive: 'hide', words: [], off: [] } };
+    await importSettings(fileWith({ sensitive: 'show', words: ['cats'] }), ME);
+    expect(store[RULES]).toEqual({ sensitive: 'hide', words: ['cats'], off: [] });
+  });
+});
+
 describe('parseSettingsFile', () => {
   it('refuses other files and says why', () => {
     expect(() => parseSettingsFile('hello')).toThrow('cannot be read');

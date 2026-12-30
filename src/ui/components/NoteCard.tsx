@@ -10,6 +10,7 @@ import {
 import { encodePubkey, truncateNpub } from '../../core/keys';
 import { exactTime, relativeTime } from '../../core/time';
 import { useProfile, useNip05, useNoteStats, useBookmarks, useMutes, usePins, useDeleted, useDeletedNotes } from '../feed/hooks';
+import { useFeedRules } from '../feed/rules';
 import { useNDK } from '../../core/ndk';
 import { useAccount } from '../context/AccountContext';
 import { publishLike, publishRepost } from '../../core/events/reactions';
@@ -179,7 +180,8 @@ function PostBody({ event, onImageClick }: { event: NDKEvent; onImageClick?: (ur
 export function QuotedBody({ event, onImageClick }: { event: NDKEvent; onImageClick?: (url: string) => void }) {
   const depth = useContext(QuoteDepth);
   const [revealed, setRevealed] = useState(false);
-  const warning = warningOf(event.tags);
+  const { sensitive } = useFeedRules();
+  const warning = sensitive === 'show' ? null : warningOf(event.tags, event.content);
   if (warning && !revealed) {
     return (
       <p className="flex items-center gap-1.5 text-xs text-amber-600 dark:text-amber-400">
@@ -467,7 +469,8 @@ export function NoteCard({ event, pinned = false, showDeleted = false, hidePage 
   const confirm = useListActionConfirm();
   const showMessage = useShowMessage();
 
-  const contentWarning = event.tags.find(t => t[0] === 'content-warning');
+  const { sensitive } = useFeedRules();
+  const contentWarning = sensitive === 'show' ? null : warningOf(event.tags, event.content);
   const page = hidePage ? null : pageOf(event);
   const name = profile?.displayName ?? profile?.name;
   const picture = profile?.picture ?? undefined;
@@ -659,7 +662,7 @@ export function NoteCard({ event, pinned = false, showDeleted = false, hidePage 
             <div className="rounded-lg border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-900/20 px-3 py-2 space-y-1">
               <div className="flex items-center gap-1.5 text-amber-600 dark:text-amber-400 text-xs font-medium">
                 <IconAlertTriangle size={13} />
-                Content warning{contentWarning[1] ? `: ${contentWarning[1]}` : ''}
+                Content warning{contentWarning.reason ? `: ${contentWarning.reason}` : ''}
               </div>
               <button onClick={e => { e.stopPropagation(); setCwRevealed(true); }}
                 className="text-xs text-accent hover:underline">Show anyway</button>
