@@ -9,6 +9,8 @@ import { useAccount } from '../context/AccountContext';
 import { useProfile } from './hooks';
 import { HidesContext } from './rules';
 import { encodePubkey, truncateNpub } from '../../core/keys';
+import { LiveCard } from '../live/LiveCard';
+import { LIVE_KIND } from '../../core/events/live';
 import { SHOWN_KINDS } from '../../core/events/media';
 
 export function Spinner() {
@@ -85,5 +87,6 @@ function RepostCard({ event }: { event: NDKEvent }) {
 export function EventCard({ event }: { event: NDKEvent }) {
   if (event.kind === 6 || event.kind === 16) return <RepostCard event={event} />;
   if (event.kind === 30023) return <ArticleCard event={event} />;
+  if (event.kind === LIVE_KIND) return <LiveCard event={event} />;
   return <NoteCard event={event} />;
 }

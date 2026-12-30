@@ -170,12 +170,12 @@ export function useProfile(pubkey: string): NDKUserProfile | null {
   const [profile, setProfile] = useState<NDKUserProfile | null>(null);
 
   useEffect(() => {
-    if (!ndk) return;
+    if (!ndk || !pubkey) return;
     let cancelled = false;
     const user = ndk.getUser({ pubkey });
     user.fetchProfile().then(p => {
       if (!cancelled) setProfile(p ?? null);
-    });
+    }).catch(() => { /* the short key stands in for the name */ });
     return () => { cancelled = true; };
   }, [ndk, pubkey]);
 

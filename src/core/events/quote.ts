@@ -1,5 +1,6 @@
 import { nip19 } from 'nostr-tools';
 import { addressOf } from './deletion';
+import { readLive } from './live';
 
 type Post = { id: string; pubkey: string; kind?: number; created_at?: number; tags: string[][] };
 
@@ -11,7 +12,8 @@ export interface Quote {
 // NIP-18: the post is named in the text and in a q tag. Its author gets a p tag, and so hears about it.
 export function quoteOf(post: Post): Quote {
   const address = addressOf(post);
-  const p = ['p', post.pubkey];
+  // A live is often signed by the service that carries it: who should hear about it is the host
+  const p = ['p', readLive(post)?.host ?? post.pubkey];
   if (address) {
     const identifier = address.split(':').slice(2).join(':');
     return { link: `nostr:${nip19.naddrEncode({ identifier, pubkey: post.pubkey, kind: post.kind ?? 1 })}`, tags: [['q', address], p] };

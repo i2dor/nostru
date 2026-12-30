@@ -204,6 +204,20 @@ function StartSection({ onNavigate }: SectionProps) {
         The others are made by services of other people. Some are slow, and some no longer answer.
       </P>
 
+      <H2>Lives</H2>
+      <P>
+        <strong>Explore</strong>, <strong>Live</strong> shows who is live now and what was announced, first from your network. You can also
+        paste the link or the code of a live into <strong>Search</strong>. Press <strong>Watch</strong> to start the video. Until then its
+        server learns nothing about you; after that it sees your internet address, like every site with video. The video needs a recent
+        Chrome. Where it does not play, <strong>Open it on zap.stream</strong> shows it in a tab. Drag the line above the chat to
+        make the picture larger or smaller; a double-click puts it back.
+      </P>
+      <P>
+        What you write in the chat is public, and so are zaps. Pictures of others in the chat wait for a click. Nostru looks for messages
+        on your own relays; when you watch or write, also on those that the live names. <strong>Announced by</strong> stands where
+        somebody else signed the live, often the service that carries it: anyone can put the name of another person on a live.
+      </P>
+
       <H2>Private messages</H2>
       <P>
         To write to someone, open their profile and press <strong>DM</strong>. Nostru sends the new kind of private message (NIP-17):

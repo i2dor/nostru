@@ -4,6 +4,7 @@ import {
   FEED_JOB, PACK_KIND, SERVICE_KIND, newestVersions, readFeedService, readPack, sortPacks, type Pack,
 } from '../../core/feed/explore';
 import { getWotEnabled } from '../../core/store/settings';
+import { Lives } from '../live/Lives';
 import { useNav } from '../context/NavContext';
 import { EmptyState, Spinner } from '../feed/EventCard';
 import { useBlocks, useCollect, useConfiguredRelays, useMutes, useProfile, useStoredFlag, useWot } from '../feed/hooks';
@@ -128,7 +129,7 @@ function Feeds() {
   );
 }
 
-type Part = 'packs' | 'feeds';
+type Part = 'packs' | 'feeds' | 'live';
 
 export function ExploreTab({ pubkey, follows }: { pubkey: string; follows: string[] | null }) {
   const { push } = useNav();
@@ -156,8 +157,9 @@ export function ExploreTab({ pubkey, follows }: { pubkey: string; follows: strin
       <div className="flex gap-2 px-4 pt-3 pb-1">
         {choice('packs', 'Follow packs')}
         {choice('feeds', 'Feeds')}
+        {choice('live', 'Live')}
       </div>
-      {part === 'packs' ? <Packs pubkey={pubkey} follows={follows} /> : <Feeds />}
+      {part === 'packs' ? <Packs pubkey={pubkey} follows={follows} /> : part === 'feeds' ? <Feeds /> : <Lives pubkey={pubkey} follows={follows} />}
     </div>
   );
 }

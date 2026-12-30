@@ -25,6 +25,7 @@ READ AND WRITE
 • Right-click a text, a link or a picture on any page to start a post with it
 • Drafts, and posts that go out on the day and at the hour you choose
 • Polls: ask, vote, and see the results of everyone or of your network
+• Lives: watch, write in the chat and zap the host
 • Post pictures without the place and time hidden in them, with copies on several servers
 • Follow packs, and a feed of what your network liked most
 • Encrypted private messages, groups and files

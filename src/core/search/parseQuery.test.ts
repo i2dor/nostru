@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { npubEncode, noteEncode, nprofileEncode, neventEncode } from 'nostr-tools/nip19';
+import { naddrEncode, npubEncode, noteEncode, nprofileEncode, neventEncode } from 'nostr-tools/nip19';
 import { parseQuery, parseNpubToHex } from './parseQuery';
 import { buildFilter } from '../../ui/screens/SearchScreen';
 
@@ -29,6 +29,20 @@ describe('parseQuery', () => {
   it('[2f-07] should navigate to note for nevent bech32 input', () => {
     const result = parseQuery(TEST_NEVENT);
     expect(result).toEqual({ action: 'open-note', id: TEST_NOTE_ID });
+  });
+
+  it('opens a code at the end of a link', () => {
+    expect(parseQuery(`https://njump.me/${TEST_NEVENT}`)).toEqual({ action: 'open-note', id: TEST_NOTE_ID });
+    expect(parseQuery(`nostr:${TEST_NPUB}`)).toEqual({ action: 'open-profile', pubkey: TEST_PUBKEY });
+    expect(parseQuery('https://a.test/news')).toBeNull();
+    expect(parseQuery(`look at ${TEST_NEVENT}`)).toBeNull();
+  });
+
+  it('opens an address, such as that of a live or an article', () => {
+    const code = naddrEncode({ kind: 30311, pubkey: TEST_PUBKEY, identifier: 'my:live' });
+    const address = { action: 'open-address', kind: 30311, pubkey: TEST_PUBKEY, identifier: 'my:live' };
+    expect(parseQuery(code)).toEqual(address);
+    expect(parseQuery(`https://zap.stream/${code}`)).toEqual(address);
   });
 
   it('[2f-08] should decode npub to hex in author field', () => {

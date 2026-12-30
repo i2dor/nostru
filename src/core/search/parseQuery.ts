@@ -3,10 +3,13 @@ import { decode } from 'nostr-tools/nip19';
 export type ParseResult =
   | { action: 'open-profile'; pubkey: string }
   | { action: 'open-note'; id: string }
+  | { action: 'open-address'; kind: number; pubkey: string; identifier: string }
   | null;
 
 export function parseQuery(input: string): ParseResult {
-  const trimmed = input.trim();
+  // A code as it is, or at the end of a link such as https://njump.me/nevent1...
+  const written = input.trim();
+  const trimmed = /^(?:nostr:|https:\/\/\S+\/)((?:npub|nprofile|note|nevent|naddr)1[02-9ac-hj-np-z]+)\/?$/.exec(written)?.[1] ?? written;
 
   if (trimmed.startsWith('npub1')) {
     try {
@@ -33,6 +36,16 @@ export function parseQuery(input: string): ParseResult {
     try {
       const { type, data } = decode(trimmed);
       if (type === 'nevent') return { action: 'open-note', id: (data as { id: string }).id };
+    } catch { /* invalid */ }
+  }
+
+  if (trimmed.startsWith('naddr1')) {
+    try {
+      const { type, data } = decode(trimmed);
+      if (type === 'naddr') {
+        const { kind, pubkey, identifier } = data as { kind: number; pubkey: string; identifier: string };
+        return { action: 'open-address', kind, pubkey, identifier };
+      }
     } catch { /* invalid */ }
   }
 

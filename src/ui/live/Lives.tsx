@@ -1,0 +1,64 @@
+import { useMemo, useState } from 'react';
+import { LIVE_KIND, openLives, sortLives } from '../../core/events/live';
+import { getWotEnabled } from '../../core/store/settings';
+import { EmptyState, Spinner } from '../feed/EventCard';
+import { useCollect, useConfiguredRelays, useStoredFlag, useWot } from '../feed/hooks';
+import { useHides } from '../feed/rules';
+import { LiveCard } from './LiveCard';
+import { seconds } from './useLive';
+
+const HEADING = 'px-4 pt-3 pb-1 text-[11px] font-semibold uppercase tracking-wide text-zinc-400';
+const CLOSE = 500;             // people of the network whose lives are asked for by name
+const ON_NOW = 3600;           // whoever is live says so again within the hour
+const ANNOUNCED = 14 * 86400;
+
+// The lives of now and those that were announced: first those of the user's network
+export function Lives({ pubkey, follows }: { pubkey: string; follows: string[] | null }) {
+  const configured = useConfiguredRelays();
+  const wotEnabled = useStoredFlag('settings', getWotEnabled);
+  const { entries, building } = useWot(pubkey, follows, wotEnabled);
+  const network = wotEnabled ? entries : follows ?? [];
+  const ready = follows !== null && (!wotEnabled || follows.length === 0 || !building);
+  const hides = useHides();
+  const [asked, setAsked] = useState(seconds);
+  const [others, setOthers] = useState(false);
+
+  const kinds = [LIVE_KIND as number];
+  const close = network.slice(0, CLOSE);
+  const update = useCollect(ready ? [
+    { kinds, since: asked - ON_NOW, limit: 200 },
+    { kinds, since: asked - ANNOUNCED, limit: 200 },
+    ...(close.length ? [
+      { kinds, '#p': close, since: asked - ANNOUNCED, limit: 200 },
+      { kinds, authors: close, since: asked - ANNOUNCED, limit: 200 },
+    ] : []),
+  ] : null, configured, 8000, asked);
+
+  const [near, far] = useMemo(() => {
+    const people = new Set([pubkey, ...network]);
+    const all = sortLives(openLives(update?.events ?? []).filter(({ event, live }) =>
+      live.host === pubkey || (!hides(event) && !hides({ pubkey: live.host, content: '', tags: [] }))));
+    const isNear = (l: (typeof all)[number]) => people.has(l.live.host) || people.has(l.live.by);
+    return [all.filter(isNear), all.filter(l => !isNear(l))];
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [update, hides, pubkey, network.length]);
+
+  const again = (
+    <button type="button" onClick={() => setAsked(before => Math.max(seconds(), before + 1))} className="px-4 py-3 text-xs text-accent hover:underline">Look again</button>
+  );
+  if (near.length + far.length === 0) {
+    return update?.done ? <div className="text-center"><EmptyState text="No one is live on your relays right now." />{again}</div> : <Spinner />;
+  }
+  return (
+    <div>
+      {near.length > 0 && <p className={HEADING}>From your network</p>}
+      {near.map(l => <LiveCard key={l.live.address} event={l.event} />)}
+      {far.length > 0 && <p className={HEADING}>From other people</p>}
+      {(near.length === 0 || others) && far.map(l => <LiveCard key={l.live.address} event={l.event} />)}
+      {near.length > 0 && !others && far.length > 0 && (
+        <button type="button" onClick={() => setOthers(true)} className="px-4 py-3 text-xs text-accent hover:underline">Show {far.length} more</button>
+      )}
+      {update?.done && again}
+    </div>
+  );
+}

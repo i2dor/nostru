@@ -155,6 +155,10 @@ export function SearchScreen({ initialQuery = '' }: { initialQuery?: string }) {
         push({ view: 'event-ref', eventId: parsed.id });
         return;
       }
+      if (parsed.action === 'open-address') {
+        push({ view: 'address-ref', kind: parsed.kind, pubkey: parsed.pubkey, identifier: parsed.identifier });
+        return;
+      }
     }
     setQuery(trimmed);
   }, [input, push]);

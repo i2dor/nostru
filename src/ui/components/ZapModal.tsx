@@ -17,11 +17,12 @@ const PRESET_AMOUNTS = [21, 100, 500, 1_000, 5_000];
 
 type ZapState = 'idle' | 'loading' | 'invoice' | 'paid' | 'error';
 
-export function ZapModal({ event, onClose }: { event: NDKEvent; onClose: () => void }) {
+// to: who gets it, when that is not the author, as in a live that a service carries for somebody
+export function ZapModal({ event, to = event.pubkey, onClose }: { event: NDKEvent; to?: string; onClose: () => void }) {
   const { ndk } = useNDK();
   const { session } = useAccount();
   const myPubkey = session.status === 'unlocked' ? session.account.pubkey : null;
-  const profile = useProfile(event.pubkey);
+  const profile = useProfile(to);
   const { isConnected, payInvoice } = useWallet();
   const [amountSats, setAmountSats] = useState(21);
   const [comment, setComment] = useState('');
@@ -29,14 +30,14 @@ export function ZapModal({ event, onClose }: { event: NDKEvent; onClose: () => v
   const [invoice, setInvoice] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState('');
 
-  const displayName = profile?.displayName ?? profile?.name ?? truncateNpub(encodePubkey(event.pubkey));
+  const displayName = profile?.displayName ?? profile?.name ?? truncateNpub(encodePubkey(to));
   const lud16 = profile?.lud16 ?? (profile as Record<string, unknown>)?.['lud06'] as string | undefined;
 
   // Asked for as soon as the window opens, so that the zap itself does not have to wait
   const theirRelays = useRef<Promise<RelayConfig[]>>(Promise.resolve([]));
   useEffect(() => {
-    if (ndk) theirRelays.current = relaysOf(ndk, event.pubkey);
-  }, [ndk, event.pubkey]);
+    if (ndk) theirRelays.current = relaysOf(ndk, to);
+  }, [ndk, to]);
 
   const handleZap = useCallback(async () => {
     if (!lud16) { setErrorMsg('Recipient has no Lightning address'); setState('error'); return; }
@@ -60,7 +61,7 @@ export function ZapModal({ event, onClose }: { event: NDKEvent; onClose: () => v
           Promise.race([theirRelays.current, new Promise<RelayConfig[]>(resolve => setTimeout(() => resolve([]), RELAYS_WAIT_MS))]),
         ]);
         zapRequestJson = await buildZapRequest(ndk, {
-          recipientPubkey: event.pubkey,
+          recipientPubkey: to,
           lnurl: lud16,
           amountMsats,
           relayUrls: zapRelays(mine, theirs),
@@ -85,7 +86,7 @@ export function ZapModal({ event, onClose }: { event: NDKEvent; onClose: () => v
       setErrorMsg(err instanceof Error ? err.message : 'Zap failed');
       setState('error');
     }
-  }, [lud16, amountSats, comment, ndk, myPubkey, event, isConnected, payInvoice]);
+  }, [lud16, amountSats, comment, ndk, myPubkey, event, to, isConnected, payInvoice]);
 
   return (
     <div className="fixed inset-0 bg-black/50 flex items-end sm:items-center justify-center z-50 p-4">

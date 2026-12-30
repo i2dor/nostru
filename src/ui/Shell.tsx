@@ -52,6 +52,7 @@ import { ArticleView } from './screens/ArticleView';
 import { WalletProvider } from './context/WalletContext';
 import { ListActionProvider } from './context/ListActionContext';
 import { FeedView } from './feed/FeedView';
+import { LiveView } from './live/LiveView';
 import { LuckyView } from './explore/LuckyView';
 import { PackView } from './explore/PackView';
 import { PopularView, ServiceFeedView } from './explore/FeedViews';
@@ -415,6 +416,10 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
             <SearchScreen initialQuery={current.query} />
           ) : current.view === 'event-ref' ? (
             <EventRefView key={current.eventId} eventId={current.eventId} />
+          ) : current.view === 'address-ref' ? (
+            <EventRefView key={`${current.kind}:${current.pubkey}:${current.identifier}`} address={current} />
+          ) : current.view === 'live' ? (
+            <LiveView key={current.event.id} event={current.event} />
           ) : current.view === 'bookmarks' ? (
             <BookmarksScreen />
           ) : current.view === 'article' ? (

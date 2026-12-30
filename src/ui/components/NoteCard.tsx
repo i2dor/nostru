@@ -21,6 +21,7 @@ import { addBookmark, removeBookmark } from '../../core/store/bookmarks';
 import { addMute, removeMute } from '../../core/store/mutes';
 import { addressOf } from '../../core/events/deletion';
 import { wordsOf } from '../../core/events/text';
+import { LIVE_KIND } from '../../core/events/live';
 import { POLL_KIND } from '../../core/events/poll';
 import { captionOf, isMediaKind, linkedFiles, mediaOf, warningOf, type MediaFile } from '../../core/events/media';
 import { addPin, removePin } from '../../core/store/pins';
@@ -28,6 +29,7 @@ import { addDeletedNote } from '../../core/store/deletedNotes';
 import { useListActionConfirm, useShowMessage } from '../context/ListActionContext';
 import { useNav } from '../context/NavContext';
 import { useQuote } from '../context/QuoteContext';
+import { LiveCard } from '../live/LiveCard';
 import { PollBox } from '../polls/PollBox';
 import { ZapModal } from './ZapModal';
 import { MediaFiles, Picture, Video } from './MediaFiles';
@@ -199,7 +201,7 @@ export function QuotedBody({ event, onImageClick }: { event: NDKEvent; onImageCl
     return (
       <>
         {title && <p className="font-semibold text-zinc-800 dark:text-zinc-200 text-sm leading-snug">{title}</p>}
-        <p className="text-zinc-600 dark:text-zinc-400 whitespace-pre-wrap break-words line-clamp-4 leading-relaxed text-xs">{event.content.slice(0, 300)}</p>
+        <p className="text-zinc-600 dark:text-zinc-400 whitespace-pre-wrap break-words line-clamp-4 leading-relaxed text-xs">{(event.content || (event.tags.find(t => t[0] === 'summary')?.[1] ?? '')).slice(0, 300)}</p>
       </>
     );
   }
@@ -213,6 +215,7 @@ function QuotedCard({ event }: { event: NDKEvent }) {
   const profile = useProfile(event.pubkey);
   const open = () => push(event.kind === 30023 ? { view: 'article', event } : { view: 'thread', event });
   if (gone) return <p className="text-xs italic text-zinc-400">This post was deleted by its author.</p>;
+  if (event.kind === LIVE_KIND) return <LiveCard event={event} framed />;
   return (
     <div
       className="mt-1 rounded-xl border border-zinc-200 dark:border-zinc-700 hover:border-zinc-300 dark:hover:border-zinc-600 px-3 py-2 text-sm space-y-1 cursor-pointer transition-colors [&_img]:cursor-pointer"
@@ -403,6 +406,27 @@ function ContentRenderer({ content, files, onImageClick }: { content: string; fi
       {eventSegs.map((seg, i) => <EmbeddedNote key={i} eventId={seg.eventId} author={seg.author} />)}
       {addressSegs.map((seg, i) => <EmbeddedAddress key={i} identifier={seg.identifier} pubkey={seg.pubkey} ndkKind={seg.ndkKind} relays={seg.relays} />)}
     </div>
+  );
+}
+
+// The words of a chat, in one piece. Many strangers write there at once, so their pictures wait for a click.
+export function ChatText({ content, showPictures }: { content: string; showPictures: boolean }) {
+  const { push } = useNav();
+  const [opened, setOpened] = useState<string[]>([]);
+  const segments = parseSegments(content);
+  return (
+    <>
+      {segments.map((seg, i) => {
+        if (seg.kind === 'text') return <span key={i}>{seg.value}</span>;
+        if (seg.kind === 'hashtag') return <button key={i} onClick={() => push({ view: 'search', query: `#${seg.tag}` })} className="text-accent hover:underline">#{seg.tag}</button>;
+        if (seg.kind === 'nostr-profile') return <NostrProfileMention key={i} pubkey={seg.pubkey} raw={seg.raw} />;
+        if (seg.kind === 'nostr-event') return <button key={i} onClick={() => push({ view: 'event-ref', eventId: seg.eventId })} className="text-accent hover:underline">a post</button>;
+        if (seg.kind === 'nostr-address') return <button key={i} onClick={() => push({ view: 'address-ref', kind: seg.ndkKind, pubkey: seg.pubkey, identifier: seg.identifier })} className="text-accent hover:underline">a post</button>;
+        if (seg.kind !== 'image') return <a key={i} href={seg.url} target="_blank" rel="noopener noreferrer" className="text-accent underline break-all">{seg.url}</a>;
+        if (!showPictures && !opened.includes(seg.url)) return <button key={i} onClick={() => setOpened(before => [...before, seg.url])} className="text-accent hover:underline">Show the picture</button>;
+        return <img key={i} src={seg.url} alt="" className="my-1 block max-h-40 max-w-full rounded-lg object-contain" onError={e => { e.currentTarget.style.display = 'none'; }} />;
+      })}
+    </>
   );
 }
 
