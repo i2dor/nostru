@@ -4,6 +4,7 @@ import { forgetDecision, forgetSite, getAllPermissions, type Decision, type Perm
 import { actionLabel, type SignerAction } from '../../core/nip07/policy';
 import { getSitesOn, setSitesOn } from '../../core/store/settings';
 import { useAccount } from '../context/AccountContext';
+import { Switch } from '../components/Switch';
 
 export function PermissionsScreen() {
   const { session } = useAccount();
@@ -40,23 +41,11 @@ export function PermissionsScreen() {
 
   return (
     <div className="flex flex-col h-full">
-      <button
-        type="button"
-        role="switch"
-        aria-checked={sitesOn}
-        onClick={() => void toggleSites()}
-        className="flex items-center justify-between w-full px-4 py-3 text-left border-b border-zinc-100 dark:border-zinc-800"
-      >
-        <span>
-          <span className="block text-sm">Sign in to websites with Nostru</span>
-          <span className="block text-xs text-zinc-400 mt-0.5">
-            {sitesOn ? 'Sites can ask, and you answer each time. Reload pages that are already open.' : 'Off: websites cannot see Nostru or ask it for anything.'}
-          </span>
-        </span>
-        <span className={`w-8 h-4 rounded-full transition-colors relative shrink-0 ml-4 ${sitesOn ? 'bg-accent' : 'bg-zinc-300 dark:bg-zinc-600'}`}>
-          <span className={`absolute top-0.5 w-3 h-3 rounded-full bg-white shadow transition-transform ${sitesOn ? 'translate-x-4' : 'translate-x-0.5'}`} />
-        </span>
-      </button>
+      <div className="border-b border-zinc-100 px-4 py-1 dark:border-zinc-800">
+        <Switch on={sitesOn} label="Sign in to websites with Nostru" onChange={() => void toggleSites()}>
+          {sitesOn ? 'Sites can ask, and you answer each time. Reload pages that are already open.' : 'Off: websites cannot see Nostru or ask it for anything.'}
+        </Switch>
+      </div>
       <div className="px-4 py-3 border-b border-zinc-100 dark:border-zinc-800">
         <p className="text-xs text-zinc-500 dark:text-zinc-400">
           Answers remembered for this account. Anything not listed here is asked again.

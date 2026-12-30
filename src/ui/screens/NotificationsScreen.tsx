@@ -6,7 +6,7 @@ import { useFeed, useProfile, useBlocks } from '../feed/hooks';
 import { encodePubkey, truncateNpub } from '../../core/keys';
 import { COMMENT_KIND } from '../../core/events/nip22';
 import { quotes } from '../../core/events/quote';
-import { exactTime, relativeTime } from '../../core/time';
+import { exactTime, isAhead, relativeTime } from '../../core/time';
 import { useNav } from '../context/NavContext';
 
 function notificationIcon(kind: number) {
@@ -72,7 +72,7 @@ export function NotificationsScreen() {
     !!myPubkey,
     { cacheUsage: NDKSubscriptionCacheUsage.ONLY_RELAY },
   );
-  const events = raw.filter(ev => !blocks.has(ev.pubkey));
+  const events = raw.filter(ev => !blocks.has(ev.pubkey) && !isAhead(ev.created_at));
 
   if (!myPubkey) return null;
 

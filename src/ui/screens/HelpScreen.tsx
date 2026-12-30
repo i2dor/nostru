@@ -218,6 +218,22 @@ function StartSection({ onNavigate }: SectionProps) {
         somebody else signed the live, often the service that carries it: anyone can put the name of another person on a live.
       </P>
 
+      <H2>Mutes and bookmarks</H2>
+      <P>
+        Whom you mute and which posts you save is encrypted, so that only you can read it. Other apps that know private lists show the same,
+        and Nostru takes over what you changed there. People and posts added by older versions, or by apps without private lists, may still be
+        open for everyone. Then <strong>Make them private</strong> stands above them, in <strong>Saved</strong> and in <strong>Settings</strong>,{' '}
+        <strong>Muted users</strong>, and encrypts them too. Relays may keep the old list. When nothing is open, <strong>Only you can read this
+        list</strong> stands there.
+      </P>
+
+      <H2>Lightning invoices</H2>
+      <P>
+        An invoice in a post or a message shows its amount, what it is for and until when it can be paid. With a wallet connected,{' '}
+        <strong>Pay</strong> asks once more before it sends the money. Otherwise use the QR code. The money goes to whoever made the invoice,
+        who may not be the person who posted it, and a payment cannot be taken back.
+      </P>
+
       <H2>Private messages</H2>
       <P>
         To write to someone, open their profile and press <strong>DM</strong>. Nostru sends the new kind of private message (NIP-17):
@@ -273,6 +289,7 @@ function StartSection({ onNavigate }: SectionProps) {
       <P>
         Press the eye at the top when others can see your screen. Private messages and the amounts in your wallet are blurred, and show when the
         mouse is on them. Theme, color, text size and the compact view are in <strong>Settings</strong>, <strong>Appearance</strong>.
+        There, <strong>Menu</strong> moves the menu to the left or to the right. In a tab, the button with the two arrows uses the full width.
       </P>
 
       <H2>Side panel or tab</H2>

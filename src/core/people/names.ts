@@ -26,3 +26,10 @@ export function peopleCalled(text: string, people: string[], names: Map<string, 
   const wanted = plain(text).replace(/^@/, '');
   return wanted ? people.filter(pubkey => names.get(pubkey)?.some(name => plain(name).includes(wanted))) : people;
 }
+
+// The same, and also by the beginning of their npub or hex key
+export function calledOrKeyed(text: string, people: string[], names: Map<string, string[]>, npubOf: (pubkey: string) => string): string[] {
+  const key = text.trim().toLowerCase().replace(/^nostr:/, '');
+  const called = new Set(peopleCalled(text, people, names));
+  return people.filter(pubkey => called.has(pubkey) || (key.length >= 5 && (npubOf(pubkey).startsWith(key) || pubkey.startsWith(key))));
+}

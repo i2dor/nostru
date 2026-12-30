@@ -24,6 +24,7 @@ import { wordsOf } from '../../core/events/text';
 import { LIVE_KIND } from '../../core/events/live';
 import { POLL_KIND } from '../../core/events/poll';
 import { captionOf, isMediaKind, linkedFiles, mediaOf, warningOf, type MediaFile } from '../../core/events/media';
+import { readInvoice } from '../../core/wallet/invoice';
 import { addPin, removePin } from '../../core/store/pins';
 import { addDeletedNote } from '../../core/store/deletedNotes';
 import { useListActionConfirm, useShowMessage } from '../context/ListActionContext';
@@ -31,6 +32,7 @@ import { useNav } from '../context/NavContext';
 import { useQuote } from '../context/QuoteContext';
 import { LiveCard } from '../live/LiveCard';
 import { PollBox } from '../polls/PollBox';
+import { InvoiceCard } from './InvoiceCard';
 import { ZapModal } from './ZapModal';
 import { MediaFiles, Picture, Video } from './MediaFiles';
 import { RepostButton } from './RepostButton';
@@ -52,12 +54,13 @@ type Segment =
   | { kind: 'image'; url: string; file?: MediaFile }
   | { kind: 'video'; url: string; file?: MediaFile }
   | { kind: 'url'; url: string }
+  | { kind: 'invoice'; code: string }
   | { kind: 'hashtag'; tag: string }
   | { kind: 'nostr-profile'; pubkey: string; raw: string }
   | { kind: 'nostr-event'; eventId: string; author?: string; raw: string }
   | { kind: 'nostr-address' } & NaddrData;
 
-const TOKEN_RE = /(https?:\/\/\S+)|(#[\w-￿]+)|(nostr:[a-z0-9]+)/gi;
+const TOKEN_RE = /(https?:\/\/\S+)|(#[\w-￿]+)|(nostr:[a-z0-9]+)|((?:lightning:)?\blnbc[a-z0-9]{100,})/gi;
 
 function parseSegments(content: string, files?: Map<string, MediaFile>): Segment[] {
   const segments: Segment[] = [];
@@ -88,6 +91,8 @@ function parseSegments(content: string, files?: Map<string, MediaFile>): Segment
       } catch {
         segments.push({ kind: 'text', value: token });
       }
+    } else if (/^(?:lightning:)?lnbc/i.test(token)) {
+      segments.push(readInvoice(token) ? { kind: 'invoice', code: token } : { kind: 'text', value: token });
     } else if (token.startsWith('#')) {
       segments.push({ kind: 'hashtag', tag: token.slice(1) });
     } else if (files?.has(token)) {
@@ -358,7 +363,8 @@ function TryImage({ url, onImageClick }: { url: string; onImageClick?: (u: strin
 function ContentRenderer({ content, files, onImageClick }: { content: string; files?: Map<string, MediaFile>; onImageClick?: (url: string) => void }) {
   const { push } = useNav();
   const segments = parseSegments(content, files);
-  const inlineSegs = wordsOf(segments, s => s.kind === 'image' || s.kind === 'video' || s.kind === 'nostr-event' || s.kind === 'nostr-address');
+  const inlineSegs = wordsOf(segments, s => s.kind === 'image' || s.kind === 'video' || s.kind === 'nostr-event' || s.kind === 'nostr-address' || s.kind === 'invoice');
+  const invoiceSegs = segments.filter(s => s.kind === 'invoice') as Extract<Segment, { kind: 'invoice' }>[];
   const imageSegs = segments.filter(s => s.kind === 'image') as Extract<Segment, { kind: 'image' }>[];
   const urlSegs = segments.filter(s => s.kind === 'url') as Extract<Segment, { kind: 'url' }>[];
   const videoSegs = segments.filter(s => s.kind === 'video') as Extract<Segment, { kind: 'video' }>[];
@@ -400,6 +406,7 @@ function ContentRenderer({ content, files, onImageClick }: { content: string; fi
         ? <YouTubeCard key={`try-${i}`} url={seg.url} />
         : <TryImage key={`try-${i}`} url={seg.url} onImageClick={onImageClick} />
       ))}
+      {invoiceSegs.map((seg, i) => <InvoiceCard key={i} code={seg.code} />)}
       {videoSegs.map((seg, i) => (
         <Video key={i} file={seg.file ?? { type: 'video', urls: [seg.url] }} />
       ))}
@@ -422,6 +429,7 @@ export function ChatText({ content, showPictures }: { content: string; showPictu
         if (seg.kind === 'nostr-profile') return <NostrProfileMention key={i} pubkey={seg.pubkey} raw={seg.raw} />;
         if (seg.kind === 'nostr-event') return <button key={i} onClick={() => push({ view: 'event-ref', eventId: seg.eventId })} className="text-accent hover:underline">a post</button>;
         if (seg.kind === 'nostr-address') return <button key={i} onClick={() => push({ view: 'address-ref', kind: seg.ndkKind, pubkey: seg.pubkey, identifier: seg.identifier })} className="text-accent hover:underline">a post</button>;
+        if (seg.kind === 'invoice') return <InvoiceCard key={i} code={seg.code} />;
         if (seg.kind !== 'image') return <a key={i} href={seg.url} target="_blank" rel="noopener noreferrer" className="text-accent underline break-all">{seg.url}</a>;
         if (!showPictures && !opened.includes(seg.url)) return <button key={i} onClick={() => setOpened(before => [...before, seg.url])} className="text-accent hover:underline">Show the picture</button>;
         return <img key={i} src={seg.url} alt="" className="my-1 block max-h-40 max-w-full rounded-lg object-contain" onError={e => { e.currentTarget.style.display = 'none'; }} />;

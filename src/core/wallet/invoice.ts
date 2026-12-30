@@ -1,0 +1,38 @@
+import { decode } from 'light-bolt11-decoder';
+
+// A Lightning invoice (BOLT11) that somebody wrote in a post or a message
+export interface Invoice {
+  code: string;
+  msats: number | null; // null: whoever pays chooses the amount
+  about: string;
+  expiresAt: number;
+}
+
+const DEFAULT_EXPIRY = 3600;
+const MAX_ABOUT = 300;
+
+// null for a code with a mistake, or one that is not for real bitcoin
+export function readInvoice(written: string): Invoice | null {
+  const code = written.trim().replace(/^lightning:/i, '');
+  if (!/^lnbc[0-9]*[munp]?1/i.test(code)) return null;
+  try {
+    const { sections } = decode(code);
+    const made = sections.find(s => s.name === 'timestamp');
+    const lasts = sections.find(s => s.name === 'expiry');
+    const amount = sections.find(s => s.name === 'amount');
+    const about = sections.find(s => s.name === 'description');
+    if (made?.name !== 'timestamp') return null;
+    const msats = amount?.name === 'amount' && amount.value ? Number(amount.value) : null;
+    if (msats !== null && !Number.isSafeInteger(msats)) return null;
+    return {
+      code: code.toLowerCase(),
+      msats,
+      about: about?.name === 'description' ? about.value.trim().slice(0, MAX_ABOUT) : '',
+      expiresAt: made.value + (lasts?.name === 'expiry' ? lasts.value : DEFAULT_EXPIRY),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export const satsText = (msats: number) => `${(msats / 1000).toLocaleString(undefined, { maximumFractionDigits: 3 })} ${msats === 1000 ? 'sat' : 'sats'}`;

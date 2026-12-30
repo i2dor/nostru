@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import { IconCheck } from '@tabler/icons-react';
-import { ACCENTS, getLooks, getTheme, setLooks, setTheme, TEXT_SIZES, THEMES, type Accent, type Looks, type TextSize, type Theme } from '../../core/store/theme';
+import { ACCENTS, getLooks, getTheme, MENUS, setLooks, setTheme, TEXT_SIZES, THEMES, type Accent, type Looks, type Menu, type TextSize, type Theme } from '../../core/store/theme';
 import { Switch } from './Switch';
 
 const THEME_NAMES: Record<Theme, string> = { system: 'System', light: 'Light', dark: 'Dark', black: 'Black' };
 const TEXT_NAMES: Record<TextSize, string> = { small: 'Small', normal: 'Normal', large: 'Large', larger: 'Larger' };
+const MENU_NAMES: Record<Menu, string> = { top: 'On top', left: 'Left', right: 'Right' };
 
 // What is saved now. Changes of another window count too.
 export function useLooks(): { theme: Theme; looks: Looks } | null {
@@ -55,6 +56,7 @@ export function LooksSettings() {
         </div>
       </div>
       <Choice label="Text size" options={(Object.keys(TEXT_SIZES) as TextSize[]).map(t => [t, TEXT_NAMES[t]] as const)} value={looks.text} onChange={text => void setLooks({ text })} />
+      <Choice label="Menu" options={MENUS.map(m => [m, MENU_NAMES[m]] as const)} value={looks.menu} onChange={menu => void setLooks({ menu })} />
       <Switch on={looks.compact} label="Compact" onChange={compact => void setLooks({ compact })}>
         Less space between posts and smaller pictures, so that more fits on the screen
       </Switch>

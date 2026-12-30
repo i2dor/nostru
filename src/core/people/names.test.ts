@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { namesIn, namesOf, peopleCalled } from './names';
+import { namesIn, namesOf, peopleCalled, calledOrKeyed } from './names';
 
 const profile = (pubkey: string, name: string, created_at = 1) => ({ pubkey, created_at, content: JSON.stringify({ name }) });
 
@@ -21,5 +21,17 @@ describe('names of people', () => {
     expect(peopleCalled(' stefan', ['c', 'b', 'a', 'd'], names)).toEqual(['c', 'a']);
     expect(peopleCalled('@bob', ['a', 'b'], names)).toEqual(['b']);
     expect(peopleCalled('  ', ['a', 'd'], names)).toEqual(['a', 'd']);
+  });
+});
+
+describe('calledOrKeyed', () => {
+  it('finds people by name, or by the beginning of their key', () => {
+    const [a, b] = ['aa'.repeat(32), 'bb'.repeat(32)];
+    const find = (text: string) => calledOrKeyed(text, [a, b], new Map([[a, ['Ștefan']]]), pubkey => `npub1${pubkey}`);
+    expect(find('')).toEqual([a, b]);
+    expect(find('stef')).toEqual([a]);
+    expect(find('nostr:npub1bbb')).toEqual([b]);
+    expect(find('BBBBBB')).toEqual([b]);
+    expect(find('bbb')).toEqual([]);
   });
 });

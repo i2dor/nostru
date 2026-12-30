@@ -49,8 +49,9 @@ describe('how Nostru looks', () => {
   it('keeps what was not changed, and takes nothing it does not know', async () => {
     await setLooks({ compact: true });
     await setLooks({ text: 'small' });
-    expect(await getLooks()).toEqual({ accent: 'violet', text: 'small', compact: true, discreet: false });
-    expect(readLooks({ accent: 'toString', text: 7, compact: 'yes', other: 1 })).toEqual({});
+    expect(await getLooks()).toEqual({ accent: 'violet', text: 'small', compact: true, discreet: false, menu: 'top' });
+    expect(readLooks({ accent: 'toString', text: 7, compact: 'yes', menu: 'under', other: 1 })).toEqual({});
+    expect(readLooks({ menu: 'left' })).toEqual({ menu: 'left' });
     expect(readLooks(null)).toEqual({});
   });
 });

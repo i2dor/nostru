@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback } from 'react';
-import { IconPlus, IconTrash, IconRefresh, IconEyeOff, IconShieldOff, IconShieldCheck, IconLock, IconDeviceMobile } from '@tabler/icons-react';
+import { IconPlus, IconTrash, IconRefresh, IconChevronRight, IconEyeOff, IconShieldCheck, IconLock, IconDeviceMobile } from '@tabler/icons-react';
 import { NDKRelayStatus } from '@nostr-dev-kit/ndk';
 import { PasswordInput } from '../components/PasswordInput';
 import { SettingsTransfer } from '../components/SettingsTransfer';
@@ -15,14 +15,10 @@ import { RelayListBox } from '../components/RelayListBox';
 import { MediaServersSection } from '../media/MediaServersSection';
 import { getWideLayout } from '../../core/store/settings';
 import type { SettingsFile } from '../../core/store/transfer';
-import { useBlocks, useMutes, useProfile } from '../feed/hooks';
-import { removeBlock } from '../../core/store/blocks';
-import { addMute, removeMute } from '../../core/store/mutes';
-import { publishMuteList, publishRelayList, resetRelayList } from '../../core/events/lists';
-import { runListAction } from '../../core/events/listAction';
+import { useBlocks, useMutes } from '../feed/hooks';
+import { Switch } from '../components/Switch';
+import { publishRelayList, resetRelayList } from '../../core/events/lists';
 import { versionLabel } from '../../core/build';
-import { useListActionConfirm } from '../context/ListActionContext';
-import { encodePubkey, truncateNpub } from '../../core/keys';
 import { getLockAfter, setLockAfter, type LockAfter, getOpenIn, setOpenIn, getRightClick, setRightClick, getPageComments, setPageComments, getMarkPages, setMarkPages, getWotEnabled, setWotEnabled, type OpenIn } from '../../core/store/settings';
 import { FeedFilters } from '../components/FeedFilters';
 import { getSpamFilterEnabled, setSpamFilterEnabled } from '../../core/store/spamFilter';
@@ -57,34 +53,6 @@ function StatusDot({ connected, connecting, authenticated }: { connected: boolea
     : connecting ? ['Connecting', 'bg-amber-400 animate-pulse']
     : ['Not connected', 'bg-zinc-300 dark:bg-zinc-600'];
   return <span role="img" aria-label={label} title={label} className={`w-2 h-2 rounded-full shrink-0 ${color}`} />;
-}
-
-function UserListRow({ pubkey, actionLabel, actionIcon: ActionIcon, onAction }: {
-  pubkey: string;
-  actionLabel: string;
-  actionIcon: React.ElementType;
-  onAction: () => void;
-}) {
-  const profile = useProfile(pubkey);
-  const npub = encodePubkey(pubkey);
-  const display = profile?.displayName ?? profile?.name ?? truncateNpub(npub);
-  return (
-    <li className="flex items-center gap-2 py-1.5">
-      {profile?.image
-        ? <img src={profile.image} alt="" className="w-7 h-7 rounded-full object-cover shrink-0" />
-        : <span className="w-7 h-7 rounded-full bg-zinc-200 dark:bg-zinc-700 shrink-0" />
-      }
-      <span className="flex-1 text-sm truncate">{display}</span>
-      <button
-        onClick={onAction}
-        title={actionLabel}
-        className="flex items-center gap-1 text-xs text-zinc-400 hover:text-red-500 transition-colors shrink-0"
-      >
-        <ActionIcon size={13} />
-        {actionLabel}
-      </button>
-    </li>
-  );
 }
 
 function RwToggle({ active, label, onClick }: { active: boolean; label: string; onClick: () => void }) {
@@ -223,10 +191,12 @@ function AccountSecuritySection() {
   );
 }
 
-export function SettingsScreen({ onOpenWallet, onOpenPermissions, onOpenHelp, narrow, wideLayout, onWideLayoutChange }: {
+export function SettingsScreen({ onOpenWallet, onOpenPermissions, onOpenHelp, onOpenBlocked, onOpenMuted, narrow, wideLayout, onWideLayoutChange }: {
   onOpenWallet: () => void;
   onOpenPermissions: () => void;
   onOpenHelp: () => void;
+  onOpenBlocked: () => void;
+  onOpenMuted: () => void;
   narrow: boolean;
   wideLayout: boolean;
   onWideLayoutChange: (v: boolean) => Promise<void>;
@@ -240,8 +210,6 @@ export function SettingsScreen({ onOpenWallet, onOpenPermissions, onOpenHelp, na
   const [addError, setAddError] = useState('');
   const [relayError, setRelayError] = useState('');
   const [relayListSent, setRelayListSent] = useState(false);
-  const [listError, setListError] = useState('');
-  const confirm = useListActionConfirm();
   const [openIn, setOpenInState] = useState<OpenIn>('panel');
   const [rightClick, setRightClickState] = useState(true);
   const [pageComments, setPageCommentsState] = useState(false);
@@ -250,8 +218,6 @@ export function SettingsScreen({ onOpenWallet, onOpenPermissions, onOpenHelp, na
   const [wotEnabledState, setWotEnabledState] = useState(true);
   const blocks = useBlocks();
   const mutes = useMutes();
-  const blockedPubkeys = Array.from(blocks);
-  const mutedPubkeys = Array.from(mutes);
 
   const loadSaved = useCallback(() => {
     getSavedRelays(selfPubkey).then(setRelays);
@@ -394,22 +360,6 @@ export function SettingsScreen({ onOpenWallet, onOpenPermissions, onOpenHelp, na
     if (e.key === 'Enter') void handleAdd();
   }, [handleAdd]);
 
-  const handleUnblock = useCallback(async (pubkey: string) => {
-    if (!selfPubkey) return;
-    await removeBlock(selfPubkey, pubkey);
-  }, [selfPubkey]);
-
-  const handleUnmute = useCallback(async (pubkey: string) => {
-    if (!selfPubkey) return;
-    await removeMute(selfPubkey, pubkey);
-    if (ndk) await runListAction({
-      publish: (force) => publishMuteList(ndk, 'remove', pubkey, force ? { force } : undefined),
-      confirm,
-      revert: () => { void addMute(selfPubkey, pubkey); },
-      onError: setListError,
-    });
-  }, [ndk, selfPubkey, confirm]);
-
   const handleOpenInChange = useCallback(async (v: OpenIn) => {
     setOpenInState(v);
     await setOpenIn(v);
@@ -447,15 +397,9 @@ export function SettingsScreen({ onOpenWallet, onOpenPermissions, onOpenHelp, na
         <h2 className="text-xs font-semibold text-zinc-400 uppercase tracking-wide mb-3">Appearance</h2>
         <LooksSettings />
         {!narrow && (
-          <button
-            onClick={() => void onWideLayoutChange(!wideLayout)}
-            className="flex items-center justify-between w-full py-2"
-          >
-            <span className="text-sm">Wide layout (in a tab)</span>
-            <span className={`w-8 h-4 rounded-full transition-colors relative ${wideLayout ? 'bg-accent' : 'bg-zinc-300 dark:bg-zinc-600'}`}>
-              <span className={`absolute top-0.5 w-3 h-3 rounded-full bg-white shadow transition-transform ${wideLayout ? 'translate-x-4' : 'translate-x-0.5'}`} />
-            </span>
-          </button>
+          <Switch on={wideLayout} label="Wide layout (in a tab)" onChange={v => void onWideLayoutChange(v)}>
+            Nostru takes the whole width of the window. The button with the two arrows in the menu does the same
+          </Switch>
         )}
         <div className="flex items-center justify-between w-full py-2">
           <div>
@@ -476,49 +420,18 @@ export function SettingsScreen({ onOpenWallet, onOpenPermissions, onOpenHelp, na
             ))}
           </div>
         </div>
-        <button
-          onClick={() => void handleRightClickChange(!rightClick)}
-          role="switch"
-          aria-checked={rightClick}
-          className="flex items-center justify-between w-full py-2 text-left"
-        >
-          <div>
-            <span className="text-sm">Post with a right click</span>
-            <p className="text-xs text-zinc-400 mt-0.5">On web pages, the right-click menu has <strong>Post on Nostr with Nostru</strong></p>
-          </div>
-          <span className={`w-8 h-4 rounded-full transition-colors relative shrink-0 ml-4 ${rightClick ? 'bg-accent' : 'bg-zinc-300 dark:bg-zinc-600'}`}>
-            <span className={`absolute top-0.5 w-3 h-3 rounded-full bg-white shadow transition-transform ${rightClick ? 'translate-x-4' : 'translate-x-0.5'}`} />
-          </span>
-        </button>
-        <button
-          onClick={() => void handlePageCommentsChange(!pageComments)}
-          role="switch"
-          aria-checked={pageComments}
-          className="flex items-center justify-between w-full py-2 text-left"
-        >
-          <div>
-            <span className="text-sm">Comments on web pages</span>
-            <p className="text-xs text-zinc-400 mt-0.5">The Nostru icon, in green, and the side panel show what your network says about the page you are on, and what it highlighted there. Relays do not learn which pages you visit, only those whose comments you open</p>
-          </div>
-          <span className={`w-8 h-4 rounded-full transition-colors relative shrink-0 ml-4 ${pageComments ? 'bg-accent' : 'bg-zinc-300 dark:bg-zinc-600'}`}>
-            <span className={`absolute top-0.5 w-3 h-3 rounded-full bg-white shadow transition-transform ${pageComments ? 'translate-x-4' : 'translate-x-0.5'}`} />
-          </span>
-        </button>
+        <Switch on={rightClick} label="Post with a right click" onChange={v => void handleRightClickChange(v)}>
+          On web pages, the right-click menu has <strong>Post on Nostr with Nostru</strong>
+        </Switch>
+        <Switch on={pageComments} label="Comments on web pages" onChange={v => void handlePageCommentsChange(v)}>
+          The Nostru icon, in green, and the side panel show what your network says about the page you are on, and what it highlighted there. Relays do not learn which pages you visit, only those whose comments you open
+        </Switch>
         {pageComments && (
-          <button
-            onClick={() => void handleMarkPagesChange(!markPages)}
-            role="switch"
-            aria-checked={markPages}
-            className="flex items-center justify-between w-full py-2 pl-4 text-left"
-          >
-            <div>
-              <span className="text-sm">Show highlights on the page</span>
-              <p className="text-xs text-zinc-400 mt-0.5">Colors what your network highlighted as soon as you open a page. A site could find out that its text was colored. Off, you can still press <strong>Show on the page</strong> in the side panel</p>
-            </div>
-            <span className={`w-8 h-4 rounded-full transition-colors relative shrink-0 ml-4 ${markPages ? 'bg-accent' : 'bg-zinc-300 dark:bg-zinc-600'}`}>
-              <span className={`absolute top-0.5 w-3 h-3 rounded-full bg-white shadow transition-transform ${markPages ? 'translate-x-4' : 'translate-x-0.5'}`} />
-            </span>
-          </button>
+          <div className="pl-4">
+            <Switch on={markPages} label="Show highlights on the page" onChange={v => void handleMarkPagesChange(v)}>
+              Colors what your network highlighted as soon as you open a page. A site could find out that its text was colored. Off, you can still press <strong>Show on the page</strong> in the side panel
+            </Switch>
+          </div>
         )}
       </section>
 
@@ -526,30 +439,12 @@ export function SettingsScreen({ onOpenWallet, onOpenPermissions, onOpenHelp, na
 
       <section className="px-4 py-4 border-b border-zinc-100 dark:border-zinc-800">
         <h2 className="text-xs font-semibold text-zinc-400 uppercase tracking-wide mb-3">Feed</h2>
-        <button
-          onClick={() => void handleWotEnabledChange(!wotEnabledState)}
-          className="flex items-center justify-between w-full py-2"
-        >
-          <div>
-            <span className="text-sm">Web of trust filter</span>
-            <p className="text-xs text-zinc-400 mt-0.5">Shows people you follow, the people they follow, and one circle further</p>
-          </div>
-          <span className={`w-8 h-4 rounded-full transition-colors relative shrink-0 ml-4 ${wotEnabledState ? 'bg-accent' : 'bg-zinc-300 dark:bg-zinc-600'}`}>
-            <span className={`absolute top-0.5 w-3 h-3 rounded-full bg-white shadow transition-transform ${wotEnabledState ? 'translate-x-4' : 'translate-x-0.5'}`} />
-          </span>
-        </button>
-        <button
-          onClick={() => void handleSpamFilterChange(!spamFilterState)}
-          className="flex items-center justify-between w-full py-2"
-        >
-          <div>
-            <span className="text-sm">Filter spam in Global feed</span>
-            <p className="text-xs text-zinc-400 mt-0.5">Hides link-only posts and hashtag-stuffed notes</p>
-          </div>
-          <span className={`w-8 h-4 rounded-full transition-colors relative shrink-0 ml-4 ${spamFilterState ? 'bg-accent' : 'bg-zinc-300 dark:bg-zinc-600'}`}>
-            <span className={`absolute top-0.5 w-3 h-3 rounded-full bg-white shadow transition-transform ${spamFilterState ? 'translate-x-4' : 'translate-x-0.5'}`} />
-          </span>
-        </button>
+        <Switch on={wotEnabledState} label="Web of trust filter" onChange={v => void handleWotEnabledChange(v)}>
+          Shows people you follow, the people they follow, and one circle further
+        </Switch>
+        <Switch on={spamFilterState} label="Filter spam in Global feed" onChange={v => void handleSpamFilterChange(v)}>
+          Hides link-only posts and hashtag-stuffed notes
+        </Switch>
         <div className="mt-3"><FeedFilters /></div>
       </section>
 
@@ -657,44 +552,15 @@ export function SettingsScreen({ onOpenWallet, onOpenPermissions, onOpenHelp, na
         </a>
       </section>
 
-      {blockedPubkeys.length > 0 && (
-        <section className="px-4 py-4 border-b border-zinc-100 dark:border-zinc-800">
-          <h2 className="text-xs font-semibold text-zinc-400 uppercase tracking-wide mb-3">
-            Blocked users ({blockedPubkeys.length})
-          </h2>
-          <ul className="space-y-0.5">
-            {blockedPubkeys.map(pk => (
-              <UserListRow
-                key={pk}
-                pubkey={pk}
-                actionLabel="Unblock"
-                actionIcon={IconShieldOff}
-                onAction={() => void handleUnblock(pk)}
-              />
-            ))}
-          </ul>
-        </section>
-      )}
-
-      {mutedPubkeys.length > 0 && (
-        <section className="px-4 py-4">
-          <h2 className="text-xs font-semibold text-zinc-400 uppercase tracking-wide mb-3">
-            Muted users ({mutedPubkeys.length})
-          </h2>
-          <ul className="space-y-0.5">
-            {mutedPubkeys.map(pk => (
-              <UserListRow
-                key={pk}
-                pubkey={pk}
-                actionLabel="Unmute"
-                actionIcon={IconEyeOff}
-                onAction={() => void handleUnmute(pk)}
-              />
-            ))}
-          </ul>
-        </section>
-      )}
-      {listError && <p className="px-4 py-1 text-xs text-red-500">{listError}</p>}
+      <section className="px-4 py-4">
+        <h2 className="text-xs font-semibold text-zinc-400 uppercase tracking-wide mb-3">Blocked and muted</h2>
+        {([['Blocked users', blocks.size, onOpenBlocked], ['Muted users', mutes.size, onOpenMuted]] as const).map(([label, count, open]) => (
+          <button key={label} type="button" onClick={open} className="flex w-full items-center justify-between py-2 text-left text-sm transition-colors hover:text-accent">
+            <span>{label}</span>
+            <span className="flex items-center gap-1 text-xs text-zinc-400">{count.toLocaleString()} <IconChevronRight size={14} /></span>
+          </button>
+        ))}
+      </section>
       <p className="px-4 py-4 text-xs text-zinc-400 select-text">
         Nostru {versionLabel()}
       </p>

@@ -18,6 +18,7 @@ import {
   IconEye,
   IconEyeOff,
   IconNotes,
+  IconArrowAutofitWidth,
 } from '@tabler/icons-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { NDKEvent } from '@nostr-dev-kit/ndk';
@@ -25,7 +26,7 @@ import { isFindShortcut } from '../core/find/findText';
 import { FindBar } from './components/FindBar';
 import { pauseHidden, pauseOthers } from '../core/media/playback';
 import { AccountProvider, useAccount, useNpub, usePrivkey, useRemoteSession } from './context/AccountContext';
-import { useConfiguredRelays, useProfile, useUnread } from './feed/hooks';
+import { useConfiguredRelays, useOwnLists, useProfile, useUnread } from './feed/hooks';
 import { clearUnread, countText } from '../core/store/unread';
 import { saveAccountName, normalizeAccountName } from '../core/store';
 import { NDKProvider } from '../core/ndk';
@@ -44,6 +45,7 @@ import { roomId } from '../core/dm/rooms';
 import { NotificationsScreen } from './screens/NotificationsScreen';
 import { SearchScreen } from './screens/SearchScreen';
 import { BookmarksScreen } from './screens/BookmarksScreen';
+import { PeopleListScreen } from './screens/PeopleListScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
 import { FollowSuggestions } from './screens/FollowSuggestions';
 import { HelpScreen } from './screens/HelpScreen';
@@ -57,7 +59,7 @@ import { LuckyView } from './explore/LuckyView';
 import { PackView } from './explore/PackView';
 import { PopularView, ServiceFeedView } from './explore/FeedViews';
 import { truncateNpub, encodePubkey } from '../core/keys';
-import { followLooks, setLooks } from '../core/store/theme';
+import { followLooks, setLooks, type Menu } from '../core/store/theme';
 import { useLooks } from './components/LooksSettings';
 import { getWideLayout, setWideLayout } from '../core/store/settings';
 import { isNewAccount, clearNewAccount } from '../core/store/newAccount';
@@ -70,9 +72,9 @@ import { useAskForNotes, useDueReminders } from './messages/reminders';
 import { PageBar } from './pages/PageBar';
 import { PageView } from './pages/PageView';
 
-type MainView = 'app' | 'permissions' | 'settings' | 'wallet' | 'addAccount' | 'help' | 'suggestions';
+type MainView = 'app' | 'permissions' | 'settings' | 'wallet' | 'addAccount' | 'help' | 'suggestions' | 'blocked' | 'muted';
 
-function AccountSwitcher({ onNavigate }: { onNavigate: (view: MainView) => void }) {
+function AccountSwitcher({ onNavigate, menu, narrow }: { onNavigate: (view: MainView) => void; menu: Menu; narrow: boolean }) {
   const { session, switchAccount, lock, deleteAccount } = useAccount();
   const { push } = useNav();
   const [open, setOpen] = useState(false);
@@ -82,36 +84,40 @@ function AccountSwitcher({ onNavigate }: { onNavigate: (view: MainView) => void 
   if (session.status !== 'unlocked') return null;
 
   return (
-    <div className="relative flex items-center gap-2">
+    <div className={`relative flex items-center gap-2 ${menu !== 'top' && narrow ? 'flex-col' : ''}`}>
       <button
         onClick={() => { onNavigate('settings'); }}
         className="text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 transition-colors"
         aria-label="Settings"
+        title="Settings"
       >
         <IconSettings size={16} />
       </button>
       <button
-        onClick={() => { push({ view: 'profile', pubkey: session.account.pubkey }); setOpen(false); }}
+        onClick={() => { onNavigate('app'); push({ view: 'profile', pubkey: session.account.pubkey }); setOpen(false); }}
         className="flex items-center gap-1 text-xs text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 transition-colors"
         aria-label="View your profile"
+        title="Your profile"
       >
         <IconUserCircle size={16} />
-        <span className="font-mono">{npub ? truncateNpub(npub, 6) : ''}</span>
+        <span className={`font-mono ${menu !== 'top' ? 'hidden' : ''}`}>{npub ? truncateNpub(npub, 6) : ''}</span>
       </button>
       <button
         onClick={() => setOpen(o => !o)}
         className="text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-300 transition-colors"
         aria-label="Account menu"
+        title="Accounts, log out"
       >
         <IconChevronDown size={12} />
       </button>
       {open && (
-        <div className="absolute right-0 top-full mt-1 w-56 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 shadow-lg py-1 z-50">
+        <div className={`absolute w-56 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 shadow-lg py-1 z-50 ${MENU_AT[menu]}`}>
           {session.allAccounts.map(account => (
             <div key={account.pubkey} className="flex items-center group">
               <button
                 onClick={() => {
                   if (account.pubkey === session.account.pubkey) {
+                    onNavigate('app');
                     push({ view: 'profile', pubkey: account.pubkey });
                     setOpen(false);
                   } else {
@@ -173,6 +179,8 @@ function AccountSwitcher({ onNavigate }: { onNavigate: (view: MainView) => void 
   );
 }
 
+const MENU_AT: Record<Menu, string> = { top: 'right-0 top-full mt-1', left: 'left-full bottom-0 ml-2', right: 'right-full bottom-0 mr-2' };
+
 const NAV_ITEMS = [
   { icon: IconLayoutGrid, label: 'Feed' },
   { icon: IconBell, label: 'Notifications' },
@@ -186,6 +194,7 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
   const { current, push, pop, home, canPop } = useNav();
   const [activeTab, setActiveTab] = useState(0);
   const [mainView, setMainView] = useState<MainView>('app');
+  const [fromSettings, setFromSettings] = useState(false); // then Back goes there
   const [wideLayout, setWideLayoutState] = useState(false);
   const prevPubkeyRef = useRef(pubkey);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -232,6 +241,7 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
     isNewAccount(pubkey).then(yes => {
       if (!current || !yes) return;
       setIsNew(true);
+      setFromSettings(false);
       setMainView('suggestions');
     }).catch(() => { /* the empty feed offers the same screen */ });
     return () => { current = false; };
@@ -243,6 +253,15 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
       void clearNewAccount(pubkey);
     }
     setMainView('app');
+  };
+  const openMain = (view: MainView, inSettings = false) => {
+    setFromSettings(inSettings);
+    setMainView(view);
+  };
+  const goBack = () => {
+    if (!isOverlay) pop();
+    else if (fromSettings) openMain('settings');
+    else closeOverlay();
   };
 
   useEffect(() => {
@@ -273,9 +292,13 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
   }, []);
 
   const isOverlay = mainView !== 'app';
-  const discreet = useLooks()?.looks.discreet ?? false;
+  const looks = useLooks()?.looks;
+  const discreet = looks?.discreet ?? false;
+  const menu = looks?.menu ?? 'top';
+  const beside = menu !== 'top';
 
   // What is on the screen counts as seen. A tab of Chrome behind others is not.
+  useOwnLists(pubkey);
   const { notes, messages } = useUnread(pubkey);
   const [visible, setVisible] = useState(!document.hidden);
   useEffect(() => {
@@ -299,11 +322,13 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
     addAccount: 'Add account',
     help: 'Help & docs',
     suggestions: 'People to follow',
+    blocked: 'Blocked users',
+    muted: 'Muted users',
   };
 
   const headerLeft = showBack ? (
     <button
-      onClick={() => { if (isOverlay) closeOverlay(); else pop(); }}
+      onClick={goBack}
       className="flex items-center gap-1 text-sm text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 transition-colors"
     >
       <IconArrowLeft size={16} />
@@ -313,62 +338,113 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
     <span className="text-accent font-medium text-sm">Nostru</span>
   );
 
-  const handleNavigate = (view: MainView) => setMainView(view);
+  const widthCls = narrow || wideLayout ? 'w-full' : `w-full mx-auto ${beside ? 'max-w-[52rem]' : 'max-w-2xl'}`;
 
-  const widthCls = narrow || wideLayout ? 'w-full' : 'w-full max-w-2xl mx-auto';
+  const toTab = (i: number) => {
+    if (isOverlay) closeOverlay();
+    home();
+    setActiveTab(i);
+  };
+  const tabs = NAV_ITEMS.map(({ icon: Icon, label }, i) => {
+    const here = activeTab === i && !isOverlay && current.view === 'feed';
+    const place = !beside
+      ? `gap-1.5 px-3 py-2.5 text-xs border-b-2 ${here ? 'border-accent' : 'border-transparent'} ${narrow ? 'flex-col text-[10px]' : ''}`
+      : narrow ? `justify-center rounded-lg py-2 ${here ? 'bg-accent/10' : ''}` : `gap-3 rounded-lg px-3 py-2 text-sm ${here ? 'bg-accent/10 font-medium' : ''}`;
+    return (
+      <button
+        key={label}
+        onClick={() => toTab(i)}
+        title={label}
+        aria-label={news[label] > 0 ? `${label}, ${news[label]} new` : label}
+        aria-current={here ? 'page' : undefined}
+        className={`flex items-center transition-colors ${place} ${here ? 'text-accent' : 'text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-300'}`}
+      >
+        <span className="relative">
+          <Icon size={18} />
+          {news[label] > 0 && (
+            <span className="absolute -top-1.5 left-2.5 min-w-[14px] px-0.5 rounded-full bg-red-600 text-white text-[9px] leading-[14px] text-center tabular-nums">
+              {countText(news[label])}
+            </span>
+          )}
+        </span>
+        {!narrow && <span>{label}</span>}
+      </button>
+    );
+  });
+
+  const tools = (
+    <>
+      <button
+        onClick={toNotes}
+        className={`relative transition-colors ${inNotes ? 'text-accent' : 'text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200'}`}
+        aria-label={due > 0 ? `Notes to yourself, ${due} due` : 'Notes to yourself'}
+        title={due > 0 ? `Notes to yourself (reminders due: ${due})` : 'Notes to yourself'}
+      >
+        <IconNotes size={16} />
+        {due > 0 && <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-red-600" />}
+      </button>
+      <button
+        onClick={() => void setLooks({ discreet: !discreet })}
+        className={`transition-colors ${discreet ? 'text-accent' : 'text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200'}`}
+        aria-label="Discreet mode"
+        aria-pressed={discreet}
+        title={discreet ? 'Show messages and amounts' : 'Blur messages and amounts'}
+      >
+        {discreet ? <IconEyeOff size={16} /> : <IconEye size={16} />}
+      </button>
+      {narrow && (
+        <button
+          onClick={() => setFindKey(k => k + 1)}
+          className="text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 transition-colors"
+          aria-label="Find on this screen"
+          title="Find on this screen"
+        >
+          <IconFileSearch size={16} />
+        </button>
+      )}
+      {narrow && (
+        <button
+          onClick={() => void openInTab()}
+          className="text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 transition-colors"
+          aria-label="Open in a tab"
+          title="Open in a tab"
+        >
+          <IconExternalLink size={16} />
+        </button>
+      )}
+      {!narrow && (
+        <button
+          onClick={() => void handleWideLayoutChange(!wideLayout)}
+          className={`transition-colors ${wideLayout ? 'text-accent' : 'text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200'}`}
+          aria-label="Full width"
+          aria-pressed={wideLayout}
+          title={wideLayout ? 'Back to a narrow column' : 'Use the full width'}
+        >
+          <IconArrowAutofitWidth size={16} />
+        </button>
+      )}
+      <AccountSwitcher onNavigate={view => { if (view !== 'app') openMain(view); else if (isOverlay) closeOverlay(); }} menu={menu} narrow={narrow} />
+    </>
+  );
 
   return (
     <QuoteContext.Provider value={quote}>
     <WriteContext.Provider value={write}>
     <DraftContext.Provider value={openDraft}>
-    <div ref={rootRef} className={`flex flex-col h-full ${widthCls}`}>
-      <header data-find-ignore className="flex items-center justify-between px-4 py-3 border-b border-zinc-100 dark:border-zinc-800 shrink-0">
+    <div ref={rootRef} className={`flex h-full ${menu === 'right' ? 'flex-row-reverse' : ''} ${looks ? '' : 'invisible'} ${widthCls}`}>
+      {beside && (
+        <aside data-find-ignore className={`flex shrink-0 flex-col border-zinc-100 py-3 dark:border-zinc-800 ${menu === 'left' ? 'border-r' : 'border-l'} ${narrow ? 'w-12 px-1.5' : 'w-40 px-2'}`}>
+          {!narrow && <span className="px-3 pb-3 text-sm font-medium text-accent">Nostru</span>}
+          <nav className="flex flex-col gap-0.5">{tabs}</nav>
+          <div className={`mt-auto flex items-center gap-2.5 pt-3 ${narrow ? 'flex-col' : 'flex-wrap px-3'}`}>{tools}</div>
+        </aside>
+      )}
+      <div key="main" className="flex h-full min-w-0 flex-1 flex-col">
+      <header data-find-ignore className={`items-center justify-between px-4 py-3 border-b border-zinc-100 dark:border-zinc-800 shrink-0 ${beside && !showBack ? 'hidden' : 'flex'}`}>
         {headerLeft}
         {isOverlay
           ? <span className="text-sm font-medium">{headerTitles[mainView] ?? ''}</span>
-          : (
-            <div className="flex items-center gap-2">
-              <button
-                onClick={toNotes}
-                className={`relative transition-colors ${inNotes ? 'text-accent' : 'text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200'}`}
-                aria-label={due > 0 ? `Notes to yourself, ${due} due` : 'Notes to yourself'}
-                title={due > 0 ? `Notes to yourself (reminders due: ${due})` : 'Notes to yourself'}
-              >
-                <IconNotes size={16} />
-                {due > 0 && <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-red-600" />}
-              </button>
-              <button
-                onClick={() => void setLooks({ discreet: !discreet })}
-                className={`transition-colors ${discreet ? 'text-accent' : 'text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200'}`}
-                aria-label="Discreet mode"
-                aria-pressed={discreet}
-                title={discreet ? 'Show messages and amounts' : 'Blur messages and amounts'}
-              >
-                {discreet ? <IconEyeOff size={16} /> : <IconEye size={16} />}
-              </button>
-              {narrow && (
-                <button
-                  onClick={() => setFindKey(k => k + 1)}
-                  className="text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 transition-colors"
-                  aria-label="Find on this screen"
-                  title="Find on this screen"
-                >
-                  <IconFileSearch size={16} />
-                </button>
-              )}
-              {narrow && (
-                <button
-                  onClick={() => void openInTab()}
-                  className="text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 transition-colors"
-                  aria-label="Open in a tab"
-                  title="Open in a tab"
-                >
-                  <IconExternalLink size={16} />
-                </button>
-              )}
-              <AccountSwitcher onNavigate={handleNavigate} />
-            </div>
-          )
+          : !beside && <div className="flex items-center gap-2">{tools}</div>
         }
       </header>
       {findKey > 0 && <FindBar rootRef={rootRef} focusKey={findKey} onClose={() => setFindKey(0)} />}
@@ -380,13 +456,17 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
             <PermissionsScreen />
           ) : mainView === 'settings' ? (
             <SettingsScreen
-              onOpenWallet={() => setMainView('wallet')}
-              onOpenPermissions={() => setMainView('permissions')}
-              onOpenHelp={() => setMainView('help')}
+              onOpenWallet={() => openMain('wallet', true)}
+              onOpenPermissions={() => openMain('permissions', true)}
+              onOpenHelp={() => openMain('help', true)}
+              onOpenBlocked={() => openMain('blocked', true)}
+              onOpenMuted={() => openMain('muted', true)}
               narrow={narrow}
               wideLayout={wideLayout}
               onWideLayoutChange={handleWideLayoutChange}
             />
+          ) : mainView === 'blocked' || mainView === 'muted' ? (
+            <PeopleListScreen key={`${mainView}:${pubkey}`} pubkey={pubkey} list={mainView} onProfile={closeOverlay} />
           ) : mainView === 'help' ? (
             <HelpScreen />
           ) : mainView === 'wallet' ? (
@@ -442,29 +522,8 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
 
       {/* Always-mounted feed - hidden while any overlay or nav-stack view is shown.
           Keeping it mounted preserves tab selection and scroll position. */}
-      <nav data-find-ignore className={`flex border-b border-zinc-100 dark:border-zinc-800 shrink-0 ${narrow ? 'justify-around' : 'gap-1 px-2'} ${isOverlay || current.view !== 'feed' ? 'hidden' : ''}`}>
-        {NAV_ITEMS.map(({ icon: Icon, label }, i) => (
-          <button
-            key={label}
-            onClick={() => setActiveTab(i)}
-            title={label}
-            className={`flex items-center gap-1.5 px-3 py-2.5 text-xs transition-colors border-b-2 ${
-              activeTab === i
-                ? 'border-accent text-accent'
-                : 'border-transparent text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-300'
-            } ${narrow ? 'flex-col text-[10px]' : ''}`}
-          >
-            <span className="relative">
-              <Icon size={18} />
-              {news[label] > 0 && (
-                <span aria-label={`${news[label]} new`} className="absolute -top-1.5 left-2.5 min-w-[14px] px-0.5 rounded-full bg-red-600 text-white text-[9px] leading-[14px] text-center tabular-nums">
-                  {countText(news[label])}
-                </span>
-              )}
-            </span>
-            {!narrow && <span>{label}</span>}
-          </button>
-        ))}
+      <nav data-find-ignore className={`flex border-b border-zinc-100 dark:border-zinc-800 shrink-0 ${narrow ? 'justify-around' : 'gap-1 px-2'} ${beside || isOverlay || current.view !== 'feed' ? 'hidden' : ''}`}>
+        {!beside && tabs}
       </nav>
       <main className={`flex-1 overflow-hidden ${isOverlay || current.view !== 'feed' ? 'hidden' : ''}`}>
         <div className={`h-full flex flex-col ${activeTab !== 0 ? 'hidden' : ''}`}>
@@ -472,7 +531,7 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
           <RelayListBox pubkey={pubkey} />
           <div className="flex-1 min-h-0">
             {/* With other relays the feed starts again, or it would go on asking those it opened with */}
-            {relayUrls && <FeedView key={relayUrls.join(' ')} pubkey={pubkey} onFindPeople={() => setMainView('suggestions')} clip={clip} onClipDone={clipDone} quoted={quoted} onQuoteDone={quoteDone} words={words} onWordsDone={wordsDone} draft={draft} onDraftDone={draftDone} />}
+            {relayUrls && <FeedView key={relayUrls.join(' ')} pubkey={pubkey} onFindPeople={() => openMain('suggestions')} clip={clip} onClipDone={clipDone} quoted={quoted} onQuoteDone={quoteDone} words={words} onWordsDone={wordsDone} draft={draft} onDraftDone={draftDone} />}
           </div>
         </div>
         <div className={`h-full ${activeTab !== 1 ? 'hidden' : ''}`}><NotificationsScreen /></div>
@@ -481,6 +540,7 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
         <div className={`h-full ${activeTab !== 4 ? 'hidden' : ''}`}><BookmarksScreen /></div>
         <div className={`h-full ${activeTab !== 5 ? 'hidden' : ''}`}><WalletScreen /></div>
       </main>
+      </div>
     </div>
     </DraftContext.Provider>
     </WriteContext.Provider>

@@ -83,6 +83,13 @@ describe('sortOf', () => {
 });
 
 describe('hiddenBy', () => {
+  it('leaves out a post that is dated ahead, which would stay on top', () => {
+    const hides = hiddenBy(NO_RULES, ME, () => false, false);
+    const at = (created_at: number, pubkey = ANA) => hides({ pubkey, kind: 1, content: 'hi', tags: [], created_at });
+    const now = Math.floor(Date.now() / 1000);
+    expect([at(now), at(now + 300), at(now + 3600), at(now + 3600, ME)]).toEqual([false, false, true, false]);
+  });
+
   const rules = { ...NO_RULES, words: ['cats'], off: ['answers' as const] };
   const repost = (inside: Partial<Judged>, by = BOB): Judged => ({ id, pubkey: by, kind: 6, tags: [], content: JSON.stringify({ ...post('about cats'), ...inside }) });
 

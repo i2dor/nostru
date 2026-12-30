@@ -2,6 +2,7 @@ import { hasMedia, isMediaKind, warningOf } from '../events/media';
 import { POLL_KIND } from '../events/poll';
 import { answeredIds } from '../events/tree';
 import { HIGHLIGHT_KIND } from '../pages/highlights';
+import { isAhead } from '../time';
 
 // What the user wants to see in the feeds, on this computer, whichever account is open.
 // Whoever is looked at on purpose, on a profile, in a talk or in a search, is shown whole.
@@ -21,7 +22,7 @@ export const NO_RULES: FeedRules = { sensitive: 'cover', words: [], off: [] };
 const MAX_WORDS = 300;
 const MAX_LENGTH = 60;
 
-export interface Judged { id?: string; pubkey: string; kind?: number; content: string; tags: string[][] }
+export interface Judged { id?: string; pubkey: string; kind?: number; created_at?: number; content: string; tags: string[][] }
 
 // Without accents and capitals, so that "Știri" is found by "stiri"
 const plain = (text: string) => text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase();
@@ -100,6 +101,7 @@ export function hiddenBy(rules: FeedRules, me: string, away: (pubkey: string) =>
   const hasWord = wordTest(rules.words);
   return event => {
     if (event.pubkey === me) return false;
+    if (isAhead(event.created_at)) return true;
     if (away(event.pubkey) || (sorts && rules.off.length > 0 && rules.off.includes(sortOf(event)))) return true;
     const post = event.kind === 6 || event.kind === 16 ? repostedIn(event) : event;
     if (!post || post.pubkey === me) return false;

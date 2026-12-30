@@ -5,6 +5,8 @@ import { previewOf, readShared } from './shared';
 
 const author = 'a'.repeat(64);
 const id = 'b'.repeat(64);
+// From the BOLT11 text
+const INVOICE = 'lnbc2500u1pvjluezpp5qqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqypqdq5xysxxatsyp3k7enxv4jsxqzpuaztrnwngzn3kdzw5hydlzf03qdgm2hdq27cqv3agm2awhz5se903vruatfhq77w3ls4evs3ch9zw97j25emudupq63nyw24cg27h2rspfj9srp';
 const note = { id, pubkey: author, kind: 1, tags: [] };
 
 describe('posts in private messages', () => {
@@ -30,6 +32,12 @@ describe('posts in private messages', () => {
     expect(previewOf({ content: 'https://files.test/b.png' })).toBe('Sent a picture');
     expect(previewOf({ content: 'https://files.test/b.png https://files.test/c.png' })).toBe('Sent 2 posts or pictures');
     for (const text of ['http://files.test/b.gif', 'https://site.test/b.gif/page', 'see:https://files.test/b.gif']) expect(readShared(text).items).toEqual([]);
+  });
+
+  it('knows a Lightning invoice, and leaves one with a mistake in the text', () => {
+    expect(readShared(`for lunch lightning:${INVOICE}`)).toEqual({ words: 'for lunch', items: [{ type: 'invoice', code: INVOICE }] });
+    expect(previewOf({ content: INVOICE })).toBe('Sent a Lightning invoice');
+    expect(readShared(`${INVOICE.slice(0, -1)}q`).items).toEqual([]);
   });
 
   it('has a line for the list of conversations', () => {

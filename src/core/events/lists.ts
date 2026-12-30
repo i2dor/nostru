@@ -1,7 +1,9 @@
 import { NDKEvent } from '@nostr-dev-kit/ndk';
 import type NDK from '@nostr-dev-kit/ndk';
 import type { RelayConfig } from '../store/relays';
+import { getSeenList, takeOwnList, type OwnList, type SeenList } from '../store/ownLists';
 import { fetchLatestEvent, recordPublished } from './fetch';
+import { readPrivateItems, sealPrivateItems } from './privateItems';
 
 export class ListNotFoundError extends Error {
   constructor(
@@ -61,77 +63,104 @@ function tagsEqual(a: string[][], b: string[][]): boolean {
 
 interface UpdateOptions { force?: boolean }
 
-// NIP-51 list helpers (kind 10000, 10001, 10003)
-async function updateNip51(
-  ndk: NDK,
-  kind: number,
-  tagName: string,
-  op: 'add' | 'remove',
-  item: string,
-  options?: UpdateOptions,
-): Promise<void> {
-  return serial(kind, async () => {
+// A list of the user as it is on the relays. Without one, a change starts a new list only when the user said so.
+async function myList(ndk: NDK, pubkey: string, kind: number, force?: boolean): Promise<NDKEvent | null> {
+  const result = await fetchLatestEvent(ndk, { kinds: [kind], authors: [pubkey] });
+  if (result.status === 'uncertain') throw new UncertainRelaysError(result.responded, result.total);
+  if (result.status === 'found') return result.event;
+  if (!force) throw new ListNotFoundError(kind, result.responded, result.total);
+  return null;
+}
+
+async function publishList(ndk: NDK, pubkey: string, kind: number, tags: string[][], content: string, old: NDKEvent | null): Promise<NDKEvent> {
+  const event = new NDKEvent(ndk, { kind, content, tags, created_at: nextTs(old?.created_at) });
+  await event.sign();
+  await event.publish();
+  recordPublished(pubkey, kind, event);
+  return event;
+}
+
+const isItem = (name: string, item: string) => (tag: string[]) => tag[0] === name && tag[1] === item;
+
+// The posts pinned to the profile, for everyone to see (NIP-51, kind 10001)
+export async function publishPinList(ndk: NDK, op: 'add' | 'remove', eventId: string, options?: UpdateOptions): Promise<void> {
+  return serial(10001, async () => {
     const pubkey = await myPubkey(ndk);
-    const result = await fetchLatestEvent(ndk, { kinds: [kind], authors: [pubkey] });
-
-    if (result.status === 'uncertain') throw new UncertainRelaysError(result.responded, result.total);
-    if (result.status === 'not_found') {
-      if (op === 'remove') return; // nothing to remove from a non-existent list
-      if (!options?.force) throw new ListNotFoundError(kind, result.responded, result.total);
-    }
-
-    const existing = result.status === 'found' ? result.event : null;
-    const tags = existing?.tags ?? [];
-    const content = existing?.content ?? '';
-    const oldTs = existing?.created_at;
-
-    let newTags: string[][];
-    if (op === 'add') {
-      const already = tags.some(t => t[0] === tagName && t[1] === item);
-      newTags = already ? tags : [...tags, [tagName, item]];
-    } else {
-      newTags = tags.filter(t => !(t[0] === tagName && t[1] === item));
-    }
-
-    if (tagsEqual(newTags, tags)) return; // nothing changed
-
-    const ev = new NDKEvent(ndk, {
-      kind,
-      content,
-      tags: newTags,
-      created_at: nextTs(oldTs),
-    });
-    await ev.sign();
-    await ev.publish();
-    recordPublished(pubkey, kind, ev);
+    const old = await myList(ndk, pubkey, 10001, options?.force || op === 'remove');
+    const tags = old?.tags ?? [];
+    const has = tags.some(isItem('e', eventId));
+    if (has === (op === 'add')) return;
+    const changed = op === 'add' ? [...tags, ['e', eventId]] : tags.filter(tag => !isItem('e', eventId)(tag));
+    await publishList(ndk, pubkey, 10001, changed, old?.content ?? '', old);
   });
 }
 
-export async function publishMuteList(
-  ndk: NDK,
-  op: 'add' | 'remove',
-  pubkey: string,
-  options?: UpdateOptions,
-): Promise<void> {
-  return updateNip51(ndk, 10000, 'p', op, pubkey, options);
+// --- the lists that are nobody else's business: whom the user muted, and what they saved ---
+
+const OWN: Record<OwnList, { kind: number; name: string; all: string[] }> = {
+  mutes: { kind: 10000, name: 'p', all: ['p', 't', 'word', 'e'] },
+  bookmarks: { kind: 10003, name: 'e', all: ['e', 'a', 't', 'r'] },
+};
+
+function seenOf(list: OwnList, event: Pick<NDKEvent, 'id' | 'created_at' | 'tags'>, hidden: string[][]): SeenList {
+  const ids = (tags: string[][]) => tags.filter(tag => tag[0] === OWN[list].name && /^[0-9a-f]{64}$/.test(tag[1] ?? '')).map(tag => tag[1]);
+  const open = new Set(ids(event.tags));
+  return { id: event.id, at: event.created_at ?? 0, items: Array.from(new Set([...open, ...ids(hidden)])), open: open.size };
 }
 
-export async function publishPinList(
-  ndk: NDK,
-  op: 'add' | 'remove',
-  eventId: string,
-  options?: UpdateOptions,
-): Promise<void> {
-  return updateNip51(ndk, 10001, 'e', op, eventId, options);
+const remember = (pubkey: string, list: OwnList, event: NDKEvent, hidden: string[][]) =>
+  takeOwnList(pubkey, list, seenOf(list, event, hidden)).catch(() => { /* the next look at the relays saves it */ });
+
+// What Nostru adds, only the user can read. What another app left open stays open until the user closes it.
+async function changeOwnList(ndk: NDK, list: OwnList, op: 'add' | 'remove', item: string, options?: UpdateOptions): Promise<void> {
+  const { kind, name } = OWN[list];
+  return serial(kind, async () => {
+    const pubkey = await myPubkey(ndk);
+    const old = await myList(ndk, pubkey, kind, options?.force || op === 'remove');
+    if (!old && op === 'remove') return;
+    const tags = old?.tags ?? [];
+    const hidden = await readPrivateItems(ndk, old?.content ?? '');
+    const is = isItem(name, item);
+    if ((tags.some(is) || hidden.some(is)) === (op === 'add')) return;
+    const nowHidden = op === 'add' ? [...hidden, [name, item]] : hidden.filter(tag => !is(tag));
+    // What did not change is not encrypted again
+    const content = nowHidden.length === hidden.length ? old?.content ?? '' : await sealPrivateItems(ndk, nowHidden);
+    const event = await publishList(ndk, pubkey, kind, tags.filter(tag => op === 'add' || !is(tag)), content, old);
+    await remember(pubkey, list, event, nowHidden);
+  });
 }
 
-export async function publishBookmarkList(
-  ndk: NDK,
-  op: 'add' | 'remove',
-  eventId: string,
-  options?: UpdateOptions,
-): Promise<void> {
-  return updateNip51(ndk, 10003, 'e', op, eventId, options);
+export const publishMuteList = (ndk: NDK, op: 'add' | 'remove', pubkey: string, options?: UpdateOptions) => changeOwnList(ndk, 'mutes', op, pubkey, options);
+export const publishBookmarkList = (ndk: NDK, op: 'add' | 'remove', eventId: string, options?: UpdateOptions) => changeOwnList(ndk, 'bookmarks', op, eventId, options);
+
+// Puts everything that is open in the list into its private part
+export async function closeOwnList(ndk: NDK, list: OwnList): Promise<void> {
+  const { kind, all } = OWN[list];
+  return serial(kind, async () => {
+    const pubkey = await myPubkey(ndk);
+    const old = await myList(ndk, pubkey, kind);
+    if (!old) return;
+    const hidden = await readPrivateItems(ndk, old.content);
+    const open = old.tags.filter(tag => all.includes(tag[0]));
+    if (open.length === 0) { await remember(pubkey, list, old, hidden); return; }
+    const together = [...hidden, ...open.filter(tag => !hidden.some(isItem(tag[0], tag[1])))];
+    const event = await publishList(ndk, pubkey, kind, old.tags.filter(tag => !all.includes(tag[0])), await sealPrivateItems(ndk, together), old);
+    await remember(pubkey, list, event, together);
+  });
+}
+
+// Brings here what another app changed in the list since the last look
+export async function readOwnList(ndk: NDK, list: OwnList): Promise<void> {
+  const { kind } = OWN[list];
+  return serial(kind, async () => {
+    const pubkey = await myPubkey(ndk);
+    const result = await fetchLatestEvent(ndk, { kinds: [kind], authors: [pubkey] });
+    if (result.status !== 'found') return;
+    const { event } = result;
+    const seen = await getSeenList(pubkey, list);
+    if (seen && (event.id === seen.id || (event.created_at ?? 0) <= seen.at)) return;
+    await takeOwnList(pubkey, list, seenOf(list, event, await readPrivateItems(ndk, event.content)));
+  });
 }
 
 export async function fetchNip51List(
@@ -141,8 +170,7 @@ export async function fetchNip51List(
 ): Promise<string[]> {
   const result = await fetchLatestEvent(ndk, { kinds: [kind], authors: [pubkey] });
   if (result.status !== 'found') return [];
-  const tag = kind === 10000 ? 'p' : 'e';
-  return result.event.tags.filter(t => t[0] === tag && t[1]).map(t => t[1]);
+  return result.event.tags.filter(t => t[0] === 'e' && t[1]).map(t => t[1]);
 }
 
 // NIP-65 relay list (kind 10002)

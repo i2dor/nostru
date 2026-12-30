@@ -11,7 +11,7 @@ vi.mock('./fetch', () => ({
 }));
 
 import { fetchLatestEvent } from './fetch';
-import { publishRelayList, resetRelayList, publishMuteList, publishMessageRelays, publishMediaServers, ListNotFoundError, UncertainRelaysError } from './lists';
+import { closeOwnList, publishBookmarkList, publishPinList, publishRelayList, readOwnList, resetRelayList, publishMuteList, publishMessageRelays, publishMediaServers, ListNotFoundError, UncertainRelaysError } from './lists';
 
 function makeNdk(fetchResult: FetchResult): NDK {
   const mockRelay = { status: NDKRelayStatus.CONNECTED };
@@ -132,28 +132,115 @@ describe('resetRelayList (full replacement, B1)', () => {
   });
 });
 
-describe('publishMuteList (diff-based, B1)', () => {
+describe('the lists that only the user can read', () => {
+  const [ONE, TWO, THREE] = ['11', '22', '33'].map(x => x.repeat(32));
+  const store: Record<string, unknown> = {};
+  const ME = 'aa'.repeat(32);
+  // Stands in for the encryption: what is in the content can be read back only with this
+  const signed = (result: FetchResult): NDK => {
+    const ndk = makeNdk(result);
+    Object.assign(ndk.signer!, {
+      encrypt: vi.fn(async (_to: unknown, text: string, scheme: string) => `${scheme}|${text}`),
+      decrypt: vi.fn(async (_from: unknown, text: string, scheme: string) => {
+        if (scheme === 'nip04') return text.replace('?iv=x', '');
+        if (!text.startsWith('nip44|')) throw new Error('bad');
+        return text.slice(6);
+      }),
+    });
+    return ndk;
+  };
+  const sent = () => vi.mocked(NDKEvent).mock.results.map(r => r.value as { kind: number; tags: string[][]; content: string });
+
   beforeEach(() => {
     vi.mocked(NDKEvent).mockClear();
     vi.mocked(fetchLatestEvent).mockClear();
+    for (const key of Object.keys(store)) delete store[key];
+    vi.stubGlobal('chrome', { storage: { local: {
+      get: async (keys: string | string[]) => Object.fromEntries([keys].flat().filter(k => k in store).map(k => [k, store[k]])),
+      set: async (values: Record<string, unknown>) => { Object.assign(store, values); },
+    } } });
   });
 
-  it('adds pubkey without removing existing entries', async () => {
-    const existing = [['p', 'existing-pubkey']];
-    const ndk = makeNdk(foundResult(existing));
-    await publishMuteList(ndk, 'add', 'new-pubkey');
-    const ev = vi.mocked(NDKEvent).mock.results[0].value as { tags: string[][] };
-    expect(ev.tags).toContainEqual(['p', 'existing-pubkey']);
-    expect(ev.tags).toContainEqual(['p', 'new-pubkey']);
+  it('adds someone out of sight, and leaves what is there', async () => {
+    await publishMuteList(signed(foundResult([['p', ONE], ['alt', 'x']], `nip44|[["word","rain"]]`)), 'add', TWO);
+    expect(sent()).toHaveLength(1);
+    expect(sent()[0]).toMatchObject({ kind: 10000, tags: [['p', ONE], ['alt', 'x']], content: `nip44|[["word","rain"],["p","${TWO}"]]` });
   });
 
-  it('removes only the target pubkey', async () => {
-    const existing = [['p', 'keep-pubkey'], ['p', 'remove-pubkey']];
-    const ndk = makeNdk(foundResult(existing));
-    await publishMuteList(ndk, 'remove', 'remove-pubkey');
-    const ev = vi.mocked(NDKEvent).mock.results[0].value as { tags: string[][] };
-    expect(ev.tags).toContainEqual(['p', 'keep-pubkey']);
-    expect(ev.tags.some(t => t[1] === 'remove-pubkey')).toBe(false);
+  it('starts a list only when the user says so', async () => {
+    const nothing: FetchResult = { status: 'not_found', responded: 3, total: 4 };
+    await expect(publishBookmarkList(signed(nothing), 'add', ONE)).rejects.toBeInstanceOf(ListNotFoundError);
+    await publishBookmarkList(signed(nothing), 'remove', ONE);
+    expect(sent()).toHaveLength(0);
+    await publishBookmarkList(signed(nothing), 'add', ONE, { force: true });
+    expect(sent()[0]).toMatchObject({ kind: 10003, tags: [], content: `nip44|[["e","${ONE}"]]` });
+  });
+
+  it('takes someone out of both parts', async () => {
+    await publishMuteList(signed(foundResult([['p', ONE], ['p', TWO]], `nip44|[["p","${ONE}"],["p","${THREE}"]]`)), 'remove', ONE);
+    expect(sent()[0]).toMatchObject({ tags: [['p', TWO]], content: `nip44|[["p","${THREE}"]]` });
+    await publishMuteList(signed(foundResult([['p', ONE], ['p', TWO]], `nip44|[["p","${THREE}"]]`)), 'remove', ONE);
+    expect(sent()[1]).toMatchObject({ tags: [['p', TWO]], content: `nip44|[["p","${THREE}"]]` });
+    await publishMuteList(signed(foundResult([], `nip44|[["p","${THREE}"]]`)), 'remove', THREE);
+    expect(sent()[2]).toMatchObject({ tags: [], content: '' });
+  });
+
+  it('publishes nothing when nothing changes', async () => {
+    await publishMuteList(signed(foundResult([['p', ONE]])), 'add', ONE);
+    await publishMuteList(signed(foundResult([], `nip44|[["p","${ONE}"]]`)), 'add', ONE);
+    await publishMuteList(signed(foundResult([['p', ONE]])), 'remove', TWO);
+    expect(sent()).toHaveLength(0);
+  });
+
+  it('changes nothing when it cannot read the private part', async () => {
+    for (const content of ['nonsense', 'nip44|{}', 'nip44|[["p",7]]']) {
+      await expect(publishMuteList(signed(foundResult([['p', ONE]], content)), 'add', TWO)).rejects.toThrow('nothing was changed');
+      await expect(closeOwnList(signed(foundResult([['p', ONE]], content)), 'mutes')).rejects.toThrow('nothing was changed');
+    }
+    expect(sent()).toHaveLength(0);
+  });
+
+  it('reads the old encryption and writes the new one', async () => {
+    await publishMuteList(signed(foundResult([], `[["p","${ONE}"]]?iv=x`)), 'add', TWO);
+    expect(sent()[0].content).toBe(`nip44|[["p","${ONE}"],["p","${TWO}"]]`);
+  });
+
+  it('closes what is open', async () => {
+    await closeOwnList(signed(foundResult([['p', ONE], ['p', TWO], ['word', 'rain'], ['alt', 'x']], `nip44|[["p","${ONE}"]]`)), 'mutes');
+    expect(sent()[0]).toMatchObject({ kind: 10000, tags: [['alt', 'x']], content: `nip44|[["p","${ONE}"],["p","${TWO}"],["word","rain"]]` });
+    expect(store[`nostru:ownMutes:${ME}`]).toMatchObject({ items: [ONE, TWO], open: 0 });
+    await closeOwnList(signed(foundResult([['alt', 'x']], '')), 'mutes');
+    expect(sent()).toHaveLength(1);
+  });
+
+  it('brings here what another app changed, and only that', async () => {
+    const list = (id: string, at: number, open: string[], hidden: string[]): FetchResult => ({
+      status: 'found',
+      event: { id, created_at: at, tags: open.map(p => ['p', p]), content: hidden.length ? `nip44|${JSON.stringify(hidden.map(p => ['p', p]))}` : '' } as unknown as NDKEvent,
+    });
+    store[`mutes:${ME}`] = [THREE];
+    await readOwnList(signed(list('a', 100, [ONE], [TWO])), 'mutes');
+    expect(store[`mutes:${ME}`]).toEqual([THREE, ONE, TWO]);
+    expect(store[`nostru:ownMutes:${ME}`]).toEqual({ id: 'a', at: 100, items: [ONE, TWO], open: 1 });
+    await readOwnList(signed(list('b', 200, [], [TWO])), 'mutes');
+    expect(store[`mutes:${ME}`]).toEqual([THREE, TWO]);
+    await readOwnList(signed(list('c', 150, [ONE], [])), 'mutes'); // an older one
+    expect(store[`mutes:${ME}`]).toEqual([THREE, TWO]);
+    await readOwnList(signed({ status: 'uncertain', responded: 1, total: 4 }), 'mutes');
+    expect(store[`mutes:${ME}`]).toEqual([THREE, TWO]);
+  });
+});
+
+describe('publishPinList', () => {
+  it('adds and takes out, in the open', async () => {
+    vi.mocked(NDKEvent).mockClear();
+    await publishPinList(makeNdk(foundResult([['e', 'a']], 'c')), 'add', 'b');
+    await publishPinList(makeNdk(foundResult([['e', 'a'], ['e', 'b']])), 'remove', 'a');
+    await publishPinList(makeNdk(foundResult([['e', 'a']])), 'add', 'a');
+    await publishPinList(makeNdk({ status: 'not_found', responded: 3, total: 4 }), 'remove', 'a');
+    const sent = vi.mocked(NDKEvent).mock.results.map(r => r.value as { tags: string[][]; content: string });
+    expect(sent.map(e => e.tags)).toEqual([[['e', 'a'], ['e', 'b']], [['e', 'b']]]);
+    expect(sent[0].content).toBe('c');
   });
 });
 

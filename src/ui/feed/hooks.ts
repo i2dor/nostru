@@ -6,6 +6,7 @@ import { verifyNip05 } from '../../core/events/nip05';
 import { fetchLatestEvent, onPublished } from '../../core/events/fetch';
 import { addressOf, isDeletedBy } from '../../core/events/deletion';
 import { collect, type CollectUpdate } from '../../core/events/collect';
+import { readOwnList } from '../../core/events/lists';
 import { answeredIds } from '../../core/events/tree';
 import {
   cleanPubkeys, collectFollowLists, computeWot, isWotDefinitive,
@@ -23,6 +24,7 @@ import { getPins } from '../../core/store/pins';
 import { getBookmarks } from '../../core/store/bookmarks';
 import { getDeletedNotes } from '../../core/store/deletedNotes';
 import { getSavedRelays, relaysKey } from '../../core/store/relays';
+import { getSeenList, ownListKey, type OwnList, type SeenList } from '../../core/store/ownLists';
 import { getUnread, unreadKey, type Unread } from '../../core/store/unread';
 import { useAccount } from '../context/AccountContext';
 
@@ -470,6 +472,34 @@ export function useMutes(): Set<string> {
   const pk = useActivePubkey();
   return useStorageSet(pk ? `mutes:${pk}` : '', getMutes, pk);
 }
+const LISTS_AFTER_MS = 4000; // the feed comes first
+
+// Mutes and bookmarks made in other apps
+export function useOwnLists(pubkey: string): void {
+  const { ndk } = useNDK();
+  useEffect(() => {
+    if (!ndk || !pubkey) return;
+    const timer = setTimeout(() => {
+      for (const list of ['mutes', 'bookmarks'] as const) void readOwnList(ndk, list).catch(() => { /* the next time Nostru opens */ });
+    }, LISTS_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, [ndk, pubkey]);
+}
+
+// The list as it was last seen on the relays. null: not seen yet.
+export function useSeenList(pubkey: string, list: OwnList): SeenList | null {
+  const [seen, setSeen] = useState<SeenList | null>(null);
+  useEffect(() => {
+    let gone = false;
+    const load = () => { void getSeenList(pubkey, list).then(now => { if (!gone) setSeen(now); }); };
+    load();
+    const listener = (c: Record<string, chrome.storage.StorageChange>) => { if (ownListKey(pubkey, list) in c) load(); };
+    chrome.storage.local.onChanged.addListener(listener);
+    return () => { gone = true; chrome.storage.local.onChanged.removeListener(listener); };
+  }, [pubkey, list]);
+  return seen;
+}
+
 export function usePins(): Set<string> {
   const pk = useActivePubkey();
   return useStorageSet(pk ? `pins:${pk}` : '', getPins, pk);
@@ -482,5 +512,3 @@ export function useBookmarks(): Set<string> {
   const pk = useActivePubkey();
   return useStorageSet(pk ? `bookmarks:${pk}` : '', getBookmarks, pk);
 }
-
-

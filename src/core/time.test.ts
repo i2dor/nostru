@@ -1,10 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { exactTime, relativeTime } from './time';
+import { exactTime, isAhead, relativeTime } from './time';
 
 const now = new Date(2026, 11, 30, 11, 36).getTime();
 const at = (...date: [number, number, number, number, number]) => new Date(...date).getTime() / 1000;
 
 describe('the time of a post', () => {
+  it('knows one that is dated too far ahead', () => {
+    expect(isAhead(now / 1000 + 14 * 60, now)).toBe(false);
+    expect(isAhead(now / 1000 + 16 * 60, now)).toBe(true);
+    expect(isAhead(undefined, now)).toBe(false);
+  });
+
   it('is short in lists', () => {
     const ago = (seconds: number) => relativeTime(now / 1000 - seconds, now);
     expect([-5, 47, 31 * 60, 13 * 3600, 3 * 86400].map(ago)).toEqual(['0s', '47s', '31m', '13h', '3d']);

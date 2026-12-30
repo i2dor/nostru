@@ -30,7 +30,7 @@ READ AND WRITE
 • Follow packs, and a feed of what your network liked most
 • Encrypted private messages, groups and files
 • Notes to yourself, encrypted too: labels, checklists, reminders and a search
-• Mute and block lists
+• Mutes and bookmarks that only you can read, and a block list
 • Notifications for answers, mentions, messages and zaps: a number on the icon and pop-ups, each with its own switch
 
 YOUR KEY
@@ -44,6 +44,7 @@ SIGN IN TO WEBSITES
 
 LIGHTNING
 • Connect your own wallet with Nostr Wallet Connect to send zaps and see your balance.
+• Invoices in posts and messages show their amount and can be paid from there or with a QR code
 
 BITCOIN SILENT PAYMENTS (OPTIONAL)
 • Off until you turn it on. You then get one address (sp1...) that you can give to anyone. Each payment to it lands in a different place on the blockchain.
