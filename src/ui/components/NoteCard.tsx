@@ -21,12 +21,14 @@ import { addBookmark, removeBookmark } from '../../core/store/bookmarks';
 import { addMute, removeMute } from '../../core/store/mutes';
 import { addressOf } from '../../core/events/deletion';
 import { wordsOf } from '../../core/events/text';
+import { POLL_KIND } from '../../core/events/poll';
 import { captionOf, isMediaKind, linkedFiles, mediaOf, warningOf, type MediaFile } from '../../core/events/media';
 import { addPin, removePin } from '../../core/store/pins';
 import { addDeletedNote } from '../../core/store/deletedNotes';
 import { useListActionConfirm, useShowMessage } from '../context/ListActionContext';
 import { useNav } from '../context/NavContext';
 import { useQuote } from '../context/QuoteContext';
+import { PollBox } from '../polls/PollBox';
 import { ZapModal } from './ZapModal';
 import { MediaFiles, Picture, Video } from './MediaFiles';
 import { RepostButton } from './RepostButton';
@@ -172,6 +174,7 @@ function PostBody({ event, onImageClick }: { event: NDKEvent; onImageClick?: (ur
         files={media ? undefined : linkedFiles(event.tags)}
         onImageClick={onImageClick}
       />
+      {event.kind === POLL_KIND && <PollBox event={event} />}
     </>
   );
 }

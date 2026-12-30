@@ -1,4 +1,5 @@
 import type { NostrEvent } from 'nostr-tools';
+import type { NewPoll } from '../events/poll';
 import type { Clip } from '../clip/clip';
 import { seal, unseal } from '../keys/seal';
 import { alone } from './alone';
@@ -26,6 +27,7 @@ export interface Draft {
   quote?: NostrEvent;     // the post it is about
   clip?: Clip;            // words from a web page, which can go out as a highlight
   asMark?: boolean;
+  poll?: NewPoll;         // the answers, when the text is a question
   source?: string | null; // the page that something in it comes from
   scheduled?: boolean;    // a signed copy waits in scheduled.ts
 }

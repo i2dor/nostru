@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { IconBlockquote, IconCalendarTime } from '@tabler/icons-react';
 import { useNDK } from '../../core/ndk';
 import { publishPost, signPost } from '../../core/events/publish';
+import { hasAnswers, movedTo } from '../../core/events/poll';
 import type { Draft } from '../../core/store/drafts';
 import type { Scheduled } from '../../core/store/scheduled';
 import { exactTime, relativeTime } from '../../core/time';
@@ -42,6 +43,7 @@ function Card({ head, text, draft, picturesOf, children }: { head: ReactNode; te
       <div className="text-xs text-zinc-400">{head}</div>
       {words && <blockquote className="border-l-4 border-accent/60 bg-accent/10 rounded-r-lg px-3 py-1.5 text-sm break-words line-clamp-3">{words}</blockquote>}
       {text.trim() && <p className="text-sm leading-relaxed whitespace-pre-wrap break-words line-clamp-6">{text.trim()}</p>}
+      {draft && !draft.asMark && hasAnswers(draft.poll) && <p className="text-xs text-zinc-500 break-words line-clamp-3">Poll: {draft.poll!.answers.filter(a => a.trim()).join(' / ')}</p>}
       {draft && <Thumbnails draft={draft} picturesOf={picturesOf} />}
       {draft?.quote && <p className="flex items-center gap-1 text-xs text-zinc-400"><IconBlockquote size={12} className="shrink-0" /> <span className="truncate">About: {draft.quote.content.slice(0, 100) || 'another post'}</span></p>}
       {children}
@@ -88,7 +90,7 @@ export function DraftsScreen() {
     if (!ndk) return;
     if (!await stop(id)) return false;
     try {
-      await publishPost(ndk, event); // signed again, with the time of now
+      await publishPost(ndk, movedTo(event, Math.floor(Date.now() / 1000))); // signed again, with the time of now
     } catch {
       throw new Error('No relay took the post. It is among your drafts now.');
     }
@@ -97,7 +99,7 @@ export function DraftsScreen() {
 
   const moveTo = async ({ id, event }: Scheduled, at: number) => {
     if (!ndk) return;
-    const again = await signPost(ndk, event, at);
+    const again = await signPost(ndk, movedTo(event, at), at);
     setTiming(null);
     return changeTime(id, again.rawEvent() as NostrEvent);
   };

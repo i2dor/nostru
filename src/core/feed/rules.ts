@@ -1,4 +1,5 @@
 import { hasMedia, isMediaKind, warningOf } from '../events/media';
+import { POLL_KIND } from '../events/poll';
 import { answeredIds } from '../events/tree';
 import { HIGHLIGHT_KIND } from '../pages/highlights';
 
@@ -7,7 +8,7 @@ import { HIGHLIGHT_KIND } from '../pages/highlights';
 
 export const SENSITIVE = ['cover', 'hide', 'show'] as const;
 export type Sensitive = (typeof SENSITIVE)[number];
-export const SORTS = ['posts', 'media', 'answers', 'reposts', 'highlights', 'articles'] as const;
+export const SORTS = ['posts', 'media', 'answers', 'reposts', 'polls', 'highlights', 'articles'] as const;
 export type Sort = (typeof SORTS)[number];
 
 export interface FeedRules {
@@ -60,7 +61,7 @@ const TITLES = ['title', 'summary', 'subject', 'name', 'content-warning', 'comme
 
 // Everything of a post that can be read, its hashtags included. Mentions of people are codes, not words.
 function wordsOf(event: Judged): string {
-  const tags = event.tags.flatMap(([name, value]) => (name === 't' && value ? `#${value.replace(/^#/, '')}` : TITLES.includes(name) && value ? value : []));
+  const tags = event.tags.flatMap(([name, value, label]) => (name === 'option' && label ? label : name === 't' && value ? `#${value.replace(/^#/, '')}` : TITLES.includes(name) && value ? value : []));
   return plain([event.content.replace(/nostr:[a-z0-9]+/gi, ' '), ...tags].join('\n'));
 }
 
@@ -75,6 +76,7 @@ export function sortOf(event: Judged): Sort {
   if (event.kind === 6 || event.kind === 16) return 'reposts';
   if (event.kind === 30023) return 'articles';
   if (event.kind === HIGHLIGHT_KIND) return 'highlights';
+  if (event.kind === POLL_KIND) return 'polls';
   if (isMediaKind(event.kind)) return 'media';
   if (answeredIds({ ...event, id: event.id ?? '' }).length > 0) return 'answers';
   return hasMedia(event) ? 'media' : 'posts';

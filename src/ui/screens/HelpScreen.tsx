@@ -166,6 +166,18 @@ function StartSection({ onNavigate }: SectionProps) {
         first. Until then you can change the time, edit the post, post it at once or delete it under <strong>Drafts</strong>.
       </P>
 
+      <H2>Polls</H2>
+      <P>
+        In a new post, the bars under the text make it a poll: the text is the question, and you add up to ten answers. Choose how long it stays
+        open and whether people may pick several answers. A poll cannot be changed after it is posted, only deleted.
+      </P>
+      <P>
+        To vote, pick an answer and press <strong>Vote</strong>. Until the poll ends, <strong>Change your vote</strong> replaces it. Votes are public
+        on Nostr: everyone can see who voted for what. <strong>Show results</strong> asks the relays that the maker of the poll chose, so they see your
+        internet address. Anyone can make many accounts and vote with them, so look at <strong>Your network</strong> too: it counts only the people
+        around those you follow.
+      </P>
+
       <H2>Feeds</H2>
       <P>
         <strong>Following</strong> shows the people you follow, <strong>Global</strong> also the people close to them.{' '}

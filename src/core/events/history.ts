@@ -38,6 +38,11 @@ export class History<E extends Post> {
       .sort((a, b) => (b.created_at ?? 0) - (a.created_at ?? 0));
   }
 
+  // For what is counted and not read in order
+  all(): E[] {
+    return [...this.found.values()];
+  }
+
   async older(onChange: () => void): Promise<void> {
     await Promise.all([...this.places.values()].filter(p => !p.place.over).map(async ({ url, place }) => {
       const { events, answered } = await this.ask(url, place.until);

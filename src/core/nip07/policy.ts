@@ -22,6 +22,8 @@ const SIGN_LABEL: Record<number, string> = {
   21: 'Publish a video',
   22: 'Publish a short video',
   62: 'Ask relays to erase your account',
+  1018: 'Vote in a poll',
+  1068: 'Publish a poll',
   1111: 'Publish a comment',
   1984: 'Report a user or a post',
   9734: 'Request a zap',

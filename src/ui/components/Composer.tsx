@@ -1,11 +1,13 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
-import { IconCalendarTime, IconDeviceFloppy, IconFiles, IconNotes, IconSend, IconX } from '@tabler/icons-react';
+import { IconCalendarTime, IconChartBar, IconDeviceFloppy, IconFiles, IconNotes, IconSend, IconX } from '@tabler/icons-react';
 import { NDKEvent } from '@nostr-dev-kit/ndk';
 import type { NostrEvent } from 'nostr-tools';
 import { useNDK } from '../../core/ndk';
 import { highlightOf, noteOf, publishPost, signPost, type Post } from '../../core/events/publish';
+import { EMPTY_POLL, hasAnswers, pollOf, whatIsMissing, type NewPoll } from '../../core/events/poll';
 import { quoteOf, withQuote } from '../../core/events/quote';
 import { getDraft, saveDraft, clearDraft } from '../../core/store/draft';
+import { getSavedRelays } from '../../core/store/relays';
 import { newDraftId, type Draft } from '../../core/store/drafts';
 import { exactTime } from '../../core/time';
 import { useDrafts } from '../drafts/hooks';
@@ -21,6 +23,7 @@ import { useNav } from '../context/NavContext';
 import { WithExtras, putIn } from '../media/Extras';
 import { AttachButton, PictureTray } from '../media/PictureTray';
 import { addGifTo, takesPictures, usePictures } from '../media/usePictures';
+import { PollEditor } from '../polls/PollEditor';
 import { QuotedPost } from './QuotedPost';
 import { TimePicker } from './TimePicker';
 
@@ -57,6 +60,7 @@ export function Composer({ onPublished, quoted, onQuoteDone, words, onWordsDone,
   const [about, setAbout] = useState<NDKEvent | null>(null); // the post that is quoted
   const pictures = usePictures(selfPubkey, open);
   const { clear: clearPictures, add: addPictures, restore: restorePictures } = pictures;
+  const [poll, setPoll] = useState<NewPoll | null>(null); // the text is the question then
   const [draftId, setDraftId] = useState<string | null>(null); // the saved draft that is in the box
   const [timing, setTiming] = useState(false);
   const drafts = useDrafts();
@@ -157,6 +161,7 @@ export function Composer({ onPublished, quoted, onQuoteDone, words, onWordsDone,
     setMarked(null);
     setPoster(null);
     setAbout(null);
+    setPoll(null);
     setDraftId(null);
     setTiming(false);
     setError('');
@@ -173,10 +178,11 @@ export function Composer({ onPublished, quoted, onQuoteDone, words, onWordsDone,
     text: content,
     ...(about ? { quote: about.rawEvent() as NostrEvent } : {}),
     ...(marked ? { clip: marked, asMark } : {}),
+    ...(poll ? { poll } : {}),
     source,
   });
   const describedPictures = () => pictures.items.flatMap(({ picture, name, alt }) => (picture ? [{ ...picture, name, alt }] : []));
-  const nothingInBox = !(asMark && marked) && !about && !content.trim() && pictures.count === 0;
+  const nothingInBox = !(asMark && marked) && !about && !content.trim() && pictures.count === 0 && !hasAnswers(poll);
 
   // Into the list, with everything that belongs to it. The box is free again.
   const toDrafts = async () => {
@@ -197,7 +203,7 @@ export function Composer({ onPublished, quoted, onQuoteDone, words, onWordsDone,
 
   const handleCancel = () => {
     if (busy) return;
-    if (draftId || pictures.count > 0) {
+    if (draftId || pictures.count > 0 || hasAnswers(poll)) {
       if (nothingInBox) { void forgetAutoSaved(); reset(); } else void toDrafts();
       return;
     }
@@ -229,6 +235,7 @@ export function Composer({ onPublished, quoted, onQuoteDone, words, onWordsDone,
         setContent(draft.text);
         setMarked(draft.clip ?? null);
         setAsMark(!!draft.asMark);
+        setPoll(draft.poll ?? null);
         setSource(draft.source ?? null);
         setAbout(draft.quote ? new NDKEvent(ndk ?? undefined, draft.quote) : null);
         restorePictures(saved);
@@ -254,7 +261,8 @@ export function Composer({ onPublished, quoted, onQuoteDone, words, onWordsDone,
       people: [selfPubkey],
       post: about ?? undefined,
       keep: {
-        content: marked && asMark ? [content.trim(), clipText(marked)].filter(Boolean).join('\n\n') : content.trim(),
+        content: marked && asMark ? [content.trim(), clipText(marked)].filter(Boolean).join('\n\n')
+          : [content.trim(), hasAnswers(poll) && poll!.answers.filter(a => a.trim()).map(a => `- ${a.trim()}`).join('\n')].filter(Boolean).join('\n\n'),
         add: pictureFiles,
         onKept: () => { void handleDiscard(); },
       },
@@ -302,18 +310,21 @@ export function Composer({ onPublished, quoted, onQuoteDone, words, onWordsDone,
 
   const passage = asMark && marked?.text ? { text: marked.text, page: pageAddress(marked.page) ?? marked.page, context: marked.context } : null;
   const empty = !passage && !content.trim() && pictures.count === 0;
-  const canPost = !!ndk && !empty && pictures.ready && !busy && !fetching;
+  const asPoll = passage ? null : poll;
+  const missing = asPoll ? whatIsMissing(content, asPoll) : '';
+  const canPost = !!ndk && !empty && !missing && pictures.ready && !busy && !fetching;
 
   // Sends the pictures to their servers, and puts everything together
-  const makePost = async (): Promise<{ post: Post; failed: string[] }> => {
+  const makePost = async (at = Math.floor(Date.now() / 1000)): Promise<{ post: Post; failed: string[] }> => {
     const quote = about && quoteOf(about);
     const uploaded = await pictures.upload();
     const text = withPictures(content, uploaded.urls, uploaded.descriptions, passage ? null : source);
-    return {
-      failed: uploaded.failed,
-      post: passage ? highlightOf(passage, text, uploaded.tags)
-        : noteOf(quote ? withQuote(text, quote) : text, [...(quote?.tags ?? []), ...uploaded.tags]),
-    };
+    const whole = quote && !passage ? withQuote(text, quote) : text;
+    const tags = passage ? uploaded.tags : [...(quote?.tags ?? []), ...uploaded.tags];
+    const post = passage ? highlightOf(passage, whole, tags)
+      : asPoll ? pollOf(whole, asPoll, (await getSavedRelays(selfPubkey)).filter(r => r.write).map(r => r.url), at, tags)
+      : noteOf(whole, tags);
+    return { failed: uploaded.failed, post };
   };
 
   const handlePost = async () => {
@@ -344,7 +355,7 @@ export function Composer({ onPublished, quoted, onQuoteDone, words, onWordsDone,
     setNotice('');
     setBusy(true);
     try {
-      const { post, failed } = await makePost();
+      const { post, failed } = await makePost(at);
       const event = await signPost(ndk, post, at);
       const saved = inBox();
       setDraftId(saved.id); // so that a second try does not make a second one
@@ -407,7 +418,7 @@ export function Composer({ onPublished, quoted, onQuoteDone, words, onWordsDone,
           if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') void handlePost();
         }}
         {...takesPictures(pictures.add)}
-        placeholder={asMark && marked ? 'Say something about it, or leave this empty' : about ? 'Say something about this post' : "What's on your mind?"}
+        placeholder={asMark && marked ? 'Say something about it, or leave this empty' : asPoll ? 'Ask your question' : about ? 'Say something about this post' : "What's on your mind?"}
         rows={4}
         className="w-full text-sm bg-transparent outline-none resize-none placeholder:text-zinc-400 leading-relaxed"
       />
@@ -467,6 +478,7 @@ export function Composer({ onPublished, quoted, onQuoteDone, words, onWordsDone,
         </label>
       )}
       <PictureTray pictures={pictures} busy={busy} />
+      {asPoll && <PollEditor poll={asPoll} onChange={setPoll} onRemove={() => setPoll(null)} missing={missing} busy={busy} />}
       {error && <p className="text-xs text-red-500">{error}</p>}
       {timing && (
         <div className="p-2.5 rounded-lg border border-zinc-200 dark:border-zinc-700 space-y-1.5">
@@ -484,6 +496,17 @@ export function Composer({ onPublished, quoted, onQuoteDone, words, onWordsDone,
             <div className="flex items-center gap-3">
               <AttachButton pictures={pictures} disabled={busy} />
               {extras}
+              {!passage && (
+                <button
+                  onClick={() => setPoll(p => p ?? EMPTY_POLL)}
+                  disabled={busy || !!poll}
+                  aria-label="Make it a poll"
+                  title="Make it a poll"
+                  className={`transition-colors ${poll ? 'text-accent' : 'text-zinc-400 hover:text-accent'}`}
+                >
+                  <IconChartBar size={16} />
+                </button>
+              )}
               <span className={`text-xs ${content.length > 480 ? 'text-red-400' : 'text-zinc-400'}`}>
                 {content.length}
               </span>

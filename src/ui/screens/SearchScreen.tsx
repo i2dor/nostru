@@ -8,6 +8,7 @@ import { ArticleCard } from '../components/ArticleCard';
 import { useNav } from '../context/NavContext';
 import { encodePubkey, truncateNpub } from '../../core/keys';
 import { parseQuery } from '../../core/search/parseQuery';
+import { POLL_KIND } from '../../core/events/poll';
 import { MEDIA_KINDS } from '../../core/events/media';
 import { relaysForFilter } from '../../core/search/searchRelays';
 import { searchState, authorState } from '../../core/search/searchState';
@@ -43,7 +44,7 @@ export function buildFilter(query: string, kind: SearchKind = 'notes', author = 
   if (untilTs) base.until = untilTs;
   const { pubkey } = authorState(author);
   if (pubkey) base.authors = [pubkey];
-  const [kinds, limit] = kind === 'profiles' ? [[0], 30] : kind === 'articles' ? [[30023], 20] : kind === 'media' ? [MEDIA_KINDS, 30] : [[1], 50];
+  const [kinds, limit] = kind === 'profiles' ? [[0], 30] : kind === 'articles' ? [[30023], 20] : kind === 'media' ? [MEDIA_KINDS, 30] : [[1, POLL_KIND], 50];
   const f: NDKFilter = { ...base, kinds, limit };
   const { pubkey: answered } = authorState(replyingTo);
   if (answered && kind === 'notes') {

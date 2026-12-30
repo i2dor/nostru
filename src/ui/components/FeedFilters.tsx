@@ -11,7 +11,7 @@ const SENSITIVE_TEXT: Record<Sensitive, { label: string; about: string }> = {
 };
 
 const SORT_TEXT: Record<Sort, string> = {
-  posts: 'Posts', media: 'Pictures and videos', answers: 'Answers', reposts: 'Reposts', highlights: 'Highlights', articles: 'Articles',
+  posts: 'Posts', media: 'Pictures and videos', answers: 'Answers', reposts: 'Reposts', polls: 'Polls', highlights: 'Highlights', articles: 'Articles',
 };
 
 const HEAD = 'text-xs font-medium text-zinc-600 dark:text-zinc-300';

@@ -2,7 +2,10 @@ import type NDK from '@nostr-dev-kit/ndk';
 import type { NostrEvent } from 'nostr-tools';
 import { askRelay } from '../events/askRelay';
 import { fetchLatestEvent, onPublished } from '../events/fetch';
+import { safeRelay } from '../relays/safe';
 import type { DmProtocol, Reaction, TalkMessage } from './types';
+
+export { safeRelay };
 
 export const MESSAGE_RELAYS_KIND = 10050;
 export const MAX_OWN_RELAYS = 3;
@@ -16,17 +19,6 @@ export type MessageRelays = string[] | 'none' | 'uncertain';
 export interface PeerRelays {
   list: MessageRelays;
   reads: string[]; // where they read, by their general relay list (kind 10002)
-}
-
-// Only real addresses on the internet: the list was written by someone else
-export function safeRelay(url: string | undefined): string | null {
-  try {
-    const { protocol, hostname, username, href } = new URL(url ?? '');
-    if (protocol !== 'wss:' || username || !/\.[a-z][a-z0-9-]*[a-z0-9]$/.test(hostname) || /\.(local|localhost|internal|onion)$/.test(hostname)) return null;
-    return href.replace(/\/$/, '');
-  } catch {
-    return null;
-  }
 }
 
 function pick(urls: (string | undefined)[], max: number): string[] {

@@ -34,6 +34,7 @@ describe('wordTest', () => {
     expect(has('cats', 'look', [['t', 'Cats']])).toBe(true);
     expect(has('cats', 'look #cats')).toBe(true);
     expect(has('cats', '', [['title', 'About cats']])).toBe(true);
+    expect(has('cats', 'which?', [['option', 'x1', 'Cats']])).toBe(true); // an answer of a poll
     expect(has('cats', 'look', [['p', 'cats']])).toBe(false);
   });
 
@@ -75,6 +76,7 @@ describe('sortOf', () => {
     expect(sortOf(post('', [], { kind: 20 }))).toBe('media');
     expect(sortOf(post('yes https://a.test/1.jpg', [['e', 'e'.repeat(64), '', 'reply']]))).toBe('answers');
     expect(sortOf(post('', [], { kind: 6 }))).toBe('reposts');
+    expect(sortOf(post('', [], { kind: 1068 }))).toBe('polls');
     expect(sortOf(post('', [], { kind: 9802 }))).toBe('highlights');
     expect(sortOf(post('', [], { kind: 30023 }))).toBe('articles');
   });
