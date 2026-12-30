@@ -10,6 +10,7 @@
 |------|-------|-------------------|
 | Your Nostr private key (nsec) | `chrome.storage.local`, encrypted with your password (NIP-49). While the account is open, the unlocked key is in `chrome.storage.session`, which is memory only | The unlocked key when Nostru locks or the browser closes; the encrypted key when you remove the account |
 | With a signer app on your phone: the key of the connection to that app, in place of your nsec | The same two places, encrypted with your password | When you remove the account |
+| With a signer app: private messages that it opened for Nostru | `chrome.storage.session`, which is memory only | When Nostru locks or the browser closes |
 | Your Silent Payments key, and the ones it replaced | `chrome.storage.local`, encrypted with a key made from your nsec | Not when you remove the account, only when you uninstall the extension, so that money sent to an old address can still be found |
 | For each payment address made in Nostru, the day it was made, so that a search for payments can start there | `chrome.storage.local`, not encrypted | The same as the Silent Payments keys |
 | Wallet link (Nostr Wallet Connect) | `chrome.storage.local`, encrypted with a key made from your nsec, or from the connection key if you use a signer app | When you disconnect the wallet or remove the account |

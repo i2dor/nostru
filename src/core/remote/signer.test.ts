@@ -1,7 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import { finalizeEvent, generateSecretKey, getPublicKey, nip44, type Event, type EventTemplate } from 'nostr-tools';
+import { bytesToHex } from '@noble/hashes/utils.js';
+import { finalizeEvent, generateSecretKey, getPublicKey, nip44, nip59, type Event, type EventTemplate } from 'nostr-tools';
 import type { BunkerSignerParams } from 'nostr-tools/nip46';
-import { answer, connectWithLink, executeRemote, newInvitation, proveKey, waitForScan } from './signer';
+import { localDmSigner } from '../dm/signer';
+import { decryptNip17GiftWrap } from '../dm/nip17';
+import { answer, connectWithLink, executeRemote, newInvitation, openLine, proveKey, remoteDmSigner, waitForScan } from './signer';
 
 const accountKey = generateSecretKey();
 const account = getPublicKey(accountKey);
@@ -97,6 +100,33 @@ describe('moving a key to the phone', () => {
     expect(good.seen).toEqual(['sign_event']);
     await expect(proveKey(session, account, phone(sign(other)).pool)).rejects.toThrow('another account');
     await expect(proveKey(session, getPublicKey(other), phone(sign(accountKey)).pool)).rejects.toThrow('another account');
+  });
+});
+
+describe('private messages through the app', () => {
+  it('asks the app, when it connects, for the steps that messages need', () => {
+    const perms = new URL(newInvitation().uri).searchParams.get('perms')?.split(',');
+    for (const step of ['nip44_encrypt', 'nip44_decrypt', 'sign_event:13']) expect(perms).toContain(step);
+    expect(perms).not.toContain('sign_event:1'); // public posts are for the user to allow
+  });
+
+  it('opens and seals messages over one connection, without ever having the key', async () => {
+    const own = localDmSigner(bytesToHex(accountKey));
+    const app = phone((method, params) => {
+      const [first, text] = params;
+      if (method === 'nip44_decrypt') return { result: nip44.decrypt(text, nip44.getConversationKey(accountKey, first)) };
+      if (method === 'nip44_encrypt') return { result: nip44.encrypt(text, nip44.getConversationKey(accountKey, first)) };
+      return sign(accountKey)(method, params);
+    });
+    const line = openLine(session, app.pool);
+    const signer = remoteDmSigner(line);
+    const friend = getPublicKey(other);
+    const wrap = nip59.wrapEvent({ kind: 14, content: 'hello', tags: [['p', account]] }, other, account) as Event;
+    expect(await decryptNip17GiftWrap(wrap, signer)).toMatchObject({ content: 'hello', from: friend, to: account });
+    expect(app.seen).toEqual(['nip44_decrypt', 'nip44_decrypt']);
+    expect(await own.decrypt(friend, await signer.encrypt(friend, 'answer', 'nip44'), 'nip44')).toBe('answer');
+    expect((await signer.sign({ kind: 13, content: 'x', tags: [], created_at: 1 })).pubkey).toBe(account);
+    line.close();
   });
 });
 

@@ -82,7 +82,11 @@ function StartSection({ onNavigate }: SectionProps) {
         The safest way to use Nostru: the key stays in a signer app, such as Amber for Android, and never enters the browser.
         For a new account, choose <strong>Use a signer app</strong> where you add one. For an account that is already in Nostru, open it and go to{' '}
         <strong>Settings</strong>, <strong>Account security</strong>, <strong>Move this key to your phone</strong>. Then approve on the phone what you sign.
-        Private messages and Silent Payments do not work with such an account yet.
+        Silent Payments do not work with such an account yet.
+      </P>
+      <P>
+        Private messages work too: in <strong>Messages</strong>, press <strong>Open my messages</strong>. The phone opens each message for Nostru,
+        so let the signer app remember your answer, or it asks every time. In Amber, the choice <strong>Approve basic actions</strong> does that.
       </P>
       <P>
         A key that you once typed into a browser stays as exposed as it was. For the full benefit, make a new key in the signer app.

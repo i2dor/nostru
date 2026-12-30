@@ -2,8 +2,9 @@ import { useState, useRef, useEffect, useCallback } from 'react';
 import { IconSend } from '@tabler/icons-react';
 import { useConversations, usePeerRelays, useSendDM } from '../messages/hooks';
 import { MessageRelaysBox } from '../messages/MessageRelaysBox';
+import { PhoneBox } from '../messages/PhoneBox';
 import { choosePath } from '../../core/dm/relays';
-import { useAccount } from '../context/AccountContext';
+import { useAccount, useRemoteSession } from '../context/AccountContext';
 import { useProfile } from '../feed/hooks';
 import { encodePubkey, truncateNpub } from '../../core/keys';
 import type { DecryptedMessage, DmProtocol } from '../../core/dm/types';
@@ -33,6 +34,7 @@ function MessageBubble({ msg, isMine }: { msg: DecryptedMessage; isMine: boolean
 
 export function ConversationView({ peerPubkey }: { peerPubkey: string }) {
   const { session } = useAccount();
+  const remote = useRemoteSession();
   const conversations = useConversations();
   const sendDM = useSendDM();
   const profile = useProfile(peerPubkey);
@@ -91,6 +93,7 @@ export function ConversationView({ peerPubkey }: { peerPubkey: string }) {
       </div>
 
       {path === 'nip17' && <MessageRelaysBox onlyWhenMissing />}
+      <PhoneBox />
 
       <div className="flex-1 overflow-y-auto px-3 py-3 space-y-2">
         {messages.length === 0 ? (
@@ -105,6 +108,7 @@ export function ConversationView({ peerPubkey }: { peerPubkey: string }) {
 
       <div className="shrink-0 px-3 pb-3 pt-2 border-t border-zinc-100 dark:border-zinc-800">
         {error && <p role="alert" className="text-xs text-red-500 mb-1">{error}</p>}
+        {sending && remote && <p className="text-xs text-zinc-400 mb-1">Your phone encrypts and signs the message. Look there if it asks you.</p>}
         {notice && <p className="text-xs text-amber-600 dark:text-amber-400 mb-1">{notice}</p>}
         {path === 'ask' && peer && (
           <div className="mb-2 p-2.5 rounded-lg border border-amber-300 dark:border-amber-800 text-xs text-zinc-600 dark:text-zinc-300">

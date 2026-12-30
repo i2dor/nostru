@@ -1,3 +1,4 @@
+import { endSession } from './keys/session';
 import { getLockAfter } from './store/settings';
 
 export async function watchIdle(): Promise<void> {
@@ -12,6 +13,6 @@ export async function lockIfIdle(busy: boolean): Promise<'locked' | 'later' | 'n
   if (minutes === 0) return 'no';
   if (await chrome.idle.queryState(minutes * 60) === 'active') return 'no';
   if (busy) return 'later';
-  await chrome.storage.session.remove('nostru:session');
+  await endSession();
   return 'locked';
 }

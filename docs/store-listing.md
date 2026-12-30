@@ -30,7 +30,7 @@ READ AND WRITE
 YOUR KEY
 • Create a new account or import your key. Each account has its own password.
 • The key is saved encrypted, and Nostru locks itself when you are away.
-• You can also keep the key on your phone, in a signer app such as Amber. It then never enters the browser, and you approve each signature on the phone. Private messages and Silent Payments do not work with such an account yet.
+• You can also keep the key on your phone, in a signer app such as Amber. It then never enters the browser, and you approve each signature on the phone. Silent Payments do not work with such an account yet.
 
 SIGN IN TO WEBSITES
 • Off until you turn it on. Before that, websites cannot see Nostru.

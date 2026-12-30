@@ -21,7 +21,7 @@ describe('lockIfIdle', () => {
     for (state of ['idle', 'locked']) expect(await lockIfIdle(false)).toBe('locked');
     expect(queryState).toHaveBeenCalledWith(900);
     expect(remove).toHaveBeenCalledTimes(2);
-    expect(remove).toHaveBeenCalledWith('nostru:session');
+    expect(remove).toHaveBeenCalledWith(['nostru:session', 'nostru:openedMessages']);
   });
 
   it('lets a running scan finish, and never locks when turned off', async () => {

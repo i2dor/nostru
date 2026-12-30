@@ -24,11 +24,11 @@ import {
   type RemoteInfo,
 } from '../../core/store';
 import { runMigrationIfNeeded } from '../../core/store/migration';
+import { SESSION_KEY, endSession } from '../../core/keys/session';
 import { markNewAccount } from '../../core/store/newAccount';
 import type { RemoteSession } from '../../core/remote/signer';
 import { getNwcUri, setNwcUri } from '../../core/wallet/storage';
 
-const SESSION_STORAGE_KEY = 'nostru:session';
 const ACCOUNTS_KEY = 'nostru:accounts';
 const NAMES_KEY = 'nostru:accountNames';
 
@@ -43,15 +43,11 @@ function hexToBytes(hex: string): Uint8Array {
 // With a signer app the key goes under another name, so that nothing can take it for the account's own
 async function saveSession(pubkey: string, key: Uint8Array, remote?: RemoteInfo): Promise<void> {
   const hex = bytesToHex(key);
-  await chrome.storage.session.set({ [SESSION_STORAGE_KEY]: remote ? { pubkey, clientHex: hex, remote } : { pubkey, hex } });
-}
-
-async function clearSession(): Promise<void> {
-  await chrome.storage.session.remove(SESSION_STORAGE_KEY);
+  await chrome.storage.session.set({ [SESSION_KEY]: remote ? { pubkey, clientHex: hex, remote } : { pubkey, hex } });
 }
 
 export async function deleteAccountEffects(pubkey: string, isActive: boolean): Promise<void> {
-  if (isActive) await clearSession();
+  if (isActive) await endSession();
   await removeAccount(pubkey);
   await deleteAccountName(pubkey);
   const perAccountKeys = [
@@ -61,8 +57,8 @@ export async function deleteAccountEffects(pubkey: string, isActive: boolean): P
 }
 
 async function restoreSession(): Promise<{ pubkey: string; key: Uint8Array; isRemote: boolean } | null> {
-  const result = await chrome.storage.session.get(SESSION_STORAGE_KEY);
-  const cached = result[SESSION_STORAGE_KEY] as { pubkey: string; hex?: string; clientHex?: string } | undefined;
+  const result = await chrome.storage.session.get(SESSION_KEY);
+  const cached = result[SESSION_KEY] as { pubkey: string; hex?: string; clientHex?: string } | undefined;
   const hex = cached?.hex ?? cached?.clientHex;
   if (!cached || !hex) return null;
   return { pubkey: cached.pubkey, key: hexToBytes(hex), isRemote: !cached.hex };
@@ -171,8 +167,8 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       if (areaName === 'local' && changes[NAMES_KEY]) {
         loadAccountNames().then(setAccountNames);
       }
-      if (areaName === 'session' && changes[SESSION_STORAGE_KEY]) {
-        if (!changes[SESSION_STORAGE_KEY].newValue) {
+      if (areaName === 'session' && changes[SESSION_KEY]) {
+        if (!changes[SESSION_KEY].newValue) {
           dispatch({ type: 'LOCKED' });
         }
       }
@@ -189,7 +185,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   }, [session]);
 
   const lock = useCallback(() => {
-    void clearSession();
+    void endSession();
     dispatch({ type: 'LOCKED' });
   }, []);
 
@@ -260,7 +256,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
 
   const switchAccount = useCallback(async (pubkey: string) => {
     if (session.status === 'unlocked' && session.account.pubkey === pubkey) return;
-    await clearSession();
+    await endSession();
     const store = await setActiveAccount(pubkey);
     dispatch({ type: 'STORE_UPDATED', store });
   }, [session]);

@@ -1,120 +1,72 @@
-import { useState, useEffect, useCallback } from 'react';
-import type { NDKEvent } from '@nostr-dev-kit/ndk';
+import { useState, useEffect, useCallback, useMemo, useSyncExternalStore } from 'react';
 import { useNDK } from '../../core/ndk';
-import { useAccount } from '../context/AccountContext';
+import { useAccount, useRemoteSession } from '../context/AccountContext';
 import { bytesToHex } from '../../core/keys';
 import { decryptNip17GiftWrap, sendNip17 } from '../../core/dm/nip17';
 import { decryptNip04, sendNip04 } from '../../core/dm/nip04';
 import { findMessageRelays, forgetMessageRelays, relaysIn, safeRelay, MESSAGE_RELAYS_KIND, type MessageRelays, type PeerRelays } from '../../core/dm/relays';
-import { listenForWraps } from '../../core/dm/socket';
+import { followMessages } from '../../core/dm/listening';
+import { inboxOf, type Inbox, type InboxState } from '../../core/dm/inbox';
+import { localDmSigner } from '../../core/dm/signer';
+import { openLine, remoteDmSigner } from '../../core/remote/signer';
 import { onPublished } from '../../core/events/fetch';
 import { addSeenMessages, getMessageRelays, saveMessageRelays } from '../../core/store/messages';
 import { getSavedRelays } from '../../core/store/relays';
 import type { DecryptedMessage, Conversation, DmProtocol } from '../../core/dm/types';
 
-const TRY_AGAIN_MS = 20_000;
-
 // A message that was just sent shows at once, without waiting for a relay to give it back
 const sentListeners = new Set<(message: DecryptedMessage) => void>();
 
-const samePlace = (url: string) => url.replace(/\/+$/, '').toLowerCase();
+const NOTHING: InboxState = { on: false, opening: false, messages: [], sealed: 0, error: '' };
+const noView = () => () => {};
+const noState = () => NOTHING;
 
-// Listens to one relay for as long as Nostru is open, also after the connection breaks
-function keepListening(url: string, pubkey: string, key: Uint8Array, onEvent: (wrap: Parameters<typeof decryptNip17GiftWrap>[0]) => void): () => void {
-  let stop = () => {};
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  let over = false;
-  const start = () => {
-    stop = listenForWraps(url, pubkey, key, undefined, {
-      onEvent,
-      onGone: () => { if (!over) timer = setTimeout(start, TRY_AGAIN_MS); },
-    });
-  };
-  start();
-  return () => {
-    over = true;
-    clearTimeout(timer);
-    stop();
-  };
+// The messages of an account whose key is in a signer app; null when Nostru has the key
+export function useInbox(): { inbox: Inbox | null; state: InboxState } {
+  const remote = useRemoteSession();
+  const { ndk } = useNDK();
+  const inbox = useMemo(() => remote && inboxOf(remote), [remote]);
+  useEffect(() => { if (inbox && ndk) inbox.connect(ndk); }, [inbox, ndk]);
+  const state = useSyncExternalStore(inbox?.subscribe ?? noView, inbox?.getState ?? noState);
+  return { inbox, state };
 }
 
 export function useConversations(): Conversation[] {
   const { session } = useAccount();
   const { ndk } = useNDK();
-  const [messages, setMessages] = useState<DecryptedMessage[]>([]);
+  const { inbox, state } = useInbox();
+  const [own, setMessages] = useState<DecryptedMessage[]>([]);
 
   const myPubkey = session.status === 'unlocked' ? session.account.pubkey : '';
   const privkey = session.status === 'unlocked' ? session.privkey : null;
 
   useEffect(() => {
     if (!ndk || !privkey || !myPubkey) return;
-    const privkeyHex = bytesToHex(privkey);
+    const signer = localDmSigner(bytesToHex(privkey));
 
-    function addMessage(msg: DecryptedMessage) {
-      setMessages(prev => prev.some(m => m.id === msg.id) ? prev : [...prev, msg]);
+    function addMessage(msg: DecryptedMessage | null) {
+      if (msg) setMessages(prev => prev.some(m => m.id === msg.id) ? prev : [...prev, msg]);
     }
-
-    const opened = new Set<string>(); // the same one can come from several relays
-    function openWrap(wrap: Parameters<typeof decryptNip17GiftWrap>[0]) {
-      if (opened.has(wrap.id)) return;
-      opened.add(wrap.id);
-      const msg = decryptNip17GiftWrap(wrap, privkeyHex, myPubkey);
-      if (msg) addMessage(msg);
-    }
-
     const onSent = (message: DecryptedMessage) => { if (message.from === myPubkey) addMessage(message); };
     sentListeners.add(onSent);
 
-    const sub17 = ndk.subscribe(
-      { kinds: [1059 as number], '#p': [myPubkey] },
-      { closeOnEose: false },
-    );
-    sub17.on('event', (ev: NDKEvent) => openWrap(ev.rawEvent() as Parameters<typeof decryptNip17GiftWrap>[0]));
-
-    // The user may receive messages on relays that are not in the settings, chosen in another app
-    let listening = new Map<string, () => void>();
-    let stopped = false;
-    async function followMessageRelays() {
-      const shared = new Set([...ndk!.pool.relays.values()].map(relay => samePlace(relay.url)));
-      const extra = (await getMessageRelays(myPubkey)).filter(url => !shared.has(samePlace(url)));
-      if (stopped) return;
-      const next = new Map(extra.map(url => [url, listening.get(url) ?? keepListening(url, myPubkey, privkey!, openWrap)]));
-      for (const [url, stop] of listening) if (!next.has(url)) stop();
-      listening = next;
-    }
-    void followMessageRelays();
-    const onStored = (changes: Record<string, unknown>, area: string) => {
-      if (area === 'local' && `dmRelays:${myPubkey}` in changes) void followMessageRelays();
-    };
-    chrome.storage.onChanged.addListener(onStored);
-
-    const sub04In = ndk.subscribe(
-      { kinds: [4 as number], '#p': [myPubkey] },
-      { closeOnEose: false },
-    );
-    sub04In.on('event', async (ev: NDKEvent) => {
-      const msg = await decryptNip04(ev.rawEvent() as Parameters<typeof decryptNip04>[0], myPubkey, privkeyHex);
-      if (msg) addMessage(msg);
-    });
-
-    const sub04Out = ndk.subscribe(
-      { kinds: [4 as number], authors: [myPubkey] },
-      { closeOnEose: false },
-    );
-    sub04Out.on('event', async (ev: NDKEvent) => {
-      const msg = await decryptNip04(ev.rawEvent() as Parameters<typeof decryptNip04>[0], myPubkey, privkeyHex);
-      if (msg) addMessage(msg);
+    const opened = new Set<string>(); // the same one can come from several relays
+    const stop = followMessages(ndk, myPubkey, privkey, {
+      onWrap: wrap => {
+        if (opened.has(wrap.id)) return;
+        opened.add(wrap.id);
+        void decryptNip17GiftWrap(wrap, signer).then(addMessage);
+      },
+      onOld: event => { void decryptNip04(event, signer).then(addMessage); },
     });
 
     return () => {
-      stopped = true;
-      sub17.stop(); sub04In.stop(); sub04Out.stop();
-      for (const stop of listening.values()) stop();
-      chrome.storage.onChanged.removeListener(onStored);
+      stop();
       sentListeners.delete(onSent);
     };
   }, [ndk, myPubkey, privkey]);
 
+  const messages = inbox ? state.messages : own;
   if (!myPubkey) return [];
 
   const byPeer: Record<string, DecryptedMessage[]> = {};
@@ -158,7 +110,7 @@ export function usePeerRelays(pubkey: string): { peer: PeerRelays | null; retry:
 // The user's own list. The background needs it too, so it is kept in the storage.
 export function useOwnMessageRelays(): { list: MessageRelays | null; retry: () => void } {
   const { session } = useAccount();
-  const pubkey = session.status === 'unlocked' && session.privkey ? session.account.pubkey : '';
+  const pubkey = session.status === 'unlocked' ? session.account.pubkey : '';
   const { peer, retry } = usePeerRelays(pubkey);
   const [published, setPublished] = useState<MessageRelays | null>(null);
   const list = published ?? peer?.list ?? null;
@@ -179,6 +131,7 @@ export function useOwnMessageRelays(): { list: MessageRelays | null; retry: () =
 
 export function useSendDM() {
   const { session } = useAccount();
+  const remote = useRemoteSession();
 
   // Says whether the user's own copy was saved on a relay
   return useCallback(async (
@@ -188,22 +141,31 @@ export function useSendDM() {
     peer: PeerRelays,
   ): Promise<boolean> => {
     if (session.status !== 'unlocked') throw new Error('Wallet locked');
-    if (!session.privkey) throw new Error('Private messages do not work with a signer app yet');
-    const privkeyHex = bytesToHex(session.privkey);
     const myPubkey = session.account.pubkey;
     const saved = (await getSavedRelays(myPubkey)).filter(r => r.write).map(r => r.url);
 
-    if (protocol === 'nip04') {
-      const relays = [...new Set([...saved, ...peer.reads].map(url => url.replace(/\/$/, '')))];
-      const message = await sendNip04(privkeyHex, recipientPubkey, content, relays);
-      for (const listener of sentListeners) listener(message);
-      return true;
+    // With a signer app one connection serves the whole message
+    const line = remote && openLine(remote);
+    const signer = line ? remoteDmSigner(line) : localDmSigner(bytesToHex(session.privkey!));
+    const show = async (message: DecryptedMessage, copyId: string) => {
+      if (remote) await inboxOf(remote).sent(message, copyId);
+      else for (const listener of sentListeners) listener(message);
+    };
+    try {
+      if (protocol === 'nip04') {
+        const relays = [...new Set([...saved, ...peer.reads].map(url => url.replace(/\/$/, '')))];
+        const message = await sendNip04(signer, recipientPubkey, content, relays);
+        await show(message, message.id);
+        return true;
+      }
+      if (!Array.isArray(peer.list)) throw new Error('This person has no message relays');
+      const own = (await getMessageRelays(myPubkey)).map(safeRelay).filter(url => url !== null);
+      const { message, copyId, copySaved } = await sendNip17(signer, recipientPubkey, content, peer.list, own.length ? own : saved);
+      await addSeenMessages(myPubkey, [copyId]); // no notification for it
+      await show(message, copyId);
+      return copySaved;
+    } finally {
+      line?.close();
     }
-    if (!Array.isArray(peer.list)) throw new Error('This person has no message relays');
-    const own = (await getMessageRelays(myPubkey)).map(safeRelay).filter(url => url !== null);
-    const { message, copyId, copySaved } = await sendNip17(privkeyHex, recipientPubkey, content, peer.list, own.length ? own : saved);
-    await addSeenMessages(myPubkey, [copyId]); // no notification for it
-    for (const listener of sentListeners) listener(message);
-    return copySaved;
-  }, [session]);
+  }, [session, remote]);
 }

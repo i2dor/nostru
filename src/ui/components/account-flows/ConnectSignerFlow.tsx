@@ -69,7 +69,8 @@ export function Pair({ onConnected }: { onConnected: (session: RemoteSession) =>
         <div className="space-y-3 text-center">
           <p className="text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">
             In Amber, open <strong>Add a new application</strong>, then <strong>Scan a QR Code</strong>. To see every request on the phone,{' '}
-            choose <strong>Manually approve each permission</strong>.
+            choose <strong>Manually approve each permission</strong>. With <strong>Approve basic actions</strong> it opens your private
+            messages for Nostru without asking each time.
           </p>
           {code
             ? <img src={code.picture} alt="Code to scan with the signer app" className="mx-auto h-60 w-60 rounded-lg" />

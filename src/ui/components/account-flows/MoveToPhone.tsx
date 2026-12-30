@@ -62,7 +62,7 @@ export function MoveToPhone() {
           Nostru then deletes its own copy and asks the phone for every signature.
         </p>
         <p className={textClass}>
-          Private messages and Silent Payments do not work in Nostru for an account whose key is on the phone. To go back, import your nsec again.
+          Silent Payments do not work in Nostru for an account whose key is on the phone. Private messages do: the phone opens them. To go back, import your nsec again.
         </p>
         {sp?.key && (
           <p className="text-xs leading-relaxed text-amber-600 dark:text-amber-400">

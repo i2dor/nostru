@@ -1,5 +1,6 @@
 import { SimplePool, generateSecretKey, getEventHash, getPublicKey, type VerifiedEvent } from 'nostr-tools';
 import { BUNKER_REGEX, BunkerSigner, createNostrConnectURI, parseBunkerInput, type BunkerSignerParams } from 'nostr-tools/nip46';
+import type { DmSigner } from '../dm/signer';
 import type { NIP07Method } from '../nip07/types';
 import type { RemoteInfo } from '../store/accounts';
 
@@ -9,6 +10,8 @@ import type { RemoteInfo } from '../store/accounts';
 // The scanned code names these relays, and the two sides meet there
 const MEETING_RELAYS = ['wss://relay.nsec.app', 'wss://relay.primal.net', 'wss://relay.damus.io'];
 const ANSWER_MS = 90_000;
+// What private messages need. The app shows this list, and the user decides there what to allow for good.
+const MESSAGE_STEPS = ['nip44_encrypt', 'nip44_decrypt', 'nip04_encrypt', 'nip04_decrypt', 'sign_event:13', 'sign_event:4', 'sign_event:22242'];
 
 type Pool = NonNullable<BunkerSignerParams['pool']>;
 
@@ -51,7 +54,7 @@ export interface Invitation {
 export function newInvitation(): Invitation {
   const clientKey = generateSecretKey();
   const secret = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
-  const uri = createNostrConnectURI({ clientPubkey: getPublicKey(clientKey), relays: MEETING_RELAYS, secret, name: 'Nostru', url: 'https://nostru.net' });
+  const uri = createNostrConnectURI({ clientPubkey: getPublicKey(clientKey), relays: MEETING_RELAYS, secret, perms: MESSAGE_STEPS, name: 'Nostru', url: 'https://nostru.net' });
   return { uri, clientKey };
 }
 
@@ -95,16 +98,49 @@ async function withPool<T>(work: (pool: Pool) => Promise<T>, pool = newPool()): 
   }
 }
 
-export function ask<T>({ clientKey, info }: RemoteSession, question: (bunker: BunkerSigner) => Promise<T>, pool?: Pool): Promise<T> {
-  const pointer = { pubkey: info.signer, relays: [...info.relays], secret: null };
-  return withPool(p => answer(question(BunkerSigner.fromBunker(clientKey, pointer, { pool: p }))), pool);
+// One connection for several questions. Whoever opens it closes it.
+export interface RemoteLine {
+  pubkey: string; // the account
+  ask<T>(question: (bunker: BunkerSigner) => Promise<T>): Promise<T>;
+  close(): void;
+}
+
+export function openLine({ pubkey, clientKey, info }: RemoteSession, pool = newPool()): RemoteLine {
+  const bunker = BunkerSigner.fromBunker(clientKey, { pubkey: info.signer, relays: [...info.relays], secret: null }, { pool });
+  return { pubkey, ask: question => answer(question(bunker)), close: () => { pool.destroy(); } };
+}
+
+async function onLine<T>(session: RemoteSession, work: (line: RemoteLine) => Promise<T>, pool?: Pool): Promise<T> {
+  const line = openLine(session, pool);
+  try {
+    return await work(line);
+  } finally {
+    line.close();
+  }
+}
+
+export function ask<T>(session: RemoteSession, question: (bunker: BunkerSigner) => Promise<T>, pool?: Pool): Promise<T> {
+  return onLine(session, line => line.ask(question), pool);
+}
+
+export function signRemote(session: RemoteSession, event: EventToSign, pool?: Pool): Promise<VerifiedEvent> {
+  return onLine(session, line => signOn(line, event), pool);
+}
+
+// The signer app does each step of a private message, so its key is never here
+export function remoteDmSigner(line: RemoteLine): DmSigner {
+  return {
+    pubkey: line.pubkey,
+    sign: event => signOn(line, event),
+    encrypt: (to, text, cipher) => line.ask(b => (cipher === 'nip04' ? b.nip04Encrypt(to, text) : b.nip44Encrypt(to, text))),
+    decrypt: (from, text, cipher) => line.ask(b => (cipher === 'nip04' ? b.nip04Decrypt(from, text) : b.nip44Decrypt(from, text))),
+  };
 }
 
 // Takes the signature only for the very event that was sent, by the right account
-export async function signRemote(session: RemoteSession, event: EventToSign, pool?: Pool): Promise<VerifiedEvent> {
-  const { pubkey } = session;
+async function signOn({ pubkey, ask: askApp }: RemoteLine, event: EventToSign): Promise<VerifiedEvent> {
   const { kind, content, tags, created_at } = event;
-  const signed = await ask(session, b => b.signEvent({ kind, content, tags, created_at }), pool);
+  const signed = await askApp(b => b.signEvent({ kind, content, tags, created_at }));
   if (signed.pubkey !== pubkey) throw new Error('Your signer app signed with another account.');
   if (signed.id !== getEventHash({ kind, content, tags, created_at, pubkey })) throw new Error('Your signer app changed what it signed.');
   return signed;

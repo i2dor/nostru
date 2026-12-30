@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { generateSecretKey, getPublicKey, getEventHash, nip44, nip59, finalizeEvent, type NostrEvent } from 'nostr-tools';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { sendNip17, decryptNip17GiftWrap } from './nip17';
+import { localDmSigner, type DmSigner } from './signer';
 
 const { deliver } = vi.hoisted(() => ({ deliver: vi.fn() }));
 vi.mock('./socket', () => ({ deliver }));
@@ -12,8 +13,11 @@ const senderPrivkey = generateSecretKey();
 const senderPrivkeyHex = bytesToHex(senderPrivkey);
 const senderPubkey = getPublicKey(senderPrivkey);
 
+const sender = localDmSigner(senderPrivkeyHex);
+
 const recipientPrivkey = generateSecretKey();
 const recipientPubkey = getPublicKey(recipientPrivkey);
+const recipient = localDmSigner(bytesToHex(recipientPrivkey));
 
 const theirs = ['wss://theirs.test'];
 const mine = ['wss://mine.test'];
@@ -21,34 +25,34 @@ const mine = ['wss://mine.test'];
 // -------------------- sendNip17 --------------------
 
 describe('sendNip17', () => {
-  type Delivery = [string[], NostrEvent, Uint8Array | undefined];
+  type Delivery = [string[], NostrEvent, DmSigner['sign'] | undefined];
   const deliveries = () => deliver.mock.calls as unknown as Delivery[];
   beforeEach(() => { deliver.mockReset().mockResolvedValue(1); });
 
   it('sends one wrap to the relays of the recipient and one to our own, and both open to the same message', async () => {
-    const sent = await sendNip17(senderPrivkeyHex, recipientPubkey, 'hello', theirs, mine);
+    const sent = await sendNip17(sender, recipientPubkey, 'hello', theirs, mine);
     expect(deliveries().map(d => d[0])).toEqual([theirs, mine]);
     const [forThem, forMe] = deliveries().map(d => d[1]);
     expect([forThem.kind, forMe.kind]).toEqual([1059, 1059]);
     expect(forThem.tags).toEqual([['p', recipientPubkey]]);
     expect(forMe.tags).toEqual([['p', senderPubkey]]);
-    const read = decryptNip17GiftWrap(forThem, bytesToHex(recipientPrivkey), recipientPubkey);
+    const read = await decryptNip17GiftWrap(forThem, recipient);
     expect(read).toEqual(sent.message);
-    expect(decryptNip17GiftWrap(forMe, senderPrivkeyHex, senderPubkey)).toEqual(sent.message);
+    expect(await decryptNip17GiftWrap(forMe, sender)).toEqual(sent.message);
     expect(sent).toMatchObject({ copyId: forMe.id, copySaved: true });
   });
 
   it('never shows the key of the sender to the relays of the recipient', async () => {
-    await sendNip17(senderPrivkeyHex, recipientPubkey, 'hello', theirs, mine);
+    await sendNip17(sender, recipientPubkey, 'hello', theirs, mine);
     const [toThem, toMe] = deliveries();
     expect(toThem[2]).toBeUndefined();
     expect(toThem[1].pubkey).not.toBe(senderPubkey);
     expect(JSON.stringify(toThem[1])).not.toContain(senderPubkey);
-    expect(toMe[2]).toEqual(senderPrivkey);
+    expect((await toMe[2]!({ kind: 22242, content: '', tags: [], created_at: 1 })).pubkey).toBe(senderPubkey);
   });
 
   it('hides when it was sent', async () => {
-    await sendNip17(senderPrivkeyHex, recipientPubkey, 'hello', theirs, mine);
+    await sendNip17(sender, recipientPubkey, 'hello', theirs, mine);
     const now = Math.floor(Date.now() / 1000);
     for (const [, wrap] of deliveries()) {
       expect(wrap.created_at).toBeLessThanOrEqual(now + 1);
@@ -58,27 +62,27 @@ describe('sendNip17', () => {
 
   it('fails, without a copy, when no relay of the recipient took it', async () => {
     deliver.mockResolvedValue(0);
-    await expect(sendNip17(senderPrivkeyHex, recipientPubkey, 'hello', theirs, mine)).rejects.toThrow('Nothing was sent');
+    await expect(sendNip17(sender, recipientPubkey, 'hello', theirs, mine)).rejects.toThrow('Nothing was sent');
     expect(deliver).toHaveBeenCalledTimes(1);
   });
 
   it('says so when only the own copy was not saved', async () => {
     deliver.mockResolvedValueOnce(1).mockResolvedValueOnce(0);
-    expect((await sendNip17(senderPrivkeyHex, recipientPubkey, 'hello', theirs, mine)).copySaved).toBe(false);
+    expect((await sendNip17(sender, recipientPubkey, 'hello', theirs, mine)).copySaved).toBe(false);
   });
 });
 
 // -------------------- decryptNip17GiftWrap --------------------
 
 describe('decryptNip17GiftWrap', () => {
-  it('round-trips: decrypt what we wrapped for recipient', () => {
+  it('round-trips: decrypt what we wrapped for recipient', async () => {
     const wrap = nip59.wrapEvent(
       { kind: 14, content: 'secret msg', tags: [['p', recipientPubkey]] },
       senderPrivkey,
       recipientPubkey,
     ) as NostrEvent;
 
-    const msg = decryptNip17GiftWrap(wrap, bytesToHex(recipientPrivkey), recipientPubkey);
+    const msg = await decryptNip17GiftWrap(wrap, recipient);
     expect(msg).not.toBeNull();
     expect(msg!.content).toBe('secret msg');
     expect(msg!.from).toBe(senderPubkey);
@@ -87,21 +91,21 @@ describe('decryptNip17GiftWrap', () => {
     expect(msg!.timestamp).toBeGreaterThan(0);
   });
 
-  it('round-trips: decrypt self-copy wrapped to sender', () => {
+  it('round-trips: decrypt self-copy wrapped to sender', async () => {
     const wrap = nip59.wrapEvent(
       { kind: 14, content: 'my sent msg', tags: [['p', recipientPubkey]] },
       senderPrivkey,
       senderPubkey,
     ) as NostrEvent;
 
-    const msg = decryptNip17GiftWrap(wrap, senderPrivkeyHex, senderPubkey);
+    const msg = await decryptNip17GiftWrap(wrap, sender);
     expect(msg).not.toBeNull();
     expect(msg!.content).toBe('my sent msg');
     expect(msg!.from).toBe(senderPubkey);
     expect(msg!.to).toBe(recipientPubkey);
   });
 
-  it('returns null for non-kind-14 rumor', () => {
+  it('returns null for non-kind-14 rumor', async () => {
     // Wrap a kind-1 event - should be rejected
     const wrap = nip59.wrapEvent(
       { kind: 1, content: 'public note', tags: [] },
@@ -109,20 +113,20 @@ describe('decryptNip17GiftWrap', () => {
       recipientPubkey,
     ) as NostrEvent;
 
-    const msg = decryptNip17GiftWrap(wrap, bytesToHex(recipientPrivkey), recipientPubkey);
+    const msg = await decryptNip17GiftWrap(wrap, recipient);
     expect(msg).toBeNull();
   });
 
-  it('says that a file came, and marks a message that went to a group', () => {
+  it('says that a file came, and marks a message that went to a group', async () => {
     const open = (kind: number, tags: string[][], content: string) => decryptNip17GiftWrap(
-      nip59.wrapEvent({ kind, content, tags }, senderPrivkey, recipientPubkey) as NostrEvent, bytesToHex(recipientPrivkey), recipientPubkey);
-    expect(open(15, [['p', recipientPubkey]], 'https://files.test/x')!.content).toContain('Sent a file');
-    expect(open(14, [['p', recipientPubkey]], 'one')!.toGroup).toBeUndefined();
-    expect(open(14, [['p', senderPubkey], ['p', recipientPubkey]], 'one')).toMatchObject({ to: recipientPubkey });
-    expect(open(14, [['p', recipientPubkey], ['p', 'c'.repeat(64)]], 'all')!.toGroup).toBe(true);
+      nip59.wrapEvent({ kind, content, tags }, senderPrivkey, recipientPubkey) as NostrEvent, recipient);
+    expect((await open(15, [['p', recipientPubkey]], 'https://files.test/x'))!.content).toContain('Sent a file');
+    expect((await open(14, [['p', recipientPubkey]], 'one'))!.toGroup).toBeUndefined();
+    expect(await open(14, [['p', senderPubkey], ['p', recipientPubkey]], 'one')).toMatchObject({ to: recipientPubkey });
+    expect((await open(14, [['p', recipientPubkey], ['p', 'c'.repeat(64)]], 'all'))!.toGroup).toBe(true);
   });
 
-  it('returns null when decryption fails (wrong key)', () => {
+  it('returns null when decryption fails (wrong key)', async () => {
     const wrap = nip59.wrapEvent(
       { kind: 14, content: 'hi', tags: [['p', recipientPubkey]] },
       senderPrivkey,
@@ -130,11 +134,11 @@ describe('decryptNip17GiftWrap', () => {
     ) as NostrEvent;
 
     const wrongKey = bytesToHex(generateSecretKey());
-    const msg = decryptNip17GiftWrap(wrap, wrongKey, recipientPubkey);
+    const msg = await decryptNip17GiftWrap(wrap, localDmSigner(wrongKey));
     expect(msg).toBeNull();
   });
 
-  it('returns null for seal with invalid signature', () => {
+  it('returns null for seal with invalid signature', async () => {
     const now = Math.floor(Date.now() / 1000);
 
     // Build rumor with CORRECT id (so the id-integrity check passes and verifyEvent actually
@@ -166,11 +170,11 @@ describe('decryptNip17GiftWrap', () => {
       kind: 1059 as const, content: wrappedContent, tags: [['p', recipientPubkey]], created_at: now,
     }, ephemeralPrivkey);
 
-    const msg = decryptNip17GiftWrap(wrap, bytesToHex(recipientPrivkey), recipientPubkey);
+    const msg = await decryptNip17GiftWrap(wrap, recipient);
     expect(msg).toBeNull();
   });
 
-  it('returns null when rumor pubkey does not match seal pubkey (sender authenticity check)', () => {
+  it('returns null when rumor pubkey does not match seal pubkey (sender authenticity check)', async () => {
     // Build a valid gift wrap where the rumor claims a different pubkey than the seal
     const otherPrivkey = generateSecretKey();
     const otherPubkey = getPublicKey(otherPrivkey);
@@ -204,12 +208,12 @@ describe('decryptNip17GiftWrap', () => {
       kind: 1059 as const, content: wrappedContent, tags: [['p', recipientPubkey]], created_at: now,
     }, ephemeralPrivkey);
 
-    const msg = decryptNip17GiftWrap(wrap, bytesToHex(recipientPrivkey), recipientPubkey);
+    const msg = await decryptNip17GiftWrap(wrap, recipient);
     // rumor.pubkey (otherPubkey) != seal.pubkey (senderPubkey) -> must return null
     expect(msg).toBeNull();
   });
 
-  it('accepts missing rumor id and calculates it', () => {
+  it('accepts missing rumor id and calculates it', async () => {
     // nip59.wrapEvent produces rumors without an id field (NIP-59 spec)
     // Previously, getEventHash(rumor) !== undefined would immediately return null
     const wrap = nip59.wrapEvent(
@@ -218,7 +222,7 @@ describe('decryptNip17GiftWrap', () => {
       recipientPubkey,
     ) as NostrEvent;
 
-    const msg = decryptNip17GiftWrap(wrap, bytesToHex(recipientPrivkey), recipientPubkey);
+    const msg = await decryptNip17GiftWrap(wrap, recipient);
     expect(msg).not.toBeNull();
     // id must be a valid 64-char hex string (calculated from rumor content)
     expect(msg!.id).toMatch(/^[0-9a-f]{64}$/);

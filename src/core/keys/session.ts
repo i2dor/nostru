@@ -1,3 +1,12 @@
+// What the browser's memory holds only while an account is open. Private messages opened by a signer app are kept
+// there too, so that the phone is not asked twice; they go away together with the key.
+export const SESSION_KEY = 'nostru:session';
+export const OPENED_KEY = 'nostru:openedMessages';
+
+export function endSession(): Promise<void> {
+  return chrome.storage.session.remove([SESSION_KEY, OPENED_KEY]);
+}
+
 // Returns the hex private key only when session.pubkey === activePubkey.
 // If they differ the session belongs to a different account and must be refused.
 export function sessionKeyForActive(

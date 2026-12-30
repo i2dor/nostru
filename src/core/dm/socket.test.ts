@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { finalizeEvent, generateSecretKey, getPublicKey, type NostrEvent } from 'nostr-tools';
+import { finalizeEvent, generateSecretKey, getPublicKey, type EventTemplate, type NostrEvent } from 'nostr-tools';
 import { deliver, listenForWraps } from './socket';
 
 class FakeSocket {
@@ -68,6 +68,26 @@ describe('deliver', () => {
     mine.say('OK', wrap.id, false, 'auth-required: sign in');
     mine.say('AUTH', 'challenge-2');
     expect((mine.sent[1][1] as NostrEvent).pubkey).toBe(pubkey);
+  });
+
+  it('waits for a sign-in that is signed elsewhere, and gives up when it is refused', async () => {
+    const phone = vi.fn(async (event: EventTemplate) => finalizeEvent(event, me));
+    const result = deliver(['wss://mine.test'], wrap, phone);
+    const [ws] = FakeSocket.all;
+    ws.say('AUTH', 'c');
+    ws.say('OK', wrap.id, false, 'auth-required: sign in');
+    await vi.waitFor(() => expect(ws.sent).toHaveLength(1));
+    const answer = ws.sent[0][1] as NostrEvent;
+    expect(answer.pubkey).toBe(pubkey);
+    ws.say('OK', answer.id, true, '');
+    ws.say('OK', wrap.id, true, '');
+    expect(await result).toBe(1);
+    expect(phone).toHaveBeenCalledTimes(1);
+
+    const refused = deliver(['wss://other.test'], wrap, () => Promise.reject(new Error('no')));
+    FakeSocket.all[1].say('AUTH', 'c');
+    FakeSocket.all[1].say('OK', wrap.id, false, 'auth-required: sign in');
+    expect(await refused).toBe(0);
   });
 
   it('does not wait long for a silent relay when another one took the event', async () => {

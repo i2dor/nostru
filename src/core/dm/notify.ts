@@ -1,6 +1,7 @@
 import type { NostrEvent } from 'nostr-tools';
 import { addSeenMessages, getMessageRelays, getSeenMessages } from '../store/messages';
 import { decryptNip17GiftWrap } from './nip17';
+import { localDmSigner } from './signer';
 import { listenForWraps } from './socket';
 import { hexToBytes } from '@noble/hashes/utils.js';
 
@@ -36,8 +37,7 @@ export async function countNewMessages(pubkey: string, privkeyHex: string | null
   if (fresh.size > 0 || !seen) await addSeenMessages(pubkey, [...fresh.keys()]);
   if (!seen) return 0; // the first look only learns what is already there
   if (!privkeyHex) return fresh.size;
-  return [...fresh.values()].filter(wrap => {
-    const message = decryptNip17GiftWrap(wrap, privkeyHex, pubkey);
-    return message && message.from !== pubkey && !blocked.has(message.from);
-  }).length;
+  const signer = localDmSigner(privkeyHex);
+  const messages = await Promise.all([...fresh.values()].map(wrap => decryptNip17GiftWrap(wrap, signer)));
+  return messages.filter(message => message && message.from !== pubkey && !blocked.has(message.from)).length;
 }

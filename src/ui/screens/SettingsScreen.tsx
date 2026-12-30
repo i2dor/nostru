@@ -518,7 +518,7 @@ export function SettingsScreen({ onOpenWallet, onOpenPermissions, onOpenHelp, na
         >
           <div>
             <span className="text-sm">Comments on web pages</span>
-            <p className="text-xs text-zinc-400 mt-0.5">The Nostru icon and the side panel show what your network says about the page you are on, and what it highlighted there. Relays are not told which pages you open</p>
+            <p className="text-xs text-zinc-400 mt-0.5">The Nostru icon and the side panel show what your network says about the page you are on, and what it highlighted there. Relays do not learn which pages you visit, only those whose comments you open</p>
           </div>
           <span className={`w-8 h-4 rounded-full transition-colors relative shrink-0 ml-4 ${pageComments ? 'bg-accent' : 'bg-zinc-300 dark:bg-zinc-600'}`}>
             <span className={`absolute top-0.5 w-3 h-3 rounded-full bg-white shadow transition-transform ${pageComments ? 'translate-x-4' : 'translate-x-0.5'}`} />

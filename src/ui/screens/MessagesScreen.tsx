@@ -1,7 +1,7 @@
 import { IconMail } from '@tabler/icons-react';
 import { useConversations } from '../messages/hooks';
 import { MessageRelaysBox } from '../messages/MessageRelaysBox';
-import { useRemoteSession } from '../context/AccountContext';
+import { PhoneBox } from '../messages/PhoneBox';
 import { useNav } from '../context/NavContext';
 import { useProfile, useBlocks } from '../feed/hooks';
 import { encodePubkey, truncateNpub } from '../../core/keys';
@@ -46,21 +46,11 @@ export function MessagesScreen() {
   const blocks = useBlocks();
   const conversations = useConversations().filter(c => !blocks.has(c.peerPubkey));
 
-  const remote = useRemoteSession();
-  if (remote) {
-    return (
-      <div className="flex flex-col items-center justify-center h-full gap-2 px-8 text-center text-zinc-400">
-        <IconMail size={32} strokeWidth={1.5} />
-        <p className="text-sm">Private messages stay closed</p>
-        <p className="text-xs leading-relaxed">Your key is in a signer app, which would have to open every message one by one. Read them in the app where you keep the key.</p>
-      </div>
-    );
-  }
-
   if (conversations.length === 0) {
     return (
       <div className="flex flex-col h-full overflow-y-auto">
         <MessageRelaysBox />
+        <PhoneBox />
         <div className="flex flex-1 flex-col items-center justify-center gap-2 px-8 py-6 text-center text-zinc-400">
           <IconMail size={32} strokeWidth={1.5} />
           <p className="text-sm">No messages yet</p>
@@ -73,6 +63,7 @@ export function MessagesScreen() {
   return (
     <div className="flex flex-col h-full overflow-y-auto">
       <MessageRelaysBox />
+      <PhoneBox />
       {conversations.map(conv => (
         <ConversationRow
           key={conv.peerPubkey}
