@@ -4,8 +4,8 @@ import type { FeedService, Pack } from '../../core/feed/explore';
 
 type ThreadNav = { view: 'thread'; event: NDKEvent };
 type ProfileNav = { view: 'profile'; pubkey: string };
-type ConversationNav = { view: 'conversation'; peerPubkey: string; post?: NDKEvent }; // a post to send there
-type SendPostNav = { view: 'send-post'; post: NDKEvent };
+type ConversationNav = { view: 'conversation'; people: string[]; post?: NDKEvent; subject?: string }; // a post to send there; the name of a new group
+type WriteToNav = { view: 'write-to'; post?: NDKEvent };
 type SearchNav = { view: 'search'; query: string };
 type EventRefNav = { view: 'event-ref'; eventId: string };
 type BookmarksNav = { view: 'bookmarks' };
@@ -15,7 +15,7 @@ type PackNav = { view: 'pack'; pack: Pack };
 type ServiceFeedNav = { view: 'service-feed'; service: FeedService };
 type PopularNav = { view: 'popular' };
 type PageNav = { view: 'page' }; // the web page next to the side panel
-type Pushed = ThreadNav | ProfileNav | ConversationNav | SendPostNav | SearchNav | EventRefNav | BookmarksNav | FollowListNav | ArticleNav | PackNav | ServiceFeedNav | PopularNav | PageNav;
+type Pushed = ThreadNav | ProfileNav | ConversationNav | WriteToNav | SearchNav | EventRefNav | BookmarksNav | FollowListNav | ArticleNav | PackNav | ServiceFeedNav | PopularNav | PageNav;
 type NavState = { view: 'feed' } | Pushed;
 
 interface NavContextValue {

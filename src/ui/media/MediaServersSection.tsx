@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { IconPlus, IconTrash } from '@tabler/icons-react';
 import { useNDK } from '../../core/ndk';
-import { DEFAULT_SERVERS, MAX_SERVERS, MORE_SERVERS, safeServer, serverName } from '../../core/media/blossom';
+import { DEFAULT_SERVERS, FILE_SERVERS, MAX_SERVERS, MORE_SERVERS, safeServer, serverName } from '../../core/media/blossom';
 import { publishMediaServers, UncertainRelaysError } from '../../core/events/lists';
 import { saveMediaServers } from '../../core/store/mediaServers';
 import { useMediaServers } from './usePictures';
@@ -57,6 +57,7 @@ export function MediaServersSection({ pubkey }: { pubkey: string }) {
       <h2 className="text-xs font-semibold text-zinc-400 uppercase tracking-wide mb-2">Picture servers</h2>
       <p className="text-xs text-zinc-400 mb-2 leading-relaxed">
         Pictures that you post go to all of these (Blossom), so they stay online when one server goes away. Everyone can see them there.
+        Files in private messages are encrypted, and most of these refuse such files, so they go to {FILE_SERVERS.slice(0, 2).map(serverName).join(' and ')} instead. A server that you add yourself is asked first.
       </p>
       {!servers && <p className="text-xs text-zinc-400">Looking for your list...</p>}
       <ul className="mb-2">

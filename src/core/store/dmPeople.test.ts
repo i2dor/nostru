@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { acceptPeople, getDmPeople, isTrusted, isWelcome, keepFollows, pinPerson, resealDmPeople } from './dmPeople';
+import { acceptPeople, getDmPeople, hideRoom, isHidden, isRoomWelcome, isTrusted, isWelcome, keepFollows, pinPerson, resealDmPeople, showHiddenRooms } from './dmPeople';
 
 const store: Record<string, unknown> = {};
 const set = vi.fn(async (o: object) => { Object.assign(store, o); });
@@ -24,6 +24,30 @@ describe('whose messages are welcome', () => {
     await Promise.all([keepFollows(ME, KEY, [ana]), acceptPeople(ME, KEY, [bob])]); // at once, and nothing is lost
     const people = await getDmPeople(ME, KEY);
     expect([ana, bob, eve].map(p => isWelcome(people, p))).toEqual([true, true, false]);
+  });
+
+  it('counts a group on its own, and lets it in when a friend writes in it', async () => {
+    const group = [ana, eve].sort().join();
+    await keepFollows(ME, KEY, [bob]);
+    const before = await getDmPeople(ME, KEY);
+    expect(isRoomWelcome(before, group, [eve])).toBe(false);
+    expect(isRoomWelcome(before, group, [eve, bob])).toBe(true);
+    await acceptPeople(ME, KEY, [group]);
+    const after = await getDmPeople(ME, KEY);
+    expect(isRoomWelcome(after, group, [eve])).toBe(true);
+    expect([ana, eve].some(p => isTrusted(after, p))).toBe(false); // to let in a group is not to trust its people
+  });
+
+  it('hides a group until the user wants it back', async () => {
+    const group = [ana, bob].join();
+    await acceptPeople(ME, KEY, [group]);
+    await pinPerson(ME, KEY, group, true);
+    await hideRoom(ME, KEY, group);
+    const people = await getDmPeople(ME, KEY);
+    expect([isHidden(people, group), isRoomWelcome(people, group, [ana]), people.pinned]).toEqual([true, false, []]);
+    expect(isHidden(people, ana)).toBe(false);
+    await showHiddenRooms(ME, KEY);
+    expect(isHidden(await getDmPeople(ME, KEY), group)).toBe(false);
   });
 
   it('never saves in the open who they are', async () => {

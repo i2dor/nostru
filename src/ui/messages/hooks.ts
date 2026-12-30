@@ -2,7 +2,8 @@ import { useState, useEffect, useCallback, useMemo, useSyncExternalStore } from 
 import { useNDK } from '../../core/ndk';
 import { useAccount, useRemoteSession } from '../context/AccountContext';
 import { bytesToHex } from '../../core/keys';
-import { decryptNip17GiftWrap, sendNip17, type Outgoing } from '../../core/dm/nip17';
+import { decryptNip17GiftWrap, sendNip17, writeRumor, type Outgoing, type Rumor } from '../../core/dm/nip17';
+import { roomsOf } from '../../core/dm/rooms';
 import { talkOf } from '../../core/dm/talk';
 import { decryptNip04, sendNip04 } from '../../core/dm/nip04';
 import { findMessageRelays, forgetMessageRelays, relaysIn, safeRelay, MESSAGE_RELAYS_KIND, type MessageRelays, type PeerRelays } from '../../core/dm/relays';
@@ -13,7 +14,8 @@ import { openLine, remoteDmSigner } from '../../core/remote/signer';
 import { onPublished } from '../../core/events/fetch';
 import { addSeenMessages, getMessageRelays, saveMessageRelays } from '../../core/store/messages';
 import { getSavedRelays } from '../../core/store/relays';
-import type { DecryptedMessage, TalkMessage, Conversation, DmProtocol } from '../../core/dm/types';
+import type { EventTemplate, NostrEvent } from 'nostr-tools';
+import type { DecryptedMessage, Conversation, DmProtocol } from '../../core/dm/types';
 
 // A message that was just sent shows at once, without waiting for a relay to give it back
 const sentListeners = new Set<(message: DecryptedMessage) => void>();
@@ -68,54 +70,42 @@ export function useConversations(): Conversation[] {
   }, [ndk, myPubkey, privkey]);
 
   const all = inbox ? state.messages : own;
-  const messages = useMemo(() => talkOf(all), [all]);
-  if (!myPubkey) return [];
-
-  const byPeer: Record<string, TalkMessage[]> = {};
-  for (const msg of messages) {
-    const peer = msg.from === myPubkey ? msg.to : msg.from;
-    (byPeer[peer] ??= []).push(msg);
-  }
-
-  return Object.entries(byPeer)
-    .map(([peerPubkey, msgs]) => {
-      const sorted = [...msgs].sort((a, b) => a.timestamp - b.timestamp);
-      return { peerPubkey, messages: sorted, lastMessage: sorted[sorted.length - 1] ?? null };
-    })
-    .sort((a, b) => (b.lastMessage?.timestamp ?? 0) - (a.lastMessage?.timestamp ?? 0));
+  return useMemo(() => (myPubkey ? roomsOf(talkOf(all, myPubkey)) : []), [all, myPubkey]);
 }
 
-// Where someone receives private messages; null while Nostru looks
-export function usePeerRelays(pubkey: string): { peer: PeerRelays | null; retry: () => void } {
+const NO_ANSWER: PeerRelays = { list: 'uncertain', reads: [] };
+
+// Where these people receive private messages; null while Nostru looks
+export function useRelaysOf(people: string[]): { relays: Map<string, PeerRelays> | null; retry: () => void } {
   const { ndk } = useNDK();
-  const [peer, setPeer] = useState<PeerRelays | null>(null);
+  const [relays, setRelays] = useState<Map<string, PeerRelays> | null>(null);
   const [round, setRound] = useState(0);
+  const id = people.join();
 
   useEffect(() => {
     // Not `connected` from useNDK: that waits for every relay, and one that is down would hold this back for good
-    if (!ndk || !pubkey) return;
+    if (!ndk || !id) return;
     let gone = false;
-    setPeer(null);
-    findMessageRelays(ndk, pubkey)
-      .catch((): PeerRelays => ({ list: 'uncertain', reads: [] }))
-      .then(found => { if (!gone) setPeer(found); });
+    setRelays(null);
+    void Promise.all(id.split(',').map(async pubkey => [pubkey, await findMessageRelays(ndk, pubkey).catch(() => NO_ANSWER)] as const))
+      .then(found => { if (!gone) setRelays(new Map(found)); });
     return () => { gone = true; };
-  }, [ndk, pubkey, round]);
+  }, [ndk, id, round]);
 
   const retry = useCallback(() => {
-    forgetMessageRelays(pubkey);
+    for (const pubkey of id.split(',')) forgetMessageRelays(pubkey);
     setRound(r => r + 1);
-  }, [pubkey]);
-  return { peer, retry };
+  }, [id]);
+  return { relays, retry };
 }
 
 // The user's own list. The background needs it too, so it is kept in the storage.
 export function useOwnMessageRelays(): { list: MessageRelays | null; retry: () => void } {
   const { session } = useAccount();
   const pubkey = session.status === 'unlocked' ? session.account.pubkey : '';
-  const { peer, retry } = usePeerRelays(pubkey);
+  const { relays: found, retry } = useRelaysOf(pubkey ? [pubkey] : []);
   const [published, setPublished] = useState<MessageRelays | null>(null);
-  const list = published ?? peer?.list ?? null;
+  const list = published ?? found?.get(pubkey)?.list ?? null;
 
   useEffect(() => onPublished((author, kind, event) => {
     if (author !== pubkey || kind !== MESSAGE_RELAYS_KIND) return;
@@ -131,17 +121,17 @@ export function useOwnMessageRelays(): { list: MessageRelays | null; retry: () =
   return { list, retry };
 }
 
+export interface Sent {
+  copySaved: boolean;   // the user's own copy is on a relay
+  missed: string[];     // who did not get it, though they have message relays
+  rumor: Rumor | null;  // to send the very same message again
+}
+
 export function useSendDM() {
   const { session } = useAccount();
   const remote = useRemoteSession();
 
-  // Says whether the user's own copy was saved on a relay
-  return useCallback(async (
-    recipientPubkey: string,
-    out: Outgoing,
-    protocol: DmProtocol,
-    peer: PeerRelays,
-  ): Promise<boolean> => {
+  return useCallback(async (people: string[], out: Outgoing | Rumor, protocol: DmProtocol, relays: Map<string, PeerRelays>, only: string[] = people): Promise<Sent> => {
     if (session.status !== 'unlocked') throw new Error('Wallet locked');
     const myPubkey = session.account.pubkey;
     const saved = (await getSavedRelays(myPubkey)).filter(r => r.write).map(r => r.url);
@@ -155,20 +145,41 @@ export function useSendDM() {
     };
     try {
       if (protocol === 'nip04') {
-        if (!('content' in out)) throw new Error('The old kind of messages has no private reactions');
-        const relays = [...new Set([...saved, ...peer.reads].map(url => url.replace(/\/$/, '')))];
-        const message = await sendNip04(signer, recipientPubkey, out.content, relays);
+        if (!('content' in out) || 'kind' in out) throw new Error('The old kind of messages takes only words');
+        const urls = [...new Set([...saved, ...relays.get(people[0])?.reads ?? []].map(url => url.replace(/\/$/, '')))];
+        const message = await sendNip04(signer, people[0], out.content, urls);
         await show(message, message.id);
-        return true;
+        return { copySaved: true, missed: [], rumor: null };
       }
-      if (!Array.isArray(peer.list)) throw new Error('This person has no message relays');
+      const to = only.flatMap(pubkey => {
+        const list = relays.get(pubkey)?.list;
+        return Array.isArray(list) || pubkey === myPubkey ? { pubkey, relays: Array.isArray(list) ? list : [] } : [];
+      });
+      if (to.length === 0) throw new Error(people.length > 1 ? 'Nobody in this group has message relays' : 'This person has no message relays');
       const own = (await getMessageRelays(myPubkey)).map(safeRelay).filter(url => url !== null);
-      const { message, copyId, copySaved } = await sendNip17(signer, recipientPubkey, out, peer.list, own.length ? own : saved);
+      const rumor = 'kind' in out ? out : writeRumor(out, people, myPubkey);
+      const { message, missed, copyId, copySaved } = await sendNip17(signer, rumor, to, own.length ? own : saved);
       await addSeenMessages(myPubkey, [copyId]); // no notification for it
       await show(message, copyId);
-      return copySaved;
+      return { copySaved, missed, rumor };
     } finally {
       line?.close();
+    }
+  }, [session, remote]);
+}
+
+// Signs with the account's key, for the servers that want to know whose file they keep
+export function useSignEvent(): (event: EventTemplate) => Promise<NostrEvent> {
+  const { session } = useAccount();
+  const remote = useRemoteSession();
+  return useCallback(async event => {
+    if (session.status !== 'unlocked') throw new Error('Wallet locked');
+    if (!remote) return localDmSigner(bytesToHex(session.privkey!)).sign(event);
+    const line = openLine(remote);
+    try {
+      return await remoteDmSigner(line).sign(event);
+    } finally {
+      line.close();
     }
   }, [session, remote]);
 }

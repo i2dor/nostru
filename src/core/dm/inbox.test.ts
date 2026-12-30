@@ -181,7 +181,7 @@ describe('the inbox of an account whose key is on the phone', () => {
   it('shows a sent message without asking the phone to open its copy', async () => {
     const inbox = await newInbox();
     const copy = wrap('mine');
-    const message: DecryptedMessage = { id: 'x', from: me, to: friend, content: 'mine', timestamp: 1, protocol: 'nip17' };
+    const message: DecryptedMessage = { id: 'x', from: me, people: [friend], content: 'mine', timestamp: 1, protocol: 'nip17' };
     await inbox.sent(message, copy.id);
     relays.found!.onWrap(copy);
     await settle();

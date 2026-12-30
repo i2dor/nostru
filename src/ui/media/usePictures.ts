@@ -114,9 +114,11 @@ export function usePictures(pubkey: string | null, active: boolean) {
 export type Pictures = ReturnType<typeof usePictures>;
 
 // For a text box: pictures that are pasted into it or dropped on it join the post
-export function takesPictures(add: (files: File[]) => unknown) {
+export const takesPictures = (add: (files: File[]) => unknown) => takesFiles(add, file => file.type.startsWith('image/'));
+
+export function takesFiles(add: (files: File[]) => unknown, wanted: (file: File) => boolean = () => true) {
   const take = (e: SyntheticEvent, data: DataTransfer) => {
-    const files = Array.from(data.files).filter(file => file.type.startsWith('image/'));
+    const files = Array.from(data.files).filter(wanted);
     if (files.length === 0) return;
     e.preventDefault();
     add(files);

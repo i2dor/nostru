@@ -1,32 +1,40 @@
-import { useState } from 'react';
-import { IconArrowLeft, IconChevronRight, IconMail, IconPin, IconPinnedOff, IconUserQuestion } from '@tabler/icons-react';
+import { useMemo, useState } from 'react';
+import { IconArrowLeft, IconChevronRight, IconMail, IconNotes, IconPencilPlus, IconPin, IconPinnedOff, IconUserQuestion, IconUsers } from '@tabler/icons-react';
 import { useConversations } from '../messages/hooks';
 import { MessageRelaysBox } from '../messages/MessageRelaysBox';
 import { PhoneBox } from '../messages/PhoneBox';
 import { useDmPeople } from '../messages/people';
 import { useNav } from '../context/NavContext';
-import { useProfile, useBlocks } from '../feed/hooks';
-import { encodePubkey, truncateNpub } from '../../core/keys';
+import { useAccount } from '../context/AccountContext';
+import { useBlocks } from '../feed/hooks';
+import { useNames } from '../messages/names';
+import { withoutBlocked } from '../../core/dm/rooms';
+import type { Conversation } from '../../core/dm/types';
 import { previewOf } from '../../core/dm/shared';
 import { exactTime, relativeTime } from '../../core/time';
 
-function ConversationRow({ peerPubkey, preview, timestamp, pinned, onPin }: { peerPubkey: string; preview: string; timestamp: number; pinned?: boolean; onPin?: () => void }) {
+function ConversationRow({ room, me, pinned, onPin }: { room: Conversation; me: string; pinned?: boolean; onPin?: () => void }) {
   const { push } = useNav();
-  const profile = useProfile(peerPubkey);
-  const display = profile?.displayName ?? profile?.name ?? truncateNpub(encodePubkey(peerPubkey));
-  const hue = parseInt(peerPubkey.slice(0, 4), 16) % 360;
+  const nameOf = useNames(room.people);
+  const { people, lastMessage: last } = room;
+  const inGroup = people.length > 1;
+  const toMyself = room.id === me;
+  const display = toMyself ? 'Notes to yourself' : room.subject && inGroup ? room.subject : people.map(nameOf).join(', ');
+  const hue = parseInt(people[0].slice(0, 4), 16) % 360;
+  const timestamp = last?.timestamp ?? 0;
+  const preview = last ? `${inGroup ? `${last.from === me ? 'You' : nameOf(last.from)}: ` : ''}${previewOf(last)}` : '';
 
   return (
     <div className="group relative border-b border-zinc-100 dark:border-zinc-800">
     <button
-      onClick={() => push({ view: 'conversation', peerPubkey })}
+      onClick={() => push({ view: 'conversation', people })}
       className="w-full flex items-center gap-3 px-4 py-3 hover:bg-zinc-50 dark:hover:bg-zinc-900/50 transition-colors text-left"
     >
       <div
         className="w-10 h-10 rounded-full flex items-center justify-center text-xs font-medium text-white shrink-0"
         style={{ backgroundColor: `hsl(${hue} 60% 45%)` }}
       >
-        {display.slice(0, 2).toUpperCase()}
+        {toMyself ? <IconNotes size={17} /> : inGroup ? <IconUsers size={17} /> : display.slice(0, 2).toUpperCase()}
       </div>
       <div className="flex-1 min-w-0">
         <div className="flex items-center justify-between gap-2">
@@ -48,12 +56,29 @@ function ConversationRow({ peerPubkey, preview, timestamp, pinned, onPin }: { pe
 
 export function MessagesScreen() {
   const blocks = useBlocks();
-  const conversations = useConversations().filter(c => !blocks.has(c.peerPubkey));
-  const { pinned, isStranger, pin } = useDmPeople(conversations);
+  const { session } = useAccount();
+  const me = session.status === 'unlocked' ? session.account.pubkey : '';
+  const { push } = useNav();
+  const all = useConversations();
+  const found = useMemo(() => withoutBlocked(all, blocks), [all, blocks]);
+  const { pinned, isStranger, isHidden, showHidden, pin } = useDmPeople(found);
+  const conversations = found.filter(c => !isHidden(c.id));
+  const hidden = found.length - conversations.length;
   const [asking, setAsking] = useState(false); // the list of those who wait to be let in
-  const requests = conversations.filter(c => isStranger(c.peerPubkey));
+  const requests = conversations.filter(isStranger);
   const known = conversations.filter(c => !requests.includes(c));
-  const shown = [...pinned.flatMap(p => known.filter(c => c.peerPubkey === p)), ...known.filter(c => !pinned.includes(c.peerPubkey))];
+  const shown = [...pinned.flatMap(p => known.filter(c => c.id === p)), ...known.filter(c => !pinned.includes(c.id))];
+
+  const write = (
+    <button type="button" onClick={() => push({ view: 'write-to' })} className="flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-lg bg-accent text-white hover:bg-accent/90 font-medium">
+      <IconPencilPlus size={14} /> New message
+    </button>
+  );
+  const unhide = hidden > 0 && (
+    <button type="button" onClick={() => void showHidden()} className="px-4 py-3 text-left text-xs text-zinc-400 hover:text-accent">
+      {hidden === 1 ? 'One group is hidden.' : `${hidden} groups are hidden.`} Show again
+    </button>
+  );
 
   if (conversations.length === 0) {
     return (
@@ -63,20 +88,17 @@ export function MessagesScreen() {
         <div className="flex flex-1 flex-col items-center justify-center gap-2 px-8 py-6 text-center text-zinc-400">
           <IconMail size={32} strokeWidth={1.5} />
           <p className="text-sm">No messages yet</p>
-          <p className="text-xs">To write to someone, open their profile and press DM</p>
+          <p className="text-xs pb-1">Write to one person, to a group, or notes to yourself</p>
+          {write}
+          {unhide}
         </div>
       </div>
     );
   }
 
-  const row = (conv: (typeof conversations)[number], canPin: boolean) => (
-    <ConversationRow
-      key={conv.peerPubkey}
-      peerPubkey={conv.peerPubkey}
-      preview={previewOf(conv.lastMessage?.content ?? '')}
-      timestamp={conv.lastMessage?.timestamp ?? 0}
-      {...(canPin ? { pinned: pinned.includes(conv.peerPubkey), onPin: () => void pin(conv.peerPubkey, !pinned.includes(conv.peerPubkey)) } : {})}
-    />
+  const row = (room: Conversation, canPin: boolean) => (
+    <ConversationRow key={room.id} room={room} me={me}
+      {...(canPin ? { pinned: pinned.includes(room.id), onPin: () => void pin(room.id, !pinned.includes(room.id)) } : {})} />
   );
 
   if (asking && requests.length > 0) {
@@ -97,6 +119,7 @@ export function MessagesScreen() {
     <div className="flex flex-col h-full overflow-y-auto">
       <MessageRelaysBox />
       <PhoneBox />
+      <div className="flex justify-end px-4 py-2 border-b border-zinc-100 dark:border-zinc-800">{write}</div>
       {requests.length > 0 && (
         <button onClick={() => setAsking(true)} className="flex items-center gap-3 px-4 py-3 border-b border-zinc-100 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-900/50 transition-colors text-left">
           <IconUserQuestion size={18} className="text-zinc-400 shrink-0" />
@@ -105,7 +128,8 @@ export function MessagesScreen() {
           <IconChevronRight size={14} className="text-zinc-400 shrink-0" />
         </button>
       )}
-      {shown.map(conv => row(conv, true))}
+      {shown.map(room => row(room, true))}
+      {unhide}
     </div>
   );
 }

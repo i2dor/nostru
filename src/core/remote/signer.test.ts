@@ -122,7 +122,7 @@ describe('private messages through the app', () => {
     const signer = remoteDmSigner(line);
     const friend = getPublicKey(other);
     const wrap = nip59.wrapEvent({ kind: 14, content: 'hello', tags: [['p', account]] }, other, account) as Event;
-    expect(await decryptNip17GiftWrap(wrap, signer)).toMatchObject({ content: 'hello', from: friend, to: account });
+    expect(await decryptNip17GiftWrap(wrap, signer)).toMatchObject({ content: 'hello', from: friend, people: [friend] });
     expect(app.seen).toEqual(['nip44_decrypt', 'nip44_decrypt']);
     expect(await own.decrypt(friend, await signer.encrypt(friend, 'answer', 'nip44'), 'nip44')).toBe('answer');
     expect((await signer.sign({ kind: 13, content: 'x', tags: [], created_at: 1 })).pubkey).toBe(account);

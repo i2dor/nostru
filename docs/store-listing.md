@@ -23,7 +23,7 @@ READ AND WRITE
 • Right-click a text, a link or a picture on any page to start a post with it
 • Post pictures without the place and time hidden in them, with copies on several servers
 • Follow packs, and a feed of what your network liked most
-• Encrypted private messages
+• Encrypted private messages, groups and files
 • Mute and block lists
 • Notifications for answers, mentions, messages and zaps: a number on the icon and pop-ups, each with its own switch
 

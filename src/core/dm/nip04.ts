@@ -18,7 +18,7 @@ export async function sendNip04(
   if (await deliver(relays, event, signer.sign) === 0) {
     throw new Error('No relay took the message. Nothing was sent. Try again in a moment.');
   }
-  return { id: event.id, from: signer.pubkey, to: recipientPubkey, content, timestamp: event.created_at, protocol: 'nip04' };
+  return { id: event.id, from: signer.pubkey, people: [recipientPubkey], content, timestamp: event.created_at, protocol: 'nip04' };
 }
 
 type OldMessage = { id: string; pubkey: string; content: string; created_at: number; tags: string[][] };
@@ -32,7 +32,7 @@ export async function openNip04(event: OldMessage, signer: DmSigner): Promise<De
   return {
     id: event.id,
     from: event.pubkey,
-    to: isSent ? otherPubkey : signer.pubkey,
+    people: [otherPubkey],
     content: await signer.decrypt(otherPubkey, event.content, 'nip04'),
     timestamp: event.created_at,
     protocol: 'nip04',

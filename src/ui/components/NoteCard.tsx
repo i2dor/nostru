@@ -740,7 +740,7 @@ export function NoteCard({ event, pinned = false, showDeleted = false, hidePage 
                       Copy note ID
                     </button>
                     {session.status === 'unlocked' && (
-                      <button onClick={e => { e.stopPropagation(); setMenuOpen(false); push({ view: 'send-post', post: event }); }}
+                      <button onClick={e => { e.stopPropagation(); setMenuOpen(false); push({ view: 'write-to', post: event }); }}
                         className="w-full text-left px-3 py-1.5 text-xs hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors flex items-center gap-2">
                         <IconMailForward size={12} />
                         Send in a private message

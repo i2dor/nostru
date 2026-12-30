@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { NDKEvent } from '@nostr-dev-kit/ndk';
 import { IconHighlight, IconSend } from '@tabler/icons-react';
 import { useNDK } from '../../core/ndk';
@@ -14,7 +14,7 @@ import { treeOf } from '../../core/events/tree';
 import { AnswerTree } from '../components/AnswerTree';
 import { NoteCard } from '../components/NoteCard';
 import { useConfiguredRelays } from '../feed/hooks';
-import { WithGifs } from '../media/GifButton';
+import { WithExtras, putIn } from '../media/Extras';
 import { AttachButton, PictureTray } from '../media/PictureTray';
 import { addGifTo, takesPictures, usePictures } from '../media/usePictures';
 import { useOpenPage, usePageComments, type OpenPage } from './hooks';
@@ -52,6 +52,7 @@ export function PageView({ pubkey }: { pubkey: string }) {
   const { ndk } = useNDK();
   const open = useOpenPage(true);
   const [text, setText] = useState('');
+  const textRef = useRef<HTMLTextAreaElement>(null);
   const [held, setHeld] = useState<OpenPage | null>(null); // the page that the comment was started on
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -121,6 +122,7 @@ export function PageView({ pubkey }: { pubkey: string }) {
       <div className="border-b border-zinc-100 dark:border-zinc-800 p-3 space-y-2 bg-zinc-50 dark:bg-zinc-900/50">
         <textarea
           {...takesPictures(files => { hold(); pictures.add(files); })}
+          ref={textRef}
           value={text}
           onChange={e => { hold(); setText(e.target.value); }}
           onKeyDown={e => { if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') void publish(); }}
@@ -153,11 +155,12 @@ export function PageView({ pubkey }: { pubkey: string }) {
             <span>Add a line that tells them about Nostru</span>
           </label>
         )}
-        <WithGifs onPick={gif => { hold(); setError(''); void addGifTo(pictures.add, gif).catch((e: Error) => setError(e.message)); }} disabled={busy}>
-          {gifButton => (
+        <WithExtras onGif={gif => { hold(); setError(''); void addGifTo(pictures.add, gif).catch((e: Error) => setError(e.message)); }}
+          onEmoji={emoji => { hold(); putIn(textRef.current, text, emoji, setText); }} disabled={busy}>
+          {extras => (
             <div className="flex items-center justify-between gap-3" onClickCapture={hold}>
               <AttachButton pictures={pictures} disabled={busy} />
-              {gifButton}
+              {extras}
               <span className="flex-1 text-xs text-zinc-400">Everyone can see your comment and the address above.</span>
               <button
                 type="button"
@@ -170,7 +173,7 @@ export function PageView({ pubkey }: { pubkey: string }) {
               </button>
             </div>
           )}
-        </WithGifs>
+        </WithExtras>
       </div>
 
       <Highlights events={highlights} answers={underHighlights} tabId={open?.address === page.address ? open.tabId : undefined} />

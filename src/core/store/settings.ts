@@ -146,3 +146,21 @@ export async function getLockAfter(): Promise<LockAfter> {
 export async function setLockAfter(value: LockAfter): Promise<void> {
   await save({ lockAfter: value });
 }
+
+// The switches that move to another computer with the settings file. What sites may do and when Nostru locks itself
+// are left out on purpose: a file from somebody else must not loosen them.
+const MOVABLE = ['rightClick', 'showAlt', 'clipSource', 'pageComments', 'markPages', 'clipMark', 'notifyNumber', 'notifyPopups', 'showMovedPayments'] as const;
+export type Switches = Pick<AppSettings, (typeof MOVABLE)[number]>;
+
+export function readSwitches(raw: unknown): Partial<Switches> {
+  const given = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>;
+  return Object.fromEntries(MOVABLE.filter(name => typeof given[name] === 'boolean').map(name => [name, given[name]]));
+}
+
+export async function getSwitches(): Promise<Partial<Switches>> {
+  return readSwitches(await load());
+}
+
+export async function setSwitches(switches: Partial<Switches>): Promise<void> {
+  if (Object.keys(switches).length > 0) await save(readSwitches(switches));
+}

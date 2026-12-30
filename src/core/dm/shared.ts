@@ -1,4 +1,6 @@
 import { nip19 } from 'nostr-tools';
+import { kindOf } from './kinds';
+import type { DecryptedMessage } from './types';
 
 export type Shared =
   | { type: 'event'; id: string; author?: string }
@@ -38,7 +40,8 @@ export function nameOf(items: Shared[]): string {
 }
 
 // One line for the list of conversations
-export function previewOf(content: string): string {
+export function previewOf({ content, file }: Pick<DecryptedMessage, 'content' | 'file'>): string {
+  if (file) return `Sent a ${kindOf(file.type)}`;
   const { words, items } = readShared(content);
   return words || (items.length ? `Sent ${nameOf(items)}` : content);
 }

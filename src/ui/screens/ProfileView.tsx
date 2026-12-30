@@ -698,7 +698,7 @@ export function ProfileView({ pubkey }: { pubkey: string }) {
               {!isSelf && (
                 <>
                   <button
-                    onClick={() => push({ view: 'conversation', peerPubkey: pubkey })}
+                    onClick={() => push({ view: 'conversation', people: [pubkey] })}
                     title="Direct message"
                     className="flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-full border border-zinc-300 dark:border-zinc-600 text-zinc-600 dark:text-zinc-400 hover:border-accent hover:text-accent transition-colors"
                   >

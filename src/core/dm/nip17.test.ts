@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { generateSecretKey, getPublicKey, getEventHash, nip44, nip59, finalizeEvent, type NostrEvent } from 'nostr-tools';
 import { bytesToHex } from '@noble/hashes/utils.js';
-import { sendNip17, decryptNip17GiftWrap } from './nip17';
+import { sendNip17, decryptNip17GiftWrap, writeRumor, type Outgoing } from './nip17';
 import { localDmSigner, type DmSigner } from './signer';
 
 const { deliver } = vi.hoisted(() => ({ deliver: vi.fn() }));
@@ -27,23 +27,24 @@ const mine = ['wss://mine.test'];
 describe('sendNip17', () => {
   type Delivery = [string[], NostrEvent, DmSigner['sign'] | undefined];
   const deliveries = () => deliver.mock.calls as unknown as Delivery[];
+  const say = () => sendNip17(sender, writeRumor({ content: 'hello' }, [recipientPubkey], senderPubkey), [{ pubkey: recipientPubkey, relays: theirs }], mine);
   beforeEach(() => { deliver.mockReset().mockResolvedValue(1); });
 
   it('sends one wrap to the relays of the recipient and one to our own, and both open to the same message', async () => {
-    const sent = await sendNip17(sender, recipientPubkey, { content: 'hello' }, theirs, mine);
+    const sent = await say();
     expect(deliveries().map(d => d[0])).toEqual([theirs, mine]);
     const [forThem, forMe] = deliveries().map(d => d[1]);
     expect([forThem.kind, forMe.kind]).toEqual([1059, 1059]);
     expect(forThem.tags).toEqual([['p', recipientPubkey]]);
     expect(forMe.tags).toEqual([['p', senderPubkey]]);
     const read = await decryptNip17GiftWrap(forThem, recipient);
-    expect(read).toEqual(sent.message);
+    expect(read).toEqual({ ...sent.message, people: [senderPubkey] });
     expect(await decryptNip17GiftWrap(forMe, sender)).toEqual(sent.message);
-    expect(sent).toMatchObject({ copyId: forMe.id, copySaved: true });
+    expect(sent).toMatchObject({ copyId: forMe.id, copySaved: true, missed: [] });
   });
 
   it('never shows the key of the sender to the relays of the recipient', async () => {
-    await sendNip17(sender, recipientPubkey, { content: 'hello' }, theirs, mine);
+    await say();
     const [toThem, toMe] = deliveries();
     expect(toThem[2]).toBeUndefined();
     expect(toThem[1].pubkey).not.toBe(senderPubkey);
@@ -52,7 +53,7 @@ describe('sendNip17', () => {
   });
 
   it('hides when it was sent', async () => {
-    await sendNip17(sender, recipientPubkey, { content: 'hello' }, theirs, mine);
+    await say();
     const now = Math.floor(Date.now() / 1000);
     for (const [, wrap] of deliveries()) {
       expect(wrap.created_at).toBeLessThanOrEqual(now + 1);
@@ -62,30 +63,72 @@ describe('sendNip17', () => {
 
   it('fails, without a copy, when no relay of the recipient took it', async () => {
     deliver.mockResolvedValue(0);
-    await expect(sendNip17(sender, recipientPubkey, { content: 'hello' }, theirs, mine)).rejects.toThrow('Nothing was sent');
+    await expect(say()).rejects.toThrow('Nothing was sent');
     expect(deliver).toHaveBeenCalledTimes(1);
   });
 
   it('says so when only the own copy was not saved', async () => {
     deliver.mockResolvedValueOnce(1).mockResolvedValueOnce(0);
-    expect((await sendNip17(sender, recipientPubkey, { content: 'hello' }, theirs, mine)).copySaved).toBe(false);
+    expect((await say()).copySaved).toBe(false);
+  });
+});
+
+describe('groups', () => {
+  const thirdKey = generateSecretKey();
+  const third = getPublicKey(thirdKey);
+  const people = [recipientPubkey, third].sort();
+  const to = [{ pubkey: recipientPubkey, relays: theirs }, { pubkey: third, relays: ['wss://third.test'] }];
+  beforeEach(() => { deliver.mockReset().mockResolvedValue(1); });
+
+  it('gives everyone the same message in an envelope of their own', async () => {
+    const sent = await sendNip17(sender, writeRumor({ content: 'hi all', subject: 'Trip' }, people, senderPubkey), to, mine);
+    const calls = deliver.mock.calls as unknown as [string[], NostrEvent][];
+    expect(calls.map(c => c[0])).toEqual([theirs, ['wss://third.test'], mine]);
+    const forThird = await decryptNip17GiftWrap(calls[1][1], localDmSigner(bytesToHex(thirdKey)));
+    expect(forThird).toMatchObject({ id: sent.message.id, content: 'hi all', subject: 'Trip', from: senderPubkey, people: [senderPubkey, recipientPubkey].sort() });
+    expect(sent.message.people).toEqual(people);
+    expect(await decryptNip17GiftWrap(calls[1][1], recipient)).toBeNull();
+  });
+
+  it('says who did not get it, and sends the very same message again to them alone', async () => {
+    deliver.mockImplementation(async (relays: string[]) => (relays[0] === 'wss://third.test' ? 0 : 1));
+    const rumor = writeRumor({ content: 'hi' }, people, senderPubkey);
+    expect((await sendNip17(sender, rumor, to, mine)).missed).toEqual([third]);
+    deliver.mockReset().mockResolvedValue(1);
+    const again = await sendNip17(sender, rumor, [to[1]], mine);
+    expect(again.message.id).toBe(rumor.id);
+    expect(deliver.mock.calls.map(c => c[0])).toEqual([['wss://third.test'], mine]);
+  });
+
+  it('names the writer last in a reaction, after the others', () => {
+    expect(writeRumor({ reaction: '😂', to: { id: 'e', from: third, protocol: 'nip17' } }, people, senderPubkey).tags)
+      .toEqual([['e', 'e'], ['p', recipientPubkey], ['p', third], ['k', '14']]);
+  });
+
+  it('keeps notes to oneself on the own relays, and fails when none takes them', async () => {
+    const note = writeRumor({ content: 'milk' }, [senderPubkey], senderPubkey);
+    const sent = await sendNip17(sender, note, [{ pubkey: senderPubkey, relays: theirs }], mine);
+    expect(deliver.mock.calls.map(c => c[0])).toEqual([mine]);
+    expect(sent.message.people).toEqual([senderPubkey]);
+    deliver.mockResolvedValue(0);
+    await expect(sendNip17(sender, note, [], mine)).rejects.toThrow('your message relays');
   });
 });
 
 describe('answers, reactions and taking back', () => {
   beforeEach(() => { deliver.mockReset().mockResolvedValue(1); });
   const id = 'e'.repeat(64);
-  const both = async (...[out]: [Parameters<typeof sendNip17>[2]]) => {
-    const { message } = await sendNip17(sender, recipientPubkey, out, theirs, mine);
+  const both = async (out: Outgoing) => {
+    const { message } = await sendNip17(sender, writeRumor(out, [recipientPubkey], senderPubkey), [{ pubkey: recipientPubkey, relays: theirs }], mine);
     const [forThem, forMe] = deliver.mock.calls.map(call => call[1] as NostrEvent);
     return { message, theirs: await decryptNip17GiftWrap(forThem, recipient), mine: await decryptNip17GiftWrap(forMe, sender), wire: forThem };
   };
 
   it('names the message that is answered', async () => {
     const sent = await both({ content: 'yes', answerTo: id });
-    expect(sent.message).toMatchObject({ content: 'yes', about: [id], to: recipientPubkey });
+    expect(sent.message).toMatchObject({ content: 'yes', about: [id], people: [recipientPubkey] });
     expect(sent.message.type).toBeUndefined();
-    expect(sent.theirs).toEqual(sent.message);
+    expect(sent.theirs).toEqual({ ...sent.message, people: [senderPubkey] });
     expect(sent.mine).toEqual(sent.message);
   });
 
@@ -121,7 +164,7 @@ describe('decryptNip17GiftWrap', () => {
     expect(msg).not.toBeNull();
     expect(msg!.content).toBe('secret msg');
     expect(msg!.from).toBe(senderPubkey);
-    expect(msg!.to).toBe(recipientPubkey);
+    expect(msg!.people).toEqual([senderPubkey]);
     expect(msg!.protocol).toBe('nip17');
     expect(msg!.timestamp).toBeGreaterThan(0);
   });
@@ -137,7 +180,7 @@ describe('decryptNip17GiftWrap', () => {
     expect(msg).not.toBeNull();
     expect(msg!.content).toBe('my sent msg');
     expect(msg!.from).toBe(senderPubkey);
-    expect(msg!.to).toBe(recipientPubkey);
+    expect(msg!.people).toEqual([recipientPubkey]);
   });
 
   it('returns null for non-kind-14 rumor', async () => {
@@ -152,13 +195,13 @@ describe('decryptNip17GiftWrap', () => {
     expect(msg).toBeNull();
   });
 
-  it('says that a file came, and marks a message that went to a group', async () => {
+  it('knows everyone in the conversation, its name, and a file that it cannot open', async () => {
     const open = (kind: number, tags: string[][], content: string) => decryptNip17GiftWrap(
       nip59.wrapEvent({ kind, content, tags }, senderPrivkey, recipientPubkey) as NostrEvent, recipient);
-    expect((await open(15, [['p', recipientPubkey]], 'https://files.test/x'))!.content).toContain('Sent a file');
-    expect((await open(14, [['p', recipientPubkey]], 'one'))!.toGroup).toBeUndefined();
-    expect(await open(14, [['p', senderPubkey], ['p', recipientPubkey]], 'one')).toMatchObject({ to: recipientPubkey });
-    expect((await open(14, [['p', recipientPubkey], ['p', 'c'.repeat(64)]], 'all'))!.toGroup).toBe(true);
+    const third = 'c'.repeat(64);
+    expect(await open(15, [['p', recipientPubkey]], 'https://files.test/x')).toMatchObject({ content: 'Sent a file that Nostru cannot open.' });
+    expect((await open(14, [['p', senderPubkey], ['p', recipientPubkey]], 'one'))!.people).toEqual([senderPubkey]);
+    expect(await open(14, [['p', recipientPubkey], ['p', third], ['p', 'junk'], ['subject', ' Trip ']], 'all')).toMatchObject({ people: [senderPubkey, third].sort(), subject: 'Trip' });
   });
 
   it('returns null when decryption fails (wrong key)', async () => {

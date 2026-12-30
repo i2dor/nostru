@@ -3,13 +3,27 @@ export type DmProtocol = 'nip17' | 'nip04';
 export interface DecryptedMessage {
   id: string;
   from: string;
-  to: string;
+  people: string[]; // everyone else in the conversation, in order; the user alone in notes to oneself
   content: string;
   timestamp: number;
   protocol: DmProtocol;
-  toGroup?: boolean; // more than one person got it
+  subject?: string; // a new name for the conversation
+  file?: SentFile;
   type?: 'reaction' | 'deletion'; // nothing here: a message
   about?: string[]; // the message it answers or reacts to, or what it takes back
+}
+
+// A file that lies encrypted on a server, with what opens it
+export interface SentFile {
+  urls: string[];
+  type: string;
+  key: string;   // hex
+  nonce: string; // hex
+  hash?: string; // SHA-256 of what lies on the server
+  size?: number;
+  width?: number;
+  height?: number;
+  name?: string;
 }
 
 export interface Reaction { emoji: string; from: string; id: string }
@@ -20,7 +34,9 @@ export interface TalkMessage extends DecryptedMessage {
 }
 
 export interface Conversation {
-  peerPubkey: string;
+  id: string; // the people in it, see roomId
+  people: string[];
+  subject: string;
   messages: TalkMessage[];
   lastMessage: TalkMessage | null;
 }

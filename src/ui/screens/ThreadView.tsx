@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, useMemo } from 'react';
+import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { IconSend } from '@tabler/icons-react';
 import { type NDKEvent, type NDKSubscription } from '@nostr-dev-kit/ndk';
 import { useNDK } from '../../core/ndk';
@@ -12,7 +12,7 @@ import { NoteCard } from '../components/NoteCard';
 import { useAnswers } from '../feed/hooks';
 import { withPictures } from '../../core/media/blossom';
 import { useAccount } from '../context/AccountContext';
-import { WithGifs } from '../media/GifButton';
+import { WithExtras, putIn } from '../media/Extras';
 import { AttachButton, PictureTray } from '../media/PictureTray';
 import { addGifTo, takesPictures, usePictures } from '../media/usePictures';
 
@@ -35,6 +35,7 @@ function ThreadConnector() {
 export function ThreadView({ event }: { event: NDKEvent }) {
   const { ndk } = useNDK();
   const [replyContent, setReplyContent] = useState('');
+  const replyRef = useRef<HTMLTextAreaElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const { session } = useAccount();
@@ -137,6 +138,7 @@ export function ThreadView({ event }: { event: NDKEvent }) {
       <div className="border-b border-zinc-100 dark:border-zinc-800 p-3 space-y-2 bg-zinc-50 dark:bg-zinc-900/50">
         <textarea
           value={replyContent}
+          ref={replyRef}
           onChange={e => setReplyContent(e.target.value)}
           onKeyDown={e => { if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') handleReply(); }}
           {...takesPictures(pictures.add)}
@@ -146,12 +148,13 @@ export function ThreadView({ event }: { event: NDKEvent }) {
         />
         <PictureTray pictures={pictures} busy={busy} />
         {error && <p className="text-xs text-red-500">{error}</p>}
-        <WithGifs onPick={gif => { setError(''); void addGifTo(pictures.add, gif).catch((e: Error) => setError(e.message)); }} disabled={busy}>
-          {gifButton => (
+        <WithExtras onGif={gif => { setError(''); void addGifTo(pictures.add, gif).catch((e: Error) => setError(e.message)); }}
+          onEmoji={emoji => putIn(replyRef.current, replyContent, emoji, setReplyContent)} disabled={busy}>
+          {extras => (
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-3">
                 <AttachButton pictures={pictures} disabled={busy} />
-                {gifButton}
+                {extras}
               </div>
               <button
                 onClick={handleReply}
@@ -163,7 +166,7 @@ export function ThreadView({ event }: { event: NDKEvent }) {
               </button>
             </div>
           )}
-        </WithGifs>
+        </WithExtras>
       </div>
 
       <div>

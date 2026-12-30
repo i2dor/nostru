@@ -4,8 +4,8 @@ const LIKES: Record<string, string> = { '': '👍', '+': '👍', '-': '👎' };
 const MAX_EMOJI = 24; // code units; a longer one is not an emoji
 
 // Puts reactions on the messages they are about, and leaves out what its author took back.
-// Only the two people of a message can react to it, and nobody can take back what another person wrote.
-export function talkOf(items: DecryptedMessage[]): TalkMessage[] {
+// Only the people of a conversation can react in it, and nobody can take back what another person wrote.
+export function talkOf(items: DecryptedMessage[], me: string): TalkMessage[] {
   const byId = new Map(items.map(item => [item.id, item]));
   const gone = new Set<string>();
   for (const item of items) {
@@ -19,7 +19,7 @@ export function talkOf(items: DecryptedMessage[]): TalkMessage[] {
     if (item.type !== 'reaction' || gone.has(item.id)) continue;
     const message = messages.get(item.about?.[0] ?? '');
     const emoji = LIKES[item.content.trim()] ?? item.content.trim();
-    if (message && emoji.length <= MAX_EMOJI && (item.from === message.from || item.from === message.to)) {
+    if (message && emoji.length <= MAX_EMOJI && (item.from === me || message.people.includes(item.from))) {
       message.reactions.push({ emoji, from: item.from, id: item.id });
     }
   }

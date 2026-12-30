@@ -1,11 +1,15 @@
-import { useState, useRef, useEffect, useCallback } from 'react';
+import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import type { NDKEvent } from '@nostr-dev-kit/ndk';
-import { IconArrowBackUp, IconSend, IconX } from '@tabler/icons-react';
-import { useConversations, usePeerRelays, useSendDM } from '../messages/hooks';
+import { IconArrowBackUp, IconChevronDown, IconPencil, IconSend, IconX } from '@tabler/icons-react';
+import { useConversations, useRelaysOf, useSendDM, useSignEvent, type Sent } from '../messages/hooks';
 import { MessageRelaysBox } from '../messages/MessageRelaysBox';
 import { PhoneBox } from '../messages/PhoneBox';
 import { useDmPeople } from '../messages/people';
-import { WithGifs } from '../media/GifButton';
+import { useNames } from '../messages/names';
+import { FileButton, FileTray, useFilesToSend } from '../messages/FilesToSend';
+import { ALL_NOTES, NotesBar, NotesList, type NoteFilter } from '../messages/NotesList';
+import { WithExtras, putIn } from '../media/Extras';
+import { takesFiles, useMediaServers } from '../media/usePictures';
 import { useNav } from '../context/NavContext';
 import { addBlock } from '../../core/store/blocks';
 import { MessageBubble } from '../messages/MessageBubble';
@@ -13,48 +17,73 @@ import { QuotedPost } from '../components/QuotedPost';
 import { previewOf } from '../../core/dm/shared';
 import { quoteOf, withQuote } from '../../core/events/quote';
 import { choosePath } from '../../core/dm/relays';
+import { roomId, withoutBlocked } from '../../core/dm/rooms';
+import { uploadFile } from '../../core/dm/files';
+import { MAX_SUBJECT, writeRumor, type Outgoing, type Rumor } from '../../core/dm/nip17';
+import { PIN, type Note } from '../../core/dm/notes';
 import { useAccount, useRemoteSession } from '../context/AccountContext';
-import { useProfile } from '../feed/hooks';
-import { encodePubkey, truncateNpub } from '../../core/keys';
-import type { Outgoing } from '../../core/dm/nip17';
-import type { DmProtocol, TalkMessage } from '../../core/dm/types';
+import { useBlocks } from '../feed/hooks';
+import { encodePubkey } from '../../core/keys';
+import type { DmProtocol, SentFile, TalkMessage } from '../../core/dm/types';
 
-export function ConversationView({ peerPubkey, post }: { peerPubkey: string; post?: NDKEvent }) {
+const listed = (names: string[]) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0] ?? '');
+
+export function ConversationView({ people, post, subject: firstSubject = '' }: { people: string[]; post?: NDKEvent; subject?: string }) {
   const { session } = useAccount();
   const remote = useRemoteSession();
-  const conversations = useConversations();
+  const blocks = useBlocks();
+  const all = useConversations();
+  const conversations = useMemo(() => withoutBlocked(all, blocks), [all, blocks]);
   const sendDM = useSendDM();
-  const profile = useProfile(peerPubkey);
+  const sign = useSignEvent();
+  const { push, pop } = useNav();
   const [text, setText] = useState('');
   const [attached, setAttached] = useState(post ?? null);
   const [answerTo, setAnswerTo] = useState<TalkMessage | null>(null);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [missed, setMissed] = useState<{ people: string[]; rumor: Rumor }[]>([]); // messages that some did not get
+  const [showPeople, setShowPeople] = useState(false);
+  const [renaming, setRenaming] = useState(false);
+  const [newSubject, setNewSubject] = useState(firstSubject.trim()); // goes out with the next message
+  const files = useFilesToSend();
+  const [filter, setFilter] = useState<NoteFilter>(ALL_NOTES); // for the notes to oneself
+  const uploaded = useRef(new Map<number, SentFile>()); // so that a second try does not send them to the server again
   const textRef = useRef<HTMLTextAreaElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const insideRef = useRef<HTMLDivElement>(null);
   const atEnd = useRef(true);
 
-  const myPubkey = session.status === 'unlocked' ? session.account.pubkey : '';
-  const conversation = conversations.find(c => c.peerPubkey === peerPubkey);
+  const me = session.status === 'unlocked' ? session.account.pubkey : '';
+  const id = roomId(people);
+  const inGroup = people.length > 1;
+  const toMyself = id === me;
+  const conversation = conversations.find(c => c.id === id);
   const messages = conversation?.messages ?? [];
-  const { isStranger, isTrusted, accept } = useDmPeople(conversations);
-  const stranger = messages.length > 0 && isStranger(peerPubkey);
-  const { pop } = useNav();
-  const { peer, retry } = usePeerRelays(peerPubkey);
+  const { isStranger, isTrusted, accept, hide } = useDmPeople(conversations);
+  const stranger = !!conversation && isStranger(conversation);
+  const nameOf = useNames(people);
+  const { relays, retry } = useRelaysOf(toMyself ? [] : people);
+  const servers = useMediaServers(me || null, files.items.length > 0);
   const [chosen, setChosen] = useState<DmProtocol | null>(null);
-  const [blocked, setBlocked] = useState<'kind' | 'group' | null>(null); // why one cannot react to a message or answer it
-  const [notice, setNotice] = useState('');
-  const path = peer && (chosen ?? choosePath(messages, peerPubkey, peer.list)); // null while Nostru looks
-  const display = profile?.displayName ?? profile?.name ?? truncateNpub(encodePubkey(peerPubkey));
+  const [blocked, setBlocked] = useState(false); // tells why one cannot react here, or send a file
+  const peer = inGroup ? null : relays?.get(people[0]) ?? null;
+  const without = inGroup && relays ? people.filter(p => !Array.isArray(relays.get(p)?.list)) : []; // they cannot get anything here
+  // null while Nostru looks. A group exists only in the new kind.
+  const path = toMyself ? 'nip17'
+    : inGroup ? (!relays ? null : without.length === people.length ? 'ask' : 'nip17')
+    : peer && (chosen ?? choosePath(messages, people[0], peer.list));
+  const subject = newSubject || conversation?.subject || '';
+  const title = toMyself ? 'Notes to yourself' : subject || listed(people.map(nameOf));
 
   const toEnd = useCallback(() => {
     if (atEnd.current && listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight;
   }, []);
   useEffect(() => {
-    atEnd.current = true;
+    atEnd.current = !toMyself; // notes have the newest at the top
     toEnd();
-  }, [messages.length, toEnd]);
+  }, [messages.length, toEnd, toMyself]);
   // A post in a message loads late and makes the list longer
   useEffect(() => {
     const watch = new ResizeObserver(toEnd);
@@ -63,77 +92,188 @@ export function ConversationView({ peerPubkey, post }: { peerPubkey: string; pos
     return () => watch.disconnect();
   }, [toEnd]);
 
-  const send = useCallback(async (out: Outgoing): Promise<boolean> => {
-    if (sending || !peer || !path || path === 'ask') return false;
+  const deliver = async (out: Outgoing | Rumor, only?: string[]): Promise<Sent> => {
+    if (!path || path === 'ask') throw new Error('Nostru does not know yet where to send it.');
+    const sent = await sendDM(people, out, path, relays ?? new Map(), only);
+    const { missed: whom, rumor } = sent;
+    if (whom.length && rumor) setMissed(list => [...list, { people: whom, rumor }]);
+    if (!sent.copySaved) setNotice('Sent. None of your relays kept your own copy, so it disappears here when you close Nostru.');
+    return sent;
+  };
+
+  // One thing at a time, with what went wrong under the messages
+  const work = async (what: () => Promise<unknown>) => {
+    if (sending || !path || path === 'ask') return;
     setSending(true);
     setError('');
     setNotice('');
+    setMissed([]);
     try {
-      const copySaved = await sendDM(peerPubkey, out, path, peer);
-      if (!copySaved) setNotice('Sent. None of your relays kept your own copy, so it disappears here when you close Nostru.');
-      return true;
+      await what();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Send failed');
-      return false;
     } finally {
       setSending(false);
     }
-  }, [sending, sendDM, peerPubkey, path, peer]);
+  };
 
-  const handleSend = useCallback(async () => {
+  const upload = async ({ id: which, file: ready }: (typeof files.items)[number]) => {
+    if (!servers) throw new Error('Try again in a moment.');
+    const file = uploaded.current.get(which) ?? await uploadFile(ready!, servers, sign);
+    uploaded.current.set(which, file);
+    return file;
+  };
+
+  // The words first, and the files as answers to them, so that they stay together
+  const sendNote = async () => {
+    const ready = [];
+    for (const item of files.items) ready.push({ item, file: await upload(item) });
+    const subject = filter.label ?? undefined;
     const content = attached ? withQuote(text, quoteOf(attached)) : text.trim();
-    if (!content) return;
-    if (await send({ content, answerTo: path === 'nip17' ? answerTo?.id : undefined })) {
+    let note: string | undefined;
+    if (content) {
+      note = (await deliver({ content, subject })).rumor?.id;
       setText('');
       setAttached(null);
-      setAnswerTo(null);
     }
-  }, [text, attached, answerTo, path, send]);
+    for (const { item, file } of ready) {
+      const { rumor } = await deliver({ file, answerTo: note, subject: note ? undefined : subject });
+      note ??= rumor?.id;
+      files.remove(item.id);
+    }
+    files.clear();
+    setFilter({ ...ALL_NOTES, label: filter.label });
+  };
 
-  const handleKeyDown = useCallback((e: React.KeyboardEvent) => {
-    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void handleSend(); }
-  }, [handleSend]);
+  // Nobody can change a message that went out, so the note is written again with its old date, and the old one is taken
+  // back. In this order nothing is lost when a relay fails in between.
+  const changeNote = async ({ message, files: attachments, label, pins }: Note, change: { content?: string; label?: string }) => {
+    const subject = (change.label ?? label) || undefined;
+    const again = (out: Outgoing, at: number) => deliver(writeRumor(out, [me], me, at));
+    const { rumor } = await again(message.file ? { file: message.file, subject } : { content: change.content ?? message.content, subject }, message.timestamp);
+    for (const m of attachments) if (m.file) await again({ file: m.file, answerTo: rumor!.id }, m.timestamp);
+    if (pins.length) await deliver({ reaction: PIN, to: { ...message, id: rumor!.id } });
+    await deliver({ takeBack: [message, ...attachments].map(m => m.id) });
+  };
 
+  const canSend = (!!text.trim() || !!attached || files.items.length > 0) && files.ready && !sending && !!path && path !== 'ask';
+  const handleSend = () => {
+    if (!canSend) return;
+    if (toMyself) { void work(sendNote); return; }
+    void work(async () => {
+      const first = { answerTo: path === 'nip17' ? answerTo?.id : undefined, subject: newSubject || undefined };
+      let more = first;
+      const sent = () => {
+        more = { answerTo: undefined, subject: undefined };
+        setAnswerTo(null);
+        setNewSubject('');
+      };
+      for (const item of files.items) {
+        await deliver({ file: await upload(item), ...more });
+        files.remove(item.id);
+        sent();
+      }
+      const content = attached ? withQuote(text, quoteOf(attached)) : text.trim();
+      if (content) {
+        await deliver({ content, ...more });
+        sent();
+      }
+      setText('');
+      setAttached(null);
+      files.clear();
+    });
+  };
+
+  const addFiles = path === 'nip17' ? files.add : () => setBlocked(true);
   return (
     <div className="flex flex-col h-full">
       <div className="px-4 py-2 border-b border-zinc-100 dark:border-zinc-800 shrink-0">
-        <p className="text-sm font-medium truncate">{display}</p>
-        <p className="text-xs text-zinc-400 font-mono truncate">{encodePubkey(peerPubkey).slice(0, 20)}...</p>
+        {renaming ? (
+          <form onSubmit={e => { e.preventDefault(); setRenaming(false); }} className="flex gap-2">
+            <input autoFocus value={newSubject} onChange={e => setNewSubject(e.target.value)} maxLength={MAX_SUBJECT} placeholder={conversation?.subject || 'Name of the group'} aria-label="Name of the group"
+              className="flex-1 min-w-0 px-2 py-1 text-sm rounded border border-zinc-200 dark:border-zinc-700 bg-transparent focus:outline-none focus:ring-1 focus:ring-accent" />
+            <button type="submit" className="text-xs text-accent hover:underline">Done</button>
+          </form>
+        ) : (
+          <div className="flex items-center gap-1.5">
+            <p className="text-sm font-medium truncate">{title}</p>
+            {inGroup && <button type="button" onClick={() => setRenaming(true)} aria-label="Change the name" title="Change the name" className="shrink-0 text-zinc-400 hover:text-accent"><IconPencil size={13} /></button>}
+          </div>
+        )}
+        {inGroup ? (
+          <button type="button" onClick={() => setShowPeople(s => !s)} aria-expanded={showPeople} className="flex items-center gap-1 text-xs text-zinc-400 hover:text-accent">
+            You and {people.length} others <IconChevronDown size={12} className={showPeople ? 'rotate-180' : ''} />
+          </button>
+        ) : !toMyself && <p className="text-xs text-zinc-400 font-mono truncate">{encodePubkey(people[0]).slice(0, 20)}...</p>}
+        {inGroup && showPeople && (
+          <div className="mt-1 space-y-0.5 text-xs">
+            {people.map(p => (
+              <p key={p} className="flex items-center gap-2">
+                <button type="button" onClick={() => push({ view: 'profile', pubkey: p })} className="truncate text-accent hover:underline">{nameOf(p)}</button>
+                {without.includes(p) && <span className="text-amber-600 dark:text-amber-400">cannot get messages here</span>}
+              </p>
+            ))}
+            <p className="pt-1 text-zinc-400">Everyone sees who is in the group. Nobody can be added or taken out: other people make another group.</p>
+            {conversation && <button type="button" onClick={() => { void hide(id).then(pop); }} className="text-red-500 hover:underline">Hide this group</button>}
+          </div>
+        )}
+        {newSubject && conversation && newSubject !== conversation.subject && !renaming && <p className="text-xs text-zinc-400">The new name goes out with your next message.</p>}
         <p className="text-xs text-zinc-400 mt-0.5">
+          {toMyself && 'Encrypted, and kept on your own message relays, which may drop old messages after a while.'}
           {!path && 'Looking for the relays where they receive messages...'}
-          {path === 'nip17' && 'New private messages (NIP-17): relays do not see who wrote them.'}
+          {path === 'nip17' && !toMyself && 'New private messages (NIP-17): relays do not see who wrote them.'}
           {path === 'nip04' && 'Old messages (NIP-04): the text is encrypted, but relays see who writes to whom, and when.'}
           {path === 'nip04' && Array.isArray(peer?.list) && (
             <>{' '}<button type="button" onClick={() => setChosen('nip17')} className="text-accent hover:underline">Switch to NIP-17</button></>
           )}
         </p>
+        {inGroup && without.length > 0 && (
+          <p className="mt-0.5 text-xs text-amber-600 dark:text-amber-400">
+            {listed(without.map(nameOf))} {without.length === 1 ? 'has' : 'have'} no message relays, so what is written here does not reach {without.length === 1 ? 'this person' : 'them'}.{' '}
+            <button type="button" onClick={retry} className="text-accent hover:underline">Look again</button>
+          </p>
+        )}
       </div>
 
+      {toMyself && messages.length > 0 && <div className="px-4 pb-2 border-b border-zinc-100 dark:border-zinc-800 shrink-0"><NotesBar messages={messages} filter={filter} onFilter={setFilter} /></div>}
       {path === 'nip17' && <MessageRelaysBox onlyWhenMissing />}
       <PhoneBox />
 
-      <div ref={listRef} onScroll={e => { const { scrollHeight, scrollTop, clientHeight } = e.currentTarget; atEnd.current = scrollHeight - scrollTop - clientHeight < 40; }}
-        className="flex-1 overflow-y-auto">
+      <div ref={listRef} onScroll={e => { const { scrollHeight, scrollTop, clientHeight } = e.currentTarget; atEnd.current = !toMyself && scrollHeight - scrollTop - clientHeight < 40; }}
+        className={`flex-1 overflow-y-auto ${toMyself ? 'order-2' : ''}`}>
         <div ref={insideRef} className="px-3 py-3 space-y-2">
-        {messages.length === 0 ? (
+        {toMyself ? (
+          <NotesList messages={messages} filter={filter} onFilter={setFilter} busy={sending}
+            onPin={({ message, pins }) => { void work(() => deliver(pins.length ? { takeBack: pins } : { reaction: PIN, to: message })); }}
+            onChange={(note, change) => { void work(() => changeNote(note, change)); }}
+            onDelete={({ message, files: attachments }) => { void work(() => deliver({ takeBack: [message, ...attachments].map(m => m.id) })); }} />
+        ) : messages.length === 0 ? (
           <p className="text-center text-xs text-zinc-400 mt-8">No messages yet. Say hello!</p>
         ) : (
           messages.map(msg => (
-            <MessageBubble key={msg.id} msg={msg} me={myPubkey} theirName={display} trusted={isTrusted(peerPubkey)}
+            <MessageBubble key={msg.id} msg={msg} me={me} nameOf={nameOf} inGroup={inGroup} trusted={isTrusted(msg.from)}
               answered={msg.about && (messages.find(m => m.id === msg.about?.[0]) ?? null)}
               onAnswer={() => { setAnswerTo(msg); textRef.current?.focus(); }}
-              onReact={emoji => { void send({ reaction: emoji, to: msg }); }}
-              onTakeBack={ids => { void send({ takeBack: ids }); }}
-              onBlocked={msg.toGroup ? () => setBlocked('group') : path !== 'nip17' ? () => setBlocked('kind') : undefined} />
+              onReact={emoji => { void work(() => deliver({ reaction: emoji, to: msg })); }}
+              onTakeBack={ids => { void work(() => deliver({ takeBack: ids })); }}
+              onBlocked={path === 'nip17' ? undefined : () => setBlocked(true)} />
           ))
         )}
         </div>
       </div>
 
-      <div className="shrink-0 px-3 pb-3 pt-2 border-t border-zinc-100 dark:border-zinc-800">
+      <div className={`shrink-0 px-3 pb-3 pt-2 border-zinc-100 dark:border-zinc-800 ${toMyself ? 'order-1 border-b' : 'border-t'}`}>
+        {toMyself && filter.label && <p className="text-xs text-zinc-400 mb-1">This note gets the label <strong>{filter.label}</strong>.</p>}
         {error && <p role="alert" className="text-xs text-red-500 mb-1">{error}</p>}
         {sending && remote && <p className="text-xs text-zinc-400 mb-1">Your phone encrypts and signs the message. Look there if it asks you.</p>}
         {notice && <p className="text-xs text-amber-600 dark:text-amber-400 mb-1">{notice}</p>}
+        {missed.length > 0 && (
+          <p role="alert" className="text-xs text-amber-600 dark:text-amber-400 mb-1">
+            {listed([...new Set(missed.flatMap(m => m.people))].map(nameOf))} did not get it: no relay took it.{' '}
+            <button type="button" disabled={sending} onClick={() => void work(async () => { for (const { people: whom, rumor } of missed) await deliver(rumor, whom); })} className="text-accent hover:underline">Send it again</button>
+          </p>
+        )}
+        {path === 'ask' && inGroup && <p className="mb-2 text-xs text-zinc-500">Nobody in this group can get private messages of the new kind (NIP-17) yet.</p>}
         {path === 'ask' && peer && (
           <div className="mb-2 p-2.5 rounded-lg border border-amber-300 dark:border-amber-800 text-xs text-zinc-600 dark:text-zinc-300">
             <p className="leading-relaxed">
@@ -148,20 +288,18 @@ export function ConversationView({ peerPubkey, post }: { peerPubkey: string; pos
             </div>
           </div>
         )}
-        {(blocked === 'group' || (blocked === 'kind' && path !== 'nip17')) && (
+        {blocked && path !== 'nip17' && (
           <div role="status" className="mb-2 p-2.5 rounded-lg border border-zinc-200 dark:border-zinc-700 text-xs text-zinc-500">
             <p className="leading-relaxed">
-              {blocked === 'group' && 'This message went to several people. Nostru cannot react to it or answer it yet.'}
-              {blocked === 'kind' && !path && 'Nostru is still looking for the relays where this person receives messages. Try again in a moment.'}
-              {blocked === 'kind' && path && (Array.isArray(peer?.list)
-                ? 'This conversation uses the old kind of messages (NIP-04), without reactions and answers to one message. This person can get the new kind too.'
-                : 'Reactions and answers to one message work only in the new kind of messages (NIP-17), and Nostru found no relays where this person gets those.')}
+              {!path ? 'Nostru is still looking for the relays where they receive messages. Try again in a moment.'
+                : Array.isArray(peer?.list) ? 'This conversation uses the old kind of messages (NIP-04), without files, reactions and answers to one message. This person can get the new kind too.'
+                : 'Files, reactions and answers to one message work only in the new kind of messages (NIP-17), and Nostru found no relays where they get those.'}
             </p>
             <div className="flex gap-3 mt-1.5">
-              {blocked === 'kind' && path && (Array.isArray(peer?.list)
-                ? <button type="button" onClick={() => { setChosen('nip17'); setBlocked(null); }} className="text-accent hover:underline">Switch to NIP-17</button>
+              {path && (Array.isArray(peer?.list)
+                ? <button type="button" onClick={() => { setChosen('nip17'); setBlocked(false); }} className="text-accent hover:underline">Switch to NIP-17</button>
                 : <button type="button" onClick={retry} className="text-accent hover:underline">Look again</button>)}
-              <button type="button" onClick={() => setBlocked(null)} className="text-zinc-400 hover:underline">Close</button>
+              <button type="button" onClick={() => setBlocked(false)} className="text-zinc-400 hover:underline">Close</button>
             </div>
           </div>
         )}
@@ -169,36 +307,47 @@ export function ConversationView({ peerPubkey, post }: { peerPubkey: string; pos
         {answerTo && path === 'nip17' && (
           <div className="flex items-center gap-2 mb-2 pl-2 border-l-2 border-accent text-xs text-zinc-500">
             <IconArrowBackUp size={13} className="shrink-0" />
-            <span className="private flex-1 min-w-0 truncate">{answerTo.from === myPubkey ? 'You' : display}: {previewOf(answerTo.content)}</span>
+            <span className="private flex-1 min-w-0 truncate">{answerTo.from === me ? 'You' : nameOf(answerTo.from)}: {previewOf(answerTo)}</span>
             <button type="button" onClick={() => setAnswerTo(null)} aria-label="Do not answer it" title="Do not answer it" className="shrink-0 text-zinc-400 hover:text-red-500"><IconX size={13} /></button>
           </div>
         )}
         {stranger && (
           <div className="mb-2 p-2.5 rounded-lg border border-zinc-200 dark:border-zinc-700 text-xs text-zinc-500">
-            <p className="leading-relaxed">You do not follow this person and never wrote to them. If you answer, they know that you read this.</p>
+            <p className="leading-relaxed">
+              {inGroup ? 'You do not know who writes in this group. If you answer, everyone in it sees that you read this.'
+                : 'You do not follow this person and never wrote to them. If you answer, they know that you read this.'}
+            </p>
             <div className="flex gap-3 mt-1.5">
-              <button type="button" onClick={() => void accept(peerPubkey)} className="text-accent hover:underline">Accept</button>
-              <button type="button" onClick={() => { void addBlock(myPubkey, peerPubkey).then(pop); }} className="text-red-500 hover:underline">Block</button>
+              <button type="button" onClick={() => void accept(id)} className="text-accent hover:underline">Accept</button>
+              {inGroup
+                ? <button type="button" onClick={() => { void hide(id).then(pop); }} className="text-red-500 hover:underline">Hide this group</button>
+                : <button type="button" onClick={() => { void addBlock(me, people[0]).then(pop); }} className="text-red-500 hover:underline">Block</button>}
             </div>
           </div>
         )}
-        <WithGifs above onPick={gif => { setText(t => `${t.trimEnd()} ${gif}`.trim()); textRef.current?.focus(); }} disabled={sending}>
-          {gifButton => (
+        <FileTray files={files} servers={servers} busy={sending} onlyMe={toMyself} />
+        <WithExtras above onGif={gif => { setText(t => `${t.trimEnd()} ${gif}`.trim()); textRef.current?.focus(); }}
+          onEmoji={emoji => putIn(textRef.current, text, emoji, setText)} disabled={sending}>
+          {extras => (
             <div className="flex items-end gap-2">
-              <div className="flex pb-2">{gifButton}</div>
+              <div className="flex items-center gap-1.5 pb-2">
+                <FileButton onFiles={files.add} disabled={sending} onBlocked={path === 'nip17' ? undefined : () => setBlocked(true)} />
+                {extras}
+              </div>
               <textarea
                 ref={textRef}
                 autoFocus={!!post}
                 value={text}
                 onChange={e => setText(e.target.value)}
-                onKeyDown={handleKeyDown}
+                onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSend(); } }}
+                {...takesFiles(addFiles)}
                 rows={1}
-                placeholder={attached ? 'Add a few words, if you like...' : 'Message...'}
-                className="flex-1 px-3 py-2 text-sm rounded-2xl border border-zinc-200 dark:border-zinc-700 bg-transparent focus:outline-none focus:ring-1 focus:ring-accent resize-none max-h-28 overflow-y-auto"
+                placeholder={attached || files.items.length > 0 ? 'Add a few words...' : toMyself ? 'Write a note...' : 'Message...'}
+                className="flex-1 min-w-0 px-3 py-2 text-sm rounded-2xl border border-zinc-200 dark:border-zinc-700 bg-transparent focus:outline-none focus:ring-1 focus:ring-accent resize-none max-h-28 overflow-y-auto"
               />
               <button
-                onClick={() => void handleSend()}
-                disabled={(!text.trim() && !attached) || sending || !path || path === 'ask'}
+                onClick={handleSend}
+                disabled={!canSend}
                 aria-label="Send"
                 className="w-9 h-9 rounded-full bg-accent text-white flex items-center justify-center shrink-0 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-accent/90 transition-colors"
               >
@@ -209,7 +358,7 @@ export function ConversationView({ peerPubkey, post }: { peerPubkey: string; pos
               </button>
             </div>
           )}
-        </WithGifs>
+        </WithExtras>
       </div>
     </div>
   );

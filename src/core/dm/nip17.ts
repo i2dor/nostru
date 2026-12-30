@@ -1,25 +1,41 @@
 import { nip59, verifyEvent, getEventHash, type NostrEvent } from 'nostr-tools';
 import { deliver } from './socket';
 import type { DmSigner } from './signer';
-import type { DecryptedMessage, DmProtocol } from './types';
+import { fileTags, readFile } from './files';
+import type { DecryptedMessage, SentFile } from './types';
 
-// What goes out: words, maybe as an answer; an emoji on a message; or taking back what one sent before
+export const MAX_SUBJECT = 60;
+
+// What goes out: words or a file, maybe as an answer; an emoji on a message; or taking back what one sent before
 export type Outgoing =
-  | { content: string; answerTo?: string }
-  | { reaction: string; to: { id: string; from: string; protocol: DmProtocol } }
+  | { content: string; answerTo?: string; subject?: string }
+  | { file: SentFile; answerTo?: string; subject?: string }
+  | { reaction: string; to: Pick<DecryptedMessage, 'id' | 'from' | 'protocol' | 'file'> }
   | { takeBack: string[] };
 
-function rumorOf(out: Outgoing, recipientPubkey: string): { kind: number; content: string; tags: string[][] } {
-  const p = ['p', recipientPubkey];
+// A message before it goes into its envelopes. It has no signature, so nobody can prove who wrote it.
+export interface Rumor { id: string; pubkey: string; kind: number; content: string; tags: string[][]; created_at: number }
+
+function draftOf(out: Outgoing, people: string[]): Pick<Rumor, 'kind' | 'content' | 'tags'> {
+  const p = people.map(person => ['p', person]);
   if ('reaction' in out) {
-    return { kind: 7, content: out.reaction, tags: [['e', out.to.id], ['p', out.to.from], ['k', out.to.protocol === 'nip04' ? '4' : '14']] };
+    const kind = out.to.protocol === 'nip04' ? '4' : out.to.file ? '15' : '14';
+    return { kind: 7, content: out.reaction, tags: [['e', out.to.id], ...p.filter(t => t[1] !== out.to.from), ['p', out.to.from], ['k', kind]] };
   }
-  if ('takeBack' in out) return { kind: 5, content: '', tags: [...out.takeBack.map(id => ['e', id]), p] };
-  return { kind: 14, content: out.content, tags: [p, ...(out.answerTo ? [['e', out.answerTo]] : [])] };
+  if ('takeBack' in out) return { kind: 5, content: '', tags: [...out.takeBack.map(id => ['e', id]), ...p] };
+  const tags = [...p, ...(out.answerTo ? [['e', out.answerTo]] : []), ...(out.subject ? [['subject', out.subject]] : [])];
+  return 'file' in out ? { kind: 15, content: out.file.urls[0], tags: [...tags, ...fileTags(out.file)] } : { kind: 14, content: out.content, tags };
+}
+
+// `at`: when it was first written, for a note that is written again
+export function writeRumor(out: Outgoing, people: string[], me: string, at = Math.floor(Date.now() / 1000)): Rumor {
+  const rumor = { ...draftOf(out, people), pubkey: me, created_at: at };
+  return { ...rumor, id: getEventHash(rumor) };
 }
 
 export interface SentMessage {
   message: DecryptedMessage;
+  missed: string[];    // the people who did not get it
   copyId: string;      // the event that holds the sender's own copy
   copySaved: boolean;
 }
@@ -28,35 +44,25 @@ const TWO_DAYS = 2 * 24 * 60 * 60;
 // Up to two days back, so that nobody sees when a message was written
 const falseDate = () => Math.floor(Date.now() / 1000 - Math.random() * TWO_DAYS);
 
-// The recipient's copy goes only to the relays they chose for messages (kind 10050), the sender's own copy only to
-// the sender's relays. Nothing here signs in to the recipient's relays with the sender's key.
-export async function sendNip17(
-  signer: DmSigner,
-  recipientPubkey: string,
-  out: Outgoing,
-  theirRelays: string[],
-  myRelays: string[],
-): Promise<SentMessage> {
-  const myPubkey = signer.pubkey;
-  const now = Math.floor(Date.now() / 1000);
-  const rumor = { ...rumorOf(out, recipientPubkey), created_at: now, pubkey: myPubkey };
-  const id = getEventHash(rumor);
-  const text = JSON.stringify({ ...rumor, id });
-  // Side by side, so that a signer app gets both copies at once
-  const [forThem, forMe] = await Promise.all([recipientPubkey, myPubkey].map(async pubkey => {
+// One copy for each person, and only to the relays that this person chose for messages (kind 10050); the sender's own
+// copy only to the sender's relays. Nothing here signs in to the relays of the others with the sender's key.
+export async function sendNip17(signer: DmSigner, rumor: Rumor, to: { pubkey: string; relays: string[] }[], myRelays: string[]): Promise<SentMessage> {
+  const text = JSON.stringify(rumor);
+  const others = to.filter(({ pubkey }) => pubkey !== signer.pubkey);
+  // Side by side, so that a signer app gets all copies at once
+  const [forMe, ...forThem] = await Promise.all([signer.pubkey, ...others.map(o => o.pubkey)].map(async pubkey => {
     const seal = await signer.sign({ kind: 13, content: await signer.encrypt(pubkey, text, 'nip44'), tags: [], created_at: falseDate() });
     return nip59.createWrap(seal, pubkey) as NostrEvent;
   }));
 
-  if (await deliver(theirRelays, forThem) === 0) {
+  const took = await Promise.all(others.map(({ relays }, i) => deliver(relays, forThem[i])));
+  const missed = others.filter((_, i) => took[i] === 0).map(o => o.pubkey);
+  if (others.length > 0 && missed.length === others.length) {
     throw new Error('None of their message relays took it. Nothing was sent. Try again in a moment.');
   }
   const copySaved = await deliver(myRelays, forMe, signer.sign) > 0;
-  return {
-    message: { ...messageOf(rumor, id, myPubkey), to: recipientPubkey },
-    copyId: forMe.id,
-    copySaved,
-  };
+  if (others.length === 0 && !copySaved) throw new Error('None of your message relays took it. Try again in a moment.');
+  return { message: messageOf(rumor, rumor.id, signer.pubkey), missed, copyId: forMe.id, copySaved };
 }
 
 // What the outer envelope holds: the inner one, signed by the person who wrote the message. null: not a message.
@@ -69,18 +75,21 @@ export function readSeal(text: string): NostrEvent | null {
   }
 }
 
-function messageOf(rumor: { kind: number; pubkey: string; content: string; created_at: number; tags: string[][] }, id: string, myPubkey: string): DecryptedMessage {
-  const others = new Set(rumor.tags.filter(t => t[0] === 'p' && t[1] && t[1] !== rumor.pubkey).map(t => t[1]));
+function messageOf(rumor: Omit<Rumor, 'id'>, id: string, me: string): DecryptedMessage {
+  const others = new Set([rumor.pubkey, ...rumor.tags.filter(t => t[0] === 'p').map(t => t[1])].filter(p => p !== me && /^[0-9a-f]{64}$/.test(p)));
   const named = rumor.tags.filter(t => t[0] === 'e' && t[1] && t[3] !== 'mention').map(t => t[1]);
   const about = rumor.kind === 5 ? named : named.slice(-1); // the last one is the nearest
+  const subject = rumor.tags.find(t => t[0] === 'subject')?.[1]?.trim().slice(0, MAX_SUBJECT);
+  const file = rumor.kind === 15 ? readFile(rumor) : null;
   return {
     id,
     from: rumor.pubkey,
-    to: [...others][0] ?? myPubkey,
-    content: rumor.kind === 15 ? 'Sent a file. Nostru cannot open files in messages yet.' : rumor.content,
+    people: others.size ? [...others].sort() : [me],
+    content: rumor.kind !== 15 ? rumor.content : file ? '' : 'Sent a file that Nostru cannot open.',
     timestamp: rumor.created_at,
     protocol: 'nip17',
-    ...(others.size > 1 ? { toGroup: true } : {}),
+    ...(subject ? { subject } : {}),
+    ...(file ? { file } : {}),
     ...(rumor.kind === 7 ? { type: 'reaction' as const } : rumor.kind === 5 ? { type: 'deletion' as const } : {}),
     ...(about.length > 0 ? { about } : {}),
   };

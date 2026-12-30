@@ -24,13 +24,14 @@ describe('exportSettings', () => {
       'nostru:accounts': { accounts: [{ pubkey: ME, ncryptsec: 'SECRET' }], activeId: ME },
       [`nostru:paykey:${ME}`]: 'SECRET', [`nostru:paykeyOld:${ME}`]: ['SECRET'], [`nwcUri:${ME}`]: 'nostr+walletconnect://SECRET',
       [`nostru:permissions:${ME}`]: 'SECRET', [`composer_draft:${ME}`]: 'SECRET',
-      settings: { openIn: 'tab', somethingNew: 'SECRET' },
+      settings: { openIn: 'tab', sitesOn: true, somethingNew: 'SECRET' },
       relays: [{ url: 'wss://a.example', read: true, write: false, token: 'SECRET' }],
       [`blocks:${ME}`]: [one],
     };
     const file = await exportSettings(ME);
     expect(JSON.stringify(file).includes('SECRET')).toBe(false);
     expect(file.settings.openIn).toBe('tab');
+    expect(JSON.stringify(file)).not.toContain('sitesOn');
     expect(file.relays).toEqual([{ url: 'wss://a.example', read: true, write: false }]);
     expect(file.account).toEqual({ pubkey: ME, lists: { blocks: [one], mutes: [], bookmarks: [], pins: [] } });
   });
@@ -39,7 +40,7 @@ describe('exportSettings', () => {
 describe('importSettings', () => {
   it('brings back what was exported', async () => {
     store = {
-      theme: 'light', spam_filter_enabled: false, settings: { openIn: 'tab', wideLayout: true, wotEnabled: false },
+      theme: 'light', spam_filter_enabled: false, settings: { openIn: 'tab', wideLayout: true, wotEnabled: false, pageComments: true, notifyPopups: false },
       [`relays:${ME}`]: [{ url: 'wss://a.example', read: true, write: false }], [`mutes:${ME}`]: [one],
     };
     const before = store;
@@ -76,7 +77,7 @@ describe('parseSettingsFile', () => {
   it('drops values that it does not know', async () => {
     const file = parseSettingsFile(JSON.stringify({
       app: 'nostru', type: 'settings', version: 1,
-      settings: { theme: 'pink', openIn: 5, wideLayout: 'yes', extra: 1, sitesOn: true, lockAfter: 0 },
+      settings: { theme: 'pink', openIn: 5, wideLayout: 'yes', extra: 1, sitesOn: true, lockAfter: 0, switches: { rightClick: 'no', sitesOn: true, lockAfter: 0 } },
       relays: ['wss://text', { url: 'http://a' }, { url: 'wss://ok.example' }, { url: 'wss://ok.example', read: false }, null],
       account: { pubkey: ME, lists: { blocks: [one, one, 'npub1x', 7], other: [one] } },
       'nostru:accounts': 'x',

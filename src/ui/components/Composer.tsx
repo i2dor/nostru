@@ -14,7 +14,7 @@ import { MAX_HIGHLIGHT } from '../../core/pages/highlights';
 import { keepOnPages } from '../../core/pages/refresh';
 import { withPictures } from '../../core/media/blossom';
 import { useAccount } from '../context/AccountContext';
-import { WithGifs } from '../media/GifButton';
+import { WithExtras, putIn } from '../media/Extras';
 import { AttachButton, PictureTray } from '../media/PictureTray';
 import { addGifTo, takesPictures, usePictures } from '../media/usePictures';
 import { QuotedPost } from './QuotedPost';
@@ -319,12 +319,12 @@ export function Composer({ onPublished, quoted, onQuoteDone, clip, onClipDone }:
       )}
       <PictureTray pictures={pictures} busy={busy} />
       {error && <p className="text-xs text-red-500">{error}</p>}
-      <WithGifs onPick={gif => void addGif(gif)} disabled={busy || fetching}>
-        {gifButton => (
+      <WithExtras onGif={gif => void addGif(gif)} onEmoji={emoji => putIn(textareaRef.current, content, emoji, handleContentChange)} disabled={busy || fetching}>
+        {extras => (
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
               <AttachButton pictures={pictures} disabled={busy} />
-              {gifButton}
+              {extras}
               <span className={`text-xs ${content.length > 480 ? 'text-red-400' : 'text-zinc-400'}`}>
                 {content.length}
               </span>
@@ -355,7 +355,7 @@ export function Composer({ onPublished, quoted, onQuoteDone, clip, onClipDone }:
             </div>
           </div>
         )}
-      </WithGifs>
+      </WithExtras>
     </div>
   );
 }

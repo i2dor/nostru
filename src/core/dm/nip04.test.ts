@@ -27,7 +27,7 @@ describe('sendNip04', () => {
     expect(relays).toEqual(['wss://a.test', 'wss://b.test']);
     expect(event.kind).toBe(4);
     expect(event.tags).toEqual([['p', recipientPubkey]]);
-    expect(await decryptNip04(event, localDmSigner(recipientPrivkeyHex))).toEqual(message);
+    expect(await decryptNip04(event, localDmSigner(recipientPrivkeyHex))).toEqual({ ...message, people: [senderPubkey] });
   });
 
   it('fails when no relay took it', async () => {
@@ -56,7 +56,7 @@ describe('decryptNip04', () => {
     expect(msg).not.toBeNull();
     expect(msg!.content).toBe('hello');
     expect(msg!.from).toBe(senderPubkey);
-    expect(msg!.to).toBe(recipientPubkey);
+    expect(msg!.people).toEqual([senderPubkey]);
     expect(msg!.protocol).toBe('nip04');
   });
 
@@ -66,7 +66,7 @@ describe('decryptNip04', () => {
     expect(msg).not.toBeNull();
     expect(msg!.content).toBe('sent by me');
     expect(msg!.from).toBe(senderPubkey);
-    expect(msg!.to).toBe(recipientPubkey);
+    expect(msg!.people).toEqual([recipientPubkey]);
   });
 
   it('returns null on decryption failure', async () => {

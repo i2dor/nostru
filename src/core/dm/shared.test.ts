@@ -26,15 +26,16 @@ describe('posts in private messages', () => {
 
   it('knows pictures and GIFs by their address', () => {
     expect(readShared('haha https://files.test/a/b.gif?x=1')).toEqual({ words: 'haha', items: [{ type: 'picture', url: 'https://files.test/a/b.gif?x=1' }] });
-    expect(previewOf('https://files.test/b.GIF')).toBe('Sent a GIF');
-    expect(previewOf('https://files.test/b.png')).toBe('Sent a picture');
-    expect(previewOf('https://files.test/b.png https://files.test/c.png')).toBe('Sent 2 posts or pictures');
+    expect(previewOf({ content: 'https://files.test/b.GIF' })).toBe('Sent a GIF');
+    expect(previewOf({ content: 'https://files.test/b.png' })).toBe('Sent a picture');
+    expect(previewOf({ content: 'https://files.test/b.png https://files.test/c.png' })).toBe('Sent 2 posts or pictures');
     for (const text of ['http://files.test/b.gif', 'https://site.test/b.gif/page', 'see:https://files.test/b.gif']) expect(readShared(text).items).toEqual([]);
   });
 
   it('has a line for the list of conversations', () => {
-    expect(previewOf(quoteOf(note).link)).toBe('Sent a post');
-    expect(previewOf(withQuote('so true', quoteOf(note)))).toBe('so true');
-    expect(previewOf('hello')).toBe('hello');
+    expect(previewOf({ content: quoteOf(note).link })).toBe('Sent a post');
+    expect(previewOf({ content: withQuote('so true', quoteOf(note)) })).toBe('so true');
+    expect(previewOf({ content: 'hello' })).toBe('hello');
+    expect(previewOf({ content: '', file: { type: 'video/mp4', urls: [], key: '', nonce: '' } })).toBe('Sent a video');
   });
 });

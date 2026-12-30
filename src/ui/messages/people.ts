@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { bytesToHex } from '../../core/keys';
-import { acceptPeople, dmPeopleKey, getDmPeople, isTrusted, isWelcome, keepFollows, pinPerson, type DmPeople } from '../../core/store/dmPeople';
+import { acceptPeople, dmPeopleKey, getDmPeople, hideRoom, isHidden, isRoomWelcome, isTrusted, keepFollows, pinPerson, showHiddenRooms, type DmPeople } from '../../core/store/dmPeople';
 import type { Conversation } from '../../core/dm/types';
 import { useAccount } from '../context/AccountContext';
 import { useFollows } from '../feed/hooks';
 
-const NOBODY_YET: DmPeople = { follows: null, accepted: [], pinned: [] };
+const NOBODY_YET: DmPeople = { follows: null, accepted: [], pinned: [], hidden: [] };
 
 // Whose conversations are shown, whose are pinned, and who still waits to be let in
 export function useDmPeople(conversations: Conversation[]) {
@@ -27,15 +27,18 @@ export function useDmPeople(conversations: Conversation[]) {
 
   // The background asks this list before it says that a message came
   useEffect(() => { if (me && follows) void keepFollows(me, secret, follows); }, [me, secret, follows]);
-  const answered = conversations.filter(c => c.messages.some(m => m.from === me)).map(c => c.peerPubkey).sort().join();
-  useEffect(() => { if (me && answered) void acceptPeople(me, secret, answered.split(',')); }, [me, secret, answered]);
+  const answered = conversations.filter(c => c.messages.some(m => m.from === me)).map(c => c.id).sort().join(' ');
+  useEffect(() => { if (me && answered) void acceptPeople(me, secret, answered.split(' ')); }, [me, secret, answered]);
 
-  const wrote = new Set(answered.split(','));
+  const wrote = new Set(answered.split(' '));
   return {
     pinned: people.pinned,
-    isStranger: (person: string) => person !== me && !wrote.has(person) && !isWelcome(people, person),
+    isStranger: ({ id, messages }: Pick<Conversation, 'id' | 'messages'>) => id !== me && !wrote.has(id) && !isRoomWelcome(people, id, messages.map(m => m.from)),
+    isHidden: (id: string) => isHidden(people, id),
     isTrusted: (person: string) => person === me || wrote.has(person) || isTrusted(people, person),
-    accept: useCallback((person: string) => acceptPeople(me, secret, [person]), [me, secret]),
-    pin: useCallback((person: string, on: boolean) => pinPerson(me, secret, person, on), [me, secret]),
+    accept: useCallback((id: string) => acceptPeople(me, secret, [id]), [me, secret]),
+    pin: useCallback((id: string, on: boolean) => pinPerson(me, secret, id, on), [me, secret]),
+    hide: useCallback((id: string) => hideRoom(me, secret, id), [me, secret]),
+    showHidden: useCallback(() => showHiddenRooms(me, secret), [me, secret]),
   };
 }

@@ -1,9 +1,11 @@
-import { useState } from 'react';
-import { IconArrowBackUp, IconCheck, IconCopy, IconMoodSmile } from '@tabler/icons-react';
+import { useEffect, useRef, useState } from 'react';
+import { IconArrowBackUp, IconCheck, IconCopy, IconDots, IconMoodSmile } from '@tabler/icons-react';
 import { previewOf, readShared } from '../../core/dm/shared';
 import { groupReactions } from '../../core/dm/talk';
 import type { TalkMessage } from '../../core/dm/types';
 import { exactTime } from '../../core/time';
+import { EmojiBox } from '../media/EmojiBox';
+import { SentFileView } from './SentFileView';
 import { SharedItems } from './SharedItems';
 
 const EMOJIS = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
@@ -17,10 +19,11 @@ function formatTime(ts: number): string {
   return date.toLocaleString(undefined, { month: 'short', day: 'numeric', ...hour });
 }
 
-export function MessageBubble({ msg, me, theirName, trusted, answered, onAnswer, onReact, onTakeBack, onBlocked }: {
+export function MessageBubble({ msg, me, nameOf, inGroup, trusted, answered, onAnswer, onReact, onTakeBack, onBlocked }: {
   msg: TalkMessage;
   me: string;
-  theirName: string;
+  nameOf: (pubkey: string) => string;
+  inGroup?: boolean;                 // then the writer's name stands above
   trusted: boolean;
   answered?: TalkMessage | null;     // the message that this one answers; null: it is not here
   onAnswer: () => void;
@@ -28,11 +31,13 @@ export function MessageBubble({ msg, me, theirName, trusted, answered, onAnswer,
   onTakeBack: (ids: string[]) => void;
   onBlocked?: () => void;            // the other person cannot get these three: says why
 }) {
-  const [picking, setPicking] = useState(false);
+  const [picking, setPicking] = useState<'few' | 'all' | null>(null);
+  const boxRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (picking) boxRef.current?.scrollIntoView({ block: 'nearest' }); }, [picking]);
   const [copied, setCopied] = useState(false);
   const isMine = msg.from === me;
   const { words, items } = readShared(msg.content);
-  const bubble = words !== '' || items.length === 0 || answered !== undefined;
+  const bubble = words !== '' || (items.length === 0 && !msg.file) || answered !== undefined;
   const reactions = groupReactions(msg.reactions, me);
 
   const copy = () => {
@@ -42,7 +47,7 @@ export function MessageBubble({ msg, me, theirName, trusted, answered, onAnswer,
     });
   };
   const toggle = (emoji: string) => {
-    setPicking(false);
+    setPicking(null);
     const mine = reactions.find(r => r.emoji === emoji)?.mine ?? [];
     if (mine.length > 0) onTakeBack(mine);
     else onReact(emoji);
@@ -50,13 +55,14 @@ export function MessageBubble({ msg, me, theirName, trusted, answered, onAnswer,
 
   const time = (
     <p title={exactTime(msg.timestamp)} className={`text-[10px] mt-1 ${isMine && bubble ? 'text-white/60' : 'text-zinc-400'}`}>
-      {formatTime(msg.timestamp)}{msg.protocol === 'nip04' && ' · NIP-04'}{msg.toGroup && ' · sent to a group'}
+      {formatTime(msg.timestamp)}{msg.protocol === 'nip04' && ' · NIP-04'}
     </p>
   );
 
   return (
     <div id={`message-${msg.id}`} className={`group flex flex-col gap-1 rounded-xl ${isMine ? 'items-end' : 'items-start'}`}>
-      <div className={`flex w-full items-center gap-1 ${isMine ? 'flex-row-reverse' : ''}`}>
+      {inGroup && !isMine && <p className="px-1 text-xs font-medium text-zinc-500 dark:text-zinc-400">{nameOf(msg.from)}</p>}
+      <div className={`relative flex w-full items-center gap-1 ${isMine ? 'flex-row-reverse' : ''}`}>
         <div className={`private flex flex-col gap-1 min-w-0 max-w-[75%] ${isMine ? 'items-end' : 'items-start'}`}>
           {bubble && (
             <div className={`max-w-full px-3 py-2 rounded-2xl text-sm leading-relaxed ${
@@ -65,34 +71,40 @@ export function MessageBubble({ msg, me, theirName, trusted, answered, onAnswer,
                 <button type="button" disabled={!answered}
                   onClick={() => document.getElementById(`message-${answered?.id}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' })}
                   className={`block w-full mb-1 pl-2 border-l-2 text-left text-xs ${isMine ? 'border-white/60 text-white/80' : 'border-accent text-zinc-500 dark:text-zinc-400'}`}>
-                  {answered && <span className="block font-medium">{answered.from === me ? 'You' : theirName}</span>}
-                  <span className="block line-clamp-2 break-words">{answered ? previewOf(answered.content) : 'A message that is not here any more'}</span>
+                  {answered && <span className="block font-medium">{answered.from === me ? 'You' : nameOf(answered.from)}</span>}
+                  <span className="block line-clamp-2 break-words">{answered ? previewOf(answered) : 'A message that is not here any more'}</span>
                 </button>
               )}
               {words && <p className="break-words">{words}</p>}
               {time}
             </div>
           )}
+          {msg.file && <SentFileView file={msg.file} trusted={isMine || trusted} />}
           {items.length > 0 && <div className="w-full"><SharedItems items={items} trusted={isMine || trusted} /></div>}
           {!bubble && time}
         </div>
-        <div className={`relative flex shrink-0 transition-opacity ${picking || copied ? '' : 'opacity-0 group-hover:opacity-100 focus-within:opacity-100'}`}>
-          <button type="button" onClick={onBlocked ?? (() => setPicking(p => !p))} aria-label="React" title="React" aria-expanded={picking} className={toolClass}>
+        <div className={`flex shrink-0 transition-opacity ${picking || copied ? '' : 'opacity-0 group-hover:opacity-100 focus-within:opacity-100'}`}>
+          <button type="button" onClick={onBlocked ?? (() => setPicking(p => (p ? null : 'few')))} aria-label="React" title="React" aria-expanded={!!picking} className={toolClass}>
             <IconMoodSmile size={15} />
           </button>
           <button type="button" onClick={onBlocked ?? onAnswer} aria-label="Answer this message" title="Answer this message" className={toolClass}>
             <IconArrowBackUp size={15} />
           </button>
-          <button type="button" onClick={copy} aria-label="Copy" title="Copy" className={toolClass}>
-            {copied ? <IconCheck size={15} className="text-green-500" /> : <IconCopy size={15} />}
-          </button>
+          {msg.content && (
+            <button type="button" onClick={copy} aria-label="Copy" title="Copy" className={toolClass}>
+              {copied ? <IconCheck size={15} className="text-green-500" /> : <IconCopy size={15} />}
+            </button>
+          )}
           {picking && (
             <>
-              <div className="fixed inset-0 z-40" onClick={() => setPicking(false)} />
-              <div className={`absolute top-full mt-1 z-50 flex gap-0.5 p-1 rounded-full border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 shadow-lg ${isMine ? 'right-0' : 'left-0'}`}>
+              <div className="fixed inset-0 z-40" onClick={() => setPicking(null)} />
+              <div ref={boxRef} className={`absolute top-full mt-1 z-50 border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 shadow-lg ${isMine ? 'right-0' : 'left-0'} ${picking === 'all' ? 'w-60 p-2 rounded-xl' : 'flex gap-0.5 p-1 rounded-full'}`}>
+                {picking === 'all' ? <EmojiBox onPick={toggle} /> : <>
                 {EMOJIS.map(emoji => (
                   <button key={emoji} type="button" onClick={() => toggle(emoji)} className="w-7 h-7 rounded-full text-base leading-none hover:bg-zinc-100 dark:hover:bg-zinc-800">{emoji}</button>
                 ))}
+                <button type="button" onClick={() => setPicking('all')} aria-label="More emojis" title="More emojis" className="w-7 h-7 rounded-full flex items-center justify-center text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800"><IconDots size={15} /></button>
+                </>}
               </div>
             </>
           )}
@@ -101,7 +113,7 @@ export function MessageBubble({ msg, me, theirName, trusted, answered, onAnswer,
       {reactions.length > 0 && (
         <div className="flex flex-wrap gap-1">
           {reactions.map(({ emoji, people, mine }) => {
-            const who = people.map(p => (p === me ? 'You' : theirName)).join(', ');
+            const who = people.map(p => (p === me ? 'You' : nameOf(p))).join(', ');
             return (
               <button key={emoji} type="button" disabled={!!onBlocked} onClick={() => toggle(emoji)} title={mine.length > 0 ? `${who}. Press to take it back.` : who}
                 className={`px-1.5 py-0.5 rounded-full border text-xs leading-none ${mine.length > 0 ? 'border-accent bg-accent/10' : 'border-zinc-200 dark:border-zinc-700'}`}>

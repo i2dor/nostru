@@ -38,7 +38,8 @@ import { PermissionsScreen } from './screens/PermissionsScreen';
 import { WalletScreen } from './screens/WalletScreen';
 import { MessagesScreen } from './screens/MessagesScreen';
 import { ConversationView } from './screens/ConversationView';
-import { SendPostScreen } from './screens/SendPostScreen';
+import { WriteToScreen } from './screens/WriteToScreen';
+import { roomId } from '../core/dm/rooms';
 import { NotificationsScreen } from './screens/NotificationsScreen';
 import { SearchScreen } from './screens/SearchScreen';
 import { BookmarksScreen } from './screens/BookmarksScreen';
@@ -378,9 +379,9 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
           ) : current.view === 'follow-list' ? (
             <FollowListView pubkeys={current.pubkeys} title={current.title} />
           ) : current.view === 'conversation' ? (
-            <ConversationView key={current.peerPubkey} peerPubkey={current.peerPubkey} post={current.post} />
-          ) : current.view === 'send-post' ? (
-            <SendPostScreen key={current.post.id} post={current.post} />
+            <ConversationView key={roomId(current.people)} people={current.people} post={current.post} subject={current.subject} />
+          ) : current.view === 'write-to' ? (
+            <WriteToScreen key={current.post?.id} post={current.post} />
           ) : current.view === 'search' ? (
             <SearchScreen initialQuery={current.query} />
           ) : current.view === 'event-ref' ? (

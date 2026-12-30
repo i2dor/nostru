@@ -185,12 +185,23 @@ function StartSection({ onNavigate }: SectionProps) {
         conversations (NIP-17). People you do not follow and never wrote to wait under <strong>Message requests</strong>, without a notification.
         The pin next to a conversation keeps it at the top.
       </P>
+      <P>
+        <strong>New message</strong> in <strong>Messages</strong> starts a conversation with one person, a group of up to ten people, or notes to
+        yourself. Everyone in a group sees who else is in it, and nobody can be added later: other people make another group. The paperclip sends
+        files of up to 20 MB. Nostru encrypts them on your computer first, so the server that keeps them cannot open them. Pictures lose the place
+        and the camera; other files go out as they are.
+      </P>
+      <P>
+        In <strong>Notes to yourself</strong>, press <strong>New label</strong>, or choose a label, and what you write next gets it. Put the mouse
+        on a note to pin it, change its text or label, copy or delete it. The search looks through words, labels and names of files.
+      </P>
 
       <H2>GIFs</H2>
       <P>
         Right-click a GIF on any web page, or in a post, and choose <strong>Keep this GIF in Nostru</strong>. Then the <strong>GIF</strong> button
         under a note, an answer or a message has it. In search results, open the GIF first: the small one is often only a still picture. Under a
-        post, the GIF goes to your picture servers. In a private message, the other person loads it from the site it came from.
+        post, the GIF goes to your picture servers. In a private message, the other person loads it from the site it came from. The smiley next to it
+        opens the emojis.
       </P>
 
       <H2>Discreet mode</H2>
