@@ -9,6 +9,7 @@ import { useNDK } from '../../core/ndk';
 import { DEFAULT_RELAYS } from '../../core/ndk/config';
 import { getSavedRelays, saveRelays, type RelayConfig } from '../../core/store/relays';
 import { switchRelays } from '../../core/relays/own';
+import { NotificationSettings } from '../components/NotificationSettings';
 import { RelayListBox } from '../components/RelayListBox';
 import { MediaServersSection } from '../media/MediaServersSection';
 import { getTheme, setTheme, applyTheme, type Theme } from '../../core/store/theme';
@@ -518,7 +519,7 @@ export function SettingsScreen({ onOpenWallet, onOpenPermissions, onOpenHelp, na
         >
           <div>
             <span className="text-sm">Comments on web pages</span>
-            <p className="text-xs text-zinc-400 mt-0.5">The Nostru icon and the side panel show what your network says about the page you are on, and what it highlighted there. Relays do not learn which pages you visit, only those whose comments you open</p>
+            <p className="text-xs text-zinc-400 mt-0.5">The Nostru icon, in green, and the side panel show what your network says about the page you are on, and what it highlighted there. Relays do not learn which pages you visit, only those whose comments you open</p>
           </div>
           <span className={`w-8 h-4 rounded-full transition-colors relative shrink-0 ml-4 ${pageComments ? 'bg-accent' : 'bg-zinc-300 dark:bg-zinc-600'}`}>
             <span className={`absolute top-0.5 w-3 h-3 rounded-full bg-white shadow transition-transform ${pageComments ? 'translate-x-4' : 'translate-x-0.5'}`} />
@@ -541,6 +542,8 @@ export function SettingsScreen({ onOpenWallet, onOpenPermissions, onOpenHelp, na
           </button>
         )}
       </section>
+
+      <NotificationSettings />
 
       <section className="px-4 py-4 border-b border-zinc-100 dark:border-zinc-800">
         <h2 className="text-xs font-semibold text-zinc-400 uppercase tracking-wide mb-3">Feed</h2>

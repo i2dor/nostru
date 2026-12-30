@@ -12,7 +12,7 @@ Un client social Nostr construit ca extensie de browser (Chrome MV3). Permite ci
 
 | Functie | Descriere |
 |---------|-----------|
-| **Feed social** | Feed principal via modelul outbox Nostr (NDK), cu raspunsuri, reactii, reposturi si zaps |
+| **Feed social** | Feed principal via modelul outbox Nostr (NDK), cu raspunsuri, reactii, reposturi, citate si zaps |
 | **Profiluri** | Vizualizarea oricarui profil Nostr, urmarire/anulare urmarire, numar de urmatori |
 | **Poze si video** | Arata postarile cu poze (NIP-68) si cu video (NIP-71) in feed, pe profiluri, in cautare si in citate, cu titlu, descriere si avertisment de continut. Daca un fisier lipseste, incearca celelalte servere. Raspunsurile tale la ele sunt comentarii (NIP-22) |
 | **Postare de poze** | Adauga, lipeste sau trage poze intr-o nota sau intr-un raspuns. Locul, ora si aparatul foto sunt sterse din fisier. La **Post**, poza merge pe mai multe servere Blossom alese de tine (kind 10063), iar nota le numeste pe toate (NIP-92) |
@@ -22,15 +22,15 @@ Un client social Nostr construit ca extensie de browser (Chrome MV3). Permite ci
 | **Comentarii la pagini web** | Oprite pana le pornesti. Daca cineva din reteaua ta a comentat pagina deschisa (NIP-22), pictograma arata cate comentarii sunt, iar panoul lateral le arata; poti raspunde sau scrie unul, pe care il poti trimite si ca nota. Comentariile noi de la toate paginile sunt descarcate dinainte, iar adresele se compara pe dispozitivul tau, asa ca relay-urile nu afla ce pagini vizitezi, ci doar pe cele la care deschizi comentariile sau despre care scrii |
 | **Evidentieri** | Marcheaza cuvinte pe o pagina, click dreapta, **Post on Nostr with Nostru** si bifeaza **Highlight it** (NIP-84). Ce a evidentiat reteaua ta pe pagina deschisa se vede cu **Show on the page** in panoul lateral, sau Nostru coloreaza singur (oprit la inceput) |
 | **Reteaua ta** | Feed-ul Global arata oamenii pe care ii urmaresti si pe cei apropiati lor; **Show everything** opreste filtrul. Daca inca nu urmaresti pe nimeni, arata conturi populare |
-| **Mesaje directe** | Mesaje private NIP-17: relay-urile nu vad cine le-a scris, iar mesajele merg pe relay-urile alese de cealalta persoana (kind 10050). Merg si mesajele vechi NIP-04; inainte sa incepi o astfel de conversatie, Nostru iti spune ce vad relay-urile |
+| **Mesaje directe** | Mesaje private NIP-17: relay-urile nu vad cine le-a scris, iar mesajele merg pe relay-urile alese de cealalta persoana (kind 10050). Merg si mesajele vechi NIP-04; inainte sa incepi o astfel de conversatie, Nostru iti spune ce vad relay-urile. Trimite si o postare cuiva, din meniul ei **...** |
 | **Portofel NWC** | Zaps Lightning cu un clic via Nostr Wallet Connect; afisare sold |
 | **Liste de blocare/ignorare** | Lista de ignorare NIP-51 (kind 10000), publicata pe relay-uri; lista de blocare locala |
-| **Cheia pe telefon** | Optional: cheia secreta ramane intr-o aplicatie de semnare, de exemplu Amber (NIP-46, scanezi un cod), si nu intra niciodata in browser; aprobi acolo ce semnezi. Merg si mesajele private: telefonul le deschide pentru Nostru cand apesi **Open my messages**. Silent Payments nu merge inca pe un astfel de cont. Pentru un cont care e deja in Nostru: **Settings**, **Account security**, **Move this key to your phone** |
+| **Cheia pe telefon** | Optional: cheia secreta ramane intr-o aplicatie de semnare, de exemplu Amber (NIP-46, scanezi un cod), si nu intra niciodata in browser; aprobi acolo ce semnezi. Merg si mesajele private: telefonul le deschide pentru Nostru cand apesi **Open my messages**. Silent Payments merge cu cheia de cautare din alt portofel. Pentru un cont care e deja in Nostru: **Settings**, **Account security**, **Move this key to your phone** |
 | **Bridge NIP-07** | Semneaza pentru aplicatii web Nostr. Intreaba pe site, pe cont si pe tip de actiune; pentru actiunile sensibile (profil, lista de urmariti, stergeri, relay-uri, autentificari, adresa de plata) intreaba de fiecare data |
 | **Silent Payments** | Oprite implicit. Cand le pornesti, primesti o adresa BIP-352 (`sp1...`) facuta din propria cheie de plata, separata de cheia Nostr. Ajunge pe profil doar cand o pui tu acolo |
 | **Scanarea platilor** | Gaseste Silent Payments primite printr-un mic program de pe calculatorul tau (fara expunerea cheilor in cloud) |
 | **Sweep** | Construieste si optional transmite o tranzactie de sweep semnata complet local |
-| **Notificari** | Sondare in fundal pentru mentiuni, zaps si DM-uri; notificari de sistem |
+| **Notificari** | Cauta la fiecare 5 minute raspunsuri, mentiuni, reactii, zaps si mesaje private. Arata numarul lor pe iconita Nostru si un pop-up; amandoua se pot opri din **Settings**, **Notifications** |
 
 ---
 
@@ -59,7 +59,7 @@ O adresa Silent Payment (`sp1...`, BIP-352) este o singura adresa pe care o poti
 | **O salvezi tu** | Cheia de plata incepe cu `nostrupay1`. **Nsec-ul si parola nu o aduc inapoi.** Nostru arata adresa abia dupa ce apesi **I saved it, show my address**. |
 | **Tu decizi cine o vede** | Adresa nu este pe profil pana nu apesi **Put on my profile**. Nostru o publica atunci ca event kind 30352 ([NIP-352](docs/nip-352.md)), si oricine iti deschide profilul te poate plati. |
 | **O poti schimba** | **New address** face o adresa noua, cu cheia ei de plata, iar **Use a saved payment key** trece la adresa unei chei pe care o lipesti tu. Cheile folosite inainte sunt pastrate, deci gasesti in continuare platile catre adresele mai vechi. |
-| **Merge si cu alt portofel** | **Use another wallet's address** foloseste o adresa din alt portofel Silent Payments. Platile acelea le cauti in portofelul respectiv, nu in Nostru. |
+| **Cheia poate sta in afara** | **Use another wallet** foloseste cheia de cautare (`spscan1...`, BIP-392) din alt portofel Silent Payments, de exemplu unul de pe un telefon fara internet. Nostru gaseste platile si nu le poate cheltui: numai portofelul acela poate. Merge si cand cheia ta Nostr e intr-o aplicatie de semnare. Numai cu o adresa (`sp1...`), Nostru o arata altora, iar platile le cauti in portofelul acela. |
 | **Te poti opri** | **Remove from profile** scoate adresa de pe profil, iar **Turn off** opreste functia. Relay-urile si oamenii pot pastra o copie a adresei, asa ca pot veni bani si dupa aceea. Nostru pastreaza cheile. |
 
 Cum se face adresa din cheia de plata `d`, unde `P = d * G` (Y par, conform BIP-340):
@@ -133,7 +133,7 @@ Modelul de extensie rezolva ambele probleme elegant:
 - Service worker-ul din fundal deriveaza `scan_priv` in memorie din cheia de plata, pe care o poate citi doar cat timp contul este deblocat.
 - Transmite cheia direct procesului local `host.py` printr-un pipe Unix (Chrome Native Messaging). Pipe-ul este privat pentru perechea de procese OS.
 - `host.py` efectueaza computatia ECDH local, interogheaza doar datele de tweak per bloc (nu cheia) de la serverul de index si returneaza doar UTXO-urile care iti apartin.
-- Cheia de scanare nu este scrisa nicaieri. Daca browserul se inchide in mijlocul scanarii, dispare.
+- Cheia de scanare nu este scrisa nicaieri. Daca browserul se inchide in mijlocul scanarii, dispare. Exceptia e cheia pe care o lipesti din alt portofel: se pastreaza criptata.
 
 Asta este posibil numai pentru ca extensia are `chrome.runtime.connectNative()`. Un site web, un PWA si o aplicatie web locala servita din `file://` sau `localhost` nu au aceasta capabilitate.
 

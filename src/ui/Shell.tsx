@@ -17,14 +17,17 @@ import {
   IconExternalLink,
 } from '@tabler/icons-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { NDKEvent } from '@nostr-dev-kit/ndk';
 import { isFindShortcut } from '../core/find/findText';
 import { FindBar } from './components/FindBar';
 import { pauseHidden, pauseOthers } from '../core/media/playback';
 import { AccountProvider, useAccount, useNpub, usePrivkey, useRemoteSession } from './context/AccountContext';
-import { useConfiguredRelays, useProfile } from './feed/hooks';
+import { useConfiguredRelays, useProfile, useUnread } from './feed/hooks';
+import { clearUnread, countText } from '../core/store/unread';
 import { saveAccountName, normalizeAccountName } from '../core/store';
 import { NDKProvider } from '../core/ndk';
 import { NavProvider, useNav } from './context/NavContext';
+import { QuoteContext } from './context/QuoteContext';
 import { OnboardingScreen } from './screens/OnboardingScreen';
 import { UnlockScreen } from './screens/UnlockScreen';
 import { ThreadView } from './screens/ThreadView';
@@ -33,6 +36,7 @@ import { PermissionsScreen } from './screens/PermissionsScreen';
 import { WalletScreen } from './screens/WalletScreen';
 import { MessagesScreen } from './screens/MessagesScreen';
 import { ConversationView } from './screens/ConversationView';
+import { SendPostScreen } from './screens/SendPostScreen';
 import { NotificationsScreen } from './screens/NotificationsScreen';
 import { SearchScreen } from './screens/SearchScreen';
 import { BookmarksScreen } from './screens/BookmarksScreen';
@@ -177,11 +181,15 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
   const rootRef = useRef<HTMLDivElement>(null);
   const [findKey, setFindKey] = useState(0);
   const relayUrls = useConfiguredRelays();
-  const { clip, done: clipDone } = useClip(narrow, () => {
+  const toFeed = useCallback(() => {
     home();
     setMainView('app');
     setActiveTab(0);
-  });
+  }, [home]);
+  const { clip, done: clipDone } = useClip(narrow, toFeed);
+  const [quoted, setQuoted] = useState<NDKEvent | null>(null);
+  const quoteDone = useCallback(() => setQuoted(null), []);
+  const quote = useCallback((event: NDKEvent) => { toFeed(); setQuoted(event); }, [toFeed]);
 
   useEffect(() => {
     getWideLayout().then(setWideLayoutState);
@@ -242,6 +250,22 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
   }, []);
 
   const isOverlay = mainView !== 'app';
+
+  // What is on the screen counts as seen. A tab of Chrome behind others is not.
+  const { notes, messages } = useUnread(pubkey);
+  const [visible, setVisible] = useState(!document.hidden);
+  useEffect(() => {
+    const onChange = () => setVisible(!document.hidden);
+    document.addEventListener('visibilitychange', onChange);
+    return () => document.removeEventListener('visibilitychange', onChange);
+  }, []);
+  const seesNotes = visible && !isOverlay && current.view === 'feed' && activeTab === 1;
+  const seesMessages = visible && !isOverlay && (current.view === 'conversation' || (current.view === 'feed' && activeTab === 2));
+  useEffect(() => {
+    if (seesNotes && notes.length > 0) void clearUnread(pubkey, 'notes');
+    if (seesMessages && messages > 0) void clearUnread(pubkey, 'messages');
+  }, [pubkey, seesNotes, seesMessages, notes, messages]);
+  const news: Record<string, number> = { Notifications: notes.length, Messages: messages };
   const showBack = canPop || isOverlay;
 
   const headerTitles: Partial<Record<MainView, string>> = {
@@ -270,6 +294,7 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
   const widthCls = narrow || wideLayout ? 'w-full' : 'w-full max-w-2xl mx-auto';
 
   return (
+    <QuoteContext.Provider value={quote}>
     <div ref={rootRef} className={`flex flex-col h-full ${widthCls}`}>
       <header data-find-ignore className="flex items-center justify-between px-4 py-3 border-b border-zinc-100 dark:border-zinc-800 shrink-0">
         {headerLeft}
@@ -334,17 +359,19 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
       {!isOverlay && current.view !== 'feed' && (
         <div className="flex-1 overflow-hidden">
           {current.view === 'thread' ? (
-            <ThreadView event={current.event} />
+            <ThreadView key={current.event.id} event={current.event} />
           ) : current.view === 'profile' ? (
-            <ProfileView pubkey={current.pubkey} />
+            <ProfileView key={current.pubkey} pubkey={current.pubkey} />
           ) : current.view === 'follow-list' ? (
             <FollowListView pubkeys={current.pubkeys} title={current.title} />
           ) : current.view === 'conversation' ? (
-            <ConversationView key={current.peerPubkey} peerPubkey={current.peerPubkey} />
+            <ConversationView key={current.peerPubkey} peerPubkey={current.peerPubkey} post={current.post} />
+          ) : current.view === 'send-post' ? (
+            <SendPostScreen key={current.post.id} post={current.post} />
           ) : current.view === 'search' ? (
             <SearchScreen initialQuery={current.query} />
           ) : current.view === 'event-ref' ? (
-            <EventRefView eventId={current.eventId} />
+            <EventRefView key={current.eventId} eventId={current.eventId} />
           ) : current.view === 'bookmarks' ? (
             <BookmarksScreen />
           ) : current.view === 'article' ? (
@@ -375,7 +402,14 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
                 : 'border-transparent text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-300'
             } ${narrow ? 'flex-col text-[10px]' : ''}`}
           >
-            <Icon size={18} />
+            <span className="relative">
+              <Icon size={18} />
+              {news[label] > 0 && (
+                <span aria-label={`${news[label]} new`} className="absolute -top-1.5 left-2.5 min-w-[14px] px-0.5 rounded-full bg-red-600 text-white text-[9px] leading-[14px] text-center tabular-nums">
+                  {countText(news[label])}
+                </span>
+              )}
+            </span>
             {!narrow && <span>{label}</span>}
           </button>
         ))}
@@ -386,7 +420,7 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
           <RelayListBox pubkey={pubkey} />
           <div className="flex-1 min-h-0">
             {/* With other relays the feed starts again, or it would go on asking those it opened with */}
-            {relayUrls && <FeedView key={relayUrls.join(' ')} pubkey={pubkey} onFindPeople={() => setMainView('suggestions')} clip={clip} onClipDone={clipDone} />}
+            {relayUrls && <FeedView key={relayUrls.join(' ')} pubkey={pubkey} onFindPeople={() => setMainView('suggestions')} clip={clip} onClipDone={clipDone} quoted={quoted} onQuoteDone={quoteDone} />}
           </div>
         </div>
         <div className={`h-full ${activeTab !== 1 ? 'hidden' : ''}`}><NotificationsScreen /></div>
@@ -396,6 +430,7 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
         <div className={`h-full ${activeTab !== 5 ? 'hidden' : ''}`}><WalletScreen /></div>
       </main>
     </div>
+    </QuoteContext.Provider>
   );
 }
 

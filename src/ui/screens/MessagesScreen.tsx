@@ -5,14 +5,8 @@ import { PhoneBox } from '../messages/PhoneBox';
 import { useNav } from '../context/NavContext';
 import { useProfile, useBlocks } from '../feed/hooks';
 import { encodePubkey, truncateNpub } from '../../core/keys';
-
-function relativeTime(ts: number): string {
-  const diff = Math.floor(Date.now() / 1000) - ts;
-  if (diff < 60) return `${diff}s`;
-  if (diff < 3600) return `${Math.floor(diff / 60)}m`;
-  if (diff < 86400) return `${Math.floor(diff / 3600)}h`;
-  return `${Math.floor(diff / 86400)}d`;
-}
+import { previewOf } from '../../core/dm/shared';
+import { exactTime, relativeTime } from '../../core/time';
 
 function ConversationRow({ peerPubkey, preview, timestamp }: { peerPubkey: string; preview: string; timestamp: number }) {
   const { push } = useNav();
@@ -34,7 +28,7 @@ function ConversationRow({ peerPubkey, preview, timestamp }: { peerPubkey: strin
       <div className="flex-1 min-w-0">
         <div className="flex items-center justify-between gap-2">
           <span className="text-sm font-medium truncate">{display}</span>
-          <span className="text-xs text-zinc-400 shrink-0">{relativeTime(timestamp)}</span>
+          <span title={exactTime(timestamp)} className="text-xs text-zinc-400 shrink-0">{relativeTime(timestamp)}</span>
         </div>
         <p className="text-xs text-zinc-400 truncate mt-0.5">{preview}</p>
       </div>
@@ -68,7 +62,7 @@ export function MessagesScreen() {
         <ConversationRow
           key={conv.peerPubkey}
           peerPubkey={conv.peerPubkey}
-          preview={conv.lastMessage?.content ?? ''}
+          preview={previewOf(conv.lastMessage?.content ?? '')}
           timestamp={conv.lastMessage?.timestamp ?? 0}
         />
       ))}

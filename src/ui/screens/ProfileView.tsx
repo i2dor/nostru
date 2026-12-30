@@ -19,13 +19,17 @@ import { isSpAddress } from '../../core/nsp';
 import { fetchNip352Address } from '../../core/events/nip352';
 import { zapInvoiceFromEvent, type NDKEvent } from '@nostr-dev-kit/ndk';
 import { useNDK } from '../../core/ndk';
-import { useProfile, useFollows, useFeed, useNip05, useBlocks, useMutes } from '../feed/hooks';
+import { useProfile, useFollows, useFeed, useAllPosts, useNip05, useBlocks, useMutes } from '../feed/hooks';
+import { EventCard } from '../feed/EventCard';
+import { OlderPosts, useShown } from '../feed/OlderPosts';
 import { addBlock, removeBlock } from '../../core/store/blocks';
 import { addMute, removeMute } from '../../core/store/mutes';
 import { publishMuteList, fetchNip51List, UncertainRelaysError } from '../../core/events/lists';
 import { follow, unfollow } from '../../core/events/follows';
 import { publishProfile } from '../../core/events/publish';
-import { isMediaKind, linkedFiles, MEDIA_KINDS } from '../../core/events/media';
+import { isMediaKind, linkedFiles } from '../../core/events/media';
+import { answeredIds } from '../../core/events/tree';
+import { NETWORK_KINDS } from '../../core/feed/wot';
 import { fetchLatestEvent } from '../../core/events/fetch';
 import { runListAction } from '../../core/events/listAction';
 import { UncertainRelaysNotice } from '../components/ListNotFoundConfirm';
@@ -43,9 +47,8 @@ const FILE_RE = /https?:\/\/\S+\.(?:jpg|jpeg|png|gif|webp|avif|mp4|webm|mov|m4v)
 
 type ProfileTab = 'posts' | 'replies' | 'media' | 'likes' | 'zaps' | 'you';
 
-function isReply(ev: NDKEvent): boolean {
-  return !isMediaKind(ev.kind) && ev.tags.some(t => t[0] === 'e');
-}
+const isReply = (ev: NDKEvent) => ev.kind === 1 && answeredIds(ev).length > 0;
+const isRepost = (ev: NDKEvent) => ev.kind === 6 || ev.kind === 16;
 
 function Spinner() {
   return (
@@ -636,7 +639,10 @@ export function ProfileView({ pubkey }: { pubkey: string }) {
     [followerFeed.events],
   );
 
-  const own = useFeed({ kinds: [1, 9802, ...MEDIA_KINDS] as number[], authors: [pubkey], limit: 100 }, !!ndk);
+  const author = useMemo(() => [pubkey], [pubkey]);
+  const all = useAllPosts(author, NETWORK_KINDS);
+  const own = all.events;
+  const [shown, showMore, showFirst] = useShown();
   const likeFeed = useFeed(
     { kinds: [7], authors: [pubkey], limit: 50 },
     !!ndk && activeTab === 'likes',
@@ -650,15 +656,15 @@ export function ProfileView({ pubkey }: { pubkey: string }) {
     !!ndk && activeTab === 'you' && !isSelf && !!selfPubkey,
   );
 
-  const posts = own.events.filter(ev => !isReply(ev));
-  const replies = own.events.filter(isReply);
-  const media = own.events.filter(ev => isMediaKind(ev.kind) || FILE_RE.test(ev.content) || linkedFiles(ev.tags).size > 0);
+  const mine = useMemo(() => {
+    if (activeTab === 'posts') return own.filter(ev => !isReply(ev));
+    if (activeTab === 'replies') return own.filter(isReply);
+    if (activeTab !== 'media') return null;
+    return own.filter(ev => isMediaKind(ev.kind) || (!isRepost(ev) && ev.kind !== 30023 && (FILE_RE.test(ev.content) || linkedFiles(ev.tags).size > 0)));
+  }, [own, activeTab]);
 
   const tabContent: () => { events: NDKEvent[] | null; eose: boolean; component?: 'like' | 'zap' } = () => {
     switch (activeTab) {
-      case 'posts': return { events: posts, eose: own.eose };
-      case 'replies': return { events: replies, eose: own.eose };
-      case 'media': return { events: media, eose: own.eose };
       case 'likes': return { events: likeFeed.events, eose: likeFeed.eose, component: 'like' };
       case 'zaps': return { events: zapFeed.events, eose: zapFeed.eose, component: 'zap' };
       case 'you': return { events: youFeed.events, eose: youFeed.eose };
@@ -877,7 +883,7 @@ export function ProfileView({ pubkey }: { pubkey: string }) {
           {TABS.map(({ id, label }) => (
             <button
               key={id}
-              onClick={() => setActiveTab(id)}
+              onClick={() => { setActiveTab(id); showFirst(); }}
               className={`px-4 py-2.5 text-xs font-medium whitespace-nowrap border-b-2 transition-colors ${
                 activeTab === id
                   ? 'border-accent text-accent'
@@ -902,11 +908,17 @@ export function ProfileView({ pubkey }: { pubkey: string }) {
               ))}
             </div>
           )}
-          {!eose && (events === null || events.length === 0) && <Spinner />}
-          {eose && events !== null && events.length === 0 && (
+          {mine && (
+            <>
+              {mine.slice(0, shown).map(ev => <EventCard key={ev.id} event={ev} />)}
+              <OlderPosts key={activeTab} have={mine.length} shown={shown} busy={all.busy} over={all.over} empty="Nothing here yet." onShow={showMore} onLoad={all.older} />
+            </>
+          )}
+          {!mine && !eose && (events === null || events.length === 0) && <Spinner />}
+          {!mine && eose && events !== null && events.length === 0 && (
             <p className="text-center text-zinc-400 text-sm py-8">Nothing here yet.</p>
           )}
-          {events !== null && events.map(ev => {
+          {!mine && events !== null && events.map(ev => {
             if (component === 'like') return <LikeCard key={ev.id} event={ev} />;
             if (component === 'zap') return <ZapCard key={ev.id} event={ev} />;
             if (ev.kind === 7) return <LikeCard key={ev.id} event={ev} />;

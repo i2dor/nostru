@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { IconAlertTriangle, IconPhotoOff } from '@tabler/icons-react';
+import { IconPhotoOff } from '@tabler/icons-react';
 import type { NDKEvent } from '@nostr-dev-kit/ndk';
-import { captionOf, mediaOf, shape, warningOf, type MediaFile } from '../../core/events/media';
+import { mediaOf, shape, type MediaFile } from '../../core/events/media';
 
 function Missing({ url, what }: { url?: string; what: string }) {
   return (
@@ -86,28 +86,5 @@ export function MediaFiles({ event, onImageClick }: { event: NDKEvent; onImageCl
         <Missing url={media.link} what={isPicture ? 'This post has no picture that can be shown here.' : 'This video cannot be played here.'} />
       )}
     </div>
-  );
-}
-
-// A post quoted inside another one. A content warning holds here too.
-export function QuotedBody({ event, className }: { event: NDKEvent; className: string }) {
-  const [revealed, setRevealed] = useState(false);
-  const warning = warningOf(event.tags);
-  if (warning && !revealed) {
-    return (
-      <p className="flex items-center gap-1.5 text-xs text-amber-600 dark:text-amber-400">
-        <IconAlertTriangle size={13} className="shrink-0" />
-        <span>Content warning{warning.reason ? `: ${warning.reason}` : ''}</span>
-        <button onClick={e => { e.stopPropagation(); setRevealed(true); }} className="text-accent hover:underline shrink-0">Show anyway</button>
-      </p>
-    );
-  }
-  const media = mediaOf(event);
-  const text = media ? captionOf(event, media) : event.content;
-  return (
-    <>
-      <MediaFiles event={event} />
-      {text && <p className={className}>{text}</p>}
-    </>
   );
 }

@@ -15,10 +15,12 @@ interface AppSettings {
   pageComments: boolean; // what people say about the web page that is open
   markPages: boolean; // highlights colored on the page without a click
   clipMark: boolean; // marked words go out as a highlight
+  notifyNumber: boolean; // how much is new, on the Nostru icon
+  notifyPopups: boolean; // Chrome also says it on the screen
   showMovedPayments: boolean; // the payment search lists those already moved too, which takes longer
 }
 
-const DEFAULTS: AppSettings = { wideLayout: false, openIn: 'panel', wotEnabled: true, sitesOn: false, lockAfter: 15, rightClick: true, clipSource: true, showAlt: true, pageComments: false, markPages: false, clipMark: false, showMovedPayments: false };
+const DEFAULTS: AppSettings = { wideLayout: false, openIn: 'panel', wotEnabled: true, sitesOn: false, lockAfter: 15, rightClick: true, clipSource: true, showAlt: true, pageComments: false, markPages: false, clipMark: false, notifyNumber: true, notifyPopups: true, showMovedPayments: false };
 
 async function load(): Promise<AppSettings> {
   const result = await chrome.storage.local.get(KEY);
@@ -110,6 +112,22 @@ export async function getClipSource(): Promise<boolean> {
 
 export async function setClipSource(value: boolean): Promise<void> {
   await save({ clipSource: value });
+}
+
+export async function getNotifyNumber(): Promise<boolean> {
+  return (await load()).notifyNumber !== false;
+}
+
+export async function setNotifyNumber(value: boolean): Promise<void> {
+  await save({ notifyNumber: value });
+}
+
+export async function getNotifyPopups(): Promise<boolean> {
+  return (await load()).notifyPopups !== false;
+}
+
+export async function setNotifyPopups(value: boolean): Promise<void> {
+  await save({ notifyPopups: value });
 }
 
 export async function getShowMovedPayments(): Promise<boolean> {

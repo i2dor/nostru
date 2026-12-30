@@ -3,7 +3,7 @@ import { marked } from 'marked';
 import type { NDKEvent } from '@nostr-dev-kit/ndk';
 import { useProfile } from '../feed/hooks';
 import { encodePubkey, truncateNpub } from '../../core/keys';
-import { relativeTime } from '../components/NoteCard';
+import { exactTime } from '../../core/time';
 import { sanitizeHtml } from '../../core/sanitize';
 
 function getTag(event: NDKEvent, name: string): string {
@@ -49,7 +49,7 @@ export function ArticleView({ event }: { event: NDKEvent }) {
           )}
           <span className="text-xs text-zinc-500 dark:text-zinc-400 font-medium">{name}</span>
           <span className="text-xs text-zinc-300 dark:text-zinc-600">·</span>
-          <span className="text-xs text-zinc-400">{relativeTime(ts)}</span>
+          <span className="text-xs text-zinc-400">{exactTime(ts)}</span>
         </div>
       </div>
 

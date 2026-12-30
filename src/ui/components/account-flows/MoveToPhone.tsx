@@ -62,11 +62,12 @@ export function MoveToPhone() {
           Nostru then deletes its own copy and asks the phone for every signature.
         </p>
         <p className={textClass}>
-          Silent Payments do not work in Nostru for an account whose key is on the phone. Private messages do: the phone opens them. To go back, import your nsec again.
+          Private messages keep working: the phone opens them. For Silent Payments, Nostru can then only look for the payments of another
+          wallet, whose scan key you paste in <strong>Wallet</strong>. To go back, import your nsec again.
         </p>
         {sp?.key && (
           <p className="text-xs leading-relaxed text-amber-600 dark:text-amber-400">
-            This account has a payment key. While the Nostr key is on your phone, Nostru cannot find or move Silent Payments. The payment key stays
+            This account has a payment key. While the Nostr key is on your phone, Nostru cannot find or move the payments made to it. The payment key stays
             saved here, encrypted, and opens again after you import your nsec.
           </p>
         )}

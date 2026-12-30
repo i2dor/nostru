@@ -3,7 +3,7 @@ import { IconSend } from '@tabler/icons-react';
 import { type NDKEvent, type NDKSubscription } from '@nostr-dev-kit/ndk';
 import { useNDK } from '../../core/ndk';
 import { publishReply } from '../../core/events/publish';
-import { treeOf } from '../../core/events/tree';
+import { answeredIds, treeOf } from '../../core/events/tree';
 import type { NostrEvent } from 'nostr-tools';
 import { keepOnPages } from '../../core/pages/refresh';
 import { getPageComments } from '../../core/store/settings';
@@ -42,12 +42,7 @@ export function ThreadView({ event }: { event: NDKEvent }) {
   const [chainLoading, setChainLoading] = useState(false);
 
   // Stable string key so the effect only re-runs when the actual IDs change
-  const parentIdsKey = useMemo(() => {
-    const ids = event.tags
-      .filter(t => t[0] === 'e' && t[1] && t[1] !== event.id)
-      .map(t => t[1]);
-    return [...new Set(ids)].join(',');
-  }, [event.id, event.tags]);
+  const parentIdsKey = useMemo(() => answeredIds(event).join(','), [event]);
 
   useEffect(() => {
     if (!ndk || !parentIdsKey) return;
@@ -135,7 +130,7 @@ export function ThreadView({ event }: { event: NDKEvent }) {
       {parentChain.length > 0 && <ThreadConnector />}
 
       <div className="border-l-2 border-accent/30">
-        <NoteCard event={event} showDeleted />
+        <NoteCard event={event} showDeleted opened />
       </div>
 
       <div className="border-b border-zinc-100 dark:border-zinc-800 p-3 space-y-2 bg-zinc-50 dark:bg-zinc-900/50">

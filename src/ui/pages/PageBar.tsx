@@ -29,7 +29,8 @@ export function PageBar({ pubkey }: { pubkey: string }) {
         count ? 'bg-accent/10 text-accent font-medium hover:bg-accent/20' : 'text-zinc-400 hover:text-accent'
       }`}
     >
-      <IconMessages size={15} className="shrink-0" />
+      {/* The same sign as on the Nostru icon of Chrome */}
+      <span className={`shrink-0 rounded p-0.5 ${count ? 'bg-green-700 text-white' : ''}`}><IconMessages size={13} /></span>
       <span className="truncate">{count > 0 ? `${words} on this page` : others.length > 0 ? `Comment on this page (${others.length} from outside your network)` : 'Comment on this page'}</span>
     </button>
   );

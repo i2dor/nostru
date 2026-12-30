@@ -12,9 +12,10 @@
 | With a signer app on your phone: the key of the connection to that app, in place of your nsec | The same two places, encrypted with your password | When you remove the account |
 | With a signer app: private messages that it opened for Nostru | `chrome.storage.session`, which is memory only | When Nostru locks or the browser closes |
 | Your Silent Payments key, and the ones it replaced | `chrome.storage.local`, encrypted with a key made from your nsec | Not when you remove the account, only when you uninstall the extension, so that money sent to an old address can still be found |
+| The scan key of another Silent Payments wallet, if you paste one. It finds payments and cannot spend them | `chrome.storage.local`, encrypted with a key made from your nsec, or from the connection key if you use a signer app | When you take the other wallet out, or remove the account |
 | For each payment address made in Nostru, the day it was made, so that a search for payments can start there | `chrome.storage.local`, not encrypted | The same as the Silent Payments keys |
 | Wallet link (Nostr Wallet Connect) | `chrome.storage.local`, encrypted with a key made from your nsec, or from the connection key if you use a signer app | When you disconnect the wallet or remove the account |
-| Relays, settings, and lists of blocked, muted, saved and pinned items; the draft of a note; the accounts close to yours in the network; what each website may do | `chrome.storage.local`, not encrypted | When you change them; the ones that belong to an account, like its relays and picture servers, also when you remove it |
+| Relays, settings, and lists of blocked, muted, saved and pinned items; the draft of a note; which notifications you have not seen yet; the accounts close to yours in the network; what each website may do | `chrome.storage.local`, not encrypted | When you change them; the ones that belong to an account, like its relays and picture servers, also when you remove it |
 | What you pick on a web page with **Post on Nostr with Nostru**: the marked words with those around them, the link with its title, the picture with its description, or the address of the video and the moment it has reached, the address of the picture that the page shows for a link or a video, and the address and title of the page | `chrome.storage.session`, which is memory only, then the text box of a new post | When the text box takes it, or after ten minutes |
 | With **Comments on web pages** on: public comments that people made on web pages, and words that they highlighted there. The address of the page you are on is compared with them on your device and is not kept | `chrome.storage.session`, which is memory only | When you turn it off, remove the account or close the browser |
 
@@ -24,7 +25,7 @@ Uninstalling the extension deletes all of it. **Export settings** saves a file o
 
 ## What Nostru never does
 
-- **It never sends your private keys over the network.** To scan for or move Silent Payments, it passes the payment keys to the helper program on your own computer, through Chrome Native Messaging.
+- **It never sends your private keys over the network.** To scan for or move Silent Payments, it passes the payment keys, or the scan key of your other wallet, to the helper program on your own computer, through Chrome Native Messaging.
 - **No telemetry, analytics or tracking.** There are no analytics scripts, beacons or crash reports.
 - **No advertising**, and no data is sold or given to advertisers.
 

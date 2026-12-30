@@ -202,9 +202,10 @@ function SpSection() {
   const paymentMode = source?.mode;
   const paymentIndex = source?.index;
   const since = source?.since;
-  const currentKey = sp?.key;
+  const currentKey = `${sp?.key ?? ''} ${sp?.watched?.scanPriv ?? ''}`;
+  const watched = paymentMode === 'watched'; // the key that spends is in another wallet
   useEffect(() => { stopScan.current = true; setUtxos([]); setMoved([]); setSweepResult(null); setProgress(''); setNothingIn(''); setBirthday(b => (b === found ? '' : b)); }, [currentKey]); // the list of keys has moved
-  const canScan = !!sp && (sp.settings.on || checkOld);
+  const canScan = !!sp && sp.sources.length > 0 && (sp.settings.on || checkOld);
   const busy = scanning || scanningTx || scanningEsplora || sweeping;
 
   const extensionId = chrome.runtime.id;
@@ -434,11 +435,8 @@ function SpSection() {
 
       {open && (
         <div className="mt-4 space-y-4">
-          {session.status === 'unlocked' && !session.privkey && (
-            <p className="text-xs leading-relaxed text-zinc-500">Silent Payments do not work yet for an account whose key is in a signer app.</p>
-          )}
           {sp && <PaymentAddress pubkey={pubkey} sp={sp} />}
-          {sp && !sp.settings.on && (
+          {sp && !sp.settings.on && sp.ownKeys && (
             <button type="button" onClick={() => setCheckOld(c => !c)} className="text-xs text-accent hover:underline">
               {checkOld ? 'Close' : 'Look for payments to an older address'}
             </button>
@@ -645,7 +643,12 @@ function SpSection() {
                     {utxos.map(u => <PaymentRow key={`${u.txid}:${u.vout}`} payment={u} explorer={explorer} />)}
                   </ul>
 
-                  <div className="pt-2 space-y-2 border-t border-zinc-100 dark:border-zinc-800">
+                  {watched && (
+                    <p className="pt-2 text-xs leading-relaxed text-zinc-500 border-t border-zinc-100 dark:border-zinc-800">
+                      Spend this money in your other wallet. Its key is not in Nostru, so nobody can move the money from this browser.
+                    </p>
+                  )}
+                  {!watched && <div className="pt-2 space-y-2 border-t border-zinc-100 dark:border-zinc-800">
                     <p className="text-xs font-medium text-zinc-500">Sweep all to address</p>
                     <input
                       type="text"
@@ -674,7 +677,7 @@ function SpSection() {
                         : 'Build sweep transaction'}
                     </button>
                     {sweepErr && <p className="text-xs text-red-500">{sweepErr}</p>}
-                  </div>
+                  </div>}
 
                   {sweepResult && (
                     <div className="space-y-2 p-3 rounded-lg bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">

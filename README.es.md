@@ -12,7 +12,7 @@ Un cliente social Nostr construido como extension de navegador (Chrome MV3). Per
 
 | Funcion | Descripcion |
 |---------|-------------|
-| **Feed social** | Feed de inicio via modelo outbox de Nostr (NDK), con respuestas, reacciones, reposts y zaps |
+| **Feed social** | Feed de inicio via modelo outbox de Nostr (NDK), con respuestas, reacciones, reposts, citas y zaps |
 | **Perfiles** | Ver cualquier perfil Nostr, seguir/dejar de seguir, ver conteo de seguidores |
 | **Fotos y videos** | Muestra publicaciones de fotos (NIP-68) y de video (NIP-71) en el feed, en los perfiles, en la busqueda y dentro de las citas, con titulo, descripcion y aviso de contenido. Si un archivo ya no esta, prueba los otros servidores. Tus respuestas son comentarios (NIP-22) |
 | **Publicar fotos** | Agrega, pega o arrastra fotos a una nota o respuesta. El lugar, la hora y la camara se quitan del archivo. Con **Post** la foto va a varios servidores Blossom que tu eliges (kind 10063), y la nota nombra todas las copias (NIP-92) |
@@ -22,15 +22,15 @@ Un cliente social Nostr construido como extension de navegador (Chrome MV3). Per
 | **Comentarios en paginas web** | Desactivado hasta que lo actives. Si alguien de tu red comento la pagina abierta (NIP-22), el icono muestra cuantos comentarios hay y el panel lateral los muestra; puedes responder o escribir el tuyo, y compartirlo tambien como nota. Los comentarios nuevos de todas las paginas se descargan antes y las direcciones se comparan en tu dispositivo, asi que los relays no saben que paginas visitas, solo aquellas cuyos comentarios abres o sobre las que escribes |
 | **Subrayados** | Marca palabras en una pagina, clic derecho, **Post on Nostr with Nostru** y activa **Highlight it** (NIP-84). Lo que tu red subrayo en la pagina abierta se ve con **Show on the page** en el panel lateral, o Nostru lo colorea solo (desactivado al principio) |
 | **Tu red** | El feed Global muestra a quienes sigues y a la gente cercana a ellos; **Show everything** quita el filtro. Si todavia no sigues a nadie, muestra cuentas populares |
-| **Mensajes directos** | Mensajes privados NIP-17: los relays no ven quien los escribio, y van a los relays que eligio la otra persona (kind 10050). Los mensajes antiguos NIP-04 tambien funcionan; antes de empezar una conversacion asi, Nostru te dice que ven los relays |
+| **Mensajes directos** | Mensajes privados NIP-17: los relays no ven quien los escribio, y van a los relays que eligio la otra persona (kind 10050). Los mensajes antiguos NIP-04 tambien funcionan; antes de empezar una conversacion asi, Nostru te dice que ven los relays. Tambien envia una publicacion a alguien, desde su menu **...** |
 | **Billetera NWC** | Zaps Lightning con un clic via Nostr Wallet Connect; visualizacion de saldo |
 | **Listas de bloqueo/silencio** | Lista de silencio NIP-51 (kind 10000), publicada en relays; lista de bloqueo local |
-| **Clave en el telefono** | Opcional: la clave secreta se queda en una app de firma como Amber (NIP-46, se escanea un codigo) y nunca entra en el navegador; lo que firmas se aprueba alli. Los mensajes privados tambien funcionan: el telefono los abre para Nostru cuando pulsas **Open my messages**. Silent Payments aun no funciona con una cuenta asi. Para una cuenta que ya esta en Nostru: **Settings**, **Account security**, **Move this key to your phone** |
+| **Clave en el telefono** | Opcional: la clave secreta se queda en una app de firma como Amber (NIP-46, se escanea un codigo) y nunca entra en el navegador; lo que firmas se aprueba alli. Los mensajes privados tambien funcionan: el telefono los abre para Nostru cuando pulsas **Open my messages**. Silent Payments funciona con la clave de busqueda de otra billetera. Para una cuenta que ya esta en Nostru: **Settings**, **Account security**, **Move this key to your phone** |
 | **Puente NIP-07** | Firma para aplicaciones web Nostr. Pregunta por sitio, por cuenta y por tipo de accion; en las acciones delicadas (perfil, lista de seguidos, borrados, relays, inicios de sesion, direccion de pago) pregunta siempre |
 | **Silent Payments** | Desactivados por defecto. Al activarlos obtienes una direccion BIP-352 (`sp1...`) hecha con su propia clave de pago, separada de tu clave Nostr. Solo aparece en tu perfil si tu la pones ahi |
 | **Escaneo de pagos** | Encuentra Silent Payments entrantes con un pequeno programa en tu ordenador (sin exposicion de claves en la nube) |
 | **Barrido** | Construye y opcionalmente transmite una transaccion de barrido firmada completamente de forma local |
-| **Notificaciones** | Sondeo en segundo plano de menciones, zaps y DMs; notificaciones del sistema |
+| **Notificaciones** | Mira cada 5 minutos si hay respuestas, menciones, reacciones, zaps y mensajes privados. Muestra su numero en el icono de Nostru y un aviso emergente; ambos se pueden apagar en **Settings**, **Notifications** |
 
 ---
 
@@ -59,7 +59,7 @@ Una direccion Silent Payment (`sp1...`, BIP-352) es una sola direccion que puede
 | **La guardas tu** | La clave de pago empieza por `nostrupay1`. **Ni tu nsec ni tu contrasena la recuperan.** Nostru muestra la direccion solo cuando pulsas **I saved it, show my address**. |
 | **Tu decides quien la ve** | La direccion no esta en tu perfil hasta que pulsas **Put on my profile**. Entonces Nostru la publica como evento kind 30352 ([NIP-352](docs/nip-352.md)), y cualquiera que abra tu perfil puede pagarte. |
 | **Puedes cambiarla** | **New address** crea una direccion nueva con su propia clave de pago; **Use a saved payment key** cambia a la direccion de una clave que tu pegas. Las claves anteriores se conservan, asi que sigues encontrando los pagos a las direcciones antiguas. |
-| **Funciona con otra billetera** | **Use another wallet's address** usa una direccion de otra billetera Silent Payments. Esos pagos se buscan en esa billetera, no en Nostru. |
+| **La clave puede quedarse fuera** | **Use another wallet** usa la clave de busqueda (`spscan1...`, BIP-392) de otra billetera Silent Payments, por ejemplo en un telefono sin internet. Nostru encuentra los pagos y no puede gastarlos: solo esa billetera puede. Tambien funciona cuando tu clave Nostr esta en una app de firma. Con solo una direccion (`sp1...`), Nostru la muestra a otros y los pagos se buscan en esa billetera. |
 | **Puedes parar** | **Remove from profile** quita la direccion del perfil y **Turn off** desactiva la funcion. Los relays y la gente pueden conservar una copia de la direccion, asi que aun puede llegar dinero alli. Nostru conserva las claves. |
 
 Como se obtiene la direccion a partir de la clave de pago `d`, con `P = d * G` (Y par, segun BIP-340):
@@ -133,7 +133,7 @@ El modelo de extension resuelve ambos problemas limpiamente:
 - El service worker en segundo plano deriva `scan_priv` en memoria desde la clave de pago, que solo puede leer mientras la cuenta esta desbloqueada.
 - Pasa la clave directamente al proceso local `host.py` via una tuberia Unix (Chrome Native Messaging). La tuberia es privada para el par de procesos del SO.
 - `host.py` realiza el computo ECDH localmente, consulta solo los datos de tweak por bloque (no la clave) del servidor de indice, y devuelve solo los UTXOs coincidentes.
-- La clave de escaneo nunca se escribe en ninguna parte. Si el navegador se cierra a mitad del escaneo, desaparece.
+- La clave de escaneo nunca se escribe en ninguna parte. Si el navegador se cierra a mitad del escaneo, desaparece. La excepcion es la clave que pegas de otra billetera: se guarda cifrada.
 
 Esto solo es posible porque la extension tiene `chrome.runtime.connectNative()`. Un sitio web, una PWA y una aplicacion web local servida desde `file://` o `localhost` carecen de esta capacidad.
 

@@ -76,8 +76,8 @@ function RepostCard({ event }: { event: NDKEvent }) {
   );
 }
 
-export function EventCard({ event, onQuote }: { event: NDKEvent; onQuote?: (url: string, eventId: string) => void }) {
+export function EventCard({ event }: { event: NDKEvent }) {
   if (event.kind === 6 || event.kind === 16) return <RepostCard event={event} />;
   if (event.kind === 30023) return <ArticleCard event={event} />;
-  return <NoteCard event={event} onQuote={onQuote} />;
+  return <NoteCard event={event} />;
 }

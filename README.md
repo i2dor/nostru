@@ -38,7 +38,7 @@ Load `dist/chrome-mv3/` as an unpacked extension.
 
 | Feature | Description |
 |---------|-------------|
-| **Social feed** | Home feed via Nostr outbox model (NDK), with replies, reactions, reposts, zaps |
+| **Social feed** | Home feed via Nostr outbox model (NDK), with replies, reactions, reposts, quotes, zaps |
 | **Profiles** | View any Nostr profile, follow/unfollow, see follower counts |
 | **Pictures and videos** | Shows picture posts (NIP-68) and video posts (NIP-71) in the feed, on profiles, in search and inside quotes, with their title, description and content warning. Tries the other servers when a file is gone. Your replies to them are comments (NIP-22) |
 | **Post pictures** | Add, paste or drop pictures into a note or a reply. The place, the time and the camera are taken out of the file. On **Post** it goes to several Blossom servers of your choice (kind 10063), and the note names all the copies (NIP-92) |
@@ -48,15 +48,15 @@ Load `dist/chrome-mv3/` as an unpacked extension.
 | **Comments on web pages** | Off until you turn it on. When someone from your network commented on the page you are on (NIP-22), the icon shows how many comments there are and the side panel shows them; you can answer or write your own, and share it as a note too. New comments on all pages are downloaded ahead and the addresses are compared on your device, so relays do not learn which pages you visit, only those whose comments you open or that you write about |
 | **Highlights** | Mark words on a page, right-click, **Post on Nostr with Nostru** and tick **Highlight it** (NIP-84), with a comment if you like. With comments on web pages turned on, you see what your network highlighted on the page you are on: press **Show on the page** in the side panel, or let Nostru color it by itself (off at first, since a site could notice). Highlights also show in the feed and on profiles |
 | **Your network** | The Global feed shows the people you follow and the people close to them; **Show everything** turns the filter off. If you follow nobody yet, it shows popular accounts |
-| **Direct messages** | NIP-17 private messages: relays do not see who wrote them, and they go to the relays that the other person chose (kind 10050). Old NIP-04 messages work too; before you start such a conversation, Nostru tells you what relays see |
+| **Direct messages** | NIP-17 private messages: relays do not see who wrote them, and they go to the relays that the other person chose (kind 10050). Old NIP-04 messages work too; before you start such a conversation, Nostru tells you what relays see. Sends a post to someone too, from its **...** menu |
 | **NWC wallet** | One-click Lightning zaps via Nostr Wallet Connect; balance display. The receipt of a zap goes to your relays and to those that the other person reads |
 | **Block/mute lists** | NIP-51 mute list (kind 10000), published to relays; local block list |
-| **Key on your phone** | Optional: the secret key stays in a signer app such as Amber (NIP-46, scan a code) and never enters the browser; you approve there what you sign. Private messages work too: the phone opens them for Nostru when you press **Open my messages**. Silent Payments do not work with such an account yet. For an account already in Nostru: **Settings**, **Account security**, **Move this key to your phone** |
+| **Key on your phone** | Optional: the secret key stays in a signer app such as Amber (NIP-46, scan a code) and never enters the browser; you approve there what you sign. Private messages work too: the phone opens them for Nostru when you press **Open my messages**. Silent Payments work with the scan key of another wallet. For an account already in Nostru: **Settings**, **Account security**, **Move this key to your phone** |
 | **NIP-07 bridge** | Signs for Nostr web apps. Asks per site, per account and per type of action; for sensitive actions (profile, follow list, deletions, relays, sign-ins, payment address) it asks every time |
 | **Silent Payments** | Off by default. Turn it on and you get a BIP-352 address (`sp1...`) made from its own payment key, separate from your Nostr key. It goes on your profile only when you put it there |
 | **Payment scanning** | Finds incoming Silent Payments through a small program on your computer (no cloud key exposure) |
 | **Sweep** | Builds and optionally broadcasts a signed sweep transaction entirely locally |
-| **Notifications** | Background polling for mentions, zaps, DMs; system notifications |
+| **Notifications** | Looks every 5 minutes for answers, mentions, reactions, zaps and private messages. Shows their number on the Nostru icon and a pop-up; both can be turned off in **Settings**, **Notifications** |
 
 ---
 
@@ -85,7 +85,7 @@ A Silent Payment address (`sp1...`, BIP-352) is one address that you can give to
 | **You save it yourself** | The payment key starts with `nostrupay1`. **Your nsec and your password do not bring it back.** Nostru shows the address only after you press **I saved it, show my address**. |
 | **You decide who sees it** | The address is not on your profile until you press **Put on my profile**. Nostru then publishes it as a kind 30352 event ([NIP-352](docs/nip-352.md)), and anyone who opens your profile can pay you. |
 | **You can change it** | **New address** makes a new address with its own payment key, and **Use a saved payment key** switches to the address of a key that you paste. Nostru keeps the keys you used before, so you can still find payments to the older addresses. |
-| **It works with another wallet** | **Use another wallet's address** takes an address from another Silent Payments wallet. Look for those payments in that wallet, not in Nostru. |
+| **The key can stay outside** | **Use another wallet** takes the scan key (`spscan1...`, BIP-392) of another Silent Payments wallet, for example one on a phone without internet. Nostru then finds the payments and cannot spend them: only that wallet can. This also works when your Nostr key is in a signer app. With only an address (`sp1...`), Nostru shows it to others and you look for the payments in that wallet. |
 | **You can stop** | **Remove from profile** takes the address off, and **Turn off** switches the feature off. Relays and people may keep a copy of the address, so money can still arrive there. Nostru keeps the keys. |
 
 How the address is made from the payment key `d`, where `P = d * G` (even Y, per BIP-340):
@@ -159,7 +159,7 @@ The extension model resolves both problems cleanly:
 - The background service worker derives `scan_priv` in-memory from the payment key, which it can read only while the account is unlocked.
 - It passes the key directly to the local `host.py` process via a Unix pipe (Chrome Native Messaging). The pipe is private to the OS process pair.
 - `host.py` performs the ECDH computation locally, queries only the per-block tweak data (not the key) from the index server, and returns only matching UTXOs.
-- The scan key is never written anywhere. If the browser closes mid-scan, it is gone.
+- The scan key is never written anywhere. If the browser closes mid-scan, it is gone. The exception is a scan key that you paste from another wallet: it is saved encrypted.
 
 This is only possible because the extension has `chrome.runtime.connectNative()`. A website, a PWA, and a local web app served from `file://` or `localhost` all lack this capability.
 
@@ -175,7 +175,7 @@ What makes it different:
 
 2. **Anyone can pay you privately, if you want.** With the address on your profile, any wallet that supports BIP-352 can pay you, and nothing on the blockchain links two payments to you.
 
-3. **Scan key never leaves your device.** The background service worker derives it from the payment key in-memory and passes it directly to a local Python process (`host.py`) over a Unix pipe (Chrome Native Messaging). The scan key is never written to disk, never logged, never sent over a network.
+3. **Scan key never leaves your device.** The background service worker derives it from the payment key in-memory and passes it directly to a local Python process (`host.py`) over a Unix pipe (Chrome Native Messaging). That scan key is never written to disk, never logged, never sent over a network. A scan key that you paste from another wallet is saved encrypted, like the payment key.
 
 4. **No blockchain node required.** Scanning uses a lightweight index server (user-configurable) that provides pre-computed per-transaction tweaks. The local host verifies the cryptographic match and only reports UTXOs that belong to you.
 

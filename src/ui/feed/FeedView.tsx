@@ -1,11 +1,12 @@
-import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
+import { useState, useMemo, useCallback, useRef } from 'react';
 import type { NDKEvent } from '@nostr-dev-kit/ndk';
 import { Composer } from '../components/Composer';
 import type { Clip } from '../../core/clip/clip';
 import { ExploreTab } from '../explore/ExploreTab';
 import { EmptyState, EventCard, Spinner } from './EventCard';
+import { OlderPosts, useShown } from './OlderPosts';
 import {
-  useFeed, useFollows, useBlocks, useMutes,
+  useAllPosts, useFollows, useBlocks, useMutes,
   useWot, usePopular, useCollect, useConfiguredRelays, useStoredFlag,
 } from './hooks';
 import { isSpam } from '../../core/feed/spamFilter';
@@ -32,21 +33,17 @@ function mergeWithOptimistic(relayEvents: NDKEvent[], optimistic: NDKEvent[]): N
   return [...fresh, ...relayEvents];
 }
 
-function FollowingFeed({ follows, followsUncertain, retryFollows, optimistic, onQuote, onFindPeople }: {
+function FollowingFeed({ follows, followsUncertain, retryFollows, optimistic, onFindPeople }: {
   follows: string[] | null;
   followsUncertain: boolean;
   retryFollows: () => void;
   optimistic: NDKEvent[];
-  onQuote?: (url: string, eventId: string) => void;
   onFindPeople: () => void;
 }) {
   const blocks = useBlocks();
   const mutes = useMutes();
-  const filter = useMemo(
-    () => ({ kinds: NETWORK_KINDS, authors: follows ?? [], limit: 50 }),
-    [follows],
-  );
-  const { events, eose } = useFeed(filter, follows !== null && follows.length > 0);
+  const { events, busy, over, older } = useAllPosts(follows, NETWORK_KINDS);
+  const [shown, showMore] = useShown();
   const all = useMemo(
     () => mergeWithOptimistic(events, optimistic).filter(ev => !blocks.has(ev.pubkey) && !mutes.has(ev.pubkey)),
     [events, optimistic, blocks, mutes],
@@ -77,10 +74,16 @@ function FollowingFeed({ follows, followsUncertain, retryFollows, optimistic, on
       </div>
     );
   }
-  if (!eose && events.length === 0 && optimistic.length === 0) return <Spinner />;
-  if (all.length === 0) return <EmptyState text="No recent notes from people you follow." />;
 
-  return <div>{all.map(ev => <EventCard key={ev.id} event={ev} onQuote={onQuote} />)}</div>;
+  return (
+    <div>
+      {all.slice(0, shown).map(ev => <EventCard key={ev.id} event={ev} />)}
+      {/* Someone who follows nobody has only the note they just wrote */}
+      {!!follows?.length && (
+        <OlderPosts have={all.length} shown={shown} busy={busy} over={over} empty="No notes from people you follow." onShow={showMore} onLoad={older} />
+      )}
+    </div>
+  );
 }
 
 const BANNER = 'flex items-center justify-between px-4 py-2 text-xs border-b border-zinc-100 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/50';
@@ -91,14 +94,13 @@ type Show = 'global' | 'reads' | 'media';
 const SHOWN_IN: Record<Show, number[] | undefined> = { global: undefined, reads: [30023], media: [1, ...MEDIA_KINDS] };
 const NOTHING: Record<Show, string> = { global: 'No events yet.', reads: 'No articles yet.', media: 'No pictures or videos yet.' };
 
-function GlobalFeed({ show, pubkey, follows, followsUncertain, retryFollows, optimistic, onQuote }: {
+function GlobalFeed({ show, pubkey, follows, followsUncertain, retryFollows, optimistic }: {
   show: Show;
   pubkey: string;
   follows: string[] | null;
   followsUncertain: boolean;
   retryFollows: () => void;
   optimistic: NDKEvent[];
-  onQuote?: (url: string, eventId: string) => void;
 }) {
   const blocks = useBlocks();
   const mutes = useMutes();
@@ -209,7 +211,7 @@ function GlobalFeed({ show, pubkey, follows, followsUncertain, retryFollows, opt
         </div>
       )}
       {shown.length === 0 && !update?.done && <Spinner />}
-      {shown.map(ev => <EventCard key={ev.id} event={ev} onQuote={onQuote} />)}
+      {shown.map(ev => <EventCard key={ev.id} event={ev} />)}
       {shown.length === 0 && update?.done && <EmptyState text={NOTHING[show]} />}
     </div>
   );
@@ -218,39 +220,28 @@ function GlobalFeed({ show, pubkey, follows, followsUncertain, retryFollows, opt
 type Tab = 'following' | Show | 'explore';
 const TABS: Tab[] = ['following', 'global', 'reads', 'media', 'explore'];
 
-export function FeedView({ pubkey, onFindPeople, clip, onClipDone }: {
+export function FeedView({ pubkey, onFindPeople, clip, onClipDone, quoted, onQuoteDone }: {
   pubkey: string;
   onFindPeople: () => void;
   clip?: Clip | null;
   onClipDone?: () => void;
+  quoted?: NDKEvent | null;
+  onQuoteDone?: () => void;
 }) {
   const [tab, setTab] = useState<Tab>('following');
   const [optimistic, setOptimistic] = useState<NDKEvent[]>([]);
-  const [quoteText, setQuoteText] = useState('');
-  const [quoteEventId, setQuoteEventId] = useState('');
   const { list: follows, uncertain: followsUncertain, retry: retryFollows } = useFollows(pubkey);
 
   const handlePublished = useCallback((event: NDKEvent) => {
     setOptimistic(prev => [event, ...prev]);
   }, []);
 
-  const handleQuote = useCallback((url: string, eventId: string) => {
-    setQuoteEventId(eventId);
-    setQuoteText(url);
-  }, []);
-
-  const handleQuoteConsumed = useCallback(() => {
-    setQuoteText('');
-    setQuoteEventId('');
-  }, []);
-
   return (
     <div className="flex flex-col h-full">
       <Composer
         onPublished={handlePublished}
-        quoteText={quoteText}
-        quoteEventId={quoteEventId}
-        onQuoteConsumed={handleQuoteConsumed}
+        quoted={quoted}
+        onQuoteDone={onQuoteDone}
         clip={clip}
         onClipDone={onClipDone}
       />
@@ -279,7 +270,6 @@ export function FeedView({ pubkey, onFindPeople, clip, onClipDone }: {
               followsUncertain={followsUncertain}
               retryFollows={retryFollows}
               optimistic={optimistic}
-              onQuote={handleQuote}
             />
           : tab === 'explore'
           ? <ExploreTab key={pubkey} pubkey={pubkey} follows={followsUncertain ? NOBODY : follows} />
@@ -291,7 +281,6 @@ export function FeedView({ pubkey, onFindPeople, clip, onClipDone }: {
               followsUncertain={followsUncertain}
               retryFollows={retryFollows}
               optimistic={tab === 'global' ? optimistic : NONE}
-              onQuote={handleQuote}
             />}
       </div>
     </div>

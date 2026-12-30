@@ -2,7 +2,7 @@ import type { NDKEvent } from '@nostr-dev-kit/ndk';
 import { useDeleted, useProfile } from '../feed/hooks';
 import { encodePubkey, truncateNpub } from '../../core/keys';
 import { useNav } from '../context/NavContext';
-import { relativeTime } from './NoteCard';
+import { exactTime, relativeTime } from '../../core/time';
 
 function getTag(event: NDKEvent, name: string): string {
   return event.tags.find(t => t[0] === name)?.[1] ?? '';
@@ -30,7 +30,7 @@ export function ArticleCard({ event }: { event: NDKEvent }) {
       <div className="flex items-center gap-1.5 text-xs text-zinc-400">
         <span className="font-medium text-zinc-600 dark:text-zinc-400 truncate">{name}</span>
         <span>·</span>
-        <span className="shrink-0">{relativeTime(ts)}</span>
+        <span title={exactTime(ts)} className="shrink-0">{relativeTime(ts)}</span>
         <span className="ml-auto shrink-0 text-[10px] uppercase tracking-wide text-zinc-300 dark:text-zinc-600 font-medium">Article</span>
       </div>
 

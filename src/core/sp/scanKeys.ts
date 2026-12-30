@@ -1,12 +1,13 @@
 import { deriveScanPriv, deriveSpendPriv, deriveSpendPub, derivePaymentPriv, privToXonlyPubHex } from '../nsp';
 import { loadPaymentKeys } from '../store/paymentKey';
+import { loadScanWallet } from '../store/scanWallet';
 
-export type PaymentMode = 'social' | 'deterministic' | 'independent';
+export type PaymentMode = 'social' | 'deterministic' | 'independent' | 'watched';
 
 export interface ScanKeys {
   scanPriv: string;
   spendPub: string;
-  spendPriv: string;
+  spendPriv?: string; // not there when the key that spends is in another wallet
 }
 
 export async function resolveScanKeys(
@@ -15,6 +16,12 @@ export async function resolveScanKeys(
   socialPubkeyHex: string,
   index = 1,
 ): Promise<ScanKeys> {
+  if (mode === 'watched') {
+    const wallet = await loadScanWallet(socialPubkeyHex, socialPrivHex);
+    if (!wallet) throw new Error('No scan key on this account');
+    return wallet;
+  }
+
   if (mode === 'deterministic') {
     const payPriv = derivePaymentPriv(socialPrivHex, index);
     return {

@@ -1,5 +1,6 @@
 import { deriveNspAddress, derivePaymentPriv, privToXonlyPubHex } from '../nsp';
 import type { PaymentMode } from './scanKeys';
+import { watchedAddress, type ScanWallet } from './watch';
 
 export interface PaymentSource {
   id: string;
@@ -9,6 +10,11 @@ export interface PaymentSource {
   address: string;
   since?: number; // when it was made here, in seconds, if Nostru knows
 }
+
+// The address of another wallet, whose payments Nostru finds and cannot move
+export const watchedSource = (wallet: ScanWallet): PaymentSource => ({
+  id: 'watched:1', mode: 'watched', index: 1, label: 'Your other wallet', address: watchedAddress(wallet),
+});
 
 export const addressOf = (paymentPrivHex: string) => deriveNspAddress(privToXonlyPubHex(paymentPrivHex));
 

@@ -82,7 +82,7 @@ function StartSection({ onNavigate }: SectionProps) {
         The safest way to use Nostru: the key stays in a signer app, such as Amber for Android, and never enters the browser.
         For a new account, choose <strong>Use a signer app</strong> where you add one. For an account that is already in Nostru, open it and go to{' '}
         <strong>Settings</strong>, <strong>Account security</strong>, <strong>Move this key to your phone</strong>. Then approve on the phone what you sign.
-        Silent Payments do not work with such an account yet.
+        For Silent Payments, use the address of another wallet with its scan key: see <strong>Payment key</strong>.
       </P>
       <P>
         Private messages work too: in <strong>Messages</strong>, press <strong>Open my messages</strong>. The phone opens each message for Nostru,
@@ -90,6 +90,15 @@ function StartSection({ onNavigate }: SectionProps) {
       </P>
       <P>
         A key that you once typed into a browser stays as exposed as it was. For the full benefit, make a new key in the signer app.
+      </P>
+
+      <H2>Repost, quote or send a post</H2>
+      <P>
+        The button with the two arrows under a post offers both. <strong>Repost</strong> passes the post on as it is. <strong>Quote</strong>{' '}
+        opens a new note with the post under it, for your own words; its author hears about it.
+      </P>
+      <P>
+        To show a post to one person only, open its <strong>...</strong> menu and press <strong>Send in a private message</strong>.
       </P>
 
       <H2>Posting pictures</H2>
@@ -247,6 +256,18 @@ function IdentitySection(_: SectionProps) {
         <Li>Your nsec and your password do not bring it back. Without it, the money is lost.</Li>
         <Li>On another computer, press <strong>I already have a payment key</strong> and paste it.</Li>
         <Li>Each address has its own payment key. <strong>New address</strong> gives you a new one of each. Keep the old key too: only it can spend what still arrives at the old address.</Li>
+      </ul>
+
+      <H2>Keep the key out of the browser</H2>
+      <P>
+        Another wallet can hold the key that spends, for example one on a phone without internet. Copy its <strong>scan key</strong>{' '}
+        (<Code>spscan1...</Code>), then in the Wallet screen press <strong>Use another wallet</strong> and paste it.
+      </P>
+      <ul className="list-disc list-inside space-y-1 mb-3">
+        <Li>Nostru shows the address, puts it on your profile if you want, and finds the payments to it.</Li>
+        <Li>Nostru cannot spend them, and nobody who breaks into this browser can. Whoever gets the scan key sees the payments, so keep it to yourself.</Li>
+        <Li>The change that the other wallet sends back to itself does not show here.</Li>
+        <Li>This also works when your Nostr key is in a signer app.</Li>
       </ul>
 
       <H2>Older addresses</H2>

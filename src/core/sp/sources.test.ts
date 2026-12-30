@@ -46,8 +46,8 @@ describe('listSources', () => {
       const keys = await resolveScanKeys(s.mode, social, pub, s.index);
       const { words } = bech32m.decode(s.address as `${string}1${string}`, 1023);
       const inAddress = bytesToHex(bech32m.fromWords(words.slice(1)));
-      expect(inAddress, s.id).toBe(publicKey(keys.scanPriv) + publicKey(keys.spendPriv));
-      expect(keys.spendPub, s.id).toBe(publicKey(keys.spendPriv));
+      expect(inAddress, s.id).toBe(publicKey(keys.scanPriv) + publicKey(keys.spendPriv!));
+      expect(keys.spendPub, s.id).toBe(publicKey(keys.spendPriv!));
     }
   });
 });

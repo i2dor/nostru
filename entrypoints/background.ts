@@ -1,3 +1,4 @@
+import { verifyEvent, type NostrEvent } from 'nostr-tools';
 import { executeNip07 } from '../src/core/nip07/execute';
 import { ApprovalQueue } from '../src/core/nip07/approvalQueue';
 import { actionFor, previewFor, siteOrigin } from '../src/core/nip07/policy';
@@ -8,10 +9,10 @@ import { DEFAULT_INDEX_SERVER } from '../src/core/sp/helper';
 import { DEFAULT_RELAYS } from '../src/core/ndk/config';
 import { getSavedRelays } from '../src/core/store/relays';
 import { sessionKeyForActive, requireConsistentSession } from '../src/core/keys/session';
-import { hexToBytes } from '../src/core/keys/crypto';
+import { bytesToHex, hexToBytes } from '../src/core/keys/crypto';
 import { executeRemote, type RemoteSession } from '../src/core/remote/signer';
 import type { RemoteInfo } from '../src/core/store/accounts';
-import { getOpenIn, getPageComments, getSitesOn } from '../src/core/store/settings';
+import { getNotifyNumber, getNotifyPopups, getOpenIn, getPageComments, getSitesOn } from '../src/core/store/settings';
 import { applySites } from '../src/core/sites';
 import { lockIfIdle, watchIdle } from '../src/core/autoLock';
 import { openInTab, openWelcome } from '../src/core/openPages';
@@ -22,6 +23,10 @@ import { markTab, markTabs } from '../src/core/pages/marks';
 import { forgetPages } from '../src/core/pages/cache';
 import { runMigrationIfNeeded } from '../src/core/store/migration';
 import { countNewMessages } from '../src/core/dm/notify';
+import { newsOf, NO_NEWS, type News } from '../src/core/notify/news';
+import { popupsFor } from '../src/core/notify/popups';
+import { addUnread, getUnread } from '../src/core/store/unread';
+import { getMutes } from '../src/core/store/mutes';
 
 interface SpRequest {
   type: 'sp:identify' | 'sp:scan' | 'sp:scan_tx' | 'sp:scan_esplora' | 'sp:sweep';
@@ -46,15 +51,6 @@ const ALARM_NAME = 'notif-poll';
 const POLL_INTERVAL_MINUTES = 5;
 const ACCOUNTS_KEY = 'nostru:accounts';
 const ICON_URL = chrome.runtime.getURL('icon/48.png');
-
-interface NostrEvent {
-  id: string;
-  pubkey: string;
-  created_at: number;
-  kind: number;
-  content: string;
-  tags: string[][];
-}
 
 interface AccountsStore {
   accounts: { pubkey: string }[];
@@ -105,24 +101,6 @@ async function setLastSeen(activePubkey: string, ts: number): Promise<void> {
   await chrome.storage.local.set({ [`notif_last_seen:${activePubkey}`]: ts });
 }
 
-function notifTitle(kind: number): string {
-  if (kind === 4) return 'New message';
-  if (kind === 7) return 'New reaction';
-  if (kind === 6 || kind === 16) return 'New repost';
-  if (kind === 1111) return 'New comment';
-  if (kind === 9735) return 'New zap';
-  return 'New mention';
-}
-
-function notifBody(event: NostrEvent): string {
-  if (event.kind === 4) return 'You have a new private message';
-  const raw = event.content.trim();
-  if (event.kind === 9735) return 'Someone zapped you';
-  if (event.kind === 6 || event.kind === 16) return `From ${event.pubkey.slice(0, 8)}...`;
-  if (event.kind === 7) return `${raw || '+'} from ${event.pubkey.slice(0, 8)}...`;
-  return raw.slice(0, 120) || 'View note';
-}
-
 function fetchEventsFromRelay(
   url: string,
   pubkey: string,
@@ -149,7 +127,7 @@ function fetchEventsFromRelay(
         kinds: [1, 4, 6, 7, 16, 1111, 9735],
         '#p': [pubkey],
         since,
-        limit: 20,
+        limit: 100,
       }]));
     };
 
@@ -192,7 +170,7 @@ async function checkNotifications(): Promise<void> {
       // Don't return - still fetch from `since` so first-run notifications work
     }
 
-    const [relays, blocked] = await Promise.all([getReadRelays(pubkey), getBlockedPubkeys(pubkey)]);
+    const [relays, blocked, muted] = await Promise.all([getReadRelays(pubkey), getBlockedPubkeys(pubkey), getMutes(pubkey)]);
     const collected: NostrEvent[] = [];
 
     const [newMessages] = await Promise.all([
@@ -200,37 +178,28 @@ async function checkNotifications(): Promise<void> {
       ...relays.slice(0, 3).map(url => fetchEventsFromRelay(url, pubkey, since + 1, collected)),
     ]);
 
-    if (newMessages > 0) {
-      chrome.notifications.create(`dm-${Date.now()}`, {
-        type: 'basic',
-        iconUrl: ICON_URL,
-        title: newMessages === 1 ? 'New message' : 'New messages',
-        message: newMessages === 1 ? 'You have a new private message' : `You have ${newMessages} new private messages`,
-      });
-    }
-
-    // Deduplicate by id; skip own events and blocked pubkeys
+    // Deduplicate by id; skip own events, blocked and muted people, what is not signed by its author, and false dates:
+    // one in the future would hide everything that comes before it
+    const now = Math.floor(Date.now() / 1000);
     const seen = new Set<string>();
     const fresh = collected.filter(ev => {
       if (seen.has(ev.id)) return false;
       seen.add(ev.id);
-      return ev.pubkey !== pubkey && !blocked.has(ev.pubkey);
+      return ev.pubkey !== pubkey && !blocked.has(ev.pubkey) && !muted.includes(ev.pubkey) && ev.created_at < now + 600 && verifyEvent(ev);
     });
-
     fresh.sort((a, b) => a.created_at - b.created_at);
 
-    for (const ev of fresh) {
-      chrome.notifications.create(ev.id, {
-        type: 'basic',
-        iconUrl: ICON_URL,
-        title: notifTitle(ev.kind),
-        message: notifBody(ev),
-      });
+    const posts = fresh.filter(ev => ev.kind !== 4);
+    const messages = newMessages + fresh.length - posts.length;
+    await addUnread(pubkey, posts, messages);
+    if (await getNotifyPopups()) {
+      for (const { id, title, message } of popupsFor(posts, messages, pubkey, Date.now())) {
+        chrome.notifications.create(id, { type: 'basic', iconUrl: ICON_URL, title, message });
+      }
     }
 
     if (fresh.length > 0) {
-      const maxTs = Math.max(...fresh.map(ev => ev.created_at));
-      await setLastSeen(pubkey, maxTs);
+      await setLastSeen(pubkey, Math.max(...fresh.map(ev => ev.created_at)));
     }
   } finally {
     clearInterval(keepalive);
@@ -248,15 +217,24 @@ async function lookForPageComments(freshMs?: number): Promise<void> {
   const active = await getActivePubkey();
   const pubkey = await getPageComments() ? active : null;
   if (active && !pubkey) await forgetPages(active);
-  await showBadges(pubkey); // what is known already, or nothing when it is turned off
+  await numberTabs(); // what is known already, or nothing when it is turned off
   if (!pubkey) return;
   await refreshPages(pubkey, await getReadRelays(pubkey), freshMs);
-  await showBadges(pubkey);
+  await numberTabs();
+}
+
+async function getNews(): Promise<News> {
+  const pubkey = await getNotifyNumber() ? await getActivePubkey() : null;
+  return pubkey ? newsOf(await getUnread(pubkey)) : NO_NEWS;
+}
+
+async function numberTabs(): Promise<void> {
+  await showBadges(await getPageComments() ? await getActivePubkey() : null, await getNews());
 }
 
 async function badgeFor(tabId: number): Promise<void> {
   const [tab, pubkey] = [await chrome.tabs.get(tabId), await getPageComments() ? await getActivePubkey() : null];
-  await showBadge(tab, pubkey);
+  await showBadge(tab, pubkey, await getNews());
   await markTab(tab, pubkey);
 }
 
@@ -291,9 +269,10 @@ export default defineBackground(() => {
   });
   chrome.storage.session.onChanged.addListener(changes => {
     if (!Object.keys(changes).some(key => key.startsWith('nostru:pageCounts:'))) return;
-    getPageComments().then(on => (on ? getActivePubkey() : null)).then(async pubkey => { await showBadges(pubkey); await markTabs(pubkey); }).catch(() => { /* shown at the next page */ });
+    getPageComments().then(on => (on ? getActivePubkey() : null)).then(async pubkey => { await numberTabs(); await markTabs(pubkey); }).catch(() => { /* shown at the next page */ });
   });
   chrome.storage.local.onChanged.addListener(changes => {
+    if (Object.keys(changes).some(key => key.startsWith('notif_unread:'))) numberTabs().catch(() => { /* shown at the next page */ });
     if (Object.keys(changes).some(key => /^(?:wot|blocks|mutes):/.test(key))) {
       getPageComments().then(on => (on ? getActivePubkey() : null)).then(pubkey => (pubkey ? recount(pubkey) : undefined)).catch(() => { /* counted again at the next look */ });
     }
@@ -379,7 +358,8 @@ export default defineBackground(() => {
   });
 
   // Open sidepanel when a notification is clicked
-  chrome.notifications.onClicked.addListener(() => {
+  chrome.notifications.onClicked.addListener(id => {
+    void chrome.notifications.clear(id);
     chrome.windows.getLastFocused({ populate: false }, win => {
       if (win?.id) chrome.sidePanel.open({ windowId: win.id }).catch(() => { /* ignore */ });
     });
@@ -424,7 +404,9 @@ async function handleSpRequest(req: SpRequest): Promise<unknown> {
     return callNativeHost({ action: 'identify' });
   }
 
-  const privHex = await getActivePrivHex();
+  // With the account's key in a signer app, only the scan key of another wallet can be read here
+  const remote = req.paymentMode === 'watched' ? await getActiveRemote() : null;
+  const privHex = remote ? bytesToHex(remote.clientKey) : await getActivePrivHex();
   if (!privHex) throw new Error('Nostru locked - unlock first');
 
   if (req.type === 'sp:scan') {
@@ -473,6 +455,7 @@ async function handleSpRequest(req: SpRequest): Promise<unknown> {
     const pubkey = await getActivePubkey();
     if (!pubkey) throw new Error('No active account');
     const keys = await resolveScanKeys(req.paymentMode, privHex, pubkey, req.paymentIndex);
+    if (!keys.spendPriv) throw new Error('The key for this money is in your other wallet. Spend it there.');
     return callNativeHost({
       action:      'sweep',
       spend_priv:  keys.spendPriv,

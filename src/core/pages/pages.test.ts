@@ -24,6 +24,8 @@ vi.mock('../store/mutes', () => ({ getMutes: async () => [] }));
 
 let session: Record<string, unknown> = {};
 const setBadgeText = vi.fn(async (_badge: { tabId?: number; text: string }) => {});
+const setIcon = vi.fn(async (_icon: { tabId?: number; path: Record<number, string> }) => {});
+const setTitle = vi.fn(async (_words: { tabId?: number; title: string }) => {});
 vi.stubGlobal('chrome', {
   storage: {
     session: {
@@ -32,7 +34,7 @@ vi.stubGlobal('chrome', {
       remove: async (keys: string[]) => { for (const key of keys) delete session[key]; },
     },
   },
-  action: { setBadgeText },
+  action: { setBadgeText, setBadgeBackgroundColor: async () => {}, setTitle, setIcon },
 });
 
 import { pageAddress, pageKey, writtenForms } from './address';
@@ -199,5 +201,22 @@ describe('the number on the icon', () => {
     await forgetPages('me');
     await showBadge({ id: 1, url: PAGE }, 'me');
     expect(setBadgeText.mock.calls.map(([badge]) => badge.text)).toEqual(['1', '', '', '']);
+  });
+
+  it('gives way to what is new for the user, with a sign for its kind, and the words name both', async () => {
+    answers.events = [comment()];
+    await refreshPages('me', ['wss://a']);
+    const news = { count: 3, sign: 'message' as const, words: ['3 new messages'] };
+    await showBadge({ id: 1, url: PAGE }, 'me', news);
+    await showBadge({ id: 1, url: PAGE }, null, { ...news, count: 120 });
+    await showBadge({ id: 1, url: PAGE }, 'me');
+    await showBadge({ id: 1, url: PAGE }, null);
+    expect(setBadgeText.mock.calls.map(([badge]) => badge.text)).toEqual(['3', '99+', '1', '']);
+    expect(setIcon.mock.calls.slice(-4).map(([icon]) => icon.path[16])).toEqual([
+      '/icon/sign/message-on-page-16.png', '/icon/sign/message-16.png', '/icon/sign/comments-16.png', '/icon/16.png',
+    ]);
+    expect(setTitle.mock.calls.slice(-4).map(([words]) => words.title)).toEqual([
+      'Nostru\n3 new messages\n1 comment on this page', 'Nostru\n3 new messages', 'Nostru\n1 comment on this page', 'Nostru',
+    ]);
   });
 });

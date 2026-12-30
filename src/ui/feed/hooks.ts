@@ -1,16 +1,21 @@
 import { NDKSubscriptionCacheUsage, type NDKEvent, type NDKFilter, type NDKUserProfile } from '@nostr-dev-kit/ndk';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { COMMENT_KIND } from '../../core/events/nip22';
 import { useNDK } from '../../core/ndk';
 import { verifyNip05 } from '../../core/events/nip05';
 import { fetchLatestEvent, onPublished } from '../../core/events/fetch';
 import { addressOf, isDeletedBy } from '../../core/events/deletion';
 import { collect, type CollectUpdate } from '../../core/events/collect';
+import { answeredIds } from '../../core/events/tree';
 import {
   cleanPubkeys, collectFollowLists, computeWot, isWotDefinitive,
   thirdCircleSources,
 } from '../../core/feed/wot';
 import { loadPopular } from '../../core/feed/popular';
+import { History } from '../../core/events/history';
+import { newestVersions } from '../../core/feed/explore';
+import { relaysOf } from '../../core/relays/zap';
+import { otherRelays, plain, writesOf } from '../../core/relays/others';
 import { getWotCache, saveWotCache, isWotStale, hashFollows, WOT_VERSION } from '../../core/store/wot';
 import { getBlocks } from '../../core/store/blocks';
 import { getMutes } from '../../core/store/mutes';
@@ -18,6 +23,7 @@ import { getPins } from '../../core/store/pins';
 import { getBookmarks } from '../../core/store/bookmarks';
 import { getDeletedNotes } from '../../core/store/deletedNotes';
 import { getSavedRelays, relaysKey } from '../../core/store/relays';
+import { getUnread, unreadKey, type Unread } from '../../core/store/unread';
 import { useAccount } from '../context/AccountContext';
 
 export function useFeed(
@@ -55,7 +61,7 @@ export function useFeed(
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ndk, enabled, filterKey]);
 
-  const events = Array.from(map.values()).sort((a, b) => (b.created_at ?? 0) - (a.created_at ?? 0));
+  const events = useMemo(() => Array.from(map.values()).sort((a, b) => (b.created_at ?? 0) - (a.created_at ?? 0)), [map]);
   return { events, eose };
 }
 
@@ -80,6 +86,7 @@ export function useAnswers(id: string): { events: NDKEvent[]; eose: boolean } {
       const sub = ndk.subscribe({ kinds: [1, COMMENT_KIND] as number[], '#e': ids, limit: 200 }, { closeOnEose: false });
       sub.on('event', (event: NDKEvent) => {
         if (event.id === id || found.has(event.id) || found.size >= MAX_ANSWERS) return;
+        if (answeredIds(event).length === 0) return; // it quotes the post
         found.set(event.id, event);
         waiting.push(event.id);
         timer ??= setTimeout(next, 200);
@@ -201,6 +208,117 @@ export function useConfiguredRelays(): string[] | null {
     return () => { gone = true; chrome.storage.local.onChanged.removeListener(listener); };
   }, [pubkey]);
   return urls;
+}
+
+const PAGE = 100;
+const PAGE_WAIT_MS = 5000;
+const AUTHORS_AT_ONCE = 500; // many relays drop a longer request
+const NO_POSTS: NDKEvent[] = [];
+const NOTHING_YET = { events: NO_POSTS, since: 0, busy: true, over: false };
+
+interface AllPosts {
+  events: NDKEvent[];
+  busy: boolean;
+  over: boolean; // no relay has anything older
+  older: () => void;
+}
+
+// All that these accounts posted: what comes in now, and page by page what is older, as far back as the relays go.
+// Asks the user's own relays, and others for people who do not write there.
+export function useAllPosts(authors: string[] | null, kinds: number[]): AllPosts {
+  const { ndk } = useNDK();
+  const relays = useConfiguredRelays();
+  const [state, setState] = useState(NOTHING_YET);
+  const load = useRef(() => {});
+  const on = !!authors?.length;
+  const live = useFeed({ kinds, authors: authors ?? [], limit: 50 }, on);
+  const key = JSON.stringify([authors, kinds, relays]);
+
+  useEffect(() => {
+    if (!ndk || !relays || !authors?.length) return;
+    const stops = new Set<() => void>();
+    const places = new Map<string, { url: string; authors: string[] }>();
+    let gone = false;
+    let busy = false;
+    let again = false;
+    let known = false; // where else to look
+    const history = new History<NDKEvent>((place, until) => new Promise(resolve => {
+      const { url, authors: who } = places.get(place)!;
+      const filter = { kinds, authors: who, limit: PAGE, ...(until === undefined ? {} : { until }) };
+      stops.add(collect(ndk, [filter], [url], PAGE_WAIT_MS, page => {
+        if (page.done) resolve({ events: page.events, answered: page.answered > 0 });
+      }));
+    }));
+    const add = (url: string, who: string[]) => {
+      for (let i = 0; i < who.length; i += AUTHORS_AT_ONCE) {
+        const place = `${plain(url)}#${i}`;
+        if (!places.has(place)) places.set(place, { url, authors: who.slice(i, i + AUTHORS_AT_ONCE) });
+      }
+      history.add([...places.keys()]);
+    };
+    const show = () => {
+      if (!gone) setState({ events: history.list(), since: history.since, busy: busy || (history.over && !known), over: known && history.over });
+    };
+    const older = async () => {
+      if (gone || busy) { again = busy; return; }
+      if (history.over) { show(); return; }
+      busy = true;
+      show();
+      await history.older(show);
+      busy = false;
+      if (again) { again = false; void older(); } else show();
+    };
+    const lookElsewhere = (urls: Map<string, string[]>) => {
+      if (gone) return;
+      known = true;
+      const before = places.size;
+      for (const [url, who] of urls) add(url, who);
+      if (places.size > before) void older();
+      else show();
+    };
+    load.current = () => { if (!busy) void older(); };
+    for (const url of relays) add(url, authors);
+    const first = older();
+    if (authors.length === 1) {
+      void relaysOf(ndk, authors[0]).then(list => lookElsewhere(new Map(list.filter(r => r.write).map(r => [r.url, authors]))));
+    } else {
+      // By then NDK knows where most of them write
+      void first.then(() => lookElsewhere(otherRelays(writesOf(ndk, authors), relays)));
+    }
+    return () => {
+      gone = true;
+      for (const stop of stops) stop();
+      setState(NOTHING_YET);
+    };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ndk, key]);
+
+  const events = useMemo(() => {
+    const all = new Map(state.events.map(ev => [ev.id, ev]));
+    for (const ev of live.events) if ((ev.created_at ?? 0) >= state.since) all.set(ev.id, ev);
+    const list = Array.from(all.values());
+    const articles = new Set(newestVersions(list.filter(ev => ev.kind === 30023)));
+    return list
+      .filter(ev => ev.kind !== 30023 || articles.has(ev))
+      .sort((a, b) => (b.created_at ?? 0) - (a.created_at ?? 0));
+  }, [state, live.events]);
+
+  return { events, busy: state.busy, over: state.over, older: useCallback(() => load.current(), []) };
+}
+
+const ALL_READ: Unread = { notes: [], messages: 0 };
+
+export function useUnread(pubkey: string): Unread {
+  const [unread, setUnread] = useState(ALL_READ);
+  useEffect(() => {
+    let gone = false;
+    const load = () => { void getUnread(pubkey).then(u => { if (!gone) setUnread(u); }); };
+    load();
+    const listener = (c: Record<string, chrome.storage.StorageChange>) => { if (unreadKey(pubkey) in c) load(); };
+    chrome.storage.local.onChanged.addListener(listener);
+    return () => { gone = true; setUnread(ALL_READ); chrome.storage.local.onChanged.removeListener(listener); };
+  }, [pubkey]);
+  return unread;
 }
 
 // The feed stays mounted under Settings, so a switch must reach it through storage

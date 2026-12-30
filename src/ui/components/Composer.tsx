@@ -4,6 +4,7 @@ import type { NDKEvent } from '@nostr-dev-kit/ndk';
 import type { NostrEvent } from 'nostr-tools';
 import { useNDK } from '../../core/ndk';
 import { publishHighlight, publishNote } from '../../core/events/publish';
+import { quoteOf, withQuote } from '../../core/events/quote';
 import { getDraft, saveDraft, clearDraft } from '../../core/store/draft';
 import { clipText, fetchPicture, hasSource, sourceOf, swapLine, withoutQuote, withSource, type Clip } from '../../core/clip/clip';
 import { clock, startingAt } from '../../core/clip/video';
@@ -15,17 +16,17 @@ import { withPictures } from '../../core/media/blossom';
 import { useAccount } from '../context/AccountContext';
 import { AttachButton, PictureTray } from '../media/PictureTray';
 import { takesPictures, usePictures } from '../media/usePictures';
+import { QuotedPost } from './QuotedPost';
 
 interface ComposerProps {
   onPublished: (event: NDKEvent) => void;
-  quoteText?: string;
-  quoteEventId?: string;
-  onQuoteConsumed?: () => void;
+  quoted?: NDKEvent | null; // another post, which this one is about
+  onQuoteDone?: () => void;
   clip?: Clip | null; // picked on a web page with a right click
   onClipDone?: () => void;
 }
 
-export function Composer({ onPublished, quoteText, quoteEventId, onQuoteConsumed, clip, onClipDone }: ComposerProps) {
+export function Composer({ onPublished, quoted, onQuoteDone, clip, onClipDone }: ComposerProps) {
   const { ndk } = useNDK();
   const { session } = useAccount();
   const selfPubkey = (session.status === 'unlocked' || session.status === 'locked') ? session.account.pubkey : null;
@@ -42,11 +43,11 @@ export function Composer({ onPublished, quoteText, quoteEventId, onQuoteConsumed
   const [poster, setPoster] = useState<{ address: string; title: string } | null>(null); // the picture of a video or a link
   const [posterId, setPosterId] = useState<number | null>(null); // once it is among the pictures
   const [fetching, setFetching] = useState(false);
+  const [about, setAbout] = useState<NDKEvent | null>(null); // the post that is quoted
   const pictures = usePictures(selfPubkey, open);
   const { clear: clearPictures, add: addPictures } = pictures;
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const quoteEventIdRef = useRef('');
 
   useEffect(() => {
     if (!selfPubkey) return;
@@ -54,18 +55,20 @@ export function Composer({ onPublished, quoteText, quoteEventId, onQuoteConsumed
   }, [selfPubkey]);
 
   useEffect(() => {
-    if (!quoteText) return;
-    quoteEventIdRef.current = quoteEventId ?? '';
-    setContent(quoteText);
-    setOpen(true);
-    onQuoteConsumed?.();
-    setTimeout(() => {
-      if (textareaRef.current) {
-        textareaRef.current.focus();
-        textareaRef.current.setSelectionRange(0, 0);
-      }
-    }, 0);
-  }, [quoteText, quoteEventId, onQuoteConsumed]);
+    if (!quoted) return;
+    onQuoteDone?.();
+    void (async () => {
+      if (!open && selfPubkey) setContent(await getDraft(selfPubkey)); // nothing written is lost
+      setAbout(quoted);
+      setMarked(null);
+      setError('');
+      setNotice('');
+      setOpen(true);
+      setTimeout(() => textareaRef.current?.focus(), 0);
+    })();
+    // Only a new quote counts, not what is written meanwhile
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [quoted]);
 
   useEffect(() => {
     if (!clip) return;
@@ -75,6 +78,7 @@ export function Composer({ onPublished, quoteText, quoteEventId, onQuoteConsumed
       const canMark = !!clip.text && clip.text.length <= MAX_HIGHLIGHT;
       const mark = canMark && await getClipMark();
       setMarked(canMark ? clip : null);
+      setAbout(null);
       setAsMark(mark);
       setContent(mark ? before : `${before}\n\n${clipText(clip, await getClipSource())}`);
       setSource(sourceOf(clip));
@@ -123,6 +127,7 @@ export function Composer({ onPublished, quoteText, quoteEventId, onQuoteConsumed
     setMoment(null);
     setMarked(null);
     setPoster(null);
+    setAbout(null);
     setError('');
     clearPictures();
   }, [content, selfPubkey, clearPictures]);
@@ -137,6 +142,7 @@ export function Composer({ onPublished, quoteText, quoteEventId, onQuoteConsumed
     setMoment(null);
     setMarked(null);
     setPoster(null);
+    setAbout(null);
     setError('');
     clearPictures();
   }, [selfPubkey, clearPictures]);
@@ -180,15 +186,14 @@ export function Composer({ onPublished, quoteText, quoteEventId, onQuoteConsumed
     setNotice('');
     setBusy(true);
     try {
-      const tags: string[][] = [];
-      if (quoteEventIdRef.current) tags.push(['q', quoteEventIdRef.current]);
+      const quote = about && quoteOf(about);
       const uploaded = await pictures.upload();
+      const text = withPictures(content, uploaded.urls, uploaded.descriptions, passage ? null : source);
       const event = passage
-        ? await publishHighlight(ndk, passage, withPictures(content, uploaded.urls, uploaded.descriptions), uploaded.tags)
-        : await publishNote(ndk, withPictures(content, uploaded.urls, uploaded.descriptions, source), [...tags, ...uploaded.tags]);
+        ? await publishHighlight(ndk, passage, text, uploaded.tags)
+        : await publishNote(ndk, quote ? withQuote(text, quote) : text, [...(quote?.tags ?? []), ...uploaded.tags]);
       if (passage && selfPubkey && await getPageComments()) await keepOnPages(selfPubkey, [event.rawEvent() as NostrEvent]).catch(() => { /* found at the next look */ });
       if (uploaded.failed.length) setNotice(`Posted. Not every server has the pictures: ${uploaded.failed.join(', ')}.`);
-      quoteEventIdRef.current = '';
       onPublished(event);
       if (saveTimer.current) clearTimeout(saveTimer.current);
       if (selfPubkey) await clearDraft(selfPubkey);
@@ -199,13 +204,14 @@ export function Composer({ onPublished, quoteText, quoteEventId, onQuoteConsumed
       setMoment(null);
       setMarked(null);
       setPoster(null);
+      setAbout(null);
       clearPictures();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to publish');
     } finally {
       setBusy(false);
     }
-  }, [ndk, content, busy, fetching, onPublished, selfPubkey, pictures, clearPictures, source, marked, asMark]);
+  }, [ndk, content, busy, fetching, onPublished, selfPubkey, pictures, clearPictures, source, marked, asMark, about]);
 
   if (!open) {
     return (
@@ -244,10 +250,11 @@ export function Composer({ onPublished, quoteText, quoteEventId, onQuoteConsumed
           if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') void handlePost();
         }}
         {...takesPictures(pictures.add)}
-        placeholder={asMark && marked ? 'Say something about it, or leave this empty' : "What's on your mind?"}
+        placeholder={asMark && marked ? 'Say something about it, or leave this empty' : about ? 'Say something about this post' : "What's on your mind?"}
         rows={4}
         className="w-full text-sm bg-transparent outline-none resize-none placeholder:text-zinc-400 leading-relaxed"
       />
+      {about && <QuotedPost event={about} onRemove={() => setAbout(null)} />}
       {marked && asMark && (
         <blockquote className="border-l-4 border-accent/60 bg-accent/10 rounded-r-lg px-3 py-2 text-sm text-zinc-700 dark:text-zinc-300 break-words line-clamp-6" title={marked.page}>
           {marked.text}

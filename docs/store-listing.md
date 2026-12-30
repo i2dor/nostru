@@ -17,7 +17,7 @@ Nostru puts your Nostr account in Chrome's side panel. Read and write posts, sen
 
 READ AND WRITE
 • Home feed that follows people across the relays they use
-• Threads, replies, reactions, reposts, profiles and search
+• Threads, replies, reactions, reposts, quotes, profiles and search
 • A Global feed that shows people close to your network, so you see less spam
 • Articles, pictures and videos in tabs of their own
 • Right-click a text, a link or a picture on any page to start a post with it
@@ -25,12 +25,12 @@ READ AND WRITE
 • Follow packs, and a feed of what your network liked most
 • Encrypted private messages
 • Mute and block lists
-• Notifications for mentions, messages and zaps
+• Notifications for answers, mentions, messages and zaps: a number on the icon and pop-ups, each with its own switch
 
 YOUR KEY
 • Create a new account or import your key. Each account has its own password.
 • The key is saved encrypted, and Nostru locks itself when you are away.
-• You can also keep the key on your phone, in a signer app such as Amber. It then never enters the browser, and you approve each signature on the phone. Silent Payments do not work with such an account yet.
+• You can also keep the key on your phone, in a signer app such as Amber. It then never enters the browser, and you approve each signature on the phone. Silent Payments then work with the scan key of another wallet.
 
 SIGN IN TO WEBSITES
 • Off until you turn it on. Before that, websites cannot see Nostru.
@@ -42,6 +42,7 @@ LIGHTNING
 BITCOIN SILENT PAYMENTS (OPTIONAL)
 • Off until you turn it on. You then get one address (sp1...) that you can give to anyone. Each payment to it lands in a different place on the blockchain.
 • The address has its own payment key, separate from your account key. Only that key can spend the money, and nobody can recover it for you, so save it.
+• Or paste the scan key of another wallet: Nostru finds its payments and cannot spend them.
 • Make a new address when you want. The older ones keep working.
 • Finding and moving payments needs a small Python program that you install yourself. It does the calculations on your own computer.
 

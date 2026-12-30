@@ -28,6 +28,7 @@ import { SESSION_KEY, endSession } from '../../core/keys/session';
 import { markNewAccount } from '../../core/store/newAccount';
 import type { RemoteSession } from '../../core/remote/signer';
 import { getNwcUri, setNwcUri } from '../../core/wallet/storage';
+import { resealScanWallet } from '../../core/store/scanWallet';
 
 const ACCOUNTS_KEY = 'nostru:accounts';
 const NAMES_KEY = 'nostru:accountNames';
@@ -51,7 +52,7 @@ export async function deleteAccountEffects(pubkey: string, isActive: boolean): P
   await removeAccount(pubkey);
   await deleteAccountName(pubkey);
   const perAccountKeys = [
-    'mutes', 'blocks', 'bookmarks', 'pins', 'nwcUri', 'notif_last_seen', 'composer_draft', 'wot', 'nip07Permissions', 'deletedNotes', 'dmRelays', 'dmSeen', 'relays', 'mediaServers',
+    'mutes', 'blocks', 'bookmarks', 'pins', 'nwcUri', 'notif_last_seen', 'notif_unread', 'composer_draft', 'wot', 'nip07Permissions', 'deletedNotes', 'dmRelays', 'dmSeen', 'relays', 'mediaServers', 'nostru:spscan',
   ].map(k => `${k}:${pubkey}`);
   await chrome.storage.local.remove(perAccountKeys);
 }
@@ -251,6 +252,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   const moveToPhone = useCallback(async ({ pubkey, clientKey, info }: RemoteSession, password: string) => {
     if (session.status !== 'unlocked' || !session.privkey || session.account.pubkey !== pubkey) throw new Error('Open the account first');
     decryptKey(session.account.ncryptsec, password); // the same password stays in use
+    await resealScanWallet(pubkey, bytesToHex(session.privkey), bytesToHex(clientKey));
     await enter({ pubkey, ncryptsec: encryptKey(clientKey, password), remote: info }, clientKey);
   }, [session, enter]);
 

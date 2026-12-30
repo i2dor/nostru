@@ -1,9 +1,12 @@
+import { useState } from 'react';
 import { IconBell, IconHeart, IconRepeat, IconBolt, IconAt } from '@tabler/icons-react';
 import { NDKSubscriptionCacheUsage, type NDKEvent } from '@nostr-dev-kit/ndk';
 import { useAccount } from '../context/AccountContext';
 import { useFeed, useProfile, useBlocks } from '../feed/hooks';
 import { encodePubkey, truncateNpub } from '../../core/keys';
 import { COMMENT_KIND } from '../../core/events/nip22';
+import { quotes } from '../../core/events/quote';
+import { exactTime, relativeTime } from '../../core/time';
 import { useNav } from '../context/NavContext';
 
 function notificationIcon(kind: number) {
@@ -21,7 +24,7 @@ function notificationLabel(kind: number): string {
   return 'mentioned you';
 }
 
-function NotificationRow({ event }: { event: NDKEvent }) {
+function NotificationRow({ event, myPubkey }: { event: NDKEvent; myPubkey: string }) {
   const { push } = useNav();
   const profile = useProfile(event.pubkey);
   const display = profile?.displayName ?? profile?.name ?? truncateNpub(encodePubkey(event.pubkey));
@@ -46,12 +49,13 @@ function NotificationRow({ event }: { event: NDKEvent }) {
       <div className="flex-1 min-w-0 space-y-0.5">
         <p className="text-sm">
           <span className="font-medium">{display}</span>{' '}
-          <span className="text-zinc-500">{notificationLabel(kind)}</span>
+          <span className="text-zinc-500">{kind === 1 && quotes(event, myPubkey) ? 'quoted you' : notificationLabel(kind)}</span>
         </p>
         {event.content && kind !== 6 && kind !== 16 && ( // a repost carries the whole post as code
           <p className="text-xs text-zinc-400 truncate">{event.content}</p>
         )}
       </div>
+      {event.created_at && <span title={exactTime(event.created_at)} className="text-xs text-zinc-400 shrink-0">{relativeTime(event.created_at)}</span>}
     </button>
   );
 }
@@ -62,7 +66,7 @@ export function NotificationsScreen() {
     ? session.account.pubkey
     : '';
   const blocks = useBlocks();
-  const since = Math.floor(Date.now() / 1000) - 86400 * 30; // last 30 days
+  const [since] = useState(() => Math.floor(Date.now() / 1000) - 86400 * 30); // last 30 days
   const { events: raw, eose } = useFeed(
     { kinds: [1, 6, 7, 16, COMMENT_KIND, 9735] as number[], '#p': [myPubkey], since, limit: 100 },
     !!myPubkey,
@@ -91,7 +95,7 @@ export function NotificationsScreen() {
 
   return (
     <div className="flex flex-col h-full overflow-y-auto">
-      {events.map(ev => <NotificationRow key={ev.id} event={ev} />)}
+      {events.map(ev => <NotificationRow key={ev.id} event={ev} myPubkey={myPubkey} />)}
     </div>
   );
 }

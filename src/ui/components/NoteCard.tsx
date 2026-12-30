@@ -1,13 +1,14 @@
-import { useState, useCallback, useEffect } from 'react';
+import { createContext, useState, useCallback, useContext, useEffect, useRef, type ReactNode } from 'react';
 import { NDKEvent } from '@nostr-dev-kit/ndk';
 import { nip19 } from 'nostr-tools';
 import {
   IconArrowForwardUp, IconRepeat, IconHeart, IconBolt,
   IconRosetteDiscountCheckFilled, IconBookmark, IconBookmarkFilled,
-  IconDots, IconPin, IconPencil, IconAlertTriangle, IconTrash, IconBlockquote,
-  IconX, IconDownload, IconArrowUpRight, IconPlayerPlayFilled
+  IconDots, IconPin, IconPencil, IconAlertTriangle, IconTrash,
+  IconX, IconDownload, IconArrowUpRight, IconPlayerPlayFilled, IconMailForward
 } from '@tabler/icons-react';
 import { encodePubkey, truncateNpub } from '../../core/keys';
+import { exactTime, relativeTime } from '../../core/time';
 import { useProfile, useNip05, useNoteStats, useBookmarks, useMutes, usePins, useDeleted, useDeletedNotes } from '../feed/hooks';
 import { useNDK } from '../../core/ndk';
 import { useAccount } from '../context/AccountContext';
@@ -18,13 +19,16 @@ import { runListAction } from '../../core/events/listAction';
 import { addBookmark, removeBookmark } from '../../core/store/bookmarks';
 import { addMute, removeMute } from '../../core/store/mutes';
 import { addressOf } from '../../core/events/deletion';
-import { captionOf, isMediaKind, linkedFiles, mediaOf, type MediaFile } from '../../core/events/media';
+import { wordsOf } from '../../core/events/text';
+import { captionOf, isMediaKind, linkedFiles, mediaOf, warningOf, type MediaFile } from '../../core/events/media';
 import { addPin, removePin } from '../../core/store/pins';
 import { addDeletedNote } from '../../core/store/deletedNotes';
 import { useListActionConfirm, useShowMessage } from '../context/ListActionContext';
 import { useNav } from '../context/NavContext';
+import { useQuote } from '../context/QuoteContext';
 import { ZapModal } from './ZapModal';
-import { MediaFiles, Picture, QuotedBody, Video } from './MediaFiles';
+import { MediaFiles, Picture, Video } from './MediaFiles';
+import { RepostButton } from './RepostButton';
 import { RewriteNote } from './RewriteNote';
 import { pageOf } from '../../core/pages/comments';
 import { commentOf, HIGHLIGHT_KIND } from '../../core/pages/highlights';
@@ -45,7 +49,7 @@ type Segment =
   | { kind: 'url'; url: string }
   | { kind: 'hashtag'; tag: string }
   | { kind: 'nostr-profile'; pubkey: string; raw: string }
-  | { kind: 'nostr-event'; eventId: string; raw: string }
+  | { kind: 'nostr-event'; eventId: string; author?: string; raw: string }
   | { kind: 'nostr-address' } & NaddrData;
 
 const TOKEN_RE = /(https?:\/\/\S+)|(#[\w-￿]+)|(nostr:[a-z0-9]+)/gi;
@@ -69,7 +73,7 @@ function parseSegments(content: string, files?: Map<string, MediaFile>): Segment
         } else if (decoded.type === 'note') {
           segments.push({ kind: 'nostr-event', eventId: decoded.data as string, raw: token });
         } else if (decoded.type === 'nevent') {
-          segments.push({ kind: 'nostr-event', eventId: (decoded.data as { id: string }).id, raw: token });
+          segments.push({ kind: 'nostr-event', eventId: decoded.data.id, author: decoded.data.author, raw: token });
         } else if (decoded.type === 'naddr') {
           const d = decoded.data as { identifier: string; pubkey: string; kind: number; relays?: string[] };
           segments.push({ kind: 'nostr-address', identifier: d.identifier, pubkey: d.pubkey, ndkKind: d.kind, relays: d.relays });
@@ -97,15 +101,6 @@ function parseSegments(content: string, files?: Map<string, MediaFile>): Segment
 
   if (last < content.length) segments.push({ kind: 'text', value: content.slice(last) });
   return segments;
-}
-
-export function relativeTime(ts: number): string {
-  const diff = Math.floor(Date.now() / 1000) - ts;
-  if (diff < 60) return `${diff}s`;
-  if (diff < 3600) return `${Math.floor(diff / 60)}m`;
-  if (diff < 86400) return `${Math.floor(diff / 3600)}h`;
-  if (diff < 604800) return `${Math.floor(diff / 86400)}d`;
-  return new Date(ts * 1000).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
 
 function Avatar({
@@ -143,77 +138,133 @@ function NostrProfileMention({ pubkey }: { pubkey: string; raw: string }) {
   );
 }
 
-function EmbeddedNote({ eventId }: { eventId: string }) {
-  const { ndk } = useNDK();
-  const { push } = useNav();
-  const [ev, setEv] = useState<NDKEvent | null>(null);
+// How many quotes the reader is inside of. A quote shows its own quotes, and the ones inside those are links.
+const QuoteDepth = createContext(0);
+
+// Pictures load late, so the height is watched. What does not fit is one click away.
+function Shortened({ children }: { children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  const inside = useRef<HTMLDivElement>(null);
+  const [cut, setCut] = useState(false);
   useEffect(() => {
-    if (!ndk || !eventId) return;
-    let cancelled = false;
-    ndk.fetchEvent(eventId).then(e => { if (!cancelled) setEv(e); });
-    return () => { cancelled = true; };
-  }, [ndk, eventId]);
-  const gone = useDeleted(ev);
-  const authorProfile = useProfile(ev?.pubkey ?? '');
-  const authorName = ev ? (authorProfile?.displayName ?? authorProfile?.name ?? truncateNpub(encodePubkey(ev.pubkey))) : null;
-  if (!ev) return <span className="inline-block text-xs text-zinc-400 italic">loading note...</span>;
+    const watch = new ResizeObserver(() => setCut((inside.current?.offsetHeight ?? 0) > (box.current?.clientHeight ?? 0) + 1));
+    watch.observe(inside.current!);
+    return () => watch.disconnect();
+  }, []);
+  return (
+    <>
+      <div ref={box} className="max-h-[36rem] overflow-hidden"><div ref={inside}>{children}</div></div>
+      {cut && <p className="text-xs text-accent">Show the whole post</p>}
+    </>
+  );
+}
+
+// What a post says, drawn the same way in its own card and where someone quotes it
+function PostBody({ event, onImageClick }: { event: NDKEvent; onImageClick?: (url: string) => void }) {
+  if (event.kind === HIGHLIGHT_KIND) return <Highlight event={event} onImageClick={onImageClick} />;
+  const media = mediaOf(event);
+  return (
+    <>
+      <MediaFiles event={event} onImageClick={onImageClick} />
+      <ContentRenderer
+        content={media ? captionOf(event, media) : event.content}
+        files={media ? undefined : linkedFiles(event.tags)}
+        onImageClick={onImageClick}
+      />
+    </>
+  );
+}
+
+// A post quoted inside another one. A content warning holds here too.
+export function QuotedBody({ event, onImageClick }: { event: NDKEvent; onImageClick?: (url: string) => void }) {
+  const depth = useContext(QuoteDepth);
+  const [revealed, setRevealed] = useState(false);
+  const warning = warningOf(event.tags);
+  if (warning && !revealed) {
+    return (
+      <p className="flex items-center gap-1.5 text-xs text-amber-600 dark:text-amber-400">
+        <IconAlertTriangle size={13} className="shrink-0" />
+        <span>Content warning{warning.reason ? `: ${warning.reason}` : ''}</span>
+        <button onClick={e => { e.stopPropagation(); setRevealed(true); }} className="text-accent hover:underline shrink-0">Show anyway</button>
+      </p>
+    );
+  }
+  const title = event.tags.find(t => t[0] === 'title')?.[1] ?? event.tags.find(t => t[0] === 'name')?.[1];
+  if (addressOf(event) && !isMediaKind(event.kind)) {
+    return (
+      <>
+        {title && <p className="font-semibold text-zinc-800 dark:text-zinc-200 text-sm leading-snug">{title}</p>}
+        <p className="text-zinc-600 dark:text-zinc-400 whitespace-pre-wrap break-words line-clamp-4 leading-relaxed text-xs">{event.content.slice(0, 300)}</p>
+      </>
+    );
+  }
+  return <QuoteDepth.Provider value={depth + 1}><PostBody event={event} onImageClick={onImageClick} /></QuoteDepth.Provider>;
+}
+
+// A click anywhere on the quoted post opens the original, its pictures included
+function QuotedCard({ event }: { event: NDKEvent }) {
+  const { push } = useNav();
+  const gone = useDeleted(event);
+  const profile = useProfile(event.pubkey);
+  const open = () => push(event.kind === 30023 ? { view: 'article', event } : { view: 'thread', event });
   if (gone) return <p className="text-xs italic text-zinc-400">This post was deleted by its author.</p>;
   return (
-    <div className="mt-1 rounded-xl border border-zinc-200 dark:border-zinc-700 px-3 py-2 text-sm space-y-1">
+    <div
+      className="mt-1 rounded-xl border border-zinc-200 dark:border-zinc-700 hover:border-zinc-300 dark:hover:border-zinc-600 px-3 py-2 text-sm space-y-1 cursor-pointer transition-colors [&_img]:cursor-pointer"
+      onClick={e => { e.stopPropagation(); open(); }}
+    >
       <div className="flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400 font-medium">
-        <span className="truncate">{authorName}</span>
-        {ev.created_at && <span className="shrink-0 text-zinc-400">{relativeTime(ev.created_at)}</span>}
+        <span className="truncate">{profile?.displayName ?? profile?.name ?? truncateNpub(encodePubkey(event.pubkey))}</span>
+        {event.created_at && <span title={exactTime(event.created_at)} className="shrink-0 text-zinc-400">{relativeTime(event.created_at)}</span>}
         <button
           className="ml-auto shrink-0 text-zinc-400 hover:text-accent transition-colors"
-          aria-label="Open note"
-          onClick={e => { e.stopPropagation(); push({ view: 'event-ref', eventId }); }}
+          aria-label="Open the quoted post"
+          onClick={e => { e.stopPropagation(); open(); }}
         >
           <IconArrowUpRight size={13} />
         </button>
       </div>
-      <QuotedBody event={ev} className="text-zinc-700 dark:text-zinc-300 whitespace-pre-wrap break-words line-clamp-6 leading-relaxed" />
+      <Shortened><QuotedBody event={event} onImageClick={open} /></Shortened>
     </div>
   );
 }
 
-function EmbeddedAddress({ identifier, pubkey, ndkKind }: NaddrData) {
+export function EmbeddedNote({ eventId, author }: { eventId: string; author?: string }) {
   const { ndk } = useNDK();
   const { push } = useNav();
-  const [ev, setEv] = useState<NDKEvent | null>(null);
+  const deep = useContext(QuoteDepth) > 1;
+  const [ev, setEv] = useState<NDKEvent | null>();
   useEffect(() => {
-    if (!ndk) return;
+    if (!ndk || !eventId || deep) return;
     let cancelled = false;
-    ndk.fetchEvent({ kinds: [ndkKind], authors: [pubkey], '#d': [identifier] }).then(e => { if (!cancelled) setEv(e); });
+    // With the author named, NDK asks the relays where that person writes
+    ndk.fetchEvent(eventId)
+      .then(e => e ?? (author ? ndk.fetchEvent({ ids: [eventId], authors: [author] }) : null))
+      .then(e => { if (!cancelled) setEv(e); }).catch(() => { if (!cancelled) setEv(null); });
     return () => { cancelled = true; };
-  }, [ndk, ndkKind, pubkey, identifier]);
-  const authorProfile = useProfile(pubkey);
-  const authorName = authorProfile?.displayName ?? authorProfile?.name ?? truncateNpub(encodePubkey(pubkey));
-  const title = ev?.tags.find(t => t[0] === 'title')?.[1] ?? ev?.tags.find(t => t[0] === 'name')?.[1];
-  if (!ev) return <span className="inline-block text-xs text-zinc-400 italic">loading...</span>;
-  const eventId = ev.id;
-  return (
-    <div className="mt-1 rounded-xl border border-zinc-200 dark:border-zinc-700 px-3 py-2 text-sm space-y-1">
-      <div className="flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400 font-medium">
-        <span className="truncate">{authorName}</span>
-        {ev.created_at && <span className="shrink-0 text-zinc-400">{relativeTime(ev.created_at)}</span>}
-        <button
-          className="ml-auto shrink-0 text-zinc-400 hover:text-accent transition-colors"
-          aria-label="Open post"
-          onClick={e => { e.stopPropagation(); push({ view: 'event-ref', eventId }); }}
-        >
-          <IconArrowUpRight size={13} />
-        </button>
-      </div>
-      {isMediaKind(ev.kind) ? (
-        <QuotedBody event={ev} className="text-zinc-600 dark:text-zinc-400 whitespace-pre-wrap break-words line-clamp-4 leading-relaxed text-xs" />
-      ) : (
-        <>
-          {title && <p className="font-semibold text-zinc-800 dark:text-zinc-200 text-sm leading-snug">{title}</p>}
-          <p className="text-zinc-600 dark:text-zinc-400 whitespace-pre-wrap break-words line-clamp-4 leading-relaxed text-xs">{ev.content.slice(0, 300)}</p>
-        </>
-      )}
-    </div>
-  );
+  }, [ndk, eventId, author, deep]);
+  if (deep) {
+    return <button onClick={e => { e.stopPropagation(); push({ view: 'event-ref', eventId }); }} className="text-xs text-accent hover:underline">Open the quoted post</button>;
+  }
+  if (ev === undefined) return <span className="inline-block text-xs text-zinc-400 italic">loading note...</span>;
+  if (!ev) return <p className="text-xs italic text-zinc-400">The quoted post was not found on your relays.</p>;
+  return <QuotedCard event={ev} />;
+}
+
+export function EmbeddedAddress({ identifier, pubkey, ndkKind }: NaddrData) {
+  const { ndk } = useNDK();
+  const deep = useContext(QuoteDepth) > 1;
+  const [ev, setEv] = useState<NDKEvent | null>();
+  useEffect(() => {
+    if (!ndk || deep) return;
+    let cancelled = false;
+    ndk.fetchEvent({ kinds: [ndkKind], authors: [pubkey], '#d': [identifier] }).then(e => { if (!cancelled) setEv(e); }).catch(() => { if (!cancelled) setEv(null); });
+    return () => { cancelled = true; };
+  }, [ndk, ndkKind, pubkey, identifier, deep]);
+  if (deep) return null; // the quote that holds it is one click away
+  if (ev === undefined) return <span className="inline-block text-xs text-zinc-400 italic">loading...</span>;
+  if (!ev) return <p className="text-xs italic text-zinc-400">The quoted post was not found on your relays.</p>;
+  return <QuotedCard event={ev} />;
 }
 
 function Lightbox({ url, onClose, onSave, onRepost }: {
@@ -299,7 +350,7 @@ function TryImage({ url, onImageClick }: { url: string; onImageClick?: (u: strin
 function ContentRenderer({ content, files, onImageClick }: { content: string; files?: Map<string, MediaFile>; onImageClick?: (url: string) => void }) {
   const { push } = useNav();
   const segments = parseSegments(content, files);
-  const inlineSegs = segments.filter(s => s.kind !== 'image' && s.kind !== 'video' && s.kind !== 'nostr-event' && s.kind !== 'nostr-address');
+  const inlineSegs = wordsOf(segments, s => s.kind === 'image' || s.kind === 'video' || s.kind === 'nostr-event' || s.kind === 'nostr-address');
   const imageSegs = segments.filter(s => s.kind === 'image') as Extract<Segment, { kind: 'image' }>[];
   const urlSegs = segments.filter(s => s.kind === 'url') as Extract<Segment, { kind: 'url' }>[];
   const videoSegs = segments.filter(s => s.kind === 'video') as Extract<Segment, { kind: 'video' }>[];
@@ -344,7 +395,7 @@ function ContentRenderer({ content, files, onImageClick }: { content: string; fi
       {videoSegs.map((seg, i) => (
         <Video key={i} file={seg.file ?? { type: 'video', urls: [seg.url] }} />
       ))}
-      {eventSegs.map((seg, i) => <EmbeddedNote key={i} eventId={seg.eventId} />)}
+      {eventSegs.map((seg, i) => <EmbeddedNote key={i} eventId={seg.eventId} author={seg.author} />)}
       {addressSegs.map((seg, i) => <EmbeddedAddress key={i} identifier={seg.identifier} pubkey={seg.pubkey} ndkKind={seg.ndkKind} relays={seg.relays} />)}
     </div>
   );
@@ -373,16 +424,17 @@ function StatCount({ n }: { n: number }) {
   return <span className="text-xs tabular-nums">{n}</span>;
 }
 
-export function NoteCard({ event, pinned = false, showDeleted = false, hidePage = false, onQuote }: {
+export function NoteCard({ event, pinned = false, showDeleted = false, hidePage = false, opened = false }: {
   event: NDKEvent;
   pinned?: boolean;
   showDeleted?: boolean; // says that the post is gone, where a gap would puzzle the reader
+  opened?: boolean; // the post that the screen is about, which says when exactly it was written
   hidePage?: boolean; // the web page that a comment is about, where the screen already names it
-  onQuote?: (url: string, eventId: string) => void;
 }) {
   const ts = event.created_at ?? 0;
   const { ndk } = useNDK();
   const { push } = useNav();
+  const quote = useQuote();
   const { session } = useAccount();
   const selfPubkey = session.status === 'unlocked' || session.status === 'locked' ? session.account.pubkey : '';
   const isSelfNote = !!selfPubkey && event.pubkey === selfPubkey;
@@ -416,7 +468,6 @@ export function NoteCard({ event, pinned = false, showDeleted = false, hidePage 
   const showMessage = useShowMessage();
 
   const contentWarning = event.tags.find(t => t[0] === 'content-warning');
-  const media = mediaOf(event);
   const page = hidePage ? null : pageOf(event);
   const name = profile?.displayName ?? profile?.name;
   const picture = profile?.picture ?? undefined;
@@ -433,9 +484,9 @@ export function NoteCard({ event, pinned = false, showDeleted = false, hidePage 
     try { await publishLike(ndk, event); } catch { setLiked(false); setActionError('Could not send reaction'); } finally { setLiking(false); }
   }, [ndk, liked, liking, event]);
 
-  const handleRepost = useCallback(async (e: React.MouseEvent) => {
-    e.stopPropagation();
+  const handleRepost = useCallback(async () => {
     if (!ndk || reposted) return;
+    setActionError('');
     setReposted(true);
     try { await publishRepost(ndk, event); } catch { setReposted(false); setActionError('Could not repost'); }
   }, [ndk, reposted, event]);
@@ -594,7 +645,7 @@ export function NoteCard({ event, pinned = false, showDeleted = false, hidePage 
             <button onClick={e => { e.stopPropagation(); goProfile(); }}
               className="text-sm font-medium truncate hover:underline text-left focus:outline-none">{display}</button>
             {verified && <IconRosetteDiscountCheckFilled size={14} className="text-accent shrink-0" aria-label="NIP-05 verified" />}
-            <span className="text-xs text-zinc-400 shrink-0 ml-auto">{relativeTime(ts)}</span>
+            <span title={exactTime(ts)} className="text-xs text-zinc-400 shrink-0 ml-auto">{relativeTime(ts)}</span>
           </div>
 
           {page && (
@@ -613,28 +664,18 @@ export function NoteCard({ event, pinned = false, showDeleted = false, hidePage 
               <button onClick={e => { e.stopPropagation(); setCwRevealed(true); }}
                 className="text-xs text-accent hover:underline">Show anyway</button>
             </div>
-          ) : event.kind === HIGHLIGHT_KIND ? (
-            <Highlight event={event} onImageClick={setLightboxUrl} />
           ) : (
-            <>
-              <MediaFiles event={event} onImageClick={setLightboxUrl} />
-              <ContentRenderer
-                content={media ? captionOf(event, media) : event.content}
-                files={media ? undefined : linkedFiles(event.tags)}
-                onImageClick={setLightboxUrl}
-              />
-            </>
+            <PostBody event={event} onImageClick={setLightboxUrl} />
           )}
+
+          {opened && <p className="text-xs text-zinc-400 pt-1">{exactTime(ts)}</p>}
 
           <div className="flex items-center gap-4 pt-1">
             <button onClick={e => { e.stopPropagation(); goThread(); }}
               className="flex items-center gap-1 text-zinc-400 hover:text-accent transition-colors" aria-label="Reply">
               <IconArrowForwardUp size={15} />
             </button>
-            <button onClick={handleRepost}
-              className={`flex items-center gap-1.5 transition-colors ${reposted ? 'text-green-500' : 'text-zinc-400 hover:text-green-500'}`} aria-label="Repost">
-              <IconRepeat size={15} /><StatCount n={totalReposts} />
-            </button>
+            <RepostButton count={totalReposts} reposted={reposted} onRepost={() => void handleRepost()} onQuote={quote && (() => quote(event))} />
             <button onClick={handleLike}
               className={`flex items-center gap-1.5 transition-colors ${liked ? 'text-red-500' : 'text-zinc-400 hover:text-red-500'}`} aria-label="Like">
               <IconHeart size={15} fill={liked ? 'currentColor' : 'none'} /><StatCount n={totalLikes} />
@@ -655,7 +696,8 @@ export function NoteCard({ event, pinned = false, showDeleted = false, hidePage 
               {menuOpen && (
                 <>
                   <div className="fixed inset-0 z-40" onClick={e => { e.stopPropagation(); setMenuOpen(false); setConfirmDelete(false); }} />
-                  <div className="absolute right-0 top-full mt-1 w-44 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-lg shadow-lg py-1 z-50">
+                  <div className="absolute right-0 top-full mt-1 w-52 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-lg shadow-lg py-1 z-50">
+                    <p onClick={e => e.stopPropagation()} className="px-3 pt-1 pb-1.5 mb-1 text-[11px] text-zinc-400 border-b border-zinc-100 dark:border-zinc-800 cursor-default">{exactTime(ts)}</p>
                     {!isSelfNote && (
                       <button onClick={e => { e.stopPropagation(); void handleMuteToggle(); }}
                         className="w-full text-left px-3 py-1.5 text-xs hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors">
@@ -693,20 +735,17 @@ export function NoteCard({ event, pinned = false, showDeleted = false, hidePage 
                         </button>
                       )
                     )}
-                    {onQuote && (
-                      <button onClick={e => {
-                        e.stopPropagation();
-                        setMenuOpen(false);
-                        onQuote(`\n\nnostr:${nip19.neventEncode({ id: event.id, author: event.pubkey })}`, event.id);
-                      }} className="w-full text-left px-3 py-1.5 text-xs hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors flex items-center gap-2">
-                        <IconBlockquote size={12} />
-                        Quote
-                      </button>
-                    )}
                     <button onClick={e => { e.stopPropagation(); void handleCopyId(); }}
                       className="w-full text-left px-3 py-1.5 text-xs hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors">
                       Copy note ID
                     </button>
+                    {session.status === 'unlocked' && (
+                      <button onClick={e => { e.stopPropagation(); setMenuOpen(false); push({ view: 'send-post', post: event }); }}
+                        className="w-full text-left px-3 py-1.5 text-xs hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors flex items-center gap-2">
+                        <IconMailForward size={12} />
+                        Send in a private message
+                      </button>
+                    )}
                     <a
                       href={`https://njump.me/${nip19.neventEncode({ id: event.id, author: event.pubkey })}`}
                       target="_blank"
