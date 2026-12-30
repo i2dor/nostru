@@ -1,7 +1,22 @@
 import { nip59, verifyEvent, getEventHash, type NostrEvent } from 'nostr-tools';
 import { deliver } from './socket';
 import type { DmSigner } from './signer';
-import type { DecryptedMessage } from './types';
+import type { DecryptedMessage, DmProtocol } from './types';
+
+// What goes out: words, maybe as an answer; an emoji on a message; or taking back what one sent before
+export type Outgoing =
+  | { content: string; answerTo?: string }
+  | { reaction: string; to: { id: string; from: string; protocol: DmProtocol } }
+  | { takeBack: string[] };
+
+function rumorOf(out: Outgoing, recipientPubkey: string): { kind: number; content: string; tags: string[][] } {
+  const p = ['p', recipientPubkey];
+  if ('reaction' in out) {
+    return { kind: 7, content: out.reaction, tags: [['e', out.to.id], ['p', out.to.from], ['k', out.to.protocol === 'nip04' ? '4' : '14']] };
+  }
+  if ('takeBack' in out) return { kind: 5, content: '', tags: [...out.takeBack.map(id => ['e', id]), p] };
+  return { kind: 14, content: out.content, tags: [p, ...(out.answerTo ? [['e', out.answerTo]] : [])] };
+}
 
 export interface SentMessage {
   message: DecryptedMessage;
@@ -18,13 +33,13 @@ const falseDate = () => Math.floor(Date.now() / 1000 - Math.random() * TWO_DAYS)
 export async function sendNip17(
   signer: DmSigner,
   recipientPubkey: string,
-  content: string,
+  out: Outgoing,
   theirRelays: string[],
   myRelays: string[],
 ): Promise<SentMessage> {
   const myPubkey = signer.pubkey;
   const now = Math.floor(Date.now() / 1000);
-  const rumor = { kind: 14, content, tags: [['p', recipientPubkey]], created_at: now, pubkey: myPubkey };
+  const rumor = { ...rumorOf(out, recipientPubkey), created_at: now, pubkey: myPubkey };
   const id = getEventHash(rumor);
   const text = JSON.stringify({ ...rumor, id });
   // Side by side, so that a signer app gets both copies at once
@@ -38,7 +53,7 @@ export async function sendNip17(
   }
   const copySaved = await deliver(myRelays, forMe, signer.sign) > 0;
   return {
-    message: { id, from: myPubkey, to: recipientPubkey, content, timestamp: now, protocol: 'nip17' },
+    message: { ...messageOf(rumor, id, myPubkey), to: recipientPubkey },
     copyId: forMe.id,
     copySaved,
   };
@@ -54,6 +69,23 @@ export function readSeal(text: string): NostrEvent | null {
   }
 }
 
+function messageOf(rumor: { kind: number; pubkey: string; content: string; created_at: number; tags: string[][] }, id: string, myPubkey: string): DecryptedMessage {
+  const others = new Set(rumor.tags.filter(t => t[0] === 'p' && t[1] && t[1] !== rumor.pubkey).map(t => t[1]));
+  const named = rumor.tags.filter(t => t[0] === 'e' && t[1] && t[3] !== 'mention').map(t => t[1]);
+  const about = rumor.kind === 5 ? named : named.slice(-1); // the last one is the nearest
+  return {
+    id,
+    from: rumor.pubkey,
+    to: [...others][0] ?? myPubkey,
+    content: rumor.kind === 15 ? 'Sent a file. Nostru cannot open files in messages yet.' : rumor.content,
+    timestamp: rumor.created_at,
+    protocol: 'nip17',
+    ...(others.size > 1 ? { toGroup: true } : {}),
+    ...(rumor.kind === 7 ? { type: 'reaction' as const } : rumor.kind === 5 ? { type: 'deletion' as const } : {}),
+    ...(about.length > 0 ? { about } : {}),
+  };
+}
+
 // What the inner envelope holds: the message itself
 export function readRumor(text: string, seal: NostrEvent, myPubkey: string): DecryptedMessage | null {
   try {
@@ -66,20 +98,9 @@ export function readRumor(text: string, seal: NostrEvent, myPubkey: string): Dec
     const rumorId = getEventHash(rumor);
     if (rumor.id && rumor.id !== rumorId) return null;
 
-    // Only messages (kind 14) and files (kind 15)
-    if (rumor.kind !== 14 && rumor.kind !== 15) return null;
-
-    const others = new Set(rumor.tags.filter(t => t[0] === 'p' && t[1] && t[1] !== rumor.pubkey).map(t => t[1]));
-    const to = [...others][0] ?? myPubkey;
-    return {
-      id: rumorId,
-      from: rumor.pubkey,
-      to,
-      content: rumor.kind === 15 ? 'Sent a file. Nostru cannot open files in messages yet.' : rumor.content,
-      timestamp: rumor.created_at,
-      protocol: 'nip17',
-      ...(others.size > 1 ? { toGroup: true } : {}),
-    };
+    // Messages (kind 14), files (15), reactions (7) and what someone takes back (5)
+    if (![14, 15, 7, 5].includes(rumor.kind)) return null;
+    return messageOf(rumor, rumorId, myPubkey);
   } catch {
     return null;
   }

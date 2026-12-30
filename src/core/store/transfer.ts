@@ -1,4 +1,5 @@
-import { getTheme, setTheme, type Theme } from './theme';
+import { addGifs, getGifs, gifAddress } from './gifs';
+import { getLooks, getTheme, readLooks, setLooks, setTheme, THEMES, type Looks, type Theme } from './theme';
 import { getOpenIn, setOpenIn, getWideLayout, setWideLayout, getWotEnabled, setWotEnabled, type OpenIn } from './settings';
 import { getSpamFilterEnabled, setSpamFilterEnabled } from './spamFilter';
 import { getSavedRelays, saveRelays, type RelayConfig } from './relays';
@@ -14,7 +15,8 @@ export interface SettingsFile {
   app: 'nostru';
   type: 'settings';
   version: 1;
-  settings: { theme?: Theme; openIn?: OpenIn; wideLayout?: boolean; webOfTrust?: boolean; spamFilter?: boolean };
+  settings: { theme?: Theme; openIn?: OpenIn; wideLayout?: boolean; webOfTrust?: boolean; spamFilter?: boolean; looks?: Partial<Looks> };
+  gifs?: string[];
   relays: RelayConfig[];
   account?: { pubkey: string; lists: Partial<Record<ListName, string[]>> };
 }
@@ -37,7 +39,9 @@ export async function exportSettings(pubkey: string | null): Promise<SettingsFil
       wideLayout: await getWideLayout(),
       webOfTrust: await getWotEnabled(),
       spamFilter: await getSpamFilterEnabled(),
+      looks: await getLooks(),
     },
+    gifs: await getGifs(),
     relays: (await getSavedRelays(pubkey)).map(({ url, read, write }) => ({ url, read, write })),
     ...(pubkey ? { account: { pubkey, lists } } : {}),
   };
@@ -69,12 +73,14 @@ export function parseSettingsFile(text: string): SettingsFile {
     type: 'settings',
     version: 1,
     settings: {
-      theme: oneOf(s.theme, ['light', 'dark'] as const),
+      theme: oneOf(s.theme, THEMES),
       openIn: oneOf(s.openIn, ['panel', 'tab'] as const),
       wideLayout: oneOf(s.wideLayout, [true, false]),
       webOfTrust: oneOf(s.webOfTrust, [true, false]),
       spamFilter: oneOf(s.spamFilter, [true, false]),
+      looks: readLooks(s.looks),
     },
+    gifs: (Array.isArray(raw.gifs) ? raw.gifs : []).filter((g): g is string => typeof g === 'string' && gifAddress(g) !== null),
     relays: readRelays(raw.relays),
   };
   if (isObject(raw.account) && isKey(raw.account.pubkey)) {
@@ -103,12 +109,14 @@ export async function countNew(file: SettingsFile, pubkey: string | null): Promi
 
 // Switches and relays are replaced. Lists only gain entries, and only in the account they came from.
 export async function importSettings(file: SettingsFile, pubkey: string | null): Promise<void> {
-  const { theme, openIn, wideLayout, webOfTrust, spamFilter } = file.settings;
+  const { theme, openIn, wideLayout, webOfTrust, spamFilter, looks } = file.settings;
   if (theme !== undefined) await setTheme(theme);
   if (openIn !== undefined) await setOpenIn(openIn);
   if (wideLayout !== undefined) await setWideLayout(wideLayout);
   if (webOfTrust !== undefined) await setWotEnabled(webOfTrust);
   if (spamFilter !== undefined) await setSpamFilterEnabled(spamFilter);
+  if (looks && Object.keys(looks).length > 0) await setLooks(looks);
+  if (file.gifs?.length) await addGifs(file.gifs);
   if (file.relays.length > 0) await saveRelays(file.relays, pubkey);
   if (!file.account || file.account.pubkey !== pubkey) return;
   for (const name of LISTS) {

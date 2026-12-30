@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import {
   IconArrowUpRight, IconBook, IconCheck, IconHeart, IconMessageCircle, IconPin, IconPinFilled, IconPuzzle,
 } from '@tabler/icons-react';
-import { applyTheme, getTheme } from '../../core/store/theme';
+import { followLooks } from '../../core/store/theme';
 import { HelpScreen } from './HelpScreen';
 
 const README = 'https://github.com/i2dor/nostru#readme';
@@ -112,8 +112,8 @@ export function WelcomeScreen() {
   const [windowId, setWindowId] = useState<number | null>(null);
   const [opened, setOpened] = useState(false);
 
+  useEffect(() => followLooks(), []);
   useEffect(() => {
-    void getTheme().then(applyTheme);
     void chrome.windows.getCurrent().then(w => setWindowId(w.id ?? null));
     const check = () => { void chrome.action.getUserSettings().then(s => setPinned(s.isOnToolbar)); };
     check();

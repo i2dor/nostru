@@ -180,6 +180,25 @@ function StartSection({ onNavigate }: SectionProps) {
         If they can get the new kind, press <strong>Switch to NIP-17</strong>.
       </P>
 
+      <P>
+        Put the mouse on a message to react to it, answer it or copy it. Reactions and answers are as private as the messages, and work in new
+        conversations (NIP-17). People you do not follow and never wrote to wait under <strong>Message requests</strong>, without a notification.
+        The pin next to a conversation keeps it at the top.
+      </P>
+
+      <H2>GIFs</H2>
+      <P>
+        Right-click a GIF on any web page, or in a post, and choose <strong>Keep this GIF in Nostru</strong>. Then the <strong>GIF</strong> button
+        under a note, an answer or a message has it. In search results, open the GIF first: the small one is often only a still picture. Under a
+        post, the GIF goes to your picture servers. In a private message, the other person loads it from the site it came from.
+      </P>
+
+      <H2>Discreet mode</H2>
+      <P>
+        Press the eye at the top when others can see your screen. Private messages and the amounts in your wallet are blurred, and show when the
+        mouse is on them. Theme, color, text size and the compact view are in <strong>Settings</strong>, <strong>Appearance</strong>.
+      </P>
+
       <H2>Side panel or tab</H2>
       <P>
         The Nostru icon opens the side panel. To open a tab instead, go to <strong>Settings</strong>,{' '}

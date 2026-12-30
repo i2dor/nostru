@@ -3,6 +3,7 @@ import { IconAlertTriangle, IconCheck, IconShieldCheck, IconShieldX } from '@tab
 import { actionLabel, canRemember, isPlainHttp } from '../../core/nip07/policy';
 import type { ApprovalResult, PendingApproval } from '../../core/nip07/types';
 import { encodePubkey, truncateNpub } from '../../core/keys';
+import { followLooks } from '../../core/store/theme';
 
 const ARM_DELAY_MS = 700; // windows can follow each other: a double click must not approve the next one
 
@@ -26,6 +27,8 @@ export function ApprovalScreen() {
       setLoading(false);
     });
   }, []);
+
+  useEffect(() => followLooks(), []);
 
   useEffect(() => {
     if (!pending) return;

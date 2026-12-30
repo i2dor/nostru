@@ -97,6 +97,13 @@ describe('choosePath', () => {
     expect(choosePath(talk([PEER, 'nip04'], [ME, 'nip17'], [PEER, 'nip04']), PEER, list)).toBe('nip04');
   });
 
+  it('uses the new kind once they reacted, because only that kind has reactions', () => {
+    const reacted = (from: string) => [{ from: ME, protocol: 'nip04' as const, reactions: [{ emoji: '👍', from, id: 'r' }] }, { from: PEER, protocol: 'nip04' as const }];
+    expect(choosePath(reacted(PEER), PEER, list)).toBe('nip17');
+    expect(choosePath(reacted(ME), PEER, list)).toBe('nip04');
+    expect(choosePath(reacted(PEER), PEER, 'none')).toBe('nip04');
+  });
+
   it('never goes from the new kind to the old one without asking', () => {
     expect(choosePath(talk([PEER, 'nip17']), PEER, 'none')).toBe('ask');
     expect(choosePath(talk([PEER, 'nip04'], [PEER, 'nip17']), PEER, 'uncertain')).toBe('ask');

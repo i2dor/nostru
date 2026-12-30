@@ -2,7 +2,8 @@ import { useState, useEffect, useCallback, useMemo, useSyncExternalStore } from 
 import { useNDK } from '../../core/ndk';
 import { useAccount, useRemoteSession } from '../context/AccountContext';
 import { bytesToHex } from '../../core/keys';
-import { decryptNip17GiftWrap, sendNip17 } from '../../core/dm/nip17';
+import { decryptNip17GiftWrap, sendNip17, type Outgoing } from '../../core/dm/nip17';
+import { talkOf } from '../../core/dm/talk';
 import { decryptNip04, sendNip04 } from '../../core/dm/nip04';
 import { findMessageRelays, forgetMessageRelays, relaysIn, safeRelay, MESSAGE_RELAYS_KIND, type MessageRelays, type PeerRelays } from '../../core/dm/relays';
 import { followMessages } from '../../core/dm/listening';
@@ -12,7 +13,7 @@ import { openLine, remoteDmSigner } from '../../core/remote/signer';
 import { onPublished } from '../../core/events/fetch';
 import { addSeenMessages, getMessageRelays, saveMessageRelays } from '../../core/store/messages';
 import { getSavedRelays } from '../../core/store/relays';
-import type { DecryptedMessage, Conversation, DmProtocol } from '../../core/dm/types';
+import type { DecryptedMessage, TalkMessage, Conversation, DmProtocol } from '../../core/dm/types';
 
 // A message that was just sent shows at once, without waiting for a relay to give it back
 const sentListeners = new Set<(message: DecryptedMessage) => void>();
@@ -66,10 +67,11 @@ export function useConversations(): Conversation[] {
     };
   }, [ndk, myPubkey, privkey]);
 
-  const messages = inbox ? state.messages : own;
+  const all = inbox ? state.messages : own;
+  const messages = useMemo(() => talkOf(all), [all]);
   if (!myPubkey) return [];
 
-  const byPeer: Record<string, DecryptedMessage[]> = {};
+  const byPeer: Record<string, TalkMessage[]> = {};
   for (const msg of messages) {
     const peer = msg.from === myPubkey ? msg.to : msg.from;
     (byPeer[peer] ??= []).push(msg);
@@ -136,7 +138,7 @@ export function useSendDM() {
   // Says whether the user's own copy was saved on a relay
   return useCallback(async (
     recipientPubkey: string,
-    content: string,
+    out: Outgoing,
     protocol: DmProtocol,
     peer: PeerRelays,
   ): Promise<boolean> => {
@@ -153,14 +155,15 @@ export function useSendDM() {
     };
     try {
       if (protocol === 'nip04') {
+        if (!('content' in out)) throw new Error('The old kind of messages has no private reactions');
         const relays = [...new Set([...saved, ...peer.reads].map(url => url.replace(/\/$/, '')))];
-        const message = await sendNip04(signer, recipientPubkey, content, relays);
+        const message = await sendNip04(signer, recipientPubkey, out.content, relays);
         await show(message, message.id);
         return true;
       }
       if (!Array.isArray(peer.list)) throw new Error('This person has no message relays');
       const own = (await getMessageRelays(myPubkey)).map(safeRelay).filter(url => url !== null);
-      const { message, copyId, copySaved } = await sendNip17(signer, recipientPubkey, content, peer.list, own.length ? own : saved);
+      const { message, copyId, copySaved } = await sendNip17(signer, recipientPubkey, out, peer.list, own.length ? own : saved);
       await addSeenMessages(myPubkey, [copyId]); // no notification for it
       await show(message, copyId);
       return copySaved;

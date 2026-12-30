@@ -15,6 +15,8 @@ import {
   IconUserPlus,
   IconFileSearch,
   IconExternalLink,
+  IconEye,
+  IconEyeOff,
 } from '@tabler/icons-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { NDKEvent } from '@nostr-dev-kit/ndk';
@@ -51,7 +53,8 @@ import { FeedView } from './feed/FeedView';
 import { PackView } from './explore/PackView';
 import { PopularView, ServiceFeedView } from './explore/FeedViews';
 import { truncateNpub, encodePubkey } from '../core/keys';
-import { getTheme, applyTheme } from '../core/store/theme';
+import { followLooks, setLooks } from '../core/store/theme';
+import { useLooks } from './components/LooksSettings';
 import { getWideLayout, setWideLayout } from '../core/store/settings';
 import { isNewAccount, clearNewAccount } from '../core/store/newAccount';
 import { RelayListBox } from './components/RelayListBox';
@@ -250,6 +253,7 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
   }, []);
 
   const isOverlay = mainView !== 'app';
+  const discreet = useLooks()?.looks.discreet ?? false;
 
   // What is on the screen counts as seen. A tab of Chrome behind others is not.
   const { notes, messages } = useUnread(pubkey);
@@ -302,6 +306,15 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
           ? <span className="text-sm font-medium">{headerTitles[mainView] ?? ''}</span>
           : (
             <div className="flex items-center gap-2">
+              <button
+                onClick={() => void setLooks({ discreet: !discreet })}
+                className={`transition-colors ${discreet ? 'text-accent' : 'text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200'}`}
+                aria-label="Discreet mode"
+                aria-pressed={discreet}
+                title={discreet ? 'Show messages and amounts' : 'Blur messages and amounts'}
+              >
+                {discreet ? <IconEyeOff size={16} /> : <IconEye size={16} />}
+              </button>
               {narrow && (
                 <button
                   onClick={() => setFindKey(k => k + 1)}
@@ -486,9 +499,7 @@ function Router({ narrow }: { narrow: boolean }) {
 }
 
 export function Shell({ narrow = false }: { narrow?: boolean }) {
-  useEffect(() => {
-    getTheme().then(applyTheme);
-  }, []);
+  useEffect(() => followLooks(), []);
 
   return (
     <AccountProvider>

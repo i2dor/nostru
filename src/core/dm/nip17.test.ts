@@ -30,7 +30,7 @@ describe('sendNip17', () => {
   beforeEach(() => { deliver.mockReset().mockResolvedValue(1); });
 
   it('sends one wrap to the relays of the recipient and one to our own, and both open to the same message', async () => {
-    const sent = await sendNip17(sender, recipientPubkey, 'hello', theirs, mine);
+    const sent = await sendNip17(sender, recipientPubkey, { content: 'hello' }, theirs, mine);
     expect(deliveries().map(d => d[0])).toEqual([theirs, mine]);
     const [forThem, forMe] = deliveries().map(d => d[1]);
     expect([forThem.kind, forMe.kind]).toEqual([1059, 1059]);
@@ -43,7 +43,7 @@ describe('sendNip17', () => {
   });
 
   it('never shows the key of the sender to the relays of the recipient', async () => {
-    await sendNip17(sender, recipientPubkey, 'hello', theirs, mine);
+    await sendNip17(sender, recipientPubkey, { content: 'hello' }, theirs, mine);
     const [toThem, toMe] = deliveries();
     expect(toThem[2]).toBeUndefined();
     expect(toThem[1].pubkey).not.toBe(senderPubkey);
@@ -52,7 +52,7 @@ describe('sendNip17', () => {
   });
 
   it('hides when it was sent', async () => {
-    await sendNip17(sender, recipientPubkey, 'hello', theirs, mine);
+    await sendNip17(sender, recipientPubkey, { content: 'hello' }, theirs, mine);
     const now = Math.floor(Date.now() / 1000);
     for (const [, wrap] of deliveries()) {
       expect(wrap.created_at).toBeLessThanOrEqual(now + 1);
@@ -62,13 +62,48 @@ describe('sendNip17', () => {
 
   it('fails, without a copy, when no relay of the recipient took it', async () => {
     deliver.mockResolvedValue(0);
-    await expect(sendNip17(sender, recipientPubkey, 'hello', theirs, mine)).rejects.toThrow('Nothing was sent');
+    await expect(sendNip17(sender, recipientPubkey, { content: 'hello' }, theirs, mine)).rejects.toThrow('Nothing was sent');
     expect(deliver).toHaveBeenCalledTimes(1);
   });
 
   it('says so when only the own copy was not saved', async () => {
     deliver.mockResolvedValueOnce(1).mockResolvedValueOnce(0);
-    expect((await sendNip17(sender, recipientPubkey, 'hello', theirs, mine)).copySaved).toBe(false);
+    expect((await sendNip17(sender, recipientPubkey, { content: 'hello' }, theirs, mine)).copySaved).toBe(false);
+  });
+});
+
+describe('answers, reactions and taking back', () => {
+  beforeEach(() => { deliver.mockReset().mockResolvedValue(1); });
+  const id = 'e'.repeat(64);
+  const both = async (...[out]: [Parameters<typeof sendNip17>[2]]) => {
+    const { message } = await sendNip17(sender, recipientPubkey, out, theirs, mine);
+    const [forThem, forMe] = deliver.mock.calls.map(call => call[1] as NostrEvent);
+    return { message, theirs: await decryptNip17GiftWrap(forThem, recipient), mine: await decryptNip17GiftWrap(forMe, sender), wire: forThem };
+  };
+
+  it('names the message that is answered', async () => {
+    const sent = await both({ content: 'yes', answerTo: id });
+    expect(sent.message).toMatchObject({ content: 'yes', about: [id], to: recipientPubkey });
+    expect(sent.message.type).toBeUndefined();
+    expect(sent.theirs).toEqual(sent.message);
+    expect(sent.mine).toEqual(sent.message);
+  });
+
+  it('sends a reaction in an envelope too, so that relays do not see it', async () => {
+    const sent = await both({ reaction: '😂', to: { id, from: recipientPubkey, protocol: 'nip17' } });
+    expect(sent.theirs).toMatchObject({ type: 'reaction', content: '😂', about: [id], from: senderPubkey });
+    expect(sent.wire.kind).toBe(1059);
+    expect(JSON.stringify(sent.wire)).not.toContain(id);
+  });
+
+  it('takes several things back at once', async () => {
+    const sent = await both({ takeBack: [id, 'f'.repeat(64)] });
+    expect(sent.theirs).toMatchObject({ type: 'deletion', about: [id, 'f'.repeat(64)] });
+  });
+
+  it('goes by the last message that is not only mentioned', async () => {
+    const wrap = nip59.wrapEvent({ kind: 14, content: 'x', tags: [['p', recipientPubkey], ['e', 'a'.repeat(64)], ['e', id], ['e', 'b'.repeat(64), '', 'mention']] }, senderPrivkey, recipientPubkey) as NostrEvent;
+    expect((await decryptNip17GiftWrap(wrap, recipient))!.about).toEqual([id]);
   });
 });
 

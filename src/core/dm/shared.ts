@@ -1,13 +1,14 @@
 import { nip19 } from 'nostr-tools';
 
-export type SharedPost =
+export type Shared =
   | { type: 'event'; id: string; author?: string }
-  | { type: 'address'; identifier: string; pubkey: string; kind: number };
+  | { type: 'address'; identifier: string; pubkey: string; kind: number }
+  | { type: 'picture'; url: string };
 
-// A post that is named on its own, not one inside the address of a website
-const LINK = /(?<=^|\s)(?:nostr:)?((?:nevent|note|naddr)1[a-z0-9]+)(?=$|\s)/g;
+// A post that is named on its own, not one inside the address of a website, or the address of a picture
+const LINK = /(?<=^|\s)(?:(?:nostr:)?((?:nevent|note|naddr)1[a-z0-9]+)|(https:\/\/[^\s/]+\/\S+\.(?:gif|jpe?g|png|webp|avif)(?:[?#]\S*)?))(?=$|\s)/gi;
 
-function postIn(code: string): SharedPost | null {
+function postIn(code: string): Shared | null {
   try {
     const decoded = nip19.decode(code);
     if (decoded.type === 'note') return { type: 'event', id: decoded.data };
@@ -17,20 +18,27 @@ function postIn(code: string): SharedPost | null {
   return null;
 }
 
-// A private message: its own words, and the posts that came with it
-export function readShared(content: string): { words: string; posts: SharedPost[] } {
-  const posts: SharedPost[] = [];
-  const words = content.replace(LINK, (link, code: string) => {
-    const post = postIn(code);
-    if (!post) return link;
-    posts.push(post);
+// A private message: its own words, and the posts and pictures that came with it
+export function readShared(content: string): { words: string; items: Shared[] } {
+  const items: Shared[] = [];
+  const words = content.replace(LINK, (link, code?: string, url?: string) => {
+    const item = url ? { type: 'picture' as const, url } : postIn(code!);
+    if (!item) return link;
+    items.push(item);
     return '';
   });
-  return posts.length ? { words: words.trim(), posts } : { words: content, posts };
+  return items.length ? { words: words.trim(), items } : { words: content, items };
+}
+
+const isGif = (item: Shared) => item.type === 'picture' && /\.gif(?:[?#]|$)/i.test(item.url);
+
+export function nameOf(items: Shared[]): string {
+  if (items.length !== 1) return `${items.length} posts or pictures`;
+  return isGif(items[0]) ? 'a GIF' : items[0].type === 'picture' ? 'a picture' : 'a post';
 }
 
 // One line for the list of conversations
 export function previewOf(content: string): string {
-  const { words, posts } = readShared(content);
-  return words || (posts.length ? 'Sent a post' : content);
+  const { words, items } = readShared(content);
+  return words || (items.length ? `Sent ${nameOf(items)}` : content);
 }

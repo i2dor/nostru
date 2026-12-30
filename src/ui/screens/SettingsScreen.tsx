@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback } from 'react';
-import { IconPlus, IconTrash, IconRefresh, IconSun, IconMoon, IconEyeOff, IconShieldOff, IconShieldCheck, IconLock, IconDeviceMobile } from '@tabler/icons-react';
+import { IconPlus, IconTrash, IconRefresh, IconEyeOff, IconShieldOff, IconShieldCheck, IconLock, IconDeviceMobile } from '@tabler/icons-react';
 import { NDKRelayStatus } from '@nostr-dev-kit/ndk';
 import { PasswordInput } from '../components/PasswordInput';
 import { SettingsTransfer } from '../components/SettingsTransfer';
@@ -9,10 +9,10 @@ import { useNDK } from '../../core/ndk';
 import { DEFAULT_RELAYS } from '../../core/ndk/config';
 import { getSavedRelays, saveRelays, type RelayConfig } from '../../core/store/relays';
 import { switchRelays } from '../../core/relays/own';
+import { LooksSettings } from '../components/LooksSettings';
 import { NotificationSettings } from '../components/NotificationSettings';
 import { RelayListBox } from '../components/RelayListBox';
 import { MediaServersSection } from '../media/MediaServersSection';
-import { getTheme, setTheme, applyTheme, type Theme } from '../../core/store/theme';
 import { getWideLayout } from '../../core/store/settings';
 import type { SettingsFile } from '../../core/store/transfer';
 import { useBlocks, useMutes, useProfile } from '../feed/hooks';
@@ -241,9 +241,6 @@ export function SettingsScreen({ onOpenWallet, onOpenPermissions, onOpenHelp, na
   const [relayListSent, setRelayListSent] = useState(false);
   const [listError, setListError] = useState('');
   const confirm = useListActionConfirm();
-  const [theme, setThemeState] = useState<Theme>(
-    () => document.documentElement.classList.contains('dark') ? 'dark' : 'light',
-  );
   const [openIn, setOpenInState] = useState<OpenIn>('panel');
   const [rightClick, setRightClickState] = useState(true);
   const [pageComments, setPageCommentsState] = useState(false);
@@ -383,24 +380,14 @@ export function SettingsScreen({ onOpenWallet, onOpenPermissions, onOpenHelp, na
     await saveRelays(defaults, selfPubkey);
   }, [ndk, selfPubkey]);
 
-  // The screen, the open connections and the theme follow what was just imported
+  // The screen and the open connections follow what was just imported
   const handleImported = useCallback(async (file: SettingsFile) => {
     loadSaved();
-    const imported = await getTheme();
-    setThemeState(imported);
-    applyTheme(imported);
     await onWideLayoutChange(await getWideLayout());
     if (!ndk || file.relays.length === 0) return;
     switchRelays(ndk, file.relays.map(r => r.url));
     setRelayError('Saved on this device, not published');
   }, [loadSaved, ndk, onWideLayoutChange]);
-
-  const handleThemeToggle = useCallback(async () => {
-    const next: Theme = document.documentElement.classList.contains('dark') ? 'light' : 'dark';
-    setThemeState(next);
-    applyTheme(next);
-    await setTheme(next);
-  }, []);
 
   const handleKeyDown = useCallback((e: React.KeyboardEvent) => {
     if (e.key === 'Enter') void handleAdd();
@@ -457,16 +444,7 @@ export function SettingsScreen({ onOpenWallet, onOpenPermissions, onOpenHelp, na
       <AccountSecuritySection />
       <section className="px-4 py-4 border-b border-zinc-100 dark:border-zinc-800">
         <h2 className="text-xs font-semibold text-zinc-400 uppercase tracking-wide mb-3">Appearance</h2>
-        <button
-          onClick={handleThemeToggle}
-          className="flex items-center justify-between w-full py-2"
-        >
-          <span className="text-sm">Theme</span>
-          <span className="flex items-center gap-1.5 text-xs text-zinc-500">
-            {theme === 'dark' ? <IconMoon size={14} /> : <IconSun size={14} />}
-            {theme === 'dark' ? 'Dark' : 'Light'}
-          </span>
-        </button>
+        <LooksSettings />
         {!narrow && (
           <button
             onClick={() => void onWideLayoutChange(!wideLayout)}

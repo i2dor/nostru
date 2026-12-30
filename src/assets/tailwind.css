@@ -7,3 +7,33 @@
     font-family: Inter, system-ui, sans-serif;
   }
 }
+
+:root {
+  --accent: 124 58 237;
+  --zinc-900: 24 24 27;
+  --zinc-950: 9 9 11;
+}
+.black {
+  --zinc-900: 14 14 16;
+  --zinc-950: 0 0 0;
+}
+
+/* Compact: more posts on the screen */
+.compact article {
+  padding-top: 0.4rem;
+  padding-bottom: 0.4rem;
+}
+.compact article img,
+.compact article video {
+  max-height: 14rem;
+}
+
+/* Discreet mode: what others should not read over the shoulder */
+.discreet .private {
+  filter: blur(6px);
+  transition: filter 0.15s;
+}
+.discreet .private:hover,
+.discreet .private:focus-within {
+  filter: none;
+}

@@ -12,8 +12,9 @@ import { NoteCard } from '../components/NoteCard';
 import { useAnswers } from '../feed/hooks';
 import { withPictures } from '../../core/media/blossom';
 import { useAccount } from '../context/AccountContext';
+import { WithGifs } from '../media/GifButton';
 import { AttachButton, PictureTray } from '../media/PictureTray';
-import { takesPictures, usePictures } from '../media/usePictures';
+import { addGifTo, takesPictures, usePictures } from '../media/usePictures';
 
 function Spinner() {
   return (
@@ -145,17 +146,24 @@ export function ThreadView({ event }: { event: NDKEvent }) {
         />
         <PictureTray pictures={pictures} busy={busy} />
         {error && <p className="text-xs text-red-500">{error}</p>}
-        <div className="flex items-center justify-between">
-          <AttachButton pictures={pictures} disabled={busy} />
-          <button
-            onClick={handleReply}
-            disabled={busy || (!replyContent.trim() && pictures.count === 0) || !pictures.ready || !ndk}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-xs bg-accent text-white rounded-lg hover:bg-accent/90 disabled:opacity-50 transition-colors font-medium"
-          >
-            <IconSend size={13} />
-            {busy ? 'Posting...' : 'Reply'}
-          </button>
-        </div>
+        <WithGifs onPick={gif => { setError(''); void addGifTo(pictures.add, gif).catch((e: Error) => setError(e.message)); }} disabled={busy}>
+          {gifButton => (
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <AttachButton pictures={pictures} disabled={busy} />
+                {gifButton}
+              </div>
+              <button
+                onClick={handleReply}
+                disabled={busy || (!replyContent.trim() && pictures.count === 0) || !pictures.ready || !ndk}
+                className="flex items-center gap-1.5 px-3 py-1.5 text-xs bg-accent text-white rounded-lg hover:bg-accent/90 disabled:opacity-50 transition-colors font-medium"
+              >
+                <IconSend size={13} />
+                {busy ? 'Posting...' : 'Reply'}
+              </button>
+            </div>
+          )}
+        </WithGifs>
       </div>
 
       <div>

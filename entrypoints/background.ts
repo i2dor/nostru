@@ -27,6 +27,7 @@ import { newsOf, NO_NEWS, type News } from '../src/core/notify/news';
 import { popupsFor } from '../src/core/notify/popups';
 import { addUnread, getUnread } from '../src/core/store/unread';
 import { getMutes } from '../src/core/store/mutes';
+import { getDmPeople, isWelcome } from '../src/core/store/dmPeople';
 
 interface SpRequest {
   type: 'sp:identify' | 'sp:scan' | 'sp:scan_tx' | 'sp:scan_esplora' | 'sp:sweep';
@@ -172,9 +173,13 @@ async function checkNotifications(): Promise<void> {
 
     const [relays, blocked, muted] = await Promise.all([getReadRelays(pubkey), getBlockedPubkeys(pubkey), getMutes(pubkey)]);
     const collected: NostrEvent[] = [];
+    // Strangers wait under Message requests. With the account locked Nostru cannot tell who wrote.
+    const secret = await getActivePrivHex() ?? await getActiveRemote().then(remote => remote && bytesToHex(remote.clientKey));
+    const people = secret ? await getDmPeople(pubkey, secret) : null;
+    const welcome = (person: string) => !people || isWelcome(people, person);
 
     const [newMessages] = await Promise.all([
-      countNewMessages(pubkey, await getActivePrivHex(), relays, blocked),
+      countNewMessages(pubkey, await getActivePrivHex(), relays, blocked, welcome),
       ...relays.slice(0, 3).map(url => fetchEventsFromRelay(url, pubkey, since + 1, collected)),
     ]);
 
@@ -190,7 +195,7 @@ async function checkNotifications(): Promise<void> {
     fresh.sort((a, b) => a.created_at - b.created_at);
 
     const posts = fresh.filter(ev => ev.kind !== 4);
-    const messages = newMessages + fresh.length - posts.length;
+    const messages = newMessages + fresh.filter(ev => ev.kind === 4 && welcome(ev.pubkey)).length;
     await addUnread(pubkey, posts, messages);
     if (await getNotifyPopups()) {
       for (const { id, title, message } of popupsFor(posts, messages, pubkey, Date.now())) {

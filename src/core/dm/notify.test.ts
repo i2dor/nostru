@@ -32,7 +32,7 @@ describe('countNewMessages', () => {
     });
     decrypt.mockReset().mockImplementation((wrap: NostrEvent) => ({ from: wrap.id.startsWith('mine') ? ME : wrap.id.startsWith('bad') ? 'blocked' : 'friend' }));
   });
-  const count = (key: string | null = KEY) => countNewMessages(ME, key, ['wss://a.test/', 'wss://b.test', 'wss://c.test', 'wss://d.test'], new Set(['blocked']));
+  const count = (key: string | null = KEY, welcome?: (person: string) => boolean) => countNewMessages(ME, key, ['wss://a.test/', 'wss://b.test', 'wss://c.test', 'wss://d.test'], new Set(['blocked']), welcome);
 
   it('stays quiet about what was there before the first look, then counts each message once', async () => {
     expect(await count()).toBe(0);
@@ -53,6 +53,20 @@ describe('countNewMessages', () => {
     store[`dmSeen:${ME}`] = [];
     onRelays['wss://a.test'] = ['mine1', 'bad1', 'junk', 'ok1'];
     decrypt.mockImplementationOnce(() => ({ from: ME })).mockImplementationOnce(() => ({ from: 'blocked' })).mockImplementationOnce(() => null);
+    expect(await count()).toBe(1);
+  });
+
+  it('stays quiet about strangers', async () => {
+    store[`dmSeen:${ME}`] = [];
+    onRelays['wss://a.test'] = ['ok1', 'x2'];
+    decrypt.mockImplementationOnce(() => ({ from: 'friend' })).mockImplementationOnce(() => ({ from: 'stranger' }));
+    expect(await count(KEY, person => person === 'friend')).toBe(1);
+  });
+
+  it('does not count a reaction as a message', async () => {
+    store[`dmSeen:${ME}`] = [];
+    onRelays['wss://a.test'] = ['r1', 'ok1'];
+    decrypt.mockImplementationOnce(() => ({ from: 'friend', type: 'reaction' }));
     expect(await count()).toBe(1);
   });
 

@@ -26,7 +26,7 @@ function wrapsFrom(url: string, pubkey: string, key: Uint8Array | null, since: n
 // How many new private messages (NIP-17) came since the last look. With the account open, the user's own copies,
 // messages from blocked people and things that are not messages are left out. With the account locked nobody can
 // tell them apart, except for the copies that this Nostru sent.
-export async function countNewMessages(pubkey: string, privkeyHex: string | null, relays: string[], blocked: Set<string>): Promise<number> {
+export async function countNewMessages(pubkey: string, privkeyHex: string | null, relays: string[], blocked: Set<string>, isWelcome: (person: string) => boolean = () => true): Promise<number> {
   const urls = [...new Set([...await getMessageRelays(pubkey), ...relays.slice(0, 3)].map(url => url.replace(/\/$/, '')))].slice(0, MAX_ASKED);
   const since = Math.floor(Date.now() / 1000) - BACK_SECONDS;
   const key = privkeyHex ? hexToBytes(privkeyHex) : null;
@@ -39,5 +39,5 @@ export async function countNewMessages(pubkey: string, privkeyHex: string | null
   if (!privkeyHex) return fresh.size;
   const signer = localDmSigner(privkeyHex);
   const messages = await Promise.all([...fresh.values()].map(wrap => decryptNip17GiftWrap(wrap, signer)));
-  return messages.filter(message => message && message.from !== pubkey && !blocked.has(message.from)).length;
+  return messages.filter(message => message && !message.type && message.from !== pubkey && !blocked.has(message.from) && isWelcome(message.from)).length;
 }

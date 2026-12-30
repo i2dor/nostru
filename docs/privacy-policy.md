@@ -16,10 +16,12 @@
 | For each payment address made in Nostru, the day it was made, so that a search for payments can start there | `chrome.storage.local`, not encrypted | The same as the Silent Payments keys |
 | Wallet link (Nostr Wallet Connect) | `chrome.storage.local`, encrypted with a key made from your nsec, or from the connection key if you use a signer app | When you disconnect the wallet or remove the account |
 | Relays, settings, and lists of blocked, muted, saved and pinned items; the draft of a note; which notifications you have not seen yet; the accounts close to yours in the network; what each website may do | `chrome.storage.local`, not encrypted | When you change them; the ones that belong to an account, like its relays and picture servers, also when you remove it |
+| The addresses of the GIFs that you kept | `chrome.storage.local`, not encrypted | When you remove the GIF from the collection |
+| Whose private messages are welcome: the people you follow, wrote to or accepted, and the conversations you pinned | `chrome.storage.local`, encrypted with a key made from your nsec, or from the connection key if you use a signer app | When you remove the account |
 | What you pick on a web page with **Post on Nostr with Nostru**: the marked words with those around them, the link with its title, the picture with its description, or the address of the video and the moment it has reached, the address of the picture that the page shows for a link or a video, and the address and title of the page | `chrome.storage.session`, which is memory only, then the text box of a new post | When the text box takes it, or after ten minutes |
 | With **Comments on web pages** on: public comments that people made on web pages, and words that they highlighted there. The address of the page you are on is compared with them on your device and is not kept | `chrome.storage.session`, which is memory only | When you turn it off, remove the account or close the browser |
 
-Uninstalling the extension deletes all of it. **Export settings** saves a file only when you ask. It holds no keys, passwords, wallet link or website permissions.
+Uninstalling the extension deletes all of it. **Export settings** saves a file only when you ask. It holds no keys, passwords, wallet link, website permissions or names of people you write to.
 
 ---
 
@@ -44,8 +46,8 @@ Every service that Nostru contacts sees your IP address. Beyond that:
 | **Search relays** (search.nos.today, relay.ditto.pub) | The words you search for. If you search only among **People you follow** or **Your network**, also the public keys of these people | When you search |
 | **Feed services** that you open in **Explore**, **Feeds** | That someone asked for the feed. The request is signed with a key made for that one question, so it does not show who you are. A feed made for one person needs your public key; Nostru asks you before it sends it, and relays can then see the request | When you open such a feed |
 | **nostru.net**, the name service of Nostru | The name you type; if you claim or release it, also your public key, with a signature that proves the key is yours. The name and the public key are then public | Only when you use **Claim a free name@nostru.net** on your profile |
-| **Picture servers** that you chose, or at first blossom.primal.net and blossom.band | The pictures that you post, with your public key. Before that, Nostru takes the place, the time and the camera out of the file. Everyone can see these pictures | When you press **Post** or **Reply** with a picture |
-| **Servers of pictures and videos** in posts and profiles; for a link to a YouTube video, the picture server of YouTube | Which file was opened | When a post or profile with such a file is on the screen |
+| **Picture servers** that you chose, or at first blossom.primal.net and blossom.band | The pictures that you post, with your public key. Before that, Nostru takes the place, the time and the camera out of the file. Everyone can see these pictures | When you press **Post** or **Reply** with a picture or a GIF |
+| **Servers of pictures and videos** in posts, profiles, private messages and your GIF collection; for a link to a YouTube video, the picture server of YouTube | Which file was opened | When such a file is on the screen. What a person you do not know sent in a private message waits for a click on **Show** |
 | **Domains of Nostr addresses** (name@domain) | Which name is checked | When a post or profile with such an address is on the screen |
 | **Lightning address servers** | The amount and the zap request, which holds your public key, your comment, the post, and up to eight relays, yours and the other person's, for the receipt | When you send a zap |
 | **The relay of your wallet** | Encrypted payment requests | When you use the connected wallet |

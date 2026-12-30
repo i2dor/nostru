@@ -2,7 +2,7 @@ import type NDK from '@nostr-dev-kit/ndk';
 import type { NostrEvent } from 'nostr-tools';
 import { askRelay } from '../events/askRelay';
 import { fetchLatestEvent, onPublished } from '../events/fetch';
-import type { DecryptedMessage, DmProtocol } from './types';
+import type { DmProtocol, Reaction, TalkMessage } from './types';
 
 export const MESSAGE_RELAYS_KIND = 10050;
 export const MAX_OWN_RELAYS = 3;
@@ -104,10 +104,12 @@ export async function findMessageRelays(ndk: NDK, pubkey: string): Promise<PeerR
 
 // How the next message goes out. 'ask': the other person can only get the old kind, which shows relays who writes
 // to whom, so the user decides first.
-export function choosePath(messages: DecryptedMessage[], peerPubkey: string, list: MessageRelays): DmProtocol | 'ask' {
+export function choosePath(messages: (Pick<TalkMessage, 'from' | 'protocol'> & { reactions?: Reaction[] })[], peerPubkey: string, list: MessageRelays): DmProtocol | 'ask' {
   const newest = [...messages].reverse();
   const theirs = newest.find(m => m.from === peerPubkey)?.protocol;
   const switched = newest[0]?.from !== peerPubkey && newest[0]?.protocol === 'nip17';
+  // Reactions exist only in the new kind, so their app can read it
+  if (Array.isArray(list) && messages.some(m => m.reactions?.some(r => r.from === peerPubkey))) return 'nip17';
   if (theirs === 'nip04' && !(switched && Array.isArray(list))) return 'nip04'; // answer in the way their app can read
   if (Array.isArray(list)) return 'nip17';
   // They never answered, and the user already chose the old kind for this person

@@ -14,8 +14,9 @@ import { treeOf } from '../../core/events/tree';
 import { AnswerTree } from '../components/AnswerTree';
 import { NoteCard } from '../components/NoteCard';
 import { useConfiguredRelays } from '../feed/hooks';
+import { WithGifs } from '../media/GifButton';
 import { AttachButton, PictureTray } from '../media/PictureTray';
-import { takesPictures, usePictures } from '../media/usePictures';
+import { addGifTo, takesPictures, usePictures } from '../media/usePictures';
 import { useOpenPage, usePageComments, type OpenPage } from './hooks';
 
 function Highlights({ events, answers, tabId }: { events: NDKEvent[]; answers: NDKEvent[]; tabId?: number }) {
@@ -152,19 +153,24 @@ export function PageView({ pubkey }: { pubkey: string }) {
             <span>Add a line that tells them about Nostru</span>
           </label>
         )}
-        <div className="flex items-center justify-between gap-3" onClickCapture={hold}>
-          <AttachButton pictures={pictures} disabled={busy} />
-          <span className="flex-1 text-xs text-zinc-400">Everyone can see your comment and the address above.</span>
-          <button
-            type="button"
-            onClick={() => void publish()}
-            disabled={busy || !writing || !pictures.ready || !ndk}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-xs bg-accent text-white rounded-lg hover:bg-accent/90 disabled:opacity-50 transition-colors font-medium shrink-0"
-          >
-            <IconSend size={13} />
-            {busy ? 'Posting...' : 'Comment'}
-          </button>
-        </div>
+        <WithGifs onPick={gif => { hold(); setError(''); void addGifTo(pictures.add, gif).catch((e: Error) => setError(e.message)); }} disabled={busy}>
+          {gifButton => (
+            <div className="flex items-center justify-between gap-3" onClickCapture={hold}>
+              <AttachButton pictures={pictures} disabled={busy} />
+              {gifButton}
+              <span className="flex-1 text-xs text-zinc-400">Everyone can see your comment and the address above.</span>
+              <button
+                type="button"
+                onClick={() => void publish()}
+                disabled={busy || !writing || !pictures.ready || !ndk}
+                className="flex items-center gap-1.5 px-3 py-1.5 text-xs bg-accent text-white rounded-lg hover:bg-accent/90 disabled:opacity-50 transition-colors font-medium shrink-0"
+              >
+                <IconSend size={13} />
+                {busy ? 'Posting...' : 'Comment'}
+              </button>
+            </div>
+          )}
+        </WithGifs>
       </div>
 
       <Highlights events={highlights} answers={underHighlights} tabId={open?.address === page.address ? open.tabId : undefined} />

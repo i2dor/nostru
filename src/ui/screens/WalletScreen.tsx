@@ -42,7 +42,7 @@ function NwcSection() {
       <div className="px-4 py-6 space-y-6 border-b border-zinc-100 dark:border-zinc-800">
         <div className="rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-5 text-center space-y-1">
           <IconBolt size={28} className="text-zap mx-auto" />
-          <p className="text-3xl font-semibold tabular-nums">
+          <p className="private text-3xl font-semibold tabular-nums">
             {balance === null ? '-' : balance.toLocaleString()}
           </p>
           <p className="text-xs text-zinc-400">sats</p>
@@ -149,7 +149,7 @@ function PaymentRow({ payment, explorer, moved = false }: { payment: SpUtxo; exp
     <li className="space-y-1.5 text-xs bg-zinc-50 dark:bg-zinc-900 rounded px-2 py-1.5">
       <div className="flex items-center justify-between gap-2">
         <span className="text-zinc-500">{payment.block_height ? `Block ${payment.block_height}` : 'Not in a block yet'}, output {payment.vout}</span>
-        <span className={`tabular-nums font-medium ${moved ? 'text-zinc-500' : 'text-zinc-700 dark:text-zinc-300'}`}>{payment.value.toLocaleString()} sats</span>
+        <span className={`private tabular-nums font-medium ${moved ? 'text-zinc-500' : 'text-zinc-700 dark:text-zinc-300'}`}>{payment.value.toLocaleString()} sats</span>
       </div>
       <p className="font-mono text-zinc-500 break-all select-all">{payment.txid}</p>
       <TxLinks txid={payment.txid} explorer={explorer} />
@@ -625,7 +625,7 @@ function SpSection() {
               {moved.length > 0 && (
                 <div className="space-y-2">
                   <p className="text-xs font-medium text-zinc-500">
-                    Already moved: {moved.length} payment{moved.length !== 1 ? 's' : ''} - total {moved.reduce((s, u) => s + u.value, 0).toLocaleString()} sats
+                    Already moved: {moved.length} payment{moved.length !== 1 ? 's' : ''} - total <span className="private">{moved.reduce((s, u) => s + u.value, 0).toLocaleString()} sats</span>
                   </p>
                   <ul className="space-y-1">
                     {moved.map(u => <PaymentRow key={`${u.txid}:${u.vout}`} payment={u} explorer={explorer} moved />)}
@@ -637,7 +637,7 @@ function SpSection() {
                 <div className="space-y-2">
                   <p className="text-xs font-medium text-zinc-500">
                     Found {utxos.length} UTXO{utxos.length !== 1 ? 's' : ''} - total{' '}
-                    <span className="text-zinc-700 dark:text-zinc-300">{totalSats.toLocaleString()} sats</span>
+                    <span className="private text-zinc-700 dark:text-zinc-300">{totalSats.toLocaleString()} sats</span>
                   </p>
                   <ul className="space-y-1">
                     {utxos.map(u => <PaymentRow key={`${u.txid}:${u.vout}`} payment={u} explorer={explorer} />)}
@@ -683,11 +683,11 @@ function SpSection() {
                     <div className="space-y-2 p-3 rounded-lg bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
                       <div className="flex justify-between text-xs">
                         <span className="text-zinc-500">Amount sent</span>
-                        <span className="font-medium tabular-nums">{sweepResult.amountSats.toLocaleString()} sats</span>
+                        <span className="private font-medium tabular-nums">{sweepResult.amountSats.toLocaleString()} sats</span>
                       </div>
                       <div className="flex justify-between text-xs">
                         <span className="text-zinc-500">Fee</span>
-                        <span className="tabular-nums text-zinc-400">{sweepResult.feeSats.toLocaleString()} sats</span>
+                        <span className="private tabular-nums text-zinc-400">{sweepResult.feeSats.toLocaleString()} sats</span>
                       </div>
                       <div className="flex gap-2 pt-1">
                         <CopyButton text={sweepResult.rawTx} label="Copy raw TX" />

@@ -14,8 +14,9 @@ import { MAX_HIGHLIGHT } from '../../core/pages/highlights';
 import { keepOnPages } from '../../core/pages/refresh';
 import { withPictures } from '../../core/media/blossom';
 import { useAccount } from '../context/AccountContext';
+import { WithGifs } from '../media/GifButton';
 import { AttachButton, PictureTray } from '../media/PictureTray';
-import { takesPictures, usePictures } from '../media/usePictures';
+import { addGifTo, takesPictures, usePictures } from '../media/usePictures';
 import { QuotedPost } from './QuotedPost';
 
 interface ComposerProps {
@@ -179,6 +180,13 @@ export function Composer({ onPublished, quoted, onQuoteDone, clip, onClipDone }:
     }
   };
 
+  const addGif = async (gif: string) => {
+    setError('');
+    setFetching(true);
+    await addGifTo(addPictures, gif).catch((e: Error) => setError(e.message));
+    setFetching(false);
+  };
+
   const handlePost = useCallback(async () => {
     const passage = asMark && marked?.text ? { text: marked.text, page: pageAddress(marked.page) ?? marked.page, context: marked.context } : null;
     if (!ndk || (!passage && !content.trim() && pictures.count === 0) || !pictures.ready || busy || fetching) return;
@@ -311,38 +319,43 @@ export function Composer({ onPublished, quoted, onQuoteDone, clip, onClipDone }:
       )}
       <PictureTray pictures={pictures} busy={busy} />
       {error && <p className="text-xs text-red-500">{error}</p>}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <AttachButton pictures={pictures} disabled={busy} />
-          <span className={`text-xs ${content.length > 480 ? 'text-red-400' : 'text-zinc-400'}`}>
-            {content.length}
-          </span>
-        </div>
-        <div className="flex items-center gap-2">
-          {hasDraft && (
-            <button
-              onClick={() => void handleDiscard()}
-              className="text-xs text-zinc-400 hover:text-red-500 transition-colors px-1"
-            >
-              Discard draft
-            </button>
-          )}
-          <button
-            onClick={handleCancel}
-            className="flex items-center gap-1 px-2.5 py-1.5 text-xs text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300 rounded-lg transition-colors"
-          >
-            <IconX size={13} /> Cancel
-          </button>
-          <button
-            onClick={() => void handlePost()}
-            disabled={busy || fetching || empty || !pictures.ready || !ndk}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-xs bg-accent text-white rounded-lg hover:bg-accent/90 disabled:opacity-50 transition-colors font-medium"
-          >
-            <IconSend size={13} />
-            {busy ? 'Posting...' : 'Post'}
-          </button>
-        </div>
-      </div>
+      <WithGifs onPick={gif => void addGif(gif)} disabled={busy || fetching}>
+        {gifButton => (
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <AttachButton pictures={pictures} disabled={busy} />
+              {gifButton}
+              <span className={`text-xs ${content.length > 480 ? 'text-red-400' : 'text-zinc-400'}`}>
+                {content.length}
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              {hasDraft && (
+                <button
+                  onClick={() => void handleDiscard()}
+                  className="text-xs text-zinc-400 hover:text-red-500 transition-colors px-1"
+                >
+                  Discard draft
+                </button>
+              )}
+              <button
+                onClick={handleCancel}
+                className="flex items-center gap-1 px-2.5 py-1.5 text-xs text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300 rounded-lg transition-colors"
+              >
+                <IconX size={13} /> Cancel
+              </button>
+              <button
+                onClick={() => void handlePost()}
+                disabled={busy || fetching || empty || !pictures.ready || !ndk}
+                className="flex items-center gap-1.5 px-3 py-1.5 text-xs bg-accent text-white rounded-lg hover:bg-accent/90 disabled:opacity-50 transition-colors font-medium"
+              >
+                <IconSend size={13} />
+                {busy ? 'Posting...' : 'Post'}
+              </button>
+            </div>
+          </div>
+        )}
+      </WithGifs>
     </div>
   );
 }

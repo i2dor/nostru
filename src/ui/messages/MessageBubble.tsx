@@ -1,0 +1,116 @@
+import { useState } from 'react';
+import { IconArrowBackUp, IconCheck, IconCopy, IconMoodSmile } from '@tabler/icons-react';
+import { previewOf, readShared } from '../../core/dm/shared';
+import { groupReactions } from '../../core/dm/talk';
+import type { TalkMessage } from '../../core/dm/types';
+import { exactTime } from '../../core/time';
+import { SharedItems } from './SharedItems';
+
+const EMOJIS = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
+const toolClass = 'p-1 rounded text-zinc-400 hover:text-accent hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors';
+
+// The hour is enough for today
+function formatTime(ts: number): string {
+  const date = new Date(ts * 1000);
+  const hour = { hour: '2-digit', minute: '2-digit' } as const;
+  if (date.toDateString() === new Date().toDateString()) return date.toLocaleTimeString(undefined, hour);
+  return date.toLocaleString(undefined, { month: 'short', day: 'numeric', ...hour });
+}
+
+export function MessageBubble({ msg, me, theirName, trusted, answered, onAnswer, onReact, onTakeBack, onBlocked }: {
+  msg: TalkMessage;
+  me: string;
+  theirName: string;
+  trusted: boolean;
+  answered?: TalkMessage | null;     // the message that this one answers; null: it is not here
+  onAnswer: () => void;
+  onReact: (emoji: string) => void;
+  onTakeBack: (ids: string[]) => void;
+  onBlocked?: () => void;            // the other person cannot get these three: says why
+}) {
+  const [picking, setPicking] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const isMine = msg.from === me;
+  const { words, items } = readShared(msg.content);
+  const bubble = words !== '' || items.length === 0 || answered !== undefined;
+  const reactions = groupReactions(msg.reactions, me);
+
+  const copy = () => {
+    void navigator.clipboard.writeText(msg.content).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    });
+  };
+  const toggle = (emoji: string) => {
+    setPicking(false);
+    const mine = reactions.find(r => r.emoji === emoji)?.mine ?? [];
+    if (mine.length > 0) onTakeBack(mine);
+    else onReact(emoji);
+  };
+
+  const time = (
+    <p title={exactTime(msg.timestamp)} className={`text-[10px] mt-1 ${isMine && bubble ? 'text-white/60' : 'text-zinc-400'}`}>
+      {formatTime(msg.timestamp)}{msg.protocol === 'nip04' && ' · NIP-04'}{msg.toGroup && ' · sent to a group'}
+    </p>
+  );
+
+  return (
+    <div id={`message-${msg.id}`} className={`group flex flex-col gap-1 rounded-xl ${isMine ? 'items-end' : 'items-start'}`}>
+      <div className={`flex w-full items-center gap-1 ${isMine ? 'flex-row-reverse' : ''}`}>
+        <div className={`private flex flex-col gap-1 min-w-0 max-w-[75%] ${isMine ? 'items-end' : 'items-start'}`}>
+          {bubble && (
+            <div className={`max-w-full px-3 py-2 rounded-2xl text-sm leading-relaxed ${
+              isMine ? 'bg-accent text-white rounded-br-sm' : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 rounded-bl-sm'}`}>
+              {answered !== undefined && (
+                <button type="button" disabled={!answered}
+                  onClick={() => document.getElementById(`message-${answered?.id}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' })}
+                  className={`block w-full mb-1 pl-2 border-l-2 text-left text-xs ${isMine ? 'border-white/60 text-white/80' : 'border-accent text-zinc-500 dark:text-zinc-400'}`}>
+                  {answered && <span className="block font-medium">{answered.from === me ? 'You' : theirName}</span>}
+                  <span className="block line-clamp-2 break-words">{answered ? previewOf(answered.content) : 'A message that is not here any more'}</span>
+                </button>
+              )}
+              {words && <p className="break-words">{words}</p>}
+              {time}
+            </div>
+          )}
+          {items.length > 0 && <div className="w-full"><SharedItems items={items} trusted={isMine || trusted} /></div>}
+          {!bubble && time}
+        </div>
+        <div className={`relative flex shrink-0 transition-opacity ${picking || copied ? '' : 'opacity-0 group-hover:opacity-100 focus-within:opacity-100'}`}>
+          <button type="button" onClick={onBlocked ?? (() => setPicking(p => !p))} aria-label="React" title="React" aria-expanded={picking} className={toolClass}>
+            <IconMoodSmile size={15} />
+          </button>
+          <button type="button" onClick={onBlocked ?? onAnswer} aria-label="Answer this message" title="Answer this message" className={toolClass}>
+            <IconArrowBackUp size={15} />
+          </button>
+          <button type="button" onClick={copy} aria-label="Copy" title="Copy" className={toolClass}>
+            {copied ? <IconCheck size={15} className="text-green-500" /> : <IconCopy size={15} />}
+          </button>
+          {picking && (
+            <>
+              <div className="fixed inset-0 z-40" onClick={() => setPicking(false)} />
+              <div className={`absolute top-full mt-1 z-50 flex gap-0.5 p-1 rounded-full border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 shadow-lg ${isMine ? 'right-0' : 'left-0'}`}>
+                {EMOJIS.map(emoji => (
+                  <button key={emoji} type="button" onClick={() => toggle(emoji)} className="w-7 h-7 rounded-full text-base leading-none hover:bg-zinc-100 dark:hover:bg-zinc-800">{emoji}</button>
+                ))}
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+      {reactions.length > 0 && (
+        <div className="flex flex-wrap gap-1">
+          {reactions.map(({ emoji, people, mine }) => {
+            const who = people.map(p => (p === me ? 'You' : theirName)).join(', ');
+            return (
+              <button key={emoji} type="button" disabled={!!onBlocked} onClick={() => toggle(emoji)} title={mine.length > 0 ? `${who}. Press to take it back.` : who}
+                className={`px-1.5 py-0.5 rounded-full border text-xs leading-none ${mine.length > 0 ? 'border-accent bg-accent/10' : 'border-zinc-200 dark:border-zinc-700'}`}>
+                {emoji}{people.length > 1 && ` ${people.length}`}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}

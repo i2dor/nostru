@@ -3,6 +3,7 @@ import { useNDK } from '../../core/ndk';
 import { fetchLatestEvent, onPublished } from '../../core/events/fetch';
 import { DEFAULT_SERVERS, SERVERS_KIND, pictureTag, serversIn, uploadPicture, type Upload } from '../../core/media/blossom';
 import { preparePicture, type Picture } from '../../core/media/prepare';
+import { fetchPicture } from '../../core/clip/clip';
 import { getMediaServers, mediaServersKey } from '../../core/store/mediaServers';
 import { getShowAlt, setShowAlt } from '../../core/store/settings';
 import { useStoredFlag } from '../feed/hooks';
@@ -125,4 +126,11 @@ export function takesPictures(add: (files: File[]) => unknown) {
     onDrop: (e: DragEvent) => take(e, e.dataTransfer),
     onDragOver: (e: DragEvent) => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); },
   };
+}
+
+// A GIF of the collection joins like any other picture: cleaned, and sent to the user's own servers. So the readers do
+// not have to ask the site that it came from.
+export async function addGifTo(add: (files: File[]) => unknown, gif: string): Promise<void> {
+  const file = await fetchPicture(gif).catch(() => { throw new Error('The site did not give this GIF. It may be gone.'); });
+  add([file]);
 }
