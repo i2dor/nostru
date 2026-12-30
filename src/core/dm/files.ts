@@ -79,6 +79,10 @@ export async function lockFile(bytes: Bytes): Promise<{ locked: Bytes; key: stri
   return { locked, key: code(key), nonce: code(nonce), hash: await sha256(locked) };
 }
 
+export async function unlockFile(locked: Bytes, key: string, nonce: string): Promise<Bytes> {
+  return new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: hexToBytes(nonce) as Bytes }, await lock(hexToBytes(key), 'decrypt'), locked));
+}
+
 export interface FileToSend { bytes: Bytes; type: string; width?: number; height?: number; name?: string }
 
 const AT_ONCE = 2; // two copies are enough, and fewer servers learn that there is a file
@@ -132,7 +136,7 @@ export async function openFile(file: SentFile): Promise<Blob> {
     try {
       const locked = await download(url);
       if (file.hash && await sha256(locked) !== file.hash) { why = 'The server gave another file.'; continue; }
-      const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: hexToBytes(file.nonce) as Bytes }, await lock(hexToBytes(file.key), 'decrypt'), locked);
+      const plain = await unlockFile(locked, file.key, file.nonce);
       return new Blob([plain], { type: showsHere(file.type) ? file.type : 'application/octet-stream' }); // a web page must not open as one of Nostru's own
     } catch (e) {
       if (e instanceof Error && e.message === 'too large') why = 'This file is too large for Nostru.';

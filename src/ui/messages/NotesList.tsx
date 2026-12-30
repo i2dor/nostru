@@ -1,13 +1,14 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { IconAlarm, IconArchive, IconArchiveOff, IconCheck, IconCopy, IconDots, IconEdit, IconPencil, IconPin, IconPinnedOff, IconPlus, IconSearch, IconTag, IconTrash } from '@tabler/icons-react';
 import { cleanLabel, cutAtLinks, findNotes, isDue, labelsOf, MAX_LABEL, notesAsText, notesOf, sameLabel, type Note, type NoteKind } from '../../core/dm/notes';
-import { forField, fromField, reminderChoices } from '../../core/dm/reminders';
+import { forField } from '../../core/dm/reminders';
 import { countTasks, enterInTasks, linesOf, tick, withoutEmptyTasks } from '../../core/dm/tasks';
 import { readShared } from '../../core/dm/shared';
 import type { TalkMessage } from '../../core/dm/types';
 import { exactTime, relativeTime } from '../../core/time';
 import { SentFileView } from './SentFileView';
 import { SharedItems } from './SharedItems';
+import { TimePicker } from '../components/TimePicker';
 import { useMinute } from './reminders';
 
 const LONG = 400; // letters; longer notes open with a click
@@ -152,20 +153,11 @@ function NoteText({ text, onTick }: { text: string; onTick?: (task: number) => v
 }
 
 function ReminderInput({ has, onDone }: { has: boolean; onDone: (at: number | null | undefined) => void }) { // null: none any more; undefined: as it was
-  const choices = useMemo(() => reminderChoices(), []);
-  const [value, setValue] = useState(() => forField(choices.at(-2)!.at));
-  const at = fromField(value);
   return (
     <div className="mt-2 space-y-1.5 text-xs">
-      <p className="flex flex-wrap gap-1.5">
-        {choices.map(({ name, at: when }) => <button key={name} type="button" onClick={() => onDone(when)} title={exactTime(when)} className={chipClass(false)}>{name}</button>)}
-      </p>
-      <form onSubmit={e => { e.preventDefault(); if (at) onDone(at); }} className="flex flex-wrap items-center gap-2">
-        <input type="datetime-local" value={value} onChange={e => setValue(e.target.value)} aria-label="Day and time" className={fieldClass} />
-        <button type="submit" disabled={!at} className="text-accent hover:underline disabled:opacity-40">Set</button>
+      <TimePicker onPick={onDone} onCancel={() => onDone(undefined)}>
         {has && <button type="button" onClick={() => onDone(null)} className="text-red-500 hover:underline">No reminder</button>}
-        <button type="button" onClick={() => onDone(undefined)} className="text-zinc-400 hover:underline">Cancel</button>
-      </form>
+      </TimePicker>
       <p className="text-zinc-400">Chrome says it while it is running, without showing the note. On another computer it does so once you opened Nostru there.</p>
     </div>
   );

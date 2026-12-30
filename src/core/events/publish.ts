@@ -11,20 +11,31 @@ function nextTs(oldTs: number | undefined): number {
   return Math.max(Math.floor(Date.now() / 1000), (oldTs ?? 0) + 1);
 }
 
-async function publishText(ndk: NDK, kind: number, content: string, tags: string[][]): Promise<NDKEvent> {
+export interface Post { kind: number; content: string; tags: string[][] }
+
+export const noteOf = (content: string, tags: string[][] = []): Post => ({ kind: 1, content, tags });
+
+// `at`: the date that it carries, for a post that goes out later
+export async function signPost(ndk: NDK, { kind, content, tags }: Post, at?: number): Promise<NDKEvent> {
   const event = new NDKEvent(ndk, {
     kind,
     content: content.trim(),
     tags,
+    ...(at === undefined ? {} : { created_at: at }),
   });
   await event.sign();
+  return event;
+}
+
+export async function publishPost(ndk: NDK, post: Post): Promise<NDKEvent> {
+  const event = await signPost(ndk, post);
   await event.publish();
   return event;
 }
 
-export function publishNote(ndk: NDK, content: string, tags: string[][] = []): Promise<NDKEvent> {
-  return publishText(ndk, 1, content, tags);
-}
+const publishText = (ndk: NDK, kind: number, content: string, tags: string[][]) => publishPost(ndk, { kind, content, tags });
+
+export const publishNote = (ndk: NDK, content: string, tags: string[][] = []) => publishPost(ndk, noteOf(content, tags));
 
 // Notes answer notes (NIP-10). Everything else, such as a picture, a video or a comment, gets a comment (NIP-22).
 export function publishReply(ndk: NDK, parent: NDKEvent, content: string, tags: string[][] = []): Promise<NDKEvent> {
@@ -39,9 +50,8 @@ export function publishPageComment(ndk: NDK, page: string, content: string, tags
 }
 
 // Words marked on a web page (NIP-84), with what the user says about them
-export function publishHighlight(ndk: NDK, passage: Passage, comment: string, tags: string[][] = []): Promise<NDKEvent> {
-  return publishText(ndk, HIGHLIGHT_KIND, passage.text, [...highlightTags(passage, comment), ...tags]);
-}
+export const highlightOf = (passage: Passage, comment: string, tags: string[][] = []): Post =>
+  ({ kind: HIGHLIGHT_KIND, content: passage.text, tags: [...highlightTags(passage, comment), ...tags] });
 
 // Every relay in use, plus the ones that handed us the post: each keeps its own copy
 export function relaysHolding(ndk: NDK, event: NDKEvent): string[] {

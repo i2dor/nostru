@@ -1,11 +1,14 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
-import { IconNotes, IconSend, IconX } from '@tabler/icons-react';
-import type { NDKEvent } from '@nostr-dev-kit/ndk';
+import { IconCalendarTime, IconDeviceFloppy, IconFiles, IconNotes, IconSend, IconX } from '@tabler/icons-react';
+import { NDKEvent } from '@nostr-dev-kit/ndk';
 import type { NostrEvent } from 'nostr-tools';
 import { useNDK } from '../../core/ndk';
-import { publishHighlight, publishNote } from '../../core/events/publish';
+import { highlightOf, noteOf, publishPost, signPost, type Post } from '../../core/events/publish';
 import { quoteOf, withQuote } from '../../core/events/quote';
 import { getDraft, saveDraft, clearDraft } from '../../core/store/draft';
+import { newDraftId, type Draft } from '../../core/store/drafts';
+import { exactTime } from '../../core/time';
+import { useDrafts } from '../drafts/hooks';
 import { clipText, fetchPicture, hasSource, sourceOf, swapLine, withoutQuote, withSource, type Clip } from '../../core/clip/clip';
 import { clock, startingAt } from '../../core/clip/video';
 import { getClipMark, getClipSource, getPageComments, setClipMark, setClipSource } from '../../core/store/settings';
@@ -19,6 +22,7 @@ import { WithExtras, putIn } from '../media/Extras';
 import { AttachButton, PictureTray } from '../media/PictureTray';
 import { addGifTo, takesPictures, usePictures } from '../media/usePictures';
 import { QuotedPost } from './QuotedPost';
+import { TimePicker } from './TimePicker';
 
 interface ComposerProps {
   onPublished: (event: NDKEvent) => void;
@@ -26,11 +30,13 @@ interface ComposerProps {
   onQuoteDone?: () => void;
   words?: string | null; // from a note to oneself
   onWordsDone?: () => void;
+  draft?: Draft | null; // one that was saved before
+  onDraftDone?: () => void;
   clip?: Clip | null; // picked on a web page with a right click
   onClipDone?: () => void;
 }
 
-export function Composer({ onPublished, quoted, onQuoteDone, words, onWordsDone, clip, onClipDone }: ComposerProps) {
+export function Composer({ onPublished, quoted, onQuoteDone, words, onWordsDone, draft, onDraftDone, clip, onClipDone }: ComposerProps) {
   const { ndk } = useNDK();
   const { session } = useAccount();
   const { push } = useNav();
@@ -50,7 +56,11 @@ export function Composer({ onPublished, quoted, onQuoteDone, words, onWordsDone,
   const [fetching, setFetching] = useState(false);
   const [about, setAbout] = useState<NDKEvent | null>(null); // the post that is quoted
   const pictures = usePictures(selfPubkey, open);
-  const { clear: clearPictures, add: addPictures } = pictures;
+  const { clear: clearPictures, add: addPictures, restore: restorePictures } = pictures;
+  const [draftId, setDraftId] = useState<string | null>(null); // the saved draft that is in the box
+  const [timing, setTiming] = useState(false);
+  const drafts = useDrafts();
+  const { save: keepDraft, remove: dropDraft, picturesOf } = drafts;
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -138,23 +148,7 @@ export function Composer({ onPublished, quoted, onQuoteDone, words, onWordsDone,
     setTimeout(() => textareaRef.current?.focus(), 0);
   }, [selfPubkey]);
 
-  const handleCancel = useCallback(() => {
-    if (saveTimer.current) clearTimeout(saveTimer.current);
-    if (selfPubkey) void saveDraft(selfPubkey, content);
-    setHasDraft(!!content);
-    setOpen(false);
-    setSource(null);
-    setMoment(null);
-    setMarked(null);
-    setPoster(null);
-    setAbout(null);
-    setError('');
-    clearPictures();
-  }, [content, selfPubkey, clearPictures]);
-
-  const handleDiscard = useCallback(async () => {
-    if (saveTimer.current) clearTimeout(saveTimer.current);
-    if (selfPubkey) await clearDraft(selfPubkey);
+  const reset = () => {
     setContent('');
     setHasDraft(false);
     setOpen(false);
@@ -163,9 +157,93 @@ export function Composer({ onPublished, quoted, onQuoteDone, words, onWordsDone,
     setMarked(null);
     setPoster(null);
     setAbout(null);
+    setDraftId(null);
+    setTiming(false);
     setError('');
     clearPictures();
-  }, [selfPubkey, clearPictures]);
+  };
+
+  const forgetAutoSaved = async () => {
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+    if (selfPubkey) await clearDraft(selfPubkey);
+  };
+
+  const inBox = (): Omit<Draft, 'pictures' | 'at'> => ({
+    id: draftId ?? newDraftId(),
+    text: content,
+    ...(about ? { quote: about.rawEvent() as NostrEvent } : {}),
+    ...(marked ? { clip: marked, asMark } : {}),
+    source,
+  });
+  const describedPictures = () => pictures.items.flatMap(({ picture, name, alt }) => (picture ? [{ ...picture, name, alt }] : []));
+  const nothingInBox = !(asMark && marked) && !about && !content.trim() && pictures.count === 0;
+
+  // Into the list, with everything that belongs to it. The box is free again.
+  const toDrafts = async () => {
+    if (busy || nothingInBox) return;
+    setBusy(true);
+    setError('');
+    try {
+      await keepDraft(inBox(), describedPictures());
+      await forgetAutoSaved();
+      reset();
+      setNotice('Saved in your drafts.');
+    } catch {
+      setError('Nostru could not save this draft. There may be no room left on this computer.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleCancel = () => {
+    if (busy) return;
+    if (draftId || pictures.count > 0) {
+      if (nothingInBox) { void forgetAutoSaved(); reset(); } else void toDrafts();
+      return;
+    }
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+    if (selfPubkey) void saveDraft(selfPubkey, content);
+    const text = content;
+    reset();
+    setHasDraft(!!text);
+  };
+
+  const handleDiscard = async () => {
+    await forgetAutoSaved();
+    if (draftId) await dropDraft(draftId);
+    reset();
+  };
+
+  useEffect(() => {
+    if (!draft) return;
+    onDraftDone?.();
+    void (async () => {
+      try {
+        // What is in the box now becomes a draft of its own
+        const before = open ? inBox() : { id: newDraftId(), text: selfPubkey ? await getDraft(selfPubkey) : '' };
+        if (before.id !== draft.id && (open ? !nothingInBox : before.text.trim())) await keepDraft(before, open ? describedPictures() : []);
+        await forgetAutoSaved();
+        const saved = await picturesOf(draft);
+        reset();
+        setNotice('');
+        setContent(draft.text);
+        setMarked(draft.clip ?? null);
+        setAsMark(!!draft.asMark);
+        setSource(draft.source ?? null);
+        setAbout(draft.quote ? new NDKEvent(ndk ?? undefined, draft.quote) : null);
+        restorePictures(saved);
+        setDraftId(draft.id);
+        setHasDraft(true);
+        setOpen(true);
+        if (saved.length < draft.pictures.length) setError('Not all pictures of this draft are still there.');
+        setTimeout(() => textareaRef.current?.focus(), 0);
+      } catch {
+        setNotice('Nostru could not open this draft. It is still in the list.');
+      }
+    })();
+    // Only a draft that was just opened counts, not what is written meanwhile
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draft]);
 
   // For the user alone instead. The draft goes away once the note is saved, so that a step back loses nothing.
   const toNotes = () => {
@@ -222,39 +300,65 @@ export function Composer({ onPublished, quoted, onQuoteDone, words, onWordsDone,
     setFetching(false);
   };
 
-  const handlePost = useCallback(async () => {
-    const passage = asMark && marked?.text ? { text: marked.text, page: pageAddress(marked.page) ?? marked.page, context: marked.context } : null;
-    if (!ndk || (!passage && !content.trim() && pictures.count === 0) || !pictures.ready || busy || fetching) return;
+  const passage = asMark && marked?.text ? { text: marked.text, page: pageAddress(marked.page) ?? marked.page, context: marked.context } : null;
+  const empty = !passage && !content.trim() && pictures.count === 0;
+  const canPost = !!ndk && !empty && pictures.ready && !busy && !fetching;
+
+  // Sends the pictures to their servers, and puts everything together
+  const makePost = async (): Promise<{ post: Post; failed: string[] }> => {
+    const quote = about && quoteOf(about);
+    const uploaded = await pictures.upload();
+    const text = withPictures(content, uploaded.urls, uploaded.descriptions, passage ? null : source);
+    return {
+      failed: uploaded.failed,
+      post: passage ? highlightOf(passage, text, uploaded.tags)
+        : noteOf(quote ? withQuote(text, quote) : text, [...(quote?.tags ?? []), ...uploaded.tags]),
+    };
+  };
+
+  const handlePost = async () => {
+    if (!ndk || !canPost) return;
     setError('');
     setNotice('');
     setBusy(true);
     try {
-      const quote = about && quoteOf(about);
-      const uploaded = await pictures.upload();
-      const text = withPictures(content, uploaded.urls, uploaded.descriptions, passage ? null : source);
-      const event = passage
-        ? await publishHighlight(ndk, passage, text, uploaded.tags)
-        : await publishNote(ndk, quote ? withQuote(text, quote) : text, [...(quote?.tags ?? []), ...uploaded.tags]);
+      const { post, failed } = await makePost();
+      const event = await publishPost(ndk, post);
       if (passage && selfPubkey && await getPageComments()) await keepOnPages(selfPubkey, [event.rawEvent() as NostrEvent]).catch(() => { /* found at the next look */ });
-      if (uploaded.failed.length) setNotice(`Posted. Not every server has the pictures: ${uploaded.failed.join(', ')}.`);
+      if (failed.length) setNotice(`Posted. Not every server has the pictures: ${failed.join(', ')}.`);
       onPublished(event);
-      if (saveTimer.current) clearTimeout(saveTimer.current);
-      if (selfPubkey) await clearDraft(selfPubkey);
-      setContent('');
-      setHasDraft(false);
-      setOpen(false);
-      setSource(null);
-      setMoment(null);
-      setMarked(null);
-      setPoster(null);
-      setAbout(null);
-      clearPictures();
+      await forgetAutoSaved();
+      if (draftId) await dropDraft(draftId).catch(() => { /* it stays in the list, where one sees it */ });
+      reset();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to publish');
     } finally {
       setBusy(false);
     }
-  }, [ndk, content, busy, fetching, onPublished, selfPubkey, pictures, clearPictures, source, marked, asMark, about]);
+  };
+
+  // Signed now, with the date of then, so that it can go out while the account is locked
+  const postLater = async (at: number) => {
+    if (!ndk || !canPost) return;
+    setError('');
+    setNotice('');
+    setBusy(true);
+    try {
+      const { post, failed } = await makePost();
+      const event = await signPost(ndk, post, at);
+      const saved = inBox();
+      setDraftId(saved.id); // so that a second try does not make a second one
+      await keepDraft(saved, describedPictures());
+      await drafts.setTime(saved.id, event.rawEvent() as NostrEvent);
+      await forgetAutoSaved();
+      reset();
+      setNotice(`This post goes out on ${exactTime(at)}. You find it under Drafts.${failed.length ? ` Not every server has the pictures: ${failed.join(', ')}.` : ''}`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Nostru could not keep this post for later.');
+    } finally {
+      setBusy(false);
+    }
+  };
 
   if (!open) {
     return (
@@ -265,23 +369,33 @@ export function Composer({ onPublished, quoted, onQuoteDone, words, onWordsDone,
           <button onClick={() => setNotice('')} aria-label="Close" className="shrink-0"><IconX size={13} /></button>
         </p>
       )}
-      <button
-        onClick={() => void handleOpen()}
-        disabled={!ndk}
-        className="w-full text-left px-4 py-2.5 text-sm border-b border-zinc-100 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-900/50 transition-colors disabled:cursor-not-allowed flex items-center gap-2"
-      >
-        <span className="text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-300 flex-1">
-          What&apos;s on your mind?
-        </span>
-        {hasDraft && (
-          <span className="text-[10px] text-accent font-medium shrink-0">Draft saved</span>
+      <div className="flex items-stretch border-b border-zinc-100 dark:border-zinc-800">
+        <button
+          onClick={() => void handleOpen()}
+          disabled={!ndk}
+          className="flex-1 min-w-0 text-left px-4 py-2.5 text-sm hover:bg-zinc-50 dark:hover:bg-zinc-900/50 transition-colors disabled:cursor-not-allowed flex items-center gap-2"
+        >
+          <span className="text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-300 flex-1">
+            What&apos;s on your mind?
+          </span>
+          {hasDraft && (
+            <span className="text-[10px] text-accent font-medium shrink-0">Draft saved</span>
+          )}
+        </button>
+        {(drafts.drafts.length > 0 || drafts.scheduled.length > 0) && (
+          <button
+            onClick={() => push({ view: 'drafts' })}
+            title="Drafts and posts that wait for their time"
+            className={`shrink-0 flex items-center gap-1 px-3 text-xs hover:text-accent transition-colors ${drafts.scheduled.some(p => p.missed) ? 'text-amber-600 dark:text-amber-400' : 'text-zinc-400'}`}
+          >
+            <IconFiles size={14} /> Drafts {drafts.drafts.filter(d => !d.scheduled).length + drafts.scheduled.length}
+          </button>
         )}
-      </button>
+      </div>
       </>
     );
   }
 
-  const empty = !(asMark && marked) && !content.trim() && pictures.count === 0;
   return (
     <div className="border-b border-zinc-100 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-3 space-y-2 max-h-[70vh] overflow-y-auto shrink-0">
       <textarea
@@ -354,9 +468,19 @@ export function Composer({ onPublished, quoted, onQuoteDone, words, onWordsDone,
       )}
       <PictureTray pictures={pictures} busy={busy} />
       {error && <p className="text-xs text-red-500">{error}</p>}
+      {timing && (
+        <div className="p-2.5 rounded-lg border border-zinc-200 dark:border-zinc-700 space-y-1.5">
+          <p className="text-xs font-medium">Post it later</p>
+          <TimePicker onPick={at => void postLater(at)} onCancel={() => setTiming(false)} busy={!canPost} />
+          <p className="text-xs text-zinc-400 leading-relaxed">
+            Chrome has to be running then. If it is closed, the post goes out when you open Chrome again, within a day.
+            {pictures.count > 0 && ' Pictures go to their servers now, where someone with the address could see them.'}
+          </p>
+        </div>
+      )}
       <WithExtras onGif={gif => void addGif(gif)} onEmoji={emoji => putIn(textareaRef.current, content, emoji, handleContentChange)} disabled={busy || fetching}>
         {extras => (
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-y-2">
             <div className="flex items-center gap-3">
               <AttachButton pictures={pictures} disabled={busy} />
               {extras}
@@ -364,7 +488,30 @@ export function Composer({ onPublished, quoted, onQuoteDone, words, onWordsDone,
                 {content.length}
               </span>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 ml-auto">
+              {selfPubkey && !nothingInBox && (
+                <>
+                  <button
+                    onClick={() => void toDrafts()}
+                    disabled={busy || fetching || pictures.items.some(item => !item.picture)}
+                    aria-label="Save as a draft"
+                    title="Save as a draft"
+                    className="text-zinc-400 hover:text-accent disabled:opacity-40 transition-colors"
+                  >
+                    <IconDeviceFloppy size={16} />
+                  </button>
+                  <button
+                    onClick={() => setTiming(t => !t)}
+                    disabled={!canPost}
+                    aria-expanded={timing}
+                    aria-label="Post it later"
+                    title="Post it later"
+                    className={`disabled:opacity-40 transition-colors ${timing ? 'text-accent' : 'text-zinc-400 hover:text-accent'}`}
+                  >
+                    <IconCalendarTime size={16} />
+                  </button>
+                </>
+              )}
               {selfPubkey && !empty && (
                 <button
                   onClick={toNotes}
@@ -392,7 +539,7 @@ export function Composer({ onPublished, quoted, onQuoteDone, words, onWordsDone,
               </button>
               <button
                 onClick={() => void handlePost()}
-                disabled={busy || fetching || empty || !pictures.ready || !ndk}
+                disabled={!canPost}
                 className="flex items-center gap-1.5 px-3 py-1.5 text-xs bg-accent text-white rounded-lg hover:bg-accent/90 disabled:opacity-50 transition-colors font-medium"
               >
                 <IconSend size={13} />

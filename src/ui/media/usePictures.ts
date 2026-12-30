@@ -86,6 +86,13 @@ export function usePictures(pubkey: string | null, active: boolean) {
     return ids;
   }, [items.length]);
 
+  // Pictures of a saved draft, which are clean already
+  const restore = useCallback((saved: (Picture & { name: string; alt: string })[]) => setItems(list => [...list, ...saved.map(({ name, alt, ...picture }) => {
+    const preview = URL.createObjectURL(new Blob([picture.bytes], { type: picture.type }));
+    previews.current.add(preview);
+    return { id: ++lastId, name, alt, picture, preview };
+  })]), []);
+
   const remove = useCallback((id: number) => setItems(list => list.filter(item => item.id !== id)), []);
   const describe = useCallback((id: number, alt: string) => setItems(list => list.map(item => (item.id === id ? { ...item, alt } : item))), []);
 
@@ -108,7 +115,7 @@ export function usePictures(pubkey: string | null, active: boolean) {
   const count = items.filter(item => item.picture).length;
   // A picture that could not be used blocks the post until it is taken out, so that nobody posts without it by mistake
   const ready = items.length === 0 || (count === items.length && servers !== null);
-  return { items, note, servers, count, ready, add, remove, describe, showAlt, setShowAlt, upload, clear };
+  return { items, note, servers, count, ready, add, restore, remove, describe, showAlt, setShowAlt, upload, clear };
 }
 
 export type Pictures = ReturnType<typeof usePictures>;

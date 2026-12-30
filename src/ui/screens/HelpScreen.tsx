@@ -155,6 +155,17 @@ function StartSection({ onNavigate }: SectionProps) {
         A site could then find out that its text was colored.
       </P>
 
+      <H2>Drafts, and posting later</H2>
+      <P>
+        In a new post, the disk keeps what you wrote, with its pictures, under <strong>Drafts</strong>, next to{' '}
+        <strong>What&apos;s on your mind?</strong> You can have as many drafts as you like. They stay on this computer, encrypted.
+      </P>
+      <P>
+        The calendar next to it sends the post on the day and at the hour that you choose. Nostru signs it at once, so it goes out with the account
+        locked too, but Chrome has to be running. If Chrome was closed, the post goes out at the next start; after more than a day Nostru asks you
+        first. Until then you can change the time, edit the post, post it at once or delete it under <strong>Drafts</strong>.
+      </P>
+
       <H2>Feeds</H2>
       <P>
         <strong>Following</strong> shows the people you follow, <strong>Global</strong> also the people close to them.{' '}

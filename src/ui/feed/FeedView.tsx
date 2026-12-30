@@ -2,6 +2,7 @@ import { useState, useMemo, useCallback, useRef } from 'react';
 import type { NDKEvent } from '@nostr-dev-kit/ndk';
 import { Composer } from '../components/Composer';
 import type { Clip } from '../../core/clip/clip';
+import type { Draft } from '../../core/store/drafts';
 import { ExploreTab } from '../explore/ExploreTab';
 import { EmptyState, EventCard, Spinner } from './EventCard';
 import { OlderPosts, useShown } from './OlderPosts';
@@ -220,7 +221,7 @@ function GlobalFeed({ show, pubkey, follows, followsUncertain, retryFollows, opt
 type Tab = 'following' | Show | 'explore';
 const TABS: Tab[] = ['following', 'global', 'reads', 'media', 'explore'];
 
-export function FeedView({ pubkey, onFindPeople, clip, onClipDone, quoted, onQuoteDone, words, onWordsDone }: {
+export function FeedView({ pubkey, onFindPeople, clip, onClipDone, quoted, onQuoteDone, words, onWordsDone, draft, onDraftDone }: {
   pubkey: string;
   onFindPeople: () => void;
   clip?: Clip | null;
@@ -229,6 +230,8 @@ export function FeedView({ pubkey, onFindPeople, clip, onClipDone, quoted, onQuo
   onQuoteDone?: () => void;
   words?: string | null;
   onWordsDone?: () => void;
+  draft?: Draft | null;
+  onDraftDone?: () => void;
 }) {
   const [tab, setTab] = useState<Tab>('following');
   const [optimistic, setOptimistic] = useState<NDKEvent[]>([]);
@@ -246,6 +249,8 @@ export function FeedView({ pubkey, onFindPeople, clip, onClipDone, quoted, onQuo
         onQuoteDone={onQuoteDone}
         words={words}
         onWordsDone={onWordsDone}
+        draft={draft}
+        onDraftDone={onDraftDone}
         clip={clip}
         onClipDone={onClipDone}
       />

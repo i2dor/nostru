@@ -30,7 +30,7 @@ import { clearUnread, countText } from '../core/store/unread';
 import { saveAccountName, normalizeAccountName } from '../core/store';
 import { NDKProvider } from '../core/ndk';
 import { NavProvider, useNav } from './context/NavContext';
-import { QuoteContext, WriteContext } from './context/QuoteContext';
+import { DraftContext, QuoteContext, WriteContext } from './context/QuoteContext';
 import { OnboardingScreen } from './screens/OnboardingScreen';
 import { UnlockScreen } from './screens/UnlockScreen';
 import { ThreadView } from './screens/ThreadView';
@@ -62,6 +62,8 @@ import { isNewAccount, clearNewAccount } from '../core/store/newAccount';
 import { RelayListBox } from './components/RelayListBox';
 import { openInTab } from '../core/openPages';
 import { useClip } from './clip/useClip';
+import { DraftsScreen } from './drafts/DraftsScreen';
+import type { Draft } from '../core/store/drafts';
 import { useAskForNotes, useDueReminders } from './messages/reminders';
 import { PageBar } from './pages/PageBar';
 import { PageView } from './pages/PageView';
@@ -199,6 +201,9 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
   const [words, setWords] = useState<string | null>(null); // for a new post
   const wordsDone = useCallback(() => setWords(null), []);
   const write = useCallback((text: string) => { toFeed(); setWords(text); }, [toFeed]);
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const draftDone = useCallback(() => setDraft(null), []);
+  const openDraft = useCallback((saved: Draft) => { toFeed(); setDraft(saved); }, [toFeed]);
   const inNotes = mainView === 'app' && current.view === 'conversation' && roomId(current.people) === pubkey;
   const toNotes = useCallback(() => {
     setMainView('app');
@@ -313,6 +318,7 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
   return (
     <QuoteContext.Provider value={quote}>
     <WriteContext.Provider value={write}>
+    <DraftContext.Provider value={openDraft}>
     <div ref={rootRef} className={`flex flex-col h-full ${widthCls}`}>
       <header data-find-ignore className="flex items-center justify-between px-4 py-3 border-b border-zinc-100 dark:border-zinc-800 shrink-0">
         {headerLeft}
@@ -418,6 +424,8 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
             <ServiceFeedView key={current.service.address} service={current.service} pubkey={pubkey} />
           ) : current.view === 'popular' ? (
             <PopularView pubkey={pubkey} />
+          ) : current.view === 'drafts' ? (
+            <DraftsScreen />
           ) : current.view === 'page' ? (
             <PageView pubkey={pubkey} />
           ) : null}
@@ -456,7 +464,7 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
           <RelayListBox pubkey={pubkey} />
           <div className="flex-1 min-h-0">
             {/* With other relays the feed starts again, or it would go on asking those it opened with */}
-            {relayUrls && <FeedView key={relayUrls.join(' ')} pubkey={pubkey} onFindPeople={() => setMainView('suggestions')} clip={clip} onClipDone={clipDone} quoted={quoted} onQuoteDone={quoteDone} words={words} onWordsDone={wordsDone} />}
+            {relayUrls && <FeedView key={relayUrls.join(' ')} pubkey={pubkey} onFindPeople={() => setMainView('suggestions')} clip={clip} onClipDone={clipDone} quoted={quoted} onQuoteDone={quoteDone} words={words} onWordsDone={wordsDone} draft={draft} onDraftDone={draftDone} />}
           </div>
         </div>
         <div className={`h-full ${activeTab !== 1 ? 'hidden' : ''}`}><NotificationsScreen /></div>
@@ -466,6 +474,7 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
         <div className={`h-full ${activeTab !== 5 ? 'hidden' : ''}`}><WalletScreen /></div>
       </main>
     </div>
+    </DraftContext.Provider>
     </WriteContext.Provider>
     </QuoteContext.Provider>
   );

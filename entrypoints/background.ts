@@ -27,6 +27,8 @@ import { roomId } from '../src/core/dm/rooms';
 import { newsOf, NO_NEWS, type News } from '../src/core/notify/news';
 import { REMINDER_ALARM, REMINDER_ID, remindersKey, tellReminders } from '../src/core/notify/reminders';
 import { askForNotes } from '../src/core/clip/goNotes';
+import { scheduledKey, SCHEDULED_ALARM, sendScheduled, setScheduledAlarm } from '../src/core/store/scheduled';
+import { deliver } from '../src/core/dm/socket';
 import { popupsFor } from '../src/core/notify/popups';
 import { addUnread, getUnread } from '../src/core/store/unread';
 import { getMutes } from '../src/core/store/mutes';
@@ -216,13 +218,36 @@ async function checkNotifications(): Promise<void> {
 
 // Reminders on notes to oneself. The user set each one, so they come also with the other pop-ups turned off.
 async function lookAtReminders(): Promise<void> {
-  const store = (await chrome.storage.local.get(ACCOUNTS_KEY))[ACCOUNTS_KEY] as AccountsStore | undefined;
-  await tellReminders((store?.accounts ?? []).map(a => a.pubkey), count => {
+  await tellReminders(await allPubkeys(), count => {
     chrome.notifications.create(`${REMINDER_ID}${Date.now()}`, {
       type: 'basic', iconUrl: ICON_URL, title: count === 1 ? 'Reminder' : `${count} reminders`,
       message: count === 1 ? 'A note to yourself is waiting for you.' : 'Notes to yourself are waiting for you.',
     });
   });
+}
+
+// Posts that the user chose a time for. They are signed, so this works with the account locked too.
+const allPubkeys = async () => (((await chrome.storage.local.get(ACCOUNTS_KEY))[ACCOUNTS_KEY] as AccountsStore | undefined)?.accounts ?? []).map(a => a.pubkey);
+
+let sending = false;
+async function sendWhatIsDue(): Promise<void> {
+  if (sending) return;
+  sending = true;
+  try {
+    const outcome = await sendScheduled(await allPubkeys(), async (pubkey, event) => {
+      const urls = (await getSavedRelays(pubkey)).filter(r => r.write).map(r => r.url);
+      const hex = await getActivePubkey() === pubkey ? await getActivePrivHex() : null;
+      return deliver(urls, event, hex ? hexToBytes(hex) : undefined);
+    });
+    const say = (title: string, message: string) => chrome.notifications.create(`scheduled-${Date.now()}-${title.length}`, { type: 'basic', iconUrl: ICON_URL, title, message });
+    // That something did not go out matters also to those who want no pop-ups
+    if (outcome.missed) say('A post did not go out', 'Chrome was closed at that time. Open Drafts in Nostru to post it now, or choose another time.');
+    if (outcome.refused) say('A post is still waiting', 'None of your relays took it. Nostru tries again every few minutes.');
+    if (outcome.sent && await getNotifyPopups()) say(outcome.sent === 1 ? 'Your post is out' : `${outcome.sent} posts are out`, 'Nostru sent it at the time that you chose.');
+  } finally {
+    sending = false;
+  }
+  await setScheduledAlarm(await allPubkeys());
 }
 
 // What a click on the icon opens. With the side panel, Chrome opens it and onClicked does not fire.
@@ -283,6 +308,7 @@ export default defineBackground(() => {
   });
   lookForPageComments().catch(() => { /* tried again at the next alarm */ });
   lookAtReminders().catch(() => { /* tried again at the next alarm */ });
+  sendWhatIsDue().catch(() => { /* tried again at the next alarm */ });
   chrome.tabs.onActivated.addListener(({ tabId }) => { badgeFor(tabId).catch(() => { /* the tab was closed */ }); });
   chrome.tabs.onUpdated.addListener((tabId, change) => {
     if (change.url || change.status === 'complete') badgeFor(tabId).catch(() => { /* the tab was closed */ });
@@ -292,6 +318,7 @@ export default defineBackground(() => {
     getPageComments().then(on => (on ? getActivePubkey() : null)).then(async pubkey => { await numberTabs(); await markTabs(pubkey); }).catch(() => { /* shown at the next page */ });
   });
   chrome.storage.local.onChanged.addListener(changes => {
+    if (Object.keys(changes).some(key => key.startsWith(scheduledKey('')))) allPubkeys().then(setScheduledAlarm).catch(() => { /* tried again at the next alarm */ });
     if (Object.keys(changes).some(key => key.startsWith(remindersKey('')))) lookAtReminders().catch(() => { /* tried again at the next alarm */ });
     if (Object.keys(changes).some(key => key.startsWith('notif_unread:'))) numberTabs().catch(() => { /* shown at the next page */ });
     if (Object.keys(changes).some(key => /^(?:wot|blocks|mutes):/.test(key))) {
@@ -375,6 +402,7 @@ export default defineBackground(() => {
       checkNotifications().catch(() => { /* silent failure */ });
       lookForPageComments().catch(() => { /* tried again at the next alarm */ });
     }
+    if (alarm.name === SCHEDULED_ALARM || alarm.name === ALARM_NAME) sendWhatIsDue().catch(() => { /* tried again at the next alarm */ });
     if (alarm.name === REMINDER_ALARM || alarm.name === ALARM_NAME) lookAtReminders().catch(() => { /* tried again at the next alarm */ });
     if (alarm.name === LOCK_ALARM) lockWhenIdle().catch(() => { /* tried again when the state changes */ });
   });

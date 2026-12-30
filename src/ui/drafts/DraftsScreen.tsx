@@ -1,0 +1,157 @@
+import { useEffect, useState, type ReactNode } from 'react';
+import { IconBlockquote, IconCalendarTime } from '@tabler/icons-react';
+import { useNDK } from '../../core/ndk';
+import { publishPost, signPost } from '../../core/events/publish';
+import type { Draft } from '../../core/store/drafts';
+import type { Scheduled } from '../../core/store/scheduled';
+import { exactTime, relativeTime } from '../../core/time';
+import type { NostrEvent } from 'nostr-tools';
+import { useOpenDraft } from '../context/QuoteContext';
+import { TimePicker } from '../components/TimePicker';
+import { useDrafts, type DescribedPicture } from './hooks';
+
+const actionClass = 'text-accent hover:underline disabled:opacity-40';
+
+function Thumbnails({ draft, picturesOf }: { draft: Draft; picturesOf: (draft: Draft) => Promise<DescribedPicture[]> }) {
+  const [urls, setUrls] = useState<string[]>([]);
+  const { id } = draft;
+  const wanted = draft.pictures.map(p => p.key).join(); // a picture that is saved again has another key
+  useEffect(() => {
+    if (!wanted) return;
+    let made: string[] = [];
+    let gone = false;
+    picturesOf(draft).then(found => {
+      if (gone) return;
+      made = found.map(({ bytes, type }) => URL.createObjectURL(new Blob([bytes], { type })));
+      setUrls(made);
+    }).catch(() => { /* the draft says so when it is opened */ });
+    return () => {
+      gone = true;
+      for (const url of made) URL.revokeObjectURL(url);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, wanted, picturesOf]);
+  if (!urls.length) return null;
+  return <div className="flex flex-wrap gap-1.5">{urls.map(url => <img key={url} src={url} alt="" className="w-14 h-14 rounded object-cover bg-zinc-100 dark:bg-zinc-800" />)}</div>;
+}
+
+function Card({ head, text, draft, picturesOf, children }: { head: ReactNode; text: string; draft?: Draft; picturesOf: (draft: Draft) => Promise<DescribedPicture[]>; children: ReactNode }) {
+  const words = draft?.asMark ? draft.clip?.text : undefined;
+  return (
+    <article className="px-4 py-3 space-y-2 border-b border-zinc-100 dark:border-zinc-800">
+      <div className="text-xs text-zinc-400">{head}</div>
+      {words && <blockquote className="border-l-4 border-accent/60 bg-accent/10 rounded-r-lg px-3 py-1.5 text-sm break-words line-clamp-3">{words}</blockquote>}
+      {text.trim() && <p className="text-sm leading-relaxed whitespace-pre-wrap break-words line-clamp-6">{text.trim()}</p>}
+      {draft && <Thumbnails draft={draft} picturesOf={picturesOf} />}
+      {draft?.quote && <p className="flex items-center gap-1 text-xs text-zinc-400"><IconBlockquote size={12} className="shrink-0" /> <span className="truncate">About: {draft.quote.content.slice(0, 100) || 'another post'}</span></p>}
+      {children}
+    </article>
+  );
+}
+
+// Asks once more before something goes away for good
+function Delete({ question, busy, onDelete }: { question: string; busy: boolean; onDelete: () => void }) {
+  const [asking, setAsking] = useState(false);
+  if (!asking) return <button type="button" disabled={busy} onClick={() => setAsking(true)} className="text-zinc-400 hover:text-red-500 disabled:opacity-40">Delete</button>;
+  return (
+    <span className="flex gap-3">
+      <span>{question}</span>
+      <button type="button" disabled={busy} onClick={onDelete} className="text-red-500 hover:underline disabled:opacity-40">Delete</button>
+      <button type="button" onClick={() => setAsking(false)} className="text-zinc-400 hover:underline">Keep it</button>
+    </span>
+  );
+}
+
+export function DraftsScreen() {
+  const { ndk } = useNDK();
+  const open = useOpenDraft();
+  const { drafts, scheduled, remove, picturesOf, changeTime, stop } = useDrafts();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [timing, setTiming] = useState<string | null>(null);
+  const waiting = drafts.filter(d => !d.scheduled && !scheduled.some(s => s.id === d.id));
+
+  const work = async (what: () => Promise<boolean | void>) => {
+    if (busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      if (await what() === false) setError('This post went out a moment ago.');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'That did not work. Try again.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const postNow = async ({ id, event }: Scheduled) => {
+    if (!ndk) return;
+    if (!await stop(id)) return false;
+    try {
+      await publishPost(ndk, event); // signed again, with the time of now
+    } catch {
+      throw new Error('No relay took the post. It is among your drafts now.');
+    }
+    await remove(id);
+  };
+
+  const moveTo = async ({ id, event }: Scheduled, at: number) => {
+    if (!ndk) return;
+    const again = await signPost(ndk, event, at);
+    setTiming(null);
+    return changeTime(id, again.rawEvent() as NostrEvent);
+  };
+
+  return (
+    <div className="h-full overflow-y-auto">
+      {error && <p role="alert" className="px-4 py-2 text-xs text-red-500 border-b border-zinc-100 dark:border-zinc-800">{error}</p>}
+      <h2 className="px-4 pt-3 pb-1 text-sm font-medium">Waiting for their time</h2>
+      {scheduled.length === 0 && <p className="px-4 pb-3 text-xs text-zinc-400 border-b border-zinc-100 dark:border-zinc-800">Nothing yet. In a new post, press the calendar to choose a day and an hour.</p>}
+      {scheduled.map(post => {
+        const { id, event, tries, missed } = post;
+        const draft = drafts.find(d => d.id === id);
+        return (
+          <Card key={id} draft={draft} text={draft?.text ?? event.content} picturesOf={picturesOf} head={(
+            <span className={`inline-flex items-center gap-1 ${missed || tries ? 'text-amber-600 dark:text-amber-400' : 'text-accent dark:text-accent-light'}`}>
+              <IconCalendarTime size={13} className="shrink-0" />
+              {exactTime(event.created_at)}{missed ? '. Chrome was closed, so it did not go out.' : tries ? '. No relay took it yet, Nostru tries again.' : ''}
+            </span>
+          )}>
+            {timing === id
+              ? <TimePicker busy={busy} onPick={at => void work(() => moveTo(post, at))} onCancel={() => setTiming(null)} />
+              : (
+                <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
+                  <button type="button" disabled={busy || !ndk} onClick={() => setTiming(id)} className={actionClass}>Change the time</button>
+                  <button type="button" disabled={busy || !ndk} onClick={() => void work(() => postNow(post))} className={actionClass}>Post now</button>
+                  {draft && open && (
+                    <button type="button" disabled={busy} onClick={() => void work(async () => {
+                      if (!await stop(id)) return false;
+                      open({ ...draft, scheduled: false });
+                    })} className={actionClass}>Edit</button>
+                  )}
+                  <Delete question="Delete this post?" busy={busy} onDelete={() => void work(async () => {
+                    if (!await stop(id)) return false;
+                    await remove(id);
+                  })} />
+                </div>
+              )}
+          </Card>
+        );
+      })}
+
+      <h2 className="px-4 pt-3 pb-1 text-sm font-medium">Drafts</h2>
+      {waiting.length === 0 && <p className="px-4 pb-3 text-xs text-zinc-400">Nothing yet. In a new post, press the disk to keep it here.</p>}
+      {waiting.map(draft => (
+        <Card key={draft.id} draft={draft} text={draft.text} picturesOf={picturesOf} head={<span title={exactTime(draft.at)}>Saved {relativeTime(draft.at)}</span>}>
+          <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
+            {open && <button type="button" disabled={busy} onClick={() => open(draft)} className={actionClass}>Open</button>}
+            <Delete question="Delete this draft?" busy={busy} onDelete={() => void work(() => remove(draft.id))} />
+          </div>
+        </Card>
+      ))}
+      <p className="px-4 py-3 text-xs text-zinc-400 leading-relaxed">
+        Drafts stay on this computer, encrypted. A post that waits for its time is signed and ready, but no relay has it yet. Chrome has to be running for it to go out.
+      </p>
+    </div>
+  );
+}

@@ -31,6 +31,8 @@ import { getNwcUri, setNwcUri } from '../../core/wallet/storage';
 import { resealScanWallet } from '../../core/store/scanWallet';
 import { resealDmPeople } from '../../core/store/dmPeople';
 import { resealKeptNotes } from '../../core/store/keptNotes';
+import { resealDrafts } from '../../core/store/drafts';
+import { dropAllPictures } from '../../core/store/draftPictures';
 
 const ACCOUNTS_KEY = 'nostru:accounts';
 const NAMES_KEY = 'nostru:accountNames';
@@ -54,9 +56,10 @@ export async function deleteAccountEffects(pubkey: string, isActive: boolean): P
   await removeAccount(pubkey);
   await deleteAccountName(pubkey);
   const perAccountKeys = [
-    'mutes', 'blocks', 'bookmarks', 'pins', 'nwcUri', 'notif_last_seen', 'notif_unread', 'composer_draft', 'wot', 'nip07Permissions', 'deletedNotes', 'dmRelays', 'dmSeen', 'relays', 'mediaServers', 'nostru:spscan', 'nostru:dmPeople', 'nostru:notes', 'nostru:reminders',
+    'mutes', 'blocks', 'bookmarks', 'pins', 'nwcUri', 'notif_last_seen', 'notif_unread', 'composer_draft', 'wot', 'nip07Permissions', 'deletedNotes', 'dmRelays', 'dmSeen', 'relays', 'mediaServers', 'nostru:spscan', 'nostru:dmPeople', 'nostru:notes', 'nostru:reminders', 'nostru:drafts', 'nostru:scheduled',
   ].map(k => `${k}:${pubkey}`);
   await chrome.storage.local.remove(perAccountKeys);
+  await dropAllPictures(pubkey).catch(() => { /* nobody can open them without the drafts */ });
 }
 
 async function restoreSession(): Promise<{ pubkey: string; key: Uint8Array; isRemote: boolean } | null> {
@@ -257,6 +260,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     await resealScanWallet(pubkey, bytesToHex(session.privkey), bytesToHex(clientKey));
     await resealDmPeople(pubkey, bytesToHex(session.privkey), bytesToHex(clientKey));
     await resealKeptNotes(pubkey, bytesToHex(session.privkey), bytesToHex(clientKey));
+    await resealDrafts(pubkey, bytesToHex(session.privkey), bytesToHex(clientKey));
     await enter({ pubkey, ncryptsec: encryptKey(clientKey, password), remote: info }, clientKey);
   }, [session, enter]);
 

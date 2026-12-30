@@ -21,6 +21,7 @@ READ AND WRITE
 • A Global feed that shows people close to your network, so you see less spam
 • Articles, pictures and videos in tabs of their own
 • Right-click a text, a link or a picture on any page to start a post with it
+• Drafts, and posts that go out on the day and at the hour you choose
 • Post pictures without the place and time hidden in them, with copies on several servers
 • Follow packs, and a feed of what your network liked most
 • Encrypted private messages, groups and files
@@ -78,7 +79,7 @@ Nostru is a client for the Nostr social network in Chrome's side panel. It lets 
 | `storage` | Saves the user's encrypted keys, settings, relay list and mute and block lists on the device. |
 | `sidePanel` | Shows the Nostru interface in the side panel, which is its main screen. |
 | `notifications` | Tells the user about new mentions, private messages and zaps, and reminds of a note at the time the user chose. |
-| `alarms` | Checks for new notifications every few minutes, wakes up for reminders on notes, and locks the account after a time without activity. |
+| `alarms` | Checks for new notifications every few minutes, wakes up for reminders on notes and for posts that go out at a chosen time, and locks the account after a time without activity. |
 | `idle` | Notices that the user is away or that the screen is locked, so that Nostru can lock the account. |
 | `scripting` | Adds the sign-in script (window.nostr) to web pages, only after the user turns on "Sign in to websites with Nostru". While it is off, no script stays in any page. When the user picks a picture with "Post on Nostr with Nostru", Nostru reads the description (alt text) of that one picture from the page, once. For a video it reads the moment it has reached, its title and the address of the post it is in, once. For marked words it reads the words around them, once. When the user presses "Show on the page", or turned on "Show highlights on the page", Nostru looks for public highlights of the user's network in the text of the open page and colors them; nothing of the page leaves the device. When the user opens the comments of a page, Nostru looks in that page for the Nostr address of its author; the profile is asked for only after a click. |
 | `contextMenus` | Adds one entry, "Post on Nostr with Nostru", to the right-click menu on web pages. It puts the marked text, link, picture, video address or page address into a new post, which the user then sends or drops. The user can turn it off. |
