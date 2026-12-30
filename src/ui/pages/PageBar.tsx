@@ -1,11 +1,11 @@
 import { useEffect } from 'react';
-import { IconMessages } from '@tabler/icons-react';
+import { IconMessages, IconNotes } from '@tabler/icons-react';
 import { savePageFollows } from '../../core/pages/cache';
 import { HIGHLIGHT_KIND } from '../../core/pages/highlights';
 import { recount } from '../../core/pages/refresh';
 import { useNav } from '../context/NavContext';
 import { useFollows, useWot } from '../feed/hooks';
-import { useOpenPage, usePageComments, usePageCommentsOn } from './hooks';
+import { useNotesAbout, useOpenPage, usePageComments, usePageCommentsOn } from './hooks';
 
 // Above the feed in the side panel: what people say about the page next to it
 export function PageBar({ pubkey }: { pubkey: string }) {
@@ -16,6 +16,7 @@ export function PageBar({ pubkey }: { pubkey: string }) {
   useWot(pubkey, follows, on); // the list of the network, also for someone who never opens Global
   useEffect(() => { if (on && follows) void savePageFollows(pubkey, follows).then(() => recount(pubkey)); }, [on, follows, pubkey]);
   const { near, others } = usePageComments(pubkey, page?.address ?? null);
+  const mine = useNotesAbout(pubkey, page?.address ?? null).length;
   if (!page) return null;
   const count = near.length;
   const marks = near.filter(event => event.kind === HIGHLIGHT_KIND).length;
@@ -32,6 +33,7 @@ export function PageBar({ pubkey }: { pubkey: string }) {
       {/* The same sign as on the Nostru icon of Chrome */}
       <span className={`shrink-0 rounded p-0.5 ${count ? 'bg-green-700 text-white' : ''}`}><IconMessages size={13} /></span>
       <span className="truncate">{count > 0 ? `${words} on this page` : others.length > 0 ? `Comment on this page (${others.length} from outside your network)` : 'Comment on this page'}</span>
+      {mine > 0 && <span title="Your notes about this page" className="ml-auto shrink-0 inline-flex items-center gap-1 text-accent"><IconNotes size={13} /> {some(mine, 'note')}</span>}
     </button>
   );
 }

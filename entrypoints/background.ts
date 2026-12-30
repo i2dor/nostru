@@ -25,6 +25,8 @@ import { runMigrationIfNeeded } from '../src/core/store/migration';
 import { countNewMessages } from '../src/core/dm/notify';
 import { roomId } from '../src/core/dm/rooms';
 import { newsOf, NO_NEWS, type News } from '../src/core/notify/news';
+import { REMINDER_ALARM, REMINDER_ID, remindersKey, tellReminders } from '../src/core/notify/reminders';
+import { askForNotes } from '../src/core/clip/goNotes';
 import { popupsFor } from '../src/core/notify/popups';
 import { addUnread, getUnread } from '../src/core/store/unread';
 import { getMutes } from '../src/core/store/mutes';
@@ -212,6 +214,17 @@ async function checkNotifications(): Promise<void> {
   }
 }
 
+// Reminders on notes to oneself. The user set each one, so they come also with the other pop-ups turned off.
+async function lookAtReminders(): Promise<void> {
+  const store = (await chrome.storage.local.get(ACCOUNTS_KEY))[ACCOUNTS_KEY] as AccountsStore | undefined;
+  await tellReminders((store?.accounts ?? []).map(a => a.pubkey), count => {
+    chrome.notifications.create(`${REMINDER_ID}${Date.now()}`, {
+      type: 'basic', iconUrl: ICON_URL, title: count === 1 ? 'Reminder' : `${count} reminders`,
+      message: count === 1 ? 'A note to yourself is waiting for you.' : 'Notes to yourself are waiting for you.',
+    });
+  });
+}
+
 // What a click on the icon opens. With the side panel, Chrome opens it and onClicked does not fire.
 async function applyOpenIn(): Promise<void> {
   await chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: (await getOpenIn()) === 'panel' });
@@ -269,6 +282,7 @@ export default defineBackground(() => {
     if (state !== 'active') lockWhenIdle().catch(() => { /* tried again when the state changes */ });
   });
   lookForPageComments().catch(() => { /* tried again at the next alarm */ });
+  lookAtReminders().catch(() => { /* tried again at the next alarm */ });
   chrome.tabs.onActivated.addListener(({ tabId }) => { badgeFor(tabId).catch(() => { /* the tab was closed */ }); });
   chrome.tabs.onUpdated.addListener((tabId, change) => {
     if (change.url || change.status === 'complete') badgeFor(tabId).catch(() => { /* the tab was closed */ });
@@ -278,6 +292,7 @@ export default defineBackground(() => {
     getPageComments().then(on => (on ? getActivePubkey() : null)).then(async pubkey => { await numberTabs(); await markTabs(pubkey); }).catch(() => { /* shown at the next page */ });
   });
   chrome.storage.local.onChanged.addListener(changes => {
+    if (Object.keys(changes).some(key => key.startsWith(remindersKey('')))) lookAtReminders().catch(() => { /* tried again at the next alarm */ });
     if (Object.keys(changes).some(key => key.startsWith('notif_unread:'))) numberTabs().catch(() => { /* shown at the next page */ });
     if (Object.keys(changes).some(key => /^(?:wot|blocks|mutes):/.test(key))) {
       getPageComments().then(on => (on ? getActivePubkey() : null)).then(pubkey => (pubkey ? recount(pubkey) : undefined)).catch(() => { /* counted again at the next look */ });
@@ -360,12 +375,14 @@ export default defineBackground(() => {
       checkNotifications().catch(() => { /* silent failure */ });
       lookForPageComments().catch(() => { /* tried again at the next alarm */ });
     }
+    if (alarm.name === REMINDER_ALARM || alarm.name === ALARM_NAME) lookAtReminders().catch(() => { /* tried again at the next alarm */ });
     if (alarm.name === LOCK_ALARM) lockWhenIdle().catch(() => { /* tried again when the state changes */ });
   });
 
   // Open sidepanel when a notification is clicked
   chrome.notifications.onClicked.addListener(id => {
     void chrome.notifications.clear(id);
+    if (id.startsWith(REMINDER_ID)) void askForNotes();
     chrome.windows.getLastFocused({ populate: false }, win => {
       if (win?.id) chrome.sidePanel.open({ windowId: win.id }).catch(() => { /* ignore */ });
     });

@@ -5,3 +5,8 @@ import type { NDKEvent } from '@nostr-dev-kit/ndk';
 export const QuoteContext = createContext<((event: NDKEvent) => void) | null>(null);
 
 export const useQuote = () => useContext(QuoteContext);
+
+// Opens the box for a new post with these words in it. Nothing is posted by itself.
+export const WriteContext = createContext<((text: string) => void) | null>(null);
+
+export const useWrite = () => useContext(WriteContext);

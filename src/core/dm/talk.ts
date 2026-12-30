@@ -3,16 +3,21 @@ import type { DecryptedMessage, Reaction, TalkMessage } from './types';
 const LIKES: Record<string, string> = { '': '👍', '+': '👍', '-': '👎' };
 const MAX_EMOJI = 24; // code units; a longer one is not an emoji
 
-// Puts reactions on the messages they are about, and leaves out what its author took back.
-// Only the people of a conversation can react in it, and nobody can take back what another person wrote.
-export function talkOf(items: DecryptedMessage[], me: string): TalkMessage[] {
+// The messages that their own author took back
+export function goneIn(items: DecryptedMessage[]): Set<string> {
   const byId = new Map(items.map(item => [item.id, item]));
   const gone = new Set<string>();
   for (const item of items) {
     if (item.type !== 'deletion') continue;
     for (const id of item.about ?? []) if (byId.get(id)?.from === item.from) gone.add(id);
   }
+  return gone;
+}
 
+// Puts reactions on the messages they are about, and leaves out what its author took back.
+// Only the people of a conversation can react in it, and nobody can take back what another person wrote.
+export function talkOf(items: DecryptedMessage[], me: string): TalkMessage[] {
+  const gone = goneIn(items);
   const messages = new Map<string, TalkMessage>();
   for (const item of items) if (!item.type && !gone.has(item.id)) messages.set(item.id, { ...item, reactions: [] });
   for (const item of [...items].sort((a, b) => a.timestamp - b.timestamp)) {

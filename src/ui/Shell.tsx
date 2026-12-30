@@ -17,6 +17,7 @@ import {
   IconExternalLink,
   IconEye,
   IconEyeOff,
+  IconNotes,
 } from '@tabler/icons-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { NDKEvent } from '@nostr-dev-kit/ndk';
@@ -29,7 +30,7 @@ import { clearUnread, countText } from '../core/store/unread';
 import { saveAccountName, normalizeAccountName } from '../core/store';
 import { NDKProvider } from '../core/ndk';
 import { NavProvider, useNav } from './context/NavContext';
-import { QuoteContext } from './context/QuoteContext';
+import { QuoteContext, WriteContext } from './context/QuoteContext';
 import { OnboardingScreen } from './screens/OnboardingScreen';
 import { UnlockScreen } from './screens/UnlockScreen';
 import { ThreadView } from './screens/ThreadView';
@@ -61,6 +62,7 @@ import { isNewAccount, clearNewAccount } from '../core/store/newAccount';
 import { RelayListBox } from './components/RelayListBox';
 import { openInTab } from '../core/openPages';
 import { useClip } from './clip/useClip';
+import { useAskForNotes, useDueReminders } from './messages/reminders';
 import { PageBar } from './pages/PageBar';
 import { PageView } from './pages/PageView';
 
@@ -177,7 +179,7 @@ const NAV_ITEMS = [
 ];
 
 function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
-  const { current, pop, home, canPop } = useNav();
+  const { current, push, pop, home, canPop } = useNav();
   const [activeTab, setActiveTab] = useState(0);
   const [mainView, setMainView] = useState<MainView>('app');
   const [wideLayout, setWideLayoutState] = useState(false);
@@ -194,6 +196,16 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
   const [quoted, setQuoted] = useState<NDKEvent | null>(null);
   const quoteDone = useCallback(() => setQuoted(null), []);
   const quote = useCallback((event: NDKEvent) => { toFeed(); setQuoted(event); }, [toFeed]);
+  const [words, setWords] = useState<string | null>(null); // for a new post
+  const wordsDone = useCallback(() => setWords(null), []);
+  const write = useCallback((text: string) => { toFeed(); setWords(text); }, [toFeed]);
+  const inNotes = mainView === 'app' && current.view === 'conversation' && roomId(current.people) === pubkey;
+  const toNotes = useCallback(() => {
+    setMainView('app');
+    if (!inNotes) push({ view: 'conversation', people: [pubkey] });
+  }, [inNotes, push, pubkey]);
+  useAskForNotes(toNotes);
+  const due = useDueReminders(pubkey);
 
   useEffect(() => {
     getWideLayout().then(setWideLayoutState);
@@ -300,6 +312,7 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
 
   return (
     <QuoteContext.Provider value={quote}>
+    <WriteContext.Provider value={write}>
     <div ref={rootRef} className={`flex flex-col h-full ${widthCls}`}>
       <header data-find-ignore className="flex items-center justify-between px-4 py-3 border-b border-zinc-100 dark:border-zinc-800 shrink-0">
         {headerLeft}
@@ -307,6 +320,15 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
           ? <span className="text-sm font-medium">{headerTitles[mainView] ?? ''}</span>
           : (
             <div className="flex items-center gap-2">
+              <button
+                onClick={toNotes}
+                className={`relative transition-colors ${inNotes ? 'text-accent' : 'text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200'}`}
+                aria-label={due > 0 ? `Notes to yourself, ${due} due` : 'Notes to yourself'}
+                title={due > 0 ? `Notes to yourself (reminders due: ${due})` : 'Notes to yourself'}
+              >
+                <IconNotes size={16} />
+                {due > 0 && <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-red-600" />}
+              </button>
               <button
                 onClick={() => void setLooks({ discreet: !discreet })}
                 className={`transition-colors ${discreet ? 'text-accent' : 'text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200'}`}
@@ -434,7 +456,7 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
           <RelayListBox pubkey={pubkey} />
           <div className="flex-1 min-h-0">
             {/* With other relays the feed starts again, or it would go on asking those it opened with */}
-            {relayUrls && <FeedView key={relayUrls.join(' ')} pubkey={pubkey} onFindPeople={() => setMainView('suggestions')} clip={clip} onClipDone={clipDone} quoted={quoted} onQuoteDone={quoteDone} />}
+            {relayUrls && <FeedView key={relayUrls.join(' ')} pubkey={pubkey} onFindPeople={() => setMainView('suggestions')} clip={clip} onClipDone={clipDone} quoted={quoted} onQuoteDone={quoteDone} words={words} onWordsDone={wordsDone} />}
           </div>
         </div>
         <div className={`h-full ${activeTab !== 1 ? 'hidden' : ''}`}><NotificationsScreen /></div>
@@ -444,6 +466,7 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
         <div className={`h-full ${activeTab !== 5 ? 'hidden' : ''}`}><WalletScreen /></div>
       </main>
     </div>
+    </WriteContext.Provider>
     </QuoteContext.Provider>
   );
 }

@@ -10,6 +10,9 @@ import { pageOf } from '../../core/pages/comments';
 import { HIGHLIGHT_KIND } from '../../core/pages/highlights';
 import { keepOnPages } from '../../core/pages/refresh';
 import { getPageComments } from '../../core/store/settings';
+import { notesAbout, notesOf, type Note } from '../../core/dm/notes';
+import { talkOf } from '../../core/dm/talk';
+import { useKeptNotes } from '../messages/hooks';
 import { useBlocks, useConfiguredRelays, useFeed, useMutes, useStoredFlag } from '../feed/hooks';
 
 export interface OpenPage { address: string; title: string; tabId?: number }
@@ -120,4 +123,11 @@ export function usePageComments(pubkey: string, address: string | null, withAnsw
   }, [here, answersKey, blocks, mutes, network]);
 
   return { near, others, asking, askRelays, add };
+}
+
+// The user's own notes with this page in them. Compared on this computer, so no relay learns which page is open.
+export function useNotesAbout(me: string, address: string | null): Note[] {
+  const kept = useKeptNotes();
+  const all = useMemo(() => notesOf(talkOf(kept ?? [], me)), [kept, me]);
+  return useMemo(() => (address ? notesAbout(all, address) : []), [all, address]);
 }

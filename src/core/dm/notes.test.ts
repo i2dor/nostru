@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { cleanLabel, cutAtLinks, findNotes, keptText, labelsOf, notesOf, PIN } from './notes';
+import { ARCHIVED, cleanLabel, cutAtLinks, findNotes, isDue, keptText, labelsOf, notesAbout, notesAsText, notesOf, PIN, rumorOf } from './notes';
+import { readRumor, writeRumor, type Outgoing } from './nip17';
+import { reminderAt } from './reminders';
 import type { TalkMessage } from './types';
 
 const note = (id: string, timestamp: number, more: Partial<TalkMessage> = {}): TalkMessage =>
@@ -45,5 +47,55 @@ describe('notes to oneself', () => {
   it('cuts a text at its links, without the full stop after them', () => {
     expect(cutAtLinks('Read https://example.com/a. Then rest')).toEqual(['Read ', 'https://example.com/a', '. Then rest']);
     expect(cutAtLinks('nothing')).toEqual(['nothing']);
+  });
+
+  it('keeps the archive out of the way until someone looks there or searches', () => {
+    const put = (emoji: string) => ({ reactions: [{ emoji, from: 'me', id: emoji }] });
+    const all = notesOf([
+      note('away', 1, put(ARCHIVED)), note('late', 2, put(reminderAt(1_000_000_000))), note('soon', 3, put(reminderAt(9_000_000_000))),
+      note('pinned', 4, put(PIN)), note('list', 5, { content: '- [ ] milk\n- [x] bread' }), note('ready', 6, { content: '- [x] bread' }),
+    ]);
+    expect(ids(findNotes(all, {}))).toEqual(['late', 'pinned', 'ready', 'list', 'soon']); // what is due comes first
+    expect(ids(findNotes(all, { kind: 'archive' }))).toEqual(['away']);
+    expect(ids(findNotes(all, { text: 'away' }))).toEqual(['away']);
+    expect(ids(findNotes(all, { kind: 'reminders' }))).toEqual(['late', 'soon']);
+    expect(ids(findNotes(all, { kind: 'todo' }))).toEqual(['list']);
+    expect(all.filter(n => isDue(n)).map(n => n.message.id)).toEqual(['late']);
+  });
+
+  it('finds the notes about a page, however its address is written', () => {
+    expect(ids(notesAbout(notes, 'https://www.example.com/a/?utm_source=x#top'))).toEqual(['link']);
+    expect(notesAbout(notes, 'https://example.com/b')).toEqual([]);
+    expect(notesAbout(notes, 'chrome://settings')).toEqual([]);
+  });
+
+  it('writes all notes into one text', () => {
+    const text = notesAsText(notes);
+    expect(text.split('----------')).toHaveLength(notes.length);
+    expect(text).toContain('| Label: Home\nthe lease\n[File: Contract.pdf]');
+    expect(text).toMatch(/\| Pinned\nold$/);
+  });
+});
+
+describe('the very same note once more', () => {
+  const ME = 'a'.repeat(64);
+  const read = (out: Outgoing) => {
+    const rumor = writeRumor(out, [ME], ME, 5);
+    return { rumor, message: readRumor(JSON.stringify(rumor), { pubkey: ME } as never, ME)! };
+  };
+  const full = { ...file, key: 'ab'.repeat(32), nonce: 'cd'.repeat(12) };
+
+  it('keeps its id, so that it does not show up twice', () => {
+    for (const out of [
+      { content: 'milk', subject: 'Shop' }, { file: full, answerTo: 'b'.repeat(64) },
+      { reaction: PIN, to: { id: 'b'.repeat(64), from: ME, protocol: 'nip17' } }, { reaction: PIN, to: { id: 'b'.repeat(64), from: ME, protocol: 'nip17', file: full } },
+    ] as Outgoing[]) {
+      const { rumor, message } = read(out);
+      expect(rumorOf(message)).toEqual(rumor);
+    }
+  });
+
+  it('gives up on one that another app wrote in its own way', () => {
+    expect(rumorOf({ ...read({ content: 'milk' }).message, id: 'f'.repeat(64) })).toBeNull();
   });
 });

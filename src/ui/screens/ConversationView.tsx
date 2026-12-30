@@ -1,16 +1,17 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import type { NDKEvent } from '@nostr-dev-kit/ndk';
-import { IconArrowBackUp, IconChevronDown, IconFile, IconPencil, IconSend, IconX } from '@tabler/icons-react';
-import { useConversations, useRelaysOf, useSendDM, useSignEvent, type Sent } from '../messages/hooks';
+import { IconArrowBackUp, IconChevronDown, IconFile, IconListCheck, IconPencil, IconSend, IconX } from '@tabler/icons-react';
+import { useConversations, useKeptNotes, useRelaysOf, useSendDM, useSignEvent, type Sent } from '../messages/hooks';
 import { MessageRelaysBox } from '../messages/MessageRelaysBox';
 import { PhoneBox } from '../messages/PhoneBox';
 import { useDmPeople } from '../messages/people';
 import { useNames } from '../messages/names';
 import { FileButton, FileTray, useFilesToSend } from '../messages/FilesToSend';
-import { ALL_NOTES, NotesBar, NotesList, type NoteFilter } from '../messages/NotesList';
+import { ALL_NOTES, continuesTasks, NotesBar, NotesList, type NoteFilter } from '../messages/NotesList';
 import { WithExtras, putIn } from '../media/Extras';
 import { takesFiles, useMediaServers } from '../media/usePictures';
 import { useNav, type ToKeep } from '../context/NavContext';
+import { useWrite } from '../context/QuoteContext';
 import { addBlock } from '../../core/store/blocks';
 import { MessageBubble } from '../messages/MessageBubble';
 import { QuotedPost } from '../components/QuotedPost';
@@ -20,7 +21,9 @@ import { choosePath } from '../../core/dm/relays';
 import { roomId, withoutBlocked } from '../../core/dm/rooms';
 import { uploadFile } from '../../core/dm/files';
 import { MAX_SUBJECT, writeRumor, type Outgoing, type Rumor } from '../../core/dm/nip17';
-import { keptText, PIN, type Note } from '../../core/dm/notes';
+import { ARCHIVED, keptText, PIN, rumorOf, type Note } from '../../core/dm/notes';
+import { reminderAt } from '../../core/dm/reminders';
+import { linesOf, toggleTasks, withoutEmptyTasks } from '../../core/dm/tasks';
 import { kindOf } from '../../core/dm/kinds';
 import { useAccount, useRemoteSession } from '../context/AccountContext';
 import { useBlocks } from '../feed/hooks';
@@ -28,6 +31,8 @@ import { encodePubkey } from '../../core/keys';
 import type { DmProtocol, SentFile, TalkMessage } from '../../core/dm/types';
 
 const listed = (names: string[]) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0] ?? '');
+
+const NO_MESSAGES: TalkMessage[] = [];
 
 export function ConversationView({ people, post, subject: firstSubject = '', keep }: { people: string[]; post?: NDKEvent; subject?: string; keep?: ToKeep }) {
   const { session } = useAccount();
@@ -51,6 +56,7 @@ export function ConversationView({ people, post, subject: firstSubject = '', kee
   const [newSubject, setNewSubject] = useState(firstSubject.trim()); // goes out with the next message
   const files = useFilesToSend();
   const [filter, setFilter] = useState<NoteFilter>(ALL_NOTES); // for the notes to oneself
+  const [replaced, setReplaced] = useState<string[]>([]); // notes that were written again, until the old ones are taken back
   const uploaded = useRef(new Map<number, SentFile>()); // so that a second try does not send them to the server again
   const textRef = useRef<HTMLTextAreaElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -62,8 +68,11 @@ export function ConversationView({ people, post, subject: firstSubject = '', kee
   const inGroup = people.length > 1;
   const toMyself = id === me;
   const conversation = conversations.find(c => c.id === id);
-  const messages = conversation?.messages ?? [];
+  const messages = conversation?.messages ?? NO_MESSAGES;
   const { isStranger, isTrusted, accept, hide } = useDmPeople(conversations);
+  const notes = useMemo(() => (replaced.length ? messages.filter(m => !replaced.includes(m.id)) : messages), [messages, replaced]);
+  const keptNotes = useKeptNotes();
+  const write = useWrite();
   const stranger = !!conversation && isStranger(conversation);
   const nameOf = useNames(people);
   const { relays, retry } = useRelaysOf(toMyself ? [] : people);
@@ -93,6 +102,15 @@ export function ConversationView({ people, post, subject: firstSubject = '', kee
     watch.observe(insideRef.current!);
     return () => watch.disconnect();
   }, [toEnd]);
+
+  // Pictures that come from the box for a new post
+  const arrived = useRef(keep?.add ?? []);
+  const { add: addFile } = files;
+  useEffect(() => {
+    if (arrived.current.length) addFile(arrived.current);
+    arrived.current = [];
+  }, [addFile]);
+  const onKept = useRef(keep?.onKept);
 
   const deliver = async (out: Outgoing | Rumor, only?: string[]): Promise<Sent> => {
     if (!path || path === 'ask') throw new Error('Nostru does not know yet where to send it.');
@@ -131,7 +149,8 @@ export function ConversationView({ people, post, subject: firstSubject = '', kee
     const ready = [];
     for (const item of files.items) ready.push({ item, file: await upload(item) });
     const subject = filter.label ?? undefined;
-    const content = attached ? withQuote(text, quoteOf(attached)) : text.trim();
+    const words = withoutEmptyTasks(text);
+    const content = attached ? withQuote(words, quoteOf(attached)) : words;
     let note: string | undefined;
     if (content) {
       note = (await deliver({ content, subject })).rumor?.id;
@@ -149,21 +168,61 @@ export function ConversationView({ people, post, subject: firstSubject = '', kee
       files.remove(item.id);
     }
     files.clear();
+    onKept.current?.();
+    onKept.current = undefined;
     setFilter({ ...ALL_NOTES, label: filter.label });
   };
 
   // Nobody can change a message that went out, so the note is written again with its old date, and the old one is taken
   // back. In this order nothing is lost when a relay fails in between.
-  const changeNote = async ({ message, files: attachments, label, pins }: Note, change: { content?: string; label?: string }) => {
+  const changeNote = async ({ message, files: attachments, label, pins, archived, reminder }: Note, change: { content?: string; label?: string }) => {
     const subject = (change.label ?? label) || undefined;
     const again = (out: Outgoing, at: number) => deliver(writeRumor(out, [me], me, at));
     const { rumor } = await again(message.file ? { file: message.file, subject } : { content: change.content ?? message.content, subject }, message.timestamp);
     for (const m of attachments) if (m.file) await again({ file: m.file, answerTo: rumor!.id }, m.timestamp);
-    if (pins.length) await deliver({ reaction: PIN, to: { ...message, id: rumor!.id } });
-    await deliver({ takeBack: [message, ...attachments].map(m => m.id) });
+    const to = { ...message, id: rumor!.id };
+    if (pins.length) await deliver({ reaction: PIN, to });
+    if (archived.length) await deliver({ reaction: ARCHIVED, to });
+    if (reminder) await deliver({ reaction: reminderAt(reminder.at), to });
+    const old = [message, ...attachments].map(m => m.id);
+    setReplaced(old); // the new one is there, and nobody needs to see both
+    try {
+      await deliver({ takeBack: old });
+    } finally {
+      setReplaced([]);
+    }
   };
 
-  const canSend = (!!text.trim() || !!attached || !!kept || files.items.length > 0) && files.ready && !sending && !!path && path !== 'ask';
+  // The new time first, for the same reason
+  const remind = async ({ message, reminder }: Note, at: number | null) => {
+    if (at) await deliver({ reaction: reminderAt(at), to: message });
+    if (reminder) await deliver({ takeBack: reminder.ids });
+  };
+
+  const archive = async (note: Note) => {
+    if (note.archived.length) { await deliver({ takeBack: note.archived }); return; }
+    await deliver({ reaction: ARCHIVED, to: note.message });
+    await remind(note, null);
+  };
+
+  // For relays that dropped old notes, or new ones. The notes keep their ids, so none shows up twice.
+  const [resent, setResent] = useState('');
+  const sendAgain = async () => {
+    const rumors = (keptNotes ?? []).filter(m => m.type !== 'deletion').map(rumorOf);
+    const ready = rumors.filter(rumor => rumor !== null);
+    try {
+      for (const [i, rumor] of ready.entries()) {
+        setResent(`Sending ${i + 1} of ${ready.length}...`);
+        await deliver(rumor);
+      }
+    } finally {
+      setResent('');
+    }
+    const left = rumors.length - ready.length;
+    setNotice(`Your message relays have your notes again.${left ? ` ${left} that another app wrote could not be sent.` : ''}`);
+  };
+
+  const canSend = (!!(toMyself ? withoutEmptyTasks(text) : text.trim()) || !!attached || !!kept || files.items.length > 0) && files.ready && !sending && !!path && path !== 'ask';
   const handleSend = () => {
     if (!canSend) return;
     if (toMyself) { void work(sendNote); return; }
@@ -226,7 +285,7 @@ export function ConversationView({ people, post, subject: firstSubject = '', kee
         )}
         {newSubject && conversation && newSubject !== conversation.subject && !renaming && <p className="text-xs text-zinc-400">The new name goes out with your next message.</p>}
         <p className="text-xs text-zinc-400 mt-0.5">
-          {toMyself && 'Encrypted, and kept on your own message relays, which may drop old messages after a while.'}
+          {toMyself && 'Encrypted, on your own message relays and in a copy on this computer.'}
           {!path && 'Looking for the relays where they receive messages...'}
           {path === 'nip17' && !toMyself && 'New private messages (NIP-17): relays do not see who wrote them.'}
           {path === 'nip04' && 'Old messages (NIP-04): the text is encrypted, but relays see who writes to whom, and when.'}
@@ -242,7 +301,7 @@ export function ConversationView({ people, post, subject: firstSubject = '', kee
         )}
       </div>
 
-      {toMyself && (messages.length > 0 || post || keep) && <div className="px-4 pb-2 border-b border-zinc-100 dark:border-zinc-800 shrink-0"><NotesBar messages={messages} filter={filter} onFilter={setFilter} /></div>}
+      {toMyself && (messages.length > 0 || post || keep) && <div className="px-4 pb-2 border-b border-zinc-100 dark:border-zinc-800 shrink-0"><NotesBar messages={notes} filter={filter} onFilter={setFilter} busy={sending} state={resent} onSendAgain={remote ? undefined : () => void work(sendAgain)} /></div>}
       {path === 'nip17' && <MessageRelaysBox onlyWhenMissing />}
       <PhoneBox />
 
@@ -250,9 +309,12 @@ export function ConversationView({ people, post, subject: firstSubject = '', kee
         className={`flex-1 overflow-y-auto ${toMyself ? 'order-2' : ''}`}>
         <div ref={insideRef} className="px-3 py-3 space-y-2">
         {toMyself ? (
-          <NotesList messages={messages} filter={filter} onFilter={setFilter} busy={sending}
+          <NotesList messages={notes} filter={filter} onFilter={setFilter} busy={sending}
+            onPost={write ?? undefined}
+            onArchive={note => { void work(() => archive(note)); }}
+            onRemind={(note, at) => { void work(() => remind(note, at)); }}
             onPin={({ message, pins }) => { void work(() => deliver(pins.length ? { takeBack: pins } : { reaction: PIN, to: message })); }}
-            onChange={(note, change) => { void work(() => changeNote(note, change)); }}
+            onChange={(note, change) => work(() => changeNote(note, change))}
             onDelete={({ message, files: attachments }) => { void work(() => deliver({ takeBack: [message, ...attachments].map(m => m.id) })); }} />
         ) : messages.length === 0 ? (
           <p className="text-center text-xs text-zinc-400 mt-8">No messages yet. Say hello!</p>
@@ -271,6 +333,7 @@ export function ConversationView({ people, post, subject: firstSubject = '', kee
       </div>
 
       <div className={`shrink-0 px-3 pb-3 pt-2 border-zinc-100 dark:border-zinc-800 ${toMyself ? 'order-1 border-b' : 'border-t'}`}>
+        {toMyself && linesOf(text).some(line => line.done !== null) && <p className="text-xs text-zinc-400 mb-1">Enter starts the next line. On an empty one it ends the list. The arrow saves it.</p>}
         {toMyself && filter.label && <p className="text-xs text-zinc-400 mb-1">This note gets the label <strong>{filter.label}</strong>.</p>}
         {error && <p role="alert" className="text-xs text-red-500 mb-1">{error}</p>}
         {sending && remote && <p className="text-xs text-zinc-400 mb-1">Your phone encrypts and signs the message. Look there if it asks you.</p>}
@@ -348,15 +411,22 @@ export function ConversationView({ people, post, subject: firstSubject = '', kee
               <div className="flex items-center gap-1.5 pb-2">
                 <FileButton onFiles={files.add} disabled={sending} onBlocked={path === 'nip17' ? undefined : () => setBlocked(true)} />
                 {extras}
+                {toMyself && (
+                  <button type="button" onClick={() => { setText(toggleTasks); textRef.current?.focus(); }} disabled={sending} aria-label="Make it a checklist" title="Make it a checklist"
+                    className="text-zinc-400 hover:text-accent disabled:opacity-40 transition-colors"><IconListCheck size={17} /></button>
+                )}
               </div>
               <textarea
                 ref={textRef}
                 autoFocus={!!post || !!keep}
                 value={text}
                 onChange={e => setText(e.target.value)}
-                onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSend(); } }}
+                onKeyDown={e => {
+                  if (toMyself && continuesTasks(e, text, setText)) return;
+                  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSend(); }
+                }}
                 {...takesFiles(addFiles)}
-                rows={1}
+                rows={toMyself ? Math.min(5, text.split('\n').length) : 1}
                 placeholder={attached || kept || files.items.length > 0 ? 'Add a few words...' : toMyself ? 'Write a note...' : 'Message...'}
                 className="flex-1 min-w-0 px-3 py-2 text-sm rounded-2xl border border-zinc-200 dark:border-zinc-700 bg-transparent focus:outline-none focus:ring-1 focus:ring-accent resize-none max-h-28 overflow-y-auto"
               />

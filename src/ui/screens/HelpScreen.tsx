@@ -197,10 +197,19 @@ function StartSection({ onNavigate }: SectionProps) {
         and the camera; other files go out as they are.
       </P>
       <P>
-        In <strong>Notes to yourself</strong>, press <strong>New label</strong>, or choose a label, and what you write next gets it. Put the mouse
-        on a note to pin it, change its text or label, copy or delete it. The search looks through words, labels and names of files.
+        The button with a note at the top of Nostru opens <strong>Notes to yourself</strong>. They are encrypted, and go to your own message relays,
+        so that you have them on every computer. A copy, encrypted too, stays on this one, in case a relay drops old messages.
+      </P>
+      <P>
+        Press <strong>New label</strong>, or choose a label, and what you write next gets it. The button with the ticks makes a checklist of what
+        you write. Put the mouse on a note to pin it, set a reminder, change its text or label, copy it, write a post with it, put it in the
+        archive or delete it. The search looks through words, labels and names of files, in the archive too. The three dots next to it save all
+        notes in a file, or send them to your relays again.
+      </P>
+      <P>
         To keep something there, choose <strong>Save to your notes</strong> in the <strong>...</strong> menu of a post or next to a message, or{' '}
-        <strong>Save this page to your notes</strong> above the comments of a web page. Pick a label, then send it.
+        <strong>Save this page to your notes</strong> above the comments of a web page. Pick a label, then send it. When you open that page again,
+        the line above the feed says that you have notes about it. In a new post, the button with a note keeps your draft for you alone.
       </P>
 
       <H2>GIFs</H2>

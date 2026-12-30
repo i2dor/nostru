@@ -1,5 +1,5 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
-import { IconSend, IconX } from '@tabler/icons-react';
+import { IconNotes, IconSend, IconX } from '@tabler/icons-react';
 import type { NDKEvent } from '@nostr-dev-kit/ndk';
 import type { NostrEvent } from 'nostr-tools';
 import { useNDK } from '../../core/ndk';
@@ -14,6 +14,7 @@ import { MAX_HIGHLIGHT } from '../../core/pages/highlights';
 import { keepOnPages } from '../../core/pages/refresh';
 import { withPictures } from '../../core/media/blossom';
 import { useAccount } from '../context/AccountContext';
+import { useNav } from '../context/NavContext';
 import { WithExtras, putIn } from '../media/Extras';
 import { AttachButton, PictureTray } from '../media/PictureTray';
 import { addGifTo, takesPictures, usePictures } from '../media/usePictures';
@@ -23,13 +24,16 @@ interface ComposerProps {
   onPublished: (event: NDKEvent) => void;
   quoted?: NDKEvent | null; // another post, which this one is about
   onQuoteDone?: () => void;
+  words?: string | null; // from a note to oneself
+  onWordsDone?: () => void;
   clip?: Clip | null; // picked on a web page with a right click
   onClipDone?: () => void;
 }
 
-export function Composer({ onPublished, quoted, onQuoteDone, clip, onClipDone }: ComposerProps) {
+export function Composer({ onPublished, quoted, onQuoteDone, words, onWordsDone, clip, onClipDone }: ComposerProps) {
   const { ndk } = useNDK();
   const { session } = useAccount();
+  const { push } = useNav();
   const selfPubkey = (session.status === 'unlocked' || session.status === 'locked') ? session.account.pubkey : null;
   const [open, setOpen] = useState(false);
   const [content, setContent] = useState('');
@@ -70,6 +74,21 @@ export function Composer({ onPublished, quoted, onQuoteDone, clip, onClipDone }:
     // Only a new quote counts, not what is written meanwhile
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [quoted]);
+
+  useEffect(() => {
+    if (!words) return;
+    onWordsDone?.();
+    void (async () => {
+      const before = (open ? content : selfPubkey ? await getDraft(selfPubkey) : '').trimEnd(); // nothing written is lost
+      handleContentChange(before ? `${before}\n\n${words}` : words);
+      setError('');
+      setNotice('');
+      setOpen(true);
+      setTimeout(() => textareaRef.current?.focus(), 0);
+    })();
+    // Only new words count, not what is written meanwhile
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [words]);
 
   useEffect(() => {
     if (!clip) return;
@@ -147,6 +166,22 @@ export function Composer({ onPublished, quoted, onQuoteDone, clip, onClipDone }:
     setError('');
     clearPictures();
   }, [selfPubkey, clearPictures]);
+
+  // For the user alone instead. The draft goes away once the note is saved, so that a step back loses nothing.
+  const toNotes = () => {
+    if (!selfPubkey) return;
+    const pictureFiles = pictures.items.flatMap(({ picture, name }) => (picture ? [new File([picture.bytes], name, { type: picture.type })] : []));
+    push({
+      view: 'conversation',
+      people: [selfPubkey],
+      post: about ?? undefined,
+      keep: {
+        content: marked && asMark ? [content.trim(), clipText(marked)].filter(Boolean).join('\n\n') : content.trim(),
+        add: pictureFiles,
+        onKept: () => { void handleDiscard(); },
+      },
+    });
+  };
 
   const handleContentChange = useCallback((text: string) => {
     setContent(text);
@@ -330,6 +365,17 @@ export function Composer({ onPublished, quoted, onQuoteDone, clip, onClipDone }:
               </span>
             </div>
             <div className="flex items-center gap-2">
+              {selfPubkey && !empty && (
+                <button
+                  onClick={toNotes}
+                  disabled={busy || fetching}
+                  aria-label="Save to your notes instead"
+                  title="Save to your notes instead"
+                  className="text-zinc-400 hover:text-accent disabled:opacity-40 transition-colors"
+                >
+                  <IconNotes size={16} />
+                </button>
+              )}
               {hasDraft && (
                 <button
                   onClick={() => void handleDiscard()}

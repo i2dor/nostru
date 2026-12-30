@@ -4,7 +4,12 @@ import type { FeedService, Pack } from '../../core/feed/explore';
 import type { SentFile } from '../../core/dm/types';
 
 // What someone wants to keep in the notes to oneself, before it goes there
-export interface ToKeep { content: string; file?: SentFile }
+export interface ToKeep {
+  content: string;
+  file?: SentFile;
+  add?: File[];         // pictures that are only on this computer so far
+  onKept?: () => void;  // once it is in the notes
+}
 
 type ThreadNav = { view: 'thread'; event: NDKEvent };
 type ProfileNav = { view: 'profile'; pubkey: string };

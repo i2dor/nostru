@@ -18,8 +18,10 @@ import { WithExtras, putIn } from '../media/Extras';
 import { AttachButton, PictureTray } from '../media/PictureTray';
 import { addGifTo, takesPictures, usePictures } from '../media/usePictures';
 import { useNav } from '../context/NavContext';
+import { cutAtLinks } from '../../core/dm/notes';
+import { exactTime, relativeTime } from '../../core/time';
 import { PageAuthor } from './PageAuthor';
-import { useOpenPage, usePageComments, type OpenPage } from './hooks';
+import { useNotesAbout, useOpenPage, usePageComments, type OpenPage } from './hooks';
 
 function Highlights({ events, answers, tabId }: { events: NDKEvent[]; answers: NDKEvent[]; tabId?: number }) {
   const [missing, setMissing] = useState('');
@@ -68,6 +70,7 @@ export function PageView({ pubkey }: { pubkey: string }) {
   const writing = text.trim() !== '' || pictures.items.length > 0;
   const page = writing && held ? held : open;
   const { near, others, asking, askRelays, add } = usePageComments(pubkey, page?.address ?? null, true);
+  const mine = useNotesAbout(pubkey, page?.address ?? null);
   const relays = useConfiguredRelays()?.join(' ') ?? '';
   // Whoever opens this wants the newest too. The question is the same as always: what is new on all pages.
   useEffect(() => { if (relays) void refreshPages(pubkey, relays.split(' '), 30_000).catch(() => { /* what is there stays */ }); }, [pubkey, relays, page?.address]);
@@ -127,6 +130,20 @@ export function PageView({ pubkey }: { pubkey: string }) {
             <IconNotes size={13} /> Save this page to your notes
           </button>
         </p>
+        {mine.length > 0 && (
+          <div className="mt-2 rounded-lg border border-zinc-200 dark:border-zinc-700 px-3 py-2 text-xs">
+            <p className="flex justify-between gap-2 text-zinc-400">
+              <span>Your notes about this page, only for you</span>
+              <button type="button" onClick={() => push({ view: 'conversation', people: [pubkey] })} className="shrink-0 text-accent hover:underline">All notes</button>
+            </p>
+            {mine.map(({ message, label }) => (
+              <p key={message.id} className="private mt-1.5 whitespace-pre-wrap break-words line-clamp-4">
+                <span title={exactTime(message.timestamp)} className="text-zinc-400">{relativeTime(message.timestamp)}{label && `, ${label}`}: </span>
+                {cutAtLinks(message.content).map((piece, i) => (i % 2 ? shortAddress(piece) : piece))}
+              </p>
+            ))}
+          </div>
+        )}
       </div>
 
       <div className="border-b border-zinc-100 dark:border-zinc-800 p-3 space-y-2 bg-zinc-50 dark:bg-zinc-900/50">

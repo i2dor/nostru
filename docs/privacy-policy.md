@@ -19,10 +19,12 @@
 | The addresses of the GIFs that you kept | `chrome.storage.local`, not encrypted | When you remove the GIF from the collection |
 | The last 16 emojis that you used | `chrome.storage.local`, not encrypted | When you use others |
 | Whose private messages are welcome: the people you follow, wrote to or accepted, and the conversations and groups you pinned or hid | `chrome.storage.local`, encrypted with a key made from your nsec, or from the connection key if you use a signer app | When you remove the account |
+| A copy of your notes to yourself, since relays may drop old messages | `chrome.storage.local`, encrypted with a key made from your nsec, or from the connection key if you use a signer app | A note when you delete it; all of them when you remove the account |
+| The times of the reminders on those notes, without the notes | `chrome.storage.local`, not encrypted | When a reminder is done, or when you remove the account |
 | What you pick on a web page with **Post on Nostr with Nostru**: the marked words with those around them, the link with its title, the picture with its description, or the address of the video and the moment it has reached, the address of the picture that the page shows for a link or a video, and the address and title of the page | `chrome.storage.session`, which is memory only, then the text box of a new post | When the text box takes it, or after ten minutes |
 | With **Comments on web pages** on: public comments that people made on web pages, and words that they highlighted there. The address of the page you are on is compared with them on your device and is not kept | `chrome.storage.session`, which is memory only | When you turn it off, remove the account or close the browser |
 
-Uninstalling the extension deletes all of it. **Export settings** saves a file only when you ask. It holds no keys, passwords, wallet link, website permissions or names of people you write to.
+Uninstalling the extension deletes all of it. **Export settings** saves a file only when you ask. It holds no keys, passwords, wallet link, website permissions, notes or names of people you write to. **Save all notes in a file** writes your notes to yourself as plain text, also only when you ask.
 
 ---
 

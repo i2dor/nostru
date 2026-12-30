@@ -30,6 +30,7 @@ import type { RemoteSession } from '../../core/remote/signer';
 import { getNwcUri, setNwcUri } from '../../core/wallet/storage';
 import { resealScanWallet } from '../../core/store/scanWallet';
 import { resealDmPeople } from '../../core/store/dmPeople';
+import { resealKeptNotes } from '../../core/store/keptNotes';
 
 const ACCOUNTS_KEY = 'nostru:accounts';
 const NAMES_KEY = 'nostru:accountNames';
@@ -53,7 +54,7 @@ export async function deleteAccountEffects(pubkey: string, isActive: boolean): P
   await removeAccount(pubkey);
   await deleteAccountName(pubkey);
   const perAccountKeys = [
-    'mutes', 'blocks', 'bookmarks', 'pins', 'nwcUri', 'notif_last_seen', 'notif_unread', 'composer_draft', 'wot', 'nip07Permissions', 'deletedNotes', 'dmRelays', 'dmSeen', 'relays', 'mediaServers', 'nostru:spscan', 'nostru:dmPeople',
+    'mutes', 'blocks', 'bookmarks', 'pins', 'nwcUri', 'notif_last_seen', 'notif_unread', 'composer_draft', 'wot', 'nip07Permissions', 'deletedNotes', 'dmRelays', 'dmSeen', 'relays', 'mediaServers', 'nostru:spscan', 'nostru:dmPeople', 'nostru:notes', 'nostru:reminders',
   ].map(k => `${k}:${pubkey}`);
   await chrome.storage.local.remove(perAccountKeys);
 }
@@ -255,6 +256,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     decryptKey(session.account.ncryptsec, password); // the same password stays in use
     await resealScanWallet(pubkey, bytesToHex(session.privkey), bytesToHex(clientKey));
     await resealDmPeople(pubkey, bytesToHex(session.privkey), bytesToHex(clientKey));
+    await resealKeptNotes(pubkey, bytesToHex(session.privkey), bytesToHex(clientKey));
     await enter({ pubkey, ncryptsec: encryptKey(clientKey, password), remote: info }, clientKey);
   }, [session, enter]);
 

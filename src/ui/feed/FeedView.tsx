@@ -220,13 +220,15 @@ function GlobalFeed({ show, pubkey, follows, followsUncertain, retryFollows, opt
 type Tab = 'following' | Show | 'explore';
 const TABS: Tab[] = ['following', 'global', 'reads', 'media', 'explore'];
 
-export function FeedView({ pubkey, onFindPeople, clip, onClipDone, quoted, onQuoteDone }: {
+export function FeedView({ pubkey, onFindPeople, clip, onClipDone, quoted, onQuoteDone, words, onWordsDone }: {
   pubkey: string;
   onFindPeople: () => void;
   clip?: Clip | null;
   onClipDone?: () => void;
   quoted?: NDKEvent | null;
   onQuoteDone?: () => void;
+  words?: string | null;
+  onWordsDone?: () => void;
 }) {
   const [tab, setTab] = useState<Tab>('following');
   const [optimistic, setOptimistic] = useState<NDKEvent[]>([]);
@@ -242,6 +244,8 @@ export function FeedView({ pubkey, onFindPeople, clip, onClipDone, quoted, onQuo
         onPublished={handlePublished}
         quoted={quoted}
         onQuoteDone={onQuoteDone}
+        words={words}
+        onWordsDone={onWordsDone}
         clip={clip}
         onClipDone={onClipDone}
       />

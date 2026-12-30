@@ -14,6 +14,9 @@ import { openLine, remoteDmSigner } from '../../core/remote/signer';
 import { onPublished } from '../../core/events/fetch';
 import { addSeenMessages, getMessageRelays, saveMessageRelays } from '../../core/store/messages';
 import { getSavedRelays } from '../../core/store/relays';
+import { getKeptNotes, keepNotes, keptNotesKey, mergeNotes } from '../../core/store/keptNotes';
+import { keepReminders } from '../../core/notify/reminders';
+import { notesOf } from '../../core/dm/notes';
 import type { EventTemplate, NostrEvent } from 'nostr-tools';
 import type { DecryptedMessage, Conversation, DmProtocol } from '../../core/dm/types';
 
@@ -33,6 +36,27 @@ export function useInbox(): { inbox: Inbox | null; state: InboxState } {
   const state = useSyncExternalStore(inbox?.subscribe ?? noView, inbox?.getState ?? noState);
   return { inbox, state };
 }
+
+// The copy of the notes to oneself on this computer; null until it is read
+export function useKeptNotes(): DecryptedMessage[] | null {
+  const { session } = useAccount();
+  const me = session.status === 'unlocked' ? session.account.pubkey : '';
+  const secret = session.status === 'unlocked' ? bytesToHex(session.privkey ?? session.clientKey) : '';
+  const [kept, setKept] = useState<DecryptedMessage[] | null>(null);
+  useEffect(() => {
+    setKept(null);
+    if (!me) return;
+    let gone = false;
+    const load = () => { void getKeptNotes(me, secret).then(notes => { if (!gone) setKept(notes); }); };
+    const onStored = (c: Record<string, chrome.storage.StorageChange>) => { if (keptNotesKey(me) in c) load(); };
+    load();
+    chrome.storage.local.onChanged.addListener(onStored);
+    return () => { gone = true; chrome.storage.local.onChanged.removeListener(onStored); };
+  }, [me, secret]);
+  return kept;
+}
+
+const KEEP_AFTER_MS = 300; // relays send what they hold in one go
 
 export function useConversations(): Conversation[] {
   const { session } = useAccount();
@@ -69,8 +93,28 @@ export function useConversations(): Conversation[] {
     };
   }, [ndk, myPubkey, privkey]);
 
-  const all = inbox ? state.messages : own;
-  return useMemo(() => (myPubkey ? roomsOf(talkOf(all, myPubkey)) : []), [all, myPubkey]);
+  // Relays may drop old messages. Notes to oneself stay, in the copy on this computer.
+  const found = inbox ? state.messages : own;
+  const kept = useKeptNotes();
+  const secret = session.status === 'unlocked' ? bytesToHex(session.privkey ?? session.clientKey) : '';
+  useEffect(() => {
+    if (!kept || !myPubkey || mergeNotes(kept, found, myPubkey) === kept) return;
+    const timer = setTimeout(() => { void keepNotes(myPubkey, secret, found).catch(() => { /* no room left: the relays still have them */ }); }, KEEP_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, [kept, found, myPubkey, secret]);
+
+  const rooms = useMemo(() => {
+    if (!myPubkey) return [];
+    const ids = new Set(found.map(m => m.id));
+    return roomsOf(talkOf([...found, ...(kept ?? []).filter(m => !ids.has(m.id))], myPubkey));
+  }, [found, kept, myPubkey]);
+
+  // Chrome's alarms for the reminders on them
+  const reminders = kept && notesOf(rooms.find(room => room.id === myPubkey)?.messages ?? []).flatMap(note => note.reminder?.at ?? []).join();
+  useEffect(() => {
+    if (myPubkey && reminders !== null) void keepReminders(myPubkey, reminders ? reminders.split(',').map(Number) : []);
+  }, [myPubkey, reminders]);
+  return rooms;
 }
 
 const NO_ANSWER: PeerRelays = { list: 'uncertain', reads: [] };
