@@ -5,7 +5,7 @@ import {
   IconArrowForwardUp, IconRepeat, IconHeart, IconBolt,
   IconRosetteDiscountCheckFilled, IconBookmark, IconBookmarkFilled,
   IconDots, IconPin, IconPencil, IconAlertTriangle, IconTrash,
-  IconX, IconDownload, IconArrowUpRight, IconPlayerPlayFilled, IconMailForward
+  IconX, IconDownload, IconArrowUpRight, IconPlayerPlayFilled, IconMailForward, IconNotes
 } from '@tabler/icons-react';
 import { encodePubkey, truncateNpub } from '../../core/keys';
 import { exactTime, relativeTime } from '../../core/time';
@@ -744,6 +744,13 @@ export function NoteCard({ event, pinned = false, showDeleted = false, hidePage 
                         className="w-full text-left px-3 py-1.5 text-xs hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors flex items-center gap-2">
                         <IconMailForward size={12} />
                         Send in a private message
+                      </button>
+                    )}
+                    {session.status === 'unlocked' && (
+                      <button onClick={e => { e.stopPropagation(); setMenuOpen(false); push({ view: 'conversation', people: [selfPubkey], post: event }); }}
+                        className="w-full text-left px-3 py-1.5 text-xs hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors flex items-center gap-2">
+                        <IconNotes size={12} />
+                        Save to your notes
                       </button>
                     )}
                     <a

@@ -1,3 +1,4 @@
+import { exactTime } from '../time';
 import type { TalkMessage } from './types';
 
 // Notes to yourself. What puts them in order travels inside the messages, so that it is there on every computer:
@@ -14,6 +15,10 @@ export interface Note {
 }
 
 const plain = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+// A message that goes into the notes, with who wrote it and when, since it leaves its conversation
+export const keptText = ({ content, timestamp }: Pick<TalkMessage, 'content' | 'timestamp'>, writer: string) =>
+  `${writer}, ${exactTime(timestamp)}:${content.trim() ? `\n${content.trim()}` : ''}`;
+
 export const cleanLabel = (text: string) => text.replace(/\s+/g, ' ').trim().slice(0, MAX_LABEL).trim();
 
 // The pinned ones first, then the newest

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { IconArrowBackUp, IconCheck, IconCopy, IconDots, IconMoodSmile } from '@tabler/icons-react';
+import { IconArrowBackUp, IconCheck, IconCopy, IconDots, IconMoodSmile, IconNotes } from '@tabler/icons-react';
 import { previewOf, readShared } from '../../core/dm/shared';
 import { groupReactions } from '../../core/dm/talk';
 import type { TalkMessage } from '../../core/dm/types';
@@ -19,7 +19,7 @@ function formatTime(ts: number): string {
   return date.toLocaleString(undefined, { month: 'short', day: 'numeric', ...hour });
 }
 
-export function MessageBubble({ msg, me, nameOf, inGroup, trusted, answered, onAnswer, onReact, onTakeBack, onBlocked }: {
+export function MessageBubble({ msg, me, nameOf, inGroup, trusted, answered, onAnswer, onReact, onTakeBack, onKeep, onBlocked }: {
   msg: TalkMessage;
   me: string;
   nameOf: (pubkey: string) => string;
@@ -29,6 +29,7 @@ export function MessageBubble({ msg, me, nameOf, inGroup, trusted, answered, onA
   onAnswer: () => void;
   onReact: (emoji: string) => void;
   onTakeBack: (ids: string[]) => void;
+  onKeep: () => void;                // saves it to the notes to oneself
   onBlocked?: () => void;            // the other person cannot get these three: says why
 }) {
   const [picking, setPicking] = useState<'few' | 'all' | null>(null);
@@ -95,6 +96,9 @@ export function MessageBubble({ msg, me, nameOf, inGroup, trusted, answered, onA
               {copied ? <IconCheck size={15} className="text-green-500" /> : <IconCopy size={15} />}
             </button>
           )}
+          <button type="button" onClick={onKeep} aria-label="Save to your notes" title="Save to your notes" className={toolClass}>
+            <IconNotes size={15} />
+          </button>
           {picking && (
             <>
               <div className="fixed inset-0 z-40" onClick={() => setPicking(null)} />

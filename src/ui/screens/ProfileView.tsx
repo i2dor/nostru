@@ -19,13 +19,13 @@ import { isSpAddress } from '../../core/nsp';
 import { fetchNip352Address } from '../../core/events/nip352';
 import { zapInvoiceFromEvent, type NDKEvent } from '@nostr-dev-kit/ndk';
 import { useNDK } from '../../core/ndk';
+import { useFollowing } from '../feed/useFollowing';
 import { useProfile, useFollows, useFeed, useAllPosts, useNip05, useBlocks, useMutes } from '../feed/hooks';
 import { EventCard } from '../feed/EventCard';
 import { OlderPosts, useShown } from '../feed/OlderPosts';
 import { addBlock, removeBlock } from '../../core/store/blocks';
 import { addMute, removeMute } from '../../core/store/mutes';
 import { publishMuteList, fetchNip51List, UncertainRelaysError } from '../../core/events/lists';
-import { follow, unfollow } from '../../core/events/follows';
 import { publishProfile } from '../../core/events/publish';
 import { isMediaKind, linkedFiles } from '../../core/events/media';
 import { answeredIds } from '../../core/events/tree';
@@ -34,7 +34,6 @@ import { fetchLatestEvent } from '../../core/events/fetch';
 import { runListAction } from '../../core/events/listAction';
 import { UncertainRelaysNotice } from '../components/ListNotFoundConfirm';
 import { useListActionConfirm } from '../context/ListActionContext';
-import { clearNoFollowsYet, hasNoFollowsYet } from '../../core/store/newAccount';
 import { NoteCard } from '../components/NoteCard';
 import { ZapModal } from '../components/ZapModal';
 import { nip19 } from 'nostr-tools';
@@ -425,13 +424,11 @@ export function ProfileView({ pubkey }: { pubkey: string }) {
   const { push } = useNav();
   const profile = useProfile(pubkey);
   const verified = useNip05(profile?.nip05 ?? undefined, pubkey);
-  const followList = useFollows(selfPubkey);
+  const following = useFollowing(selfPubkey, pubkey);
   const blocks = useBlocks();
   const mutes = useMutes();
   const isBlocked = blocks.has(pubkey);
   const isMuted = mutes.has(pubkey);
-  const [isFollowing, setIsFollowing] = useState<boolean | null>(null);
-  const [followBusy, setFollowBusy] = useState(false);
   const [blockBusy, setBlockBusy] = useState(false);
   const [muteBusy, setMuteBusy] = useState(false);
   const [pinnedEvents, setPinnedEvents] = useState<NDKEvent[]>([]);
@@ -466,10 +463,6 @@ export function ProfileView({ pubkey }: { pubkey: string }) {
     { id: 'zaps', label: 'Zaps' },
     ...(!isSelf && selfPubkey ? [{ id: 'you' as ProfileTab, label: 'You' }] : []),
   ];
-
-  useEffect(() => {
-    if (followList.list !== null) setIsFollowing(followList.list.includes(pubkey));
-  }, [followList.list, pubkey]);
 
   const confirm = useListActionConfirm();
 
@@ -602,36 +595,6 @@ export function ProfileView({ pubkey }: { pubkey: string }) {
     }
   };
 
-  const handleFollowToggle = async () => {
-    if (!ndk || isFollowing === null || followBusy) return;
-    const optimistic = !isFollowing;
-    setIsFollowing(optimistic);
-    setFollowBusy(true);
-    try {
-      if (optimistic) {
-        await runListAction({
-          publish: async (force) => {
-            const fresh = !!selfPubkey && await hasNoFollowsYet(selfPubkey);
-            await follow(ndk, pubkey, { force: force || fresh, isNew: fresh });
-            if (fresh) await clearNoFollowsYet(selfPubkey);
-          },
-          confirm,
-          revert: () => setIsFollowing(false),
-          onError: (msg) => { setIsFollowing(false); setProfileError(msg); },
-        });
-      } else {
-        try {
-          await unfollow(ndk, pubkey);
-        } catch {
-          setIsFollowing(true);
-          setProfileError('Could not update follow list');
-        }
-      }
-    } finally {
-      setFollowBusy(false);
-    }
-  };
-
   const { list: profileFollows } = useFollows(pubkey);
   const followerFeed = useFeed({ kinds: [3], '#p': [pubkey], limit: 1000 }, !!ndk);
   const followerCount = useMemo(
@@ -714,19 +677,19 @@ export function ProfileView({ pubkey }: { pubkey: string }) {
                     </button>
                   )}
                   <button
-                    onClick={handleFollowToggle}
-                    disabled={followBusy || isFollowing === null}
+                    onClick={() => void following.toggle()}
+                    disabled={following.busy || following.isFollowing === null}
                     className={`px-4 py-1.5 text-xs font-medium rounded-full border transition-colors disabled:opacity-50 ${
-                      isFollowing
+                      following.isFollowing
                         ? 'border-zinc-300 dark:border-zinc-600 text-zinc-600 dark:text-zinc-400 hover:border-red-400 hover:text-red-500'
                         : 'bg-accent border-accent text-white hover:bg-accent/90'
                     }`}
                   >
-                    {isFollowing ? 'Following' : 'Follow'}
+                    {following.isFollowing ? 'Following' : 'Follow'}
                   </button>
-                  {followList.uncertain && (
+                  {following.uncertain && (
                     <button
-                      onClick={followList.retry}
+                      onClick={following.retry}
                       title="Retry loading follow list"
                       className="px-3 py-1.5 text-xs font-medium rounded-full border border-zinc-300 dark:border-zinc-600 text-zinc-500 hover:text-accent hover:border-accent transition-colors"
                     >
@@ -781,7 +744,7 @@ export function ProfileView({ pubkey }: { pubkey: string }) {
                 <button type="button" onClick={() => void startEdit()} className="text-xs text-purple-600 underline dark:text-purple-400">Retry</button>
               </div>
             )}
-            {profileError && <p className="text-xs text-red-500 mt-1">{profileError}</p>}
+            {(profileError || following.error) && <p className="text-xs text-red-500 mt-1">{profileError || following.error}</p>}
           </div>
 
           {editing ? (

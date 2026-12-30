@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import type { NDKEvent } from '@nostr-dev-kit/ndk';
-import { IconArrowBackUp, IconChevronDown, IconPencil, IconSend, IconX } from '@tabler/icons-react';
+import { IconArrowBackUp, IconChevronDown, IconFile, IconPencil, IconSend, IconX } from '@tabler/icons-react';
 import { useConversations, useRelaysOf, useSendDM, useSignEvent, type Sent } from '../messages/hooks';
 import { MessageRelaysBox } from '../messages/MessageRelaysBox';
 import { PhoneBox } from '../messages/PhoneBox';
@@ -10,7 +10,7 @@ import { FileButton, FileTray, useFilesToSend } from '../messages/FilesToSend';
 import { ALL_NOTES, NotesBar, NotesList, type NoteFilter } from '../messages/NotesList';
 import { WithExtras, putIn } from '../media/Extras';
 import { takesFiles, useMediaServers } from '../media/usePictures';
-import { useNav } from '../context/NavContext';
+import { useNav, type ToKeep } from '../context/NavContext';
 import { addBlock } from '../../core/store/blocks';
 import { MessageBubble } from '../messages/MessageBubble';
 import { QuotedPost } from '../components/QuotedPost';
@@ -20,7 +20,8 @@ import { choosePath } from '../../core/dm/relays';
 import { roomId, withoutBlocked } from '../../core/dm/rooms';
 import { uploadFile } from '../../core/dm/files';
 import { MAX_SUBJECT, writeRumor, type Outgoing, type Rumor } from '../../core/dm/nip17';
-import { PIN, type Note } from '../../core/dm/notes';
+import { keptText, PIN, type Note } from '../../core/dm/notes';
+import { kindOf } from '../../core/dm/kinds';
 import { useAccount, useRemoteSession } from '../context/AccountContext';
 import { useBlocks } from '../feed/hooks';
 import { encodePubkey } from '../../core/keys';
@@ -28,7 +29,7 @@ import type { DmProtocol, SentFile, TalkMessage } from '../../core/dm/types';
 
 const listed = (names: string[]) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0] ?? '');
 
-export function ConversationView({ people, post, subject: firstSubject = '' }: { people: string[]; post?: NDKEvent; subject?: string }) {
+export function ConversationView({ people, post, subject: firstSubject = '', keep }: { people: string[]; post?: NDKEvent; subject?: string; keep?: ToKeep }) {
   const { session } = useAccount();
   const remote = useRemoteSession();
   const blocks = useBlocks();
@@ -37,7 +38,8 @@ export function ConversationView({ people, post, subject: firstSubject = '' }: {
   const sendDM = useSendDM();
   const sign = useSignEvent();
   const { push, pop } = useNav();
-  const [text, setText] = useState('');
+  const [text, setText] = useState(keep?.content ?? '');
+  const [kept, setKept] = useState(keep?.file ?? null); // a file from another conversation, which is on its server already
   const [attached, setAttached] = useState(post ?? null);
   const [answerTo, setAnswerTo] = useState<TalkMessage | null>(null);
   const [sending, setSending] = useState(false);
@@ -136,6 +138,11 @@ export function ConversationView({ people, post, subject: firstSubject = '' }: {
       setText('');
       setAttached(null);
     }
+    if (kept) {
+      const { rumor } = await deliver({ file: kept, answerTo: note, subject: note ? undefined : subject });
+      note ??= rumor?.id;
+      setKept(null);
+    }
     for (const { item, file } of ready) {
       const { rumor } = await deliver({ file, answerTo: note, subject: note ? undefined : subject });
       note ??= rumor?.id;
@@ -156,7 +163,7 @@ export function ConversationView({ people, post, subject: firstSubject = '' }: {
     await deliver({ takeBack: [message, ...attachments].map(m => m.id) });
   };
 
-  const canSend = (!!text.trim() || !!attached || files.items.length > 0) && files.ready && !sending && !!path && path !== 'ask';
+  const canSend = (!!text.trim() || !!attached || !!kept || files.items.length > 0) && files.ready && !sending && !!path && path !== 'ask';
   const handleSend = () => {
     if (!canSend) return;
     if (toMyself) { void work(sendNote); return; }
@@ -235,7 +242,7 @@ export function ConversationView({ people, post, subject: firstSubject = '' }: {
         )}
       </div>
 
-      {toMyself && messages.length > 0 && <div className="px-4 pb-2 border-b border-zinc-100 dark:border-zinc-800 shrink-0"><NotesBar messages={messages} filter={filter} onFilter={setFilter} /></div>}
+      {toMyself && (messages.length > 0 || post || keep) && <div className="px-4 pb-2 border-b border-zinc-100 dark:border-zinc-800 shrink-0"><NotesBar messages={messages} filter={filter} onFilter={setFilter} /></div>}
       {path === 'nip17' && <MessageRelaysBox onlyWhenMissing />}
       <PhoneBox />
 
@@ -255,6 +262,7 @@ export function ConversationView({ people, post, subject: firstSubject = '' }: {
               answered={msg.about && (messages.find(m => m.id === msg.about?.[0]) ?? null)}
               onAnswer={() => { setAnswerTo(msg); textRef.current?.focus(); }}
               onReact={emoji => { void work(() => deliver({ reaction: emoji, to: msg })); }}
+              onKeep={() => push({ view: 'conversation', people: [me], keep: { content: keptText(msg, msg.from === me ? 'You' : nameOf(msg.from)), file: msg.file } })}
               onTakeBack={ids => { void work(() => deliver({ takeBack: ids })); }}
               onBlocked={path === 'nip17' ? undefined : () => setBlocked(true)} />
           ))
@@ -325,6 +333,13 @@ export function ConversationView({ people, post, subject: firstSubject = '' }: {
             </div>
           </div>
         )}
+        {kept && (
+          <p className="flex items-center gap-2 mb-2 text-xs text-zinc-500">
+            <IconFile size={16} className="shrink-0" />
+            <span className="flex-1 min-w-0 break-words">{kept.name || `A ${kindOf(kept.type)}`}</span>
+            <button type="button" onClick={() => setKept(null)} disabled={sending} aria-label="Do not save the file" title="Do not save the file" className="shrink-0 text-zinc-400 hover:text-red-500 disabled:opacity-40"><IconX size={14} /></button>
+          </p>
+        )}
         <FileTray files={files} servers={servers} busy={sending} onlyMe={toMyself} />
         <WithExtras above onGif={gif => { setText(t => `${t.trimEnd()} ${gif}`.trim()); textRef.current?.focus(); }}
           onEmoji={emoji => putIn(textRef.current, text, emoji, setText)} disabled={sending}>
@@ -336,13 +351,13 @@ export function ConversationView({ people, post, subject: firstSubject = '' }: {
               </div>
               <textarea
                 ref={textRef}
-                autoFocus={!!post}
+                autoFocus={!!post || !!keep}
                 value={text}
                 onChange={e => setText(e.target.value)}
                 onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSend(); } }}
                 {...takesFiles(addFiles)}
                 rows={1}
-                placeholder={attached || files.items.length > 0 ? 'Add a few words...' : toMyself ? 'Write a note...' : 'Message...'}
+                placeholder={attached || kept || files.items.length > 0 ? 'Add a few words...' : toMyself ? 'Write a note...' : 'Message...'}
                 className="flex-1 min-w-0 px-3 py-2 text-sm rounded-2xl border border-zinc-200 dark:border-zinc-700 bg-transparent focus:outline-none focus:ring-1 focus:ring-accent resize-none max-h-28 overflow-y-auto"
               />
               <button

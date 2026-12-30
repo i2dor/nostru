@@ -1,10 +1,14 @@
 import { createContext, useCallback, useContext, useState, type ReactNode } from 'react';
 import type { NDKEvent } from '@nostr-dev-kit/ndk';
 import type { FeedService, Pack } from '../../core/feed/explore';
+import type { SentFile } from '../../core/dm/types';
+
+// What someone wants to keep in the notes to oneself, before it goes there
+export interface ToKeep { content: string; file?: SentFile }
 
 type ThreadNav = { view: 'thread'; event: NDKEvent };
 type ProfileNav = { view: 'profile'; pubkey: string };
-type ConversationNav = { view: 'conversation'; people: string[]; post?: NDKEvent; subject?: string }; // a post to send there; the name of a new group
+type ConversationNav = { view: 'conversation'; people: string[]; post?: NDKEvent; subject?: string; keep?: ToKeep }; // a post to send there; the name of a new group; for a note
 type WriteToNav = { view: 'write-to'; post?: NDKEvent };
 type SearchNav = { view: 'search'; query: string };
 type EventRefNav = { view: 'event-ref'; eventId: string };

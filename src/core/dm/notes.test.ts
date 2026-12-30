@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cleanLabel, cutAtLinks, findNotes, labelsOf, notesOf, PIN } from './notes';
+import { cleanLabel, cutAtLinks, findNotes, keptText, labelsOf, notesOf, PIN } from './notes';
 import type { TalkMessage } from './types';
 
 const note = (id: string, timestamp: number, more: Partial<TalkMessage> = {}): TalkMessage =>
@@ -35,6 +35,11 @@ describe('notes to oneself', () => {
     expect(ids(findNotes(notes, { kind: 'links' }))).toEqual(['link']);
     expect(ids(findNotes(notes, { kind: 'files' }))).toEqual(['alone', 'home']);
     expect(ids(findNotes(notes, { text: 'contract', label: 'home' }))).toEqual(['home']);
+  });
+
+  it('says who wrote a message that goes into the notes', () => {
+    expect(keptText({ content: ' See you at 5 ', timestamp: 1 }, 'Ana')).toMatch(/^Ana, .+:\nSee you at 5$/);
+    expect(keptText({ content: '', timestamp: 1 }, 'Ana')).toMatch(/^Ana, [^\n]+:$/);
   });
 
   it('cuts a text at its links, without the full stop after them', () => {

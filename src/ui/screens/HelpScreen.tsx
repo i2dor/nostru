@@ -143,6 +143,11 @@ function StartSection({ onNavigate }: SectionProps) {
         They can read it in any Nostr app.
       </P>
       <P>
+        Above the comments, <strong>This page has a Nostr account. See who it is</strong> shows the author, with a button to follow. Read the
+        line under the name: a page can name anyone, so an account is surest when its profile names the site too. When the page says nothing,{' '}
+        <strong>Look for the author on Nostr</strong> asks the website which account it has.
+      </P>
+      <P>
         To highlight words on a page, mark them, right-click, choose <strong>Post on Nostr with Nostru</strong> and tick{' '}
         <strong>Highlight it</strong>. You can say something about them, or just press <strong>Post</strong>. What your network
         highlighted on a page is listed with its comments (your network is the people you follow, and those close to them); <strong>Show on the page</strong> colors it there and scrolls to it.
@@ -194,6 +199,8 @@ function StartSection({ onNavigate }: SectionProps) {
       <P>
         In <strong>Notes to yourself</strong>, press <strong>New label</strong>, or choose a label, and what you write next gets it. Put the mouse
         on a note to pin it, change its text or label, copy or delete it. The search looks through words, labels and names of files.
+        To keep something there, choose <strong>Save to your notes</strong> in the <strong>...</strong> menu of a post or next to a message, or{' '}
+        <strong>Save this page to your notes</strong> above the comments of a web page. Pick a label, then send it.
       </P>
 
       <H2>GIFs</H2>

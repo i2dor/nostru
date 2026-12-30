@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { NDKEvent } from '@nostr-dev-kit/ndk';
-import { IconHighlight, IconSend } from '@tabler/icons-react';
+import { IconHighlight, IconNotes, IconSend } from '@tabler/icons-react';
 import { useNDK } from '../../core/ndk';
 import { publishNote, publishPageComment } from '../../core/events/publish';
 import { withPictures } from '../../core/media/blossom';
@@ -17,6 +17,8 @@ import { useConfiguredRelays } from '../feed/hooks';
 import { WithExtras, putIn } from '../media/Extras';
 import { AttachButton, PictureTray } from '../media/PictureTray';
 import { addGifTo, takesPictures, usePictures } from '../media/usePictures';
+import { useNav } from '../context/NavContext';
+import { PageAuthor } from './PageAuthor';
 import { useOpenPage, usePageComments, type OpenPage } from './hooks';
 
 function Highlights({ events, answers, tabId }: { events: NDKEvent[]; answers: NDKEvent[]; tabId?: number }) {
@@ -50,6 +52,7 @@ function Highlights({ events, answers, tabId }: { events: NDKEvent[]; answers: N
 
 export function PageView({ pubkey }: { pubkey: string }) {
   const { ndk } = useNDK();
+  const { push } = useNav();
   const open = useOpenPage(true);
   const [text, setText] = useState('');
   const textRef = useRef<HTMLTextAreaElement>(null);
@@ -117,6 +120,13 @@ export function PageView({ pubkey }: { pubkey: string }) {
         {writing && held && open && open.address !== held.address && (
           <p className="mt-1 text-xs text-amber-600 dark:text-amber-400">You are on another page now. Your comment stays with this one.</p>
         )}
+        <PageAuthor key={page.address} me={pubkey} page={page} />
+        <p className="mt-1.5 text-xs text-zinc-400">
+          <button type="button" onClick={() => push({ view: 'conversation', people: [pubkey], keep: { content: [page.title, page.address].filter(Boolean).join('\n') } })}
+            className="inline-flex items-center gap-1 hover:text-accent hover:underline">
+            <IconNotes size={13} /> Save this page to your notes
+          </button>
+        </p>
       </div>
 
       <div className="border-b border-zinc-100 dark:border-zinc-800 p-3 space-y-2 bg-zinc-50 dark:bg-zinc-900/50">

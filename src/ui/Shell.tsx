@@ -379,7 +379,7 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
           ) : current.view === 'follow-list' ? (
             <FollowListView pubkeys={current.pubkeys} title={current.title} />
           ) : current.view === 'conversation' ? (
-            <ConversationView key={roomId(current.people)} people={current.people} post={current.post} subject={current.subject} />
+            <ConversationView key={roomId(current.people)} people={current.people} post={current.post} subject={current.subject} keep={current.keep} />
           ) : current.view === 'write-to' ? (
             <WriteToScreen key={current.post?.id} post={current.post} />
           ) : current.view === 'search' ? (
