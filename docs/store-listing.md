@@ -22,6 +22,7 @@ READ AND WRITE
 • Feed filters: kinds of posts, hidden words and hashtags, and sensitive posts covered, hidden or shown
 • I am lucky: a post, an article or a person at random, from the people around those you follow
 • Articles, pictures and videos in tabs of their own
+• Pictures in their own proportions, and on the whole screen with zoom
 • Right-click a text, a link or a picture on any page to start a post with it
 • Drafts, and posts that go out on the day and at the hour you choose
 • Polls: ask, vote, and see the results of everyone or of your network

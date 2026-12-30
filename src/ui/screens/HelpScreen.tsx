@@ -285,6 +285,13 @@ function StartSection({ onNavigate }: SectionProps) {
         opens the emojis.
       </P>
 
+      <H2>Pictures</H2>
+      <P>
+        Click a picture to see it on the whole screen. The next click shows it in its own size, or enlarged when it is small, and one more
+        closes it. You can also zoom with <strong>+</strong> and <strong>-</strong>, the wheel of the mouse or two fingers, and drag the picture to
+        move it. <strong>0</strong> brings all of it back, the arrow keys go to the next picture of the post, and Esc closes.
+      </P>
+
       <H2>Discreet mode</H2>
       <P>
         Press the eye at the top when others can see your screen. Private messages and the amounts in your wallet are blurred, and show when the

@@ -1,14 +1,20 @@
 import { useState } from 'react';
 import { nameOf, type Shared } from '../../core/dm/shared';
 import { InvoiceCard } from '../components/InvoiceCard';
+import { Lightbox } from '../components/Lightbox';
 import { EmbeddedAddress, EmbeddedNote } from '../components/NoteCard';
 
 function SentPicture({ url }: { url: string }) {
   const [failed, setFailed] = useState(false);
+  const [large, setLarge] = useState(false);
+  if (failed) return <a href={url} target="_blank" rel="noopener noreferrer" className="text-xs text-accent hover:underline break-all">{url}</a>;
   return (
-    <a href={url} target="_blank" rel="noopener noreferrer" className={failed ? 'text-xs text-accent hover:underline break-all' : 'inline-block'}>
-      {failed ? url : <img src={url} alt="" referrerPolicy="no-referrer" onError={() => setFailed(true)} className="rounded-xl max-h-72 max-w-full object-contain" />}
-    </a>
+    <>
+      <button type="button" onClick={() => setLarge(true)} aria-label="Show the picture larger" className="block max-w-full cursor-zoom-in">
+        <img src={url} alt="" referrerPolicy="no-referrer" onError={() => setFailed(true)} className="rounded-xl max-h-72 max-w-full object-contain" />
+      </button>
+      {large && <Lightbox pictures={[{ urls: [url] }]} at={0} onClose={() => setLarge(false)} />}
+    </>
   );
 }
 

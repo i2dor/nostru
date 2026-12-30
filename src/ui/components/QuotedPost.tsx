@@ -17,7 +17,7 @@ export function QuotedPost({ event, onRemove, removeLabel = 'Do not quote it' }:
         </button>
       </div>
       {/* Only to look at: a link pressed here would leave the note that is being written */}
-      <div className="max-h-40 overflow-hidden pointer-events-none [&_img]:!max-h-28 [&_img]:!w-auto">
+      <div className="max-h-40 overflow-hidden pointer-events-none [--tall:7rem]">
         <QuotedBody event={event} />
       </div>
     </div>

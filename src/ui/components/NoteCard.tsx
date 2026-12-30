@@ -34,7 +34,8 @@ import { LiveCard } from '../live/LiveCard';
 import { PollBox } from '../polls/PollBox';
 import { InvoiceCard } from './InvoiceCard';
 import { ZapModal } from './ZapModal';
-import { MediaFiles, Picture, Video } from './MediaFiles';
+import { Lightbox, type OpenPictures, type Shown } from './Lightbox';
+import { MediaFiles, Pictures, Video } from './MediaFiles';
 import { RepostButton } from './RepostButton';
 import { RewriteNote } from './RewriteNote';
 import { pageOf } from '../../core/pages/comments';
@@ -170,7 +171,7 @@ function Shortened({ children }: { children: ReactNode }) {
 }
 
 // What a post says, drawn the same way in its own card and where someone quotes it
-function PostBody({ event, onImageClick }: { event: NDKEvent; onImageClick?: (url: string) => void }) {
+function PostBody({ event, onImageClick }: { event: NDKEvent; onImageClick?: OpenPictures }) {
   if (event.kind === HIGHLIGHT_KIND) return <Highlight event={event} onImageClick={onImageClick} />;
   const media = mediaOf(event);
   return (
@@ -187,7 +188,7 @@ function PostBody({ event, onImageClick }: { event: NDKEvent; onImageClick?: (ur
 }
 
 // A post quoted inside another one. A content warning holds here too.
-export function QuotedBody({ event, onImageClick }: { event: NDKEvent; onImageClick?: (url: string) => void }) {
+export function QuotedBody({ event, onImageClick }: { event: NDKEvent; onImageClick?: OpenPictures }) {
   const depth = useContext(QuoteDepth);
   const [revealed, setRevealed] = useState(false);
   const { sensitive } = useFeedRules();
@@ -223,7 +224,7 @@ function QuotedCard({ event }: { event: NDKEvent }) {
   if (event.kind === LIVE_KIND) return <LiveCard event={event} framed />;
   return (
     <div
-      className="mt-1 rounded-xl border border-zinc-200 dark:border-zinc-700 hover:border-zinc-300 dark:hover:border-zinc-600 px-3 py-2 text-sm space-y-1 cursor-pointer transition-colors [&_img]:cursor-pointer"
+      className="quoted mt-1 rounded-xl border border-zinc-200 dark:border-zinc-700 hover:border-zinc-300 dark:hover:border-zinc-600 px-3 py-2 text-sm space-y-1 cursor-pointer transition-colors [&_button]:cursor-pointer [&_img]:cursor-pointer"
       onClick={e => { e.stopPropagation(); open(); }}
     >
       <div className="flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400 font-medium">
@@ -280,43 +281,6 @@ export function EmbeddedAddress({ identifier, pubkey, ndkKind }: NaddrData) {
   return <QuotedCard event={ev} />;
 }
 
-function Lightbox({ url, onClose, onSave, onRepost }: {
-  url: string;
-  onClose: () => void;
-  onSave: () => void;
-  onRepost: () => void;
-}) {
-  useEffect(() => {
-    const handleKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
-    document.addEventListener('keydown', handleKey);
-    return () => document.removeEventListener('keydown', handleKey);
-  }, [onClose]);
-
-  return (
-    <div className="fixed inset-0 z-[200] bg-black/95 flex flex-col" onClick={e => { e.stopPropagation(); onClose(); }}>
-      <div className="flex items-center justify-between px-4 py-3 shrink-0" onClick={e => e.stopPropagation()}>
-        <button onClick={onRepost}
-          className="flex items-center gap-1.5 px-3 py-1.5 text-xs text-white bg-white/10 hover:bg-white/20 rounded-lg transition-colors">
-          <IconRepeat size={13} /> Repost note
-        </button>
-        <div className="flex items-center gap-2">
-          <button onClick={onSave}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-xs text-white bg-white/10 hover:bg-white/20 rounded-lg transition-colors">
-            <IconDownload size={13} /> Save
-          </button>
-          <button onClick={onClose} aria-label="Close"
-            className="flex items-center justify-center w-7 h-7 text-white bg-white/10 hover:bg-white/20 rounded-lg transition-colors">
-            <IconX size={14} />
-          </button>
-        </div>
-      </div>
-      <div className="flex-1 flex items-center justify-center p-4 overflow-hidden cursor-zoom-out">
-        <img src={url} alt="" className="max-w-full max-h-full object-contain select-none" draggable={false} />
-      </div>
-    </div>
-  );
-}
-
 // The small picture of a YouTube video. The video itself plays on YouTube.
 function YouTubeCard({ url }: { url: string }) {
   const start = startOf(url);
@@ -335,16 +299,16 @@ function YouTubeCard({ url }: { url: string }) {
 
 // Speculatively tries to load any URL as an image.
 // Shows when loaded (with lightbox); stays invisible on error so text link remains.
-function TryImage({ url, onImageClick }: { url: string; onImageClick?: (u: string) => void }) {
+function TryImage({ url, onImageClick }: { url: string; onImageClick?: OpenPictures }) {
   const [loaded, setLoaded] = useState(false);
   if (onImageClick) {
     return (
       <button
-        onClick={e => { e.stopPropagation(); if (loaded) onImageClick(url); }}
-        className={`block w-full text-left ${loaded ? '' : 'hidden'}`}
+        onClick={e => { e.stopPropagation(); if (loaded) onImageClick([{ urls: [url] }], 0); }}
+        className={`${loaded ? 'block' : 'hidden'} max-w-full`}
       >
         <img src={url} alt="" loading="lazy"
-          className="rounded-lg max-h-[32rem] max-w-full object-contain cursor-zoom-in"
+          className="rounded-xl max-h-[min(var(--tall),80vh)] max-w-full object-contain cursor-zoom-in"
           onLoad={() => setLoaded(true)}
           onError={e => { (e.currentTarget as HTMLImageElement).parentElement!.style.display = 'none'; }}
         />
@@ -353,14 +317,14 @@ function TryImage({ url, onImageClick }: { url: string; onImageClick?: (u: strin
   }
   return (
     <img src={url} alt="" loading="lazy"
-      className={`rounded-lg max-h-[32rem] max-w-full object-contain ${loaded ? 'block' : 'hidden'}`}
+      className={`rounded-xl max-h-[min(var(--tall),80vh)] max-w-full object-contain ${loaded ? 'block' : 'hidden'}`}
       onLoad={() => setLoaded(true)}
       onError={e => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }}
     />
   );
 }
 
-function ContentRenderer({ content, files, onImageClick }: { content: string; files?: Map<string, MediaFile>; onImageClick?: (url: string) => void }) {
+function ContentRenderer({ content, files, onImageClick }: { content: string; files?: Map<string, MediaFile>; onImageClick?: OpenPictures }) {
   const { push } = useNav();
   const segments = parseSegments(content, files);
   const inlineSegs = wordsOf(segments, s => s.kind === 'image' || s.kind === 'video' || s.kind === 'nostr-event' || s.kind === 'nostr-address' || s.kind === 'invoice');
@@ -388,19 +352,7 @@ function ContentRenderer({ content, files, onImageClick }: { content: string; fi
           })}
         </p>
       )}
-      {imageSegs.map((seg, i) => (
-        seg.file ? <Picture key={i} file={seg.file} onClick={onImageClick} /> : onImageClick ? (
-          <button key={i} onClick={e => { e.stopPropagation(); onImageClick(seg.url); }} className="block w-full text-left">
-            <img src={seg.url} alt="" loading="lazy" className="rounded-lg max-h-[32rem] max-w-full object-contain cursor-zoom-in"
-              onError={e => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }} />
-          </button>
-        ) : (
-          <a key={i} href={seg.url} target="_blank" rel="noopener noreferrer" onClick={e => e.stopPropagation()}>
-            <img src={seg.url} alt="" loading="lazy" className="rounded-lg max-h-[32rem] max-w-full object-contain cursor-zoom-in"
-              onError={e => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }} />
-          </a>
-        )
-      ))}
+      {imageSegs.length > 0 && <Pictures files={imageSegs.map(seg => seg.file ?? { type: 'image', urls: [seg.url] })} onOpen={onImageClick} />}
       {/* Try every unrecognised URL as a hidden image - shows only when it loads successfully */}
       {urlSegs.map((seg, i) => (youtubeId(seg.url)
         ? <YouTubeCard key={`try-${i}`} url={seg.url} />
@@ -439,7 +391,7 @@ export function ChatText({ content, showPictures }: { content: string; showPictu
 }
 
 // Words that someone marked, on a web page or in a post, with what they say about them
-function Highlight({ event, onImageClick }: { event: NDKEvent; onImageClick?: (url: string) => void }) {
+function Highlight({ event, onImageClick }: { event: NDKEvent; onImageClick?: OpenPictures }) {
   const comment = commentOf(event);
   const post = event.tags.find(t => t[0] === 'e' && t[3] !== 'mention')?.[1];
   const [kind, author, ...d] = (event.tags.find(t => t[0] === 'a' && t[3] !== 'mention')?.[1] ?? '').split(':');
@@ -499,7 +451,9 @@ export function NoteCard({ event, pinned = false, showDeleted = false, hidePage 
   const [newVersion, setNewVersion] = useState<NDKEvent | null>(null);
   const [oldRemains, setOldRemains] = useState(false);
   const [cwRevealed, setCwRevealed] = useState(false);
-  const [lightboxUrl, setLightboxUrl] = useState('');
+  const [lightbox, setLightbox] = useState<{ pictures: Shown[]; at: number } | null>(null);
+  const openPictures = useCallback<OpenPictures>((pictures, at) => setLightbox({ pictures, at }), []);
+  const closePictures = useCallback(() => setLightbox(null), []);
   const [actionError, setActionError] = useState('');
   const confirm = useListActionConfirm();
   const showMessage = useShowMessage();
@@ -635,21 +589,6 @@ export function NoteCard({ event, pinned = false, showDeleted = false, hidePage 
     try { await publishRepost(ndk, event); } catch { setReposted(false); }
   }, [ndk, reposted, event]);
 
-  const handleLightboxSave = useCallback(async () => {
-    try {
-      const response = await fetch(lightboxUrl);
-      const blob = await response.blob();
-      const blobUrl = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = blobUrl;
-      a.download = lightboxUrl.split('/').pop()?.split('?')[0] ?? 'image';
-      a.click();
-      URL.revokeObjectURL(blobUrl);
-    } catch {
-      window.open(lightboxUrl, '_blank');
-    }
-  }, [lightboxUrl]);
-
   if (newVersion) {
     return (
       <p className="flex items-center gap-3 px-4 py-3 border-b border-zinc-100 dark:border-zinc-800 text-xs text-zinc-500">
@@ -703,7 +642,7 @@ export function NoteCard({ event, pinned = false, showDeleted = false, hidePage 
                 className="text-xs text-accent hover:underline">Show anyway</button>
             </div>
           ) : (
-            <PostBody event={event} onImageClick={setLightboxUrl} />
+            <PostBody event={event} onImageClick={openPictures} />
           )}
 
           {opened && <p className="text-xs text-zinc-400 pt-1">{exactTime(ts)}</p>}
@@ -813,14 +752,7 @@ export function NoteCard({ event, pinned = false, showDeleted = false, hidePage 
         </p>
       )}
       {zapOpen && <ZapModal event={event} onClose={() => setZapOpen(false)} />}
-      {lightboxUrl && (
-        <Lightbox
-          url={lightboxUrl}
-          onClose={() => setLightboxUrl('')}
-          onSave={() => void handleLightboxSave()}
-          onRepost={() => void handleLightboxRepost()}
-        />
-      )}
+      {lightbox && <Lightbox {...lightbox} onClose={closePictures} onRepost={() => void handleLightboxRepost()} />}
     </article>
   );
 }

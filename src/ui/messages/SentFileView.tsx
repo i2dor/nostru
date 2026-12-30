@@ -3,6 +3,7 @@ import { IconDownload, IconFile } from '@tabler/icons-react';
 import { openFile } from '../../core/dm/files';
 import { kindOf, showsHere, sizeText } from '../../core/dm/kinds';
 import type { SentFile } from '../../core/dm/types';
+import { Lightbox } from '../components/Lightbox';
 
 const MAX_ALONE = 10 * 1024 * 1024; // larger ones wait for a click
 
@@ -15,6 +16,7 @@ export function SentFileView({ file, trusted }: { file: SentFile; trusted: boole
   const [url, setUrl] = useState<string | null>(null);
   const [state, setState] = useState<'waiting' | 'loading' | 'open'>('waiting');
   const [error, setError] = useState('');
+  const [large, setLarge] = useState(false);
   const made = useRef<string | null>(null);
   const gone = useRef(false);
   const kind = kindOf(file.type);
@@ -63,10 +65,15 @@ export function SentFileView({ file, trusted }: { file: SentFile; trusted: boole
   if (url && here) {
     return (
       <div className="space-y-1">
-        {file.type.startsWith('image/') ? <img src={url} alt="" className="rounded-xl max-h-72 max-w-full object-contain" />
+        {file.type.startsWith('image/') ? (
+          <button type="button" onClick={() => setLarge(true)} aria-label="Show the picture larger" className="block max-w-full cursor-zoom-in">
+            <img src={url} alt="" className="rounded-xl max-h-72 max-w-full object-contain" />
+          </button>
+        )
           : file.type.startsWith('video/') ? <video src={url} controls className="rounded-xl max-h-72 max-w-full" />
           : <audio src={url} controls className="max-w-full" />}
         {save}
+        {large && <Lightbox pictures={[{ urls: [url], name: nameFor(file) }]} at={0} onClose={() => setLarge(false)} />}
       </div>
     );
   }

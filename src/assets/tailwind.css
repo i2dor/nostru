@@ -12,6 +12,10 @@
   --accent: 124 58 237;
   --zinc-900: 24 24 27;
   --zinc-950: 9 9 11;
+  --tall: 40rem; /* pictures and videos in posts */
+}
+.quoted {
+  --tall: 28rem;
 }
 .black {
   --zinc-900: 14 14 16;
@@ -23,9 +27,9 @@
   padding-top: 0.4rem;
   padding-bottom: 0.4rem;
 }
-.compact article img,
-.compact article video {
-  max-height: 14rem;
+.compact,
+.compact .quoted {
+  --tall: 14rem;
 }
 
 /* Discreet mode: what others should not read over the shoulder */

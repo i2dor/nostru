@@ -1,8 +1,9 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { IconAlertTriangle } from '@tabler/icons-react';
 import { marked } from 'marked';
 import type { NDKEvent } from '@nostr-dev-kit/ndk';
 import { warningOf } from '../../core/events/media';
+import { Lightbox, type Shown } from '../components/Lightbox';
 import { useProfile } from '../feed/hooks';
 import { useFeedRules } from '../feed/rules';
 import { encodePubkey, truncateNpub } from '../../core/keys';
@@ -33,6 +34,16 @@ export function ArticleView({ event }: { event: NDKEvent }) {
     const raw = typeof result === 'string' ? result : '';
     return sanitizeHtml(raw);
   }, [event.content]);
+
+  const [lightbox, setLightbox] = useState<{ pictures: Shown[]; at: number } | null>(null);
+  const closePicture = useCallback(() => setLightbox(null), []);
+  // A picture that is a link stays a link
+  const openPicture = (e: React.MouseEvent<HTMLDivElement>) => {
+    const clicked = e.target;
+    if (!(clicked instanceof HTMLImageElement) || clicked.closest('a')) return;
+    const all = Array.from(e.currentTarget.querySelectorAll('img')).filter(img => !img.closest('a'));
+    setLightbox({ pictures: all.map(img => ({ urls: [img.src], alt: img.alt || undefined })), at: all.indexOf(clicked) });
+  };
 
   return (
     <div className="h-full overflow-y-auto">
@@ -74,9 +85,11 @@ export function ArticleView({ event }: { event: NDKEvent }) {
           prose-code:bg-zinc-100 dark:prose-code:bg-zinc-800 prose-code:rounded prose-code:px-1 prose-code:text-xs
           prose-pre:bg-zinc-100 dark:prose-pre:bg-zinc-800 prose-pre:rounded-lg
           prose-blockquote:border-l-accent prose-blockquote:text-zinc-500
-          prose-img:rounded-lg prose-img:max-h-96 prose-img:object-contain"
+          prose-img:rounded-lg prose-img:max-h-[min(var(--tall),80vh)] prose-img:object-contain [&_img]:cursor-zoom-in [&_a_img]:cursor-pointer"
+        onClick={openPicture}
         dangerouslySetInnerHTML={{ __html: html }}
       />}
+      {lightbox && <Lightbox {...lightbox} onClose={closePicture} />}
     </div>
   );
 }

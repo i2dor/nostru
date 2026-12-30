@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { captionOf, linkedFiles, mediaOf, shape, warningOf, hasMedia } from './media';
+import { captionOf, linkedFiles, mediaOf, rowsOf, shape, warningOf, hasMedia } from './media';
 
 const video = (tags: string[][], content = '', kind = 21) => ({ kind, content, tags });
 
@@ -94,10 +94,27 @@ describe('warningOf', () => {
 });
 
 describe('shape', () => {
-  it('keeps the place of a file whose size is known, within the largest height', () => {
-    expect(shape({ type: 'image', urls: [], width: 1000, height: 500 }, 32)).toEqual({ width: 'min(100%, 1000px, 64rem)', aspectRatio: '1000 / 500' });
-    expect(shape({ type: 'video', urls: [], width: 720, height: 1280 }, 24)).toEqual({ width: 'min(100%, 720px, 13.5rem)', aspectRatio: '720 / 1280' });
-    expect(shape({ type: 'image', urls: [] }, 32)).toBeUndefined();
+  it('keeps the place of a file whose size is known, in its own proportions', () => {
+    expect(shape({ width: 1000, height: 500 })).toEqual({ width: 'min(100%, 1000px, calc(var(--tall) * 2), 160vh)', aspectRatio: '1000 / 500' });
+    expect(shape({ width: 720, height: 1280 })).toEqual({ width: 'min(100%, 720px, calc(var(--tall) * 0.563), 45vh)', aspectRatio: '720 / 1280' });
+    expect(shape({})).toBeUndefined();
+  });
+});
+
+describe('rowsOf', () => {
+  const rows = (...ratios: number[]) => rowsOf(ratios.map(r => (r ? { width: r * 100, height: 100 } : {}))).map(row => row.map(({ at }) => at));
+
+  it('puts tall pictures next to each other and gives a wide one a row of its own', () => {
+    expect(rows(1.5, 1.5)).toEqual([[0, 1]]);
+    expect(rows(0.7, 0.7, 0.7)).toEqual([[0, 1, 2]]);
+    expect(rows(2, 1, 1)).toEqual([[0], [1, 2]]);
+    expect(rows(1, 1, 1, 1)).toEqual([[0, 1], [2, 3]]);
+    expect(rows(1, 1, 1, 1, 1)).toEqual([[0, 1], [2, 3, 4]]);
+  });
+
+  it('counts a picture of unknown size as square, and keeps extreme ones in bounds', () => {
+    expect(rows(0, 0)).toEqual([[0, 1]]);
+    expect(rowsOf([{ width: 5000, height: 100 }, { width: 10, height: 1000 }])).toEqual([[{ at: 0, ratio: 3 }, { at: 1, ratio: 0.5 }]]);
   });
 });
 

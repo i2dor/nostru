@@ -171,9 +171,32 @@ export function warningOf(tags: string[][], content = ''): { reason: string } | 
   return hashtag ? { reason: `#${hashtag.replace(/^#/, '').toLowerCase()}` } : null;
 }
 
-// Keeps the place of the file while it loads, so the posts below it do not jump
-export function shape(file: MediaFile, maxRem: number): { width: string; aspectRatio: string } | undefined {
-  const { width: w, height: h } = file;
+// The place of a file in its own proportions, also while it loads, so the posts below it do not jump.
+// --tall: how high it may get, see tailwind.css
+export function shape({ width: w, height: h }: Pick<MediaFile, 'width' | 'height'>): { width: string; aspectRatio: string } | undefined {
   if (!w || !h) return undefined;
-  return { width: `min(100%, ${w}px, ${Math.round((maxRem * w * 100) / h) / 100}rem)`, aspectRatio: `${w} / ${h}` };
+  const ratio = Math.round((w * 1000) / h) / 1000;
+  return { width: `min(100%, ${w}px, calc(var(--tall) * ${ratio}), ${Math.round(ratio * 80)}vh)`, aspectRatio: `${w} / ${h}` };
+}
+
+const NARROWEST = 0.5;
+const WIDEST = 3;
+const FULL = 1.8;    // a row as wide as this, next to its height, is full
+const IN_A_ROW = 3;
+
+// How several pictures share the place: rows of up to three, each as high as its neighbours and in its own proportions.
+// Only very long or very tall ones lose their edges.
+export function rowsOf(files: Pick<MediaFile, 'width' | 'height'>[]): { at: number; ratio: number }[][] {
+  const rows: { at: number; ratio: number }[][] = [];
+  const wide = (row: { ratio: number }[]) => row.reduce((sum, { ratio }) => sum + ratio, 0);
+  files.forEach(({ width, height }, at) => {
+    const one = { at, ratio: Math.min(WIDEST, Math.max(NARROWEST, width && height ? width / height : 1)) };
+    const last = rows[rows.length - 1];
+    if (last && last.length < IN_A_ROW && wide(last) < FULL) last.push(one);
+    else rows.push([one]);
+  });
+  // A single tall picture at the end would be higher than all the others together
+  const [before, end] = rows.slice(-2);
+  if (end?.length === 1 && end[0].ratio < 1.2 && before.length <= IN_A_ROW) { before.push(end[0]); rows.pop(); }
+  return rows;
 }
