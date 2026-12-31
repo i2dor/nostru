@@ -1,6 +1,9 @@
-import { useState, useCallback, useEffect, useRef } from 'react';
+import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import type { NDKEvent } from '@nostr-dev-kit/ndk';
 import { IconX, IconBolt, IconExternalLink } from '@tabler/icons-react';
+import QRCode from 'qrcode';
+import { readLive } from '../../core/events/live';
+import { staysMinutes } from '../../core/live/boost';
 import { useNDK } from '../../core/ndk';
 import { useProfile } from '../feed/hooks';
 import { encodePubkey, truncateNpub } from '../../core/keys';
@@ -29,6 +32,13 @@ export function ZapModal({ event, to = event.pubkey, onClose }: { event: NDKEven
   const [state, setState] = useState<ZapState>('idle');
   const [invoice, setInvoice] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState('');
+
+  const live = useMemo(() => readLive(event), [event]);
+  const stays = staysMinutes(amountSats);
+  const [qr, setQr] = useState('');
+  useEffect(() => {
+    if (invoice) QRCode.toDataURL(`lightning:${invoice}`.toUpperCase(), { width: 480, margin: 2 }).then(setQr).catch(() => { /* the link is there too */ });
+  }, [invoice]);
 
   const displayName = profile?.displayName ?? profile?.name ?? truncateNpub(encodePubkey(to));
   const lud16 = profile?.lud16 ?? (profile as Record<string, unknown>)?.['lud06'] as string | undefined;
@@ -64,7 +74,7 @@ export function ZapModal({ event, to = event.pubkey, onClose }: { event: NDKEven
           recipientPubkey: to,
           lnurl: lud16,
           amountMsats,
-          relayUrls: zapRelays(mine, theirs),
+          relayUrls: zapRelays(mine, theirs, live?.relays),
           comment: comment || undefined,
           note: event,
         });
@@ -86,7 +96,7 @@ export function ZapModal({ event, to = event.pubkey, onClose }: { event: NDKEven
       setErrorMsg(err instanceof Error ? err.message : 'Zap failed');
       setState('error');
     }
-  }, [lud16, amountSats, comment, ndk, myPubkey, event, to, isConnected, payInvoice]);
+  }, [lud16, amountSats, comment, ndk, myPubkey, event, to, isConnected, payInvoice, live]);
 
   return (
     <div className="fixed inset-0 bg-black/50 flex items-end sm:items-center justify-center z-50 p-4">
@@ -110,7 +120,8 @@ export function ZapModal({ event, to = event.pubkey, onClose }: { event: NDKEven
           </div>
         ) : state === 'invoice' && invoice ? (
           <div className="px-4 pb-6 pt-2 space-y-3">
-            <p className="text-xs text-zinc-500">No wallet connected. Open this invoice in your Lightning app:</p>
+            <p className="text-xs text-zinc-500">No wallet connected. Scan this invoice with your Lightning app, or open it on this computer:</p>
+            {qr && <img src={qr} alt="QR code of the invoice" className="mx-auto w-48 rounded-lg" />}
             <a
               href={`lightning:${invoice}`}
               className="flex items-center justify-center gap-2 w-full py-2.5 rounded-lg bg-zap/10 text-zap text-sm font-medium hover:bg-zap/20 transition-colors"
@@ -158,6 +169,7 @@ export function ZapModal({ event, to = event.pubkey, onClose }: { event: NDKEven
               className="w-full px-3 py-2 text-sm rounded-lg border border-zinc-200 dark:border-zinc-700 bg-transparent focus:outline-none focus:ring-1 focus:ring-zap resize-none"
               placeholder="Comment (optional)"
             />
+            {live?.status === 'live' && <p className="text-xs text-zinc-500">Everyone in the live sees it, with your comment.{stays > 0 ? ` It stays above the chat for ${stays} minutes.` : ' From 1,000 sats it also stays above the chat for a while.'}</p>}
             {state === 'error' && (
               <p className="text-xs text-red-500">{errorMsg}</p>
             )}

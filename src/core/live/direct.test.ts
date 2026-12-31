@@ -20,7 +20,7 @@ vi.mock('../dm/socket', () => ({
   }),
 }));
 
-import { LiveHost, MOST_VIEWERS, type Viewer } from './host';
+import { LiveHost, MOST_KNOCKS, MOST_VIEWERS, type Viewer } from './host';
 import { videoBits } from './rtc';
 import { pass, readJoin, sealJoin } from './signals';
 import { watchDirect, type Watching } from './watch';
@@ -64,15 +64,17 @@ const signAs = (key: Uint8Array) => async (post: { kind: number; content: string
   finalizeEvent({ ...post, created_at: Math.floor(Date.now() / 1000) }, key) as NostrEvent;
 
 let hosts: LiveHost[] = [];
-function goLive(circle: Uint8Array[]) {
+function goLive(circle: Uint8Array[], others = false) {
   const seen: Viewer[][] = [];
+  const knocks: string[][] = [];
+  const reactions: string[] = [];
   const allowed = new Set(circle.map(key => getPublicKey(key)));
   const host = new LiveHost({
-    address: ADDRESS, relays: live.relays, key: ROOM, mayWatch: async who => allowed.has(who),
+    address: ADDRESS, relays: live.relays, key: ROOM, mayWatch: async who => allowed.has(who) || (others && 'ask'), onKnocks: list => { knocks.push(list); }, onReaction: emoji => { reactions.push(emoji); },
     track: kind => ({ kind }) as MediaStreamTrack, onViewers: viewers => { seen.push(viewers); },
   });
   hosts.push(host);
-  return { host, seen };
+  return { host, seen, knocks, reactions };
 }
 function watch(key: Uint8Array, sign = signAs(key)) {
   const states: Watching[] = [];
@@ -169,6 +171,113 @@ describe('a live from one computer to another', () => {
     await vi.advanceTimersByTimeAsync(41_000);
     expect(states.at(-1)).toBe('blocked');
     expect(seen.at(-1)).toEqual([]);
+  });
+});
+
+describe('reactions', () => {
+  it('go to everyone in the live, each only once in a while, and nothing else does', async () => {
+    const [one, two] = [generateSecretKey(), generateSecretKey()];
+    const { host, reactions } = goLive([one, two]);
+    const channel = () => {
+      const hear: ((e: { data: string }) => void)[] = [];
+      return { send: vi.fn(), addEventListener: (name: string, act: (e: { data: string }) => void) => { if (name === 'message') hear.push(act); }, says: (what: unknown) => { for (const act of hear) act({ data: JSON.stringify(what) }); } };
+    };
+    const channels = [];
+    for (const key of [one, two]) {
+      watch(key);
+      await settle();
+      const c = channel();
+      made.at(-1)!.fire('datachannel', { channel: c });
+      channels.push(c);
+    }
+    const [first, second] = channels;
+    first.send.mockClear();
+    second.send.mockClear();
+    first.says({ react: '🔥' });
+    first.says({ react: '🔥' }); // too soon
+    await vi.advanceTimersByTimeAsync(200);
+    first.says({ react: '<b>' });
+    await vi.advanceTimersByTimeAsync(200);
+    first.says(null);
+    expect(reactions).toEqual(['🔥']);
+    expect(second.send.mock.calls).toEqual([['{"react":"🔥"}']]);
+    expect(first.send).not.toHaveBeenCalled();
+    host.react('👏');
+    expect(first.send).toHaveBeenCalledWith('{"react":"👏"}');
+  });
+});
+
+describe('someone at the door', () => {
+  const one = () => { const key = generateSecretKey(); return { key, pubkey: getPublicKey(key) }; };
+
+  it('waits, learns nothing about the host, and comes in when the host says so', async () => {
+    const guest = one();
+    const { host, seen, knocks } = goLive([], true);
+    const { states } = watch(guest.key);
+    await settle();
+    expect(states).toEqual(['asking', 'knocking']);
+    expect(knocks).toEqual([[guest.pubkey]]);
+    expect(made).toHaveLength(1); // only the side of the guest
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(states).toEqual(['asking', 'knocking']);
+    expect(knocks).toEqual([[guest.pubkey]]);
+    await host.letIn(guest.pubkey);
+    await settle();
+    expect(states.at(-1)).toBe('connecting');
+    expect(knocks.at(-1)).toEqual([]);
+    made[1].become('connected');
+    expect(seen.at(-1)).toEqual([{ pubkey: guest.pubkey, watching: true }]);
+    const again = watch(guest.key); // their computer started again
+    await settle();
+    expect(again.states.at(-1)).toBe('connecting');
+  });
+
+  it('is told when the answer is no, also the next time', async () => {
+    const guest = one();
+    const { host, knocks } = goLive([], true);
+    const first = watch(guest.key);
+    await settle();
+    host.decline(guest.pubkey);
+    const second = watch(guest.key);
+    await settle();
+    expect([first.states.at(-1), second.states.at(-1)]).toEqual(['declined', 'declined']);
+    expect(knocks).toEqual([[guest.pubkey], []]);
+  });
+
+  it('gives up when nobody answers, and goes off the list when they leave', async () => {
+    const [stays, leaves] = [one(), one()];
+    const { knocks } = goLive([], true);
+    const { states } = watch(stays.key);
+    const other = watch(leaves.key);
+    await settle();
+    other.leave();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(knocks.at(-1)).toEqual([stays.pubkey]);
+    await vi.advanceTimersByTimeAsync(300_000);
+    expect(states.at(-1)).toBe('unheard');
+    expect(knocks.at(-1)).toEqual([]);
+  });
+
+  it('is one of a few, until the host wants no more requests', async () => {
+    const { host, knocks } = goLive([], true);
+    const all = [];
+    for (let i = 0; i <= MOST_KNOCKS; i++) { all.push(watch(one().key)); await settle(); }
+    expect(all.at(-1)!.states.at(-1)).toBe('full');
+    expect(knocks.at(-1)).toHaveLength(MOST_KNOCKS);
+    host.closeDoor();
+    const late = watch(one().key);
+    await settle();
+    expect(knocks.at(-1)).toEqual([]);
+    expect([all[0].states.at(-1), late.states.at(-1)]).toEqual(['circle', 'circle']);
+  });
+
+  it('hears that the live is over', async () => {
+    const { host } = goLive([], true);
+    const { states } = watch(one().key);
+    await settle();
+    host.close();
+    await settle();
+    expect(states.at(-1)).toBe('over');
   });
 });
 

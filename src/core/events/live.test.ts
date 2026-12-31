@@ -3,7 +3,7 @@ import { schnorr } from '@noble/curves/secp256k1.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { nip19 } from 'nostr-tools';
-import { answeredIn, chatMessage, liveLink, matchesLive, openLives, ownLive, readLive, sortLives, zapRequestFor } from './live';
+import { answeredIn, chatMessage, liveLink, GET_NOSTRU, liveNow, matchesLive, openLives, ownLive, readLive, sortLives, withoutInvitation, zapRequestFor } from './live';
 import { quoteOf } from './quote';
 
 const NOW = 1_800_000_000;
@@ -148,5 +148,25 @@ describe('searching the lives', () => {
   });
   it('wants every word', () => {
     for (const asked of ['bitcoin music', '#bitcoin', 'arthur']) expect(matchesLive(asked, live, tags)).toBe(false);
+  });
+});
+
+describe('a live that others can ask to join', () => {
+  const own = { id: 'one', title: 'Talk', room: 'cc'.repeat(32), starts: NOW - 60, relays: ['wss://one.test'], host: HOST };
+  const read = (ask?: boolean) => readLive({ ...ownLive({ ...own, ask }, 'live'), id: 'e1', pubkey: HOST, created_at: NOW - 60 }, NOW)!;
+  it('says so, and older versions still find the way in', () => {
+    expect([read(true).asks, read(true).direct]).toEqual([true, own.room]);
+    expect([read().asks, read().direct]).toEqual([undefined, own.room]);
+  });
+  it('is posted with a line for those without Nostru, which Nostru leaves out', () => {
+    expect(withoutInvitation(`I am live\n\nnostr:naddr1x\n\n${GET_NOSTRU}\n`)).toBe('I am live\n\nnostr:naddr1x');
+    expect(withoutInvitation('A post')).toBe('A post');
+  });
+});
+
+describe('a post of the host about their live', () => {
+  it('names the title, once', () => {
+    expect(liveNow('Bitcoin in shops')).toBe('🔴 Live now: Bitcoin in shops');
+    expect(liveNow('Arthur is live')).toBe('🔴 Arthur is live');
   });
 });

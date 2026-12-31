@@ -5,6 +5,7 @@ import type { NostrEvent } from 'nostr-tools';
 import { useNDK } from '../../core/ndk';
 import { highlightOf, noteOf, publishPost, signPost, type Post } from '../../core/events/publish';
 import { EMPTY_POLL, hasAnswers, pollOf, whatIsMissing, type NewPoll } from '../../core/events/poll';
+import { GET_NOSTRU, liveNow, readLive } from '../../core/events/live';
 import { quoteOf, withQuote } from '../../core/events/quote';
 import { getDraft, saveDraft, clearDraft } from '../../core/store/draft';
 import { getSavedRelays } from '../../core/store/relays';
@@ -67,6 +68,7 @@ export function Composer({ asked, onState, onPublished, quoted, onQuoteDone, wor
   const [posterId, setPosterId] = useState<number | null>(null); // once it is among the pictures
   const [fetching, setFetching] = useState(false);
   const [about, setAbout] = useState<NDKEvent | null>(null); // the post that is quoted
+  const [invites, setInvites] = useState(true); // says where to get Nostru, when it is about a live that only Nostru shows
   const pictures = usePictures(selfPubkey, open);
   const { clear: clearPictures, add: addPictures, restore: restorePictures } = pictures;
   const [poll, setPoll] = useState<NewPoll | null>(null); // the text is the question then
@@ -341,7 +343,10 @@ export function Composer({ asked, onState, onPublished, quoted, onQuoteDone, wor
   };
 
   const passage = asMark && marked?.text ? { text: marked.text, page: pageAddress(marked.page) ?? marked.page, context: marked.context } : null;
-  const empty = !passage && !content.trim() && pictures.count === 0;
+  const aboutLive = about && !passage ? readLive(about) : null;
+  const forNostru = !!aboutLive?.direct;
+  const ownLive = aboutLive?.status === 'live' && aboutLive.host === selfPubkey ? aboutLive : null; // the post says so by itself
+  const empty = !passage && !ownLive && !content.trim() && pictures.count === 0;
   const asPoll = passage ? null : poll;
   const missing = asPoll ? whatIsMissing(content, asPoll) : '';
   const canPost = !!ndk && !empty && !missing && pictures.ready && !busy && !fetching;
@@ -350,8 +355,10 @@ export function Composer({ asked, onState, onPublished, quoted, onQuoteDone, wor
   const makePost = async (at = Math.floor(Date.now() / 1000)): Promise<{ post: Post; failed: string[] }> => {
     const quote = about && quoteOf(about);
     const uploaded = await pictures.upload();
-    const text = withPictures(content, uploaded.urls, uploaded.descriptions, passage ? null : source);
-    const whole = quote && !passage ? withQuote(text, quote) : text;
+    const words = ownLive ? [content.trim(), liveNow(ownLive.title)].filter(Boolean).join('\n\n') : content;
+    const text = withPictures(words, uploaded.urls, uploaded.descriptions, passage ? null : source);
+    const quoting = quote && !passage ? withQuote(text, quote) : text;
+    const whole = invites && forNostru && !passage ? `${quoting}\n\n${GET_NOSTRU}` : quoting;
     const tags = passage ? uploaded.tags : [...(quote?.tags ?? []), ...uploaded.tags];
     const post = passage ? highlightOf(passage, whole, tags)
       : asPoll ? pollOf(whole, asPoll, (await getSavedRelays(selfPubkey)).filter(r => r.write).map(r => r.url), at, tags)
@@ -438,11 +445,18 @@ export function Composer({ asked, onState, onPublished, quoted, onQuoteDone, wor
           if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') void handlePost();
         }}
         {...takesPictures(pictures.add)}
-        placeholder={asMark && marked ? 'Say something about it, or leave this empty' : asPoll ? 'Ask your question' : about ? 'Say something about this post' : "What's on your mind?"}
+        placeholder={asMark && marked ? 'Say something about it, or leave this empty' : asPoll ? 'Ask your question' : ownLive ? 'What is new? A guest, another topic... You can also leave this empty.' : about ? 'Say something about this post' : "What's on your mind?"}
         rows={6}
         className="w-full text-sm bg-transparent outline-none resize-none placeholder:text-zinc-400 leading-relaxed"
       />
+      {ownLive && <p className="text-sm text-zinc-500" title="Nostru adds this line under your words">{liveNow(ownLive.title)}</p>}
       {about && <QuotedPost event={about} onRemove={() => setAbout(null)} />}
+      {forNostru && (
+        <label className="flex items-start gap-2 text-xs text-zinc-500 dark:text-zinc-400">
+          <input type="checkbox" checked={invites} onChange={e => setInvites(e.target.checked)} disabled={busy} className="mt-0.5 shrink-0 accent-accent" />
+          <span>Tell those without Nostru where to get it <span className="block text-zinc-400">In other apps the post ends with: {GET_NOSTRU}</span></span>
+        </label>
+      )}
       {marked && asMark && (
         <blockquote className="border-l-4 border-accent/60 bg-accent/10 rounded-r-lg px-3 py-2 text-sm text-zinc-700 dark:text-zinc-300 break-words line-clamp-6" title={marked.page}>
           {marked.text}

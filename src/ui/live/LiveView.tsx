@@ -3,9 +3,10 @@ import { zapInvoiceFromEvent, type NDKEvent } from '@nostr-dev-kit/ndk';
 import { verifyEvent } from 'nostr-tools';
 import { IconAlertTriangle, IconArrowBackUp, IconBolt, IconExternalLink, IconQuote, IconSend, IconTrash, IconX } from '@tabler/icons-react';
 import { useNDK } from '../../core/ndk';
-import { answeredIn, chatMessage, liveLink, LONGEST_MESSAGE, zapRequestFor, type Live } from '../../core/events/live';
+import { answeredIn, chatMessage, liveLink, LONGEST_MESSAGE, type Live } from '../../core/events/live';
 import { warningOf } from '../../core/events/media';
 import { publishDeletion, relaysHolding, sendTo, signPost } from '../../core/events/publish';
+import { readZap, type LiveZap } from '../../core/live/boost';
 import { plain } from '../../core/relays/others';
 import { addDeletedNote } from '../../core/store/deletedNotes';
 import { getLiveScreen, readShare, saveLiveScreen } from '../../core/store/liveScreen';
@@ -21,12 +22,13 @@ import { useConfiguredRelays, useDeletedNotes } from '../feed/hooks';
 import { useFeedRules, useHides } from '../feed/rules';
 import { useFollowing } from '../feed/useFollowing';
 import { putIn, WithExtras } from '../media/Extras';
+import { Boosts, ZapBar } from './Boosts';
 import { Announced, LiveState } from './LiveCard';
 import { Divider } from './Divider';
 import { DirectPlayer } from './DirectPlayer';
 import { LivePlayer } from './LivePlayer';
 import { useName } from './names';
-import { useLive, useLiveChat } from './useLive';
+import { useLive, useLiveChat, useReceiptKey } from './useLive';
 
 const PAGE = 100;
 const NEAR_END = 60; // pixels
@@ -42,18 +44,20 @@ function Name({ pubkey, host }: { pubkey: string; host: boolean }) {
   );
 }
 
-function ZapLine({ event, live: { host, address } }: { event: NDKEvent; live: Live }) {
-  const zap = useMemo(() => (zapRequestFor(event, address, verifyEvent) ? zapInvoiceFromEvent(event) : null), [event, address]);
-  if (!zap) return null;
+function ZapLine({ zap, host }: { zap: LiveZap; host: string }) {
   return (
-    <div className="rounded-lg bg-zap/10 px-2.5 py-1.5 text-sm" title={exactTime(event.created_at ?? 0)}>
+    <div className="rounded-lg bg-zap/10 px-2.5 py-1.5 text-sm" title={exactTime(zap.at)}>
       <IconBolt size={13} className="mr-1 inline text-zap" />
-      <Name pubkey={zap.zappee} host={zap.zappee === host} />
-      <span className="font-semibold text-zap">{Math.round(zap.amount / 1000).toLocaleString()} sats</span>
-      {zap.comment && <p className="whitespace-pre-wrap break-words text-zinc-700 dark:text-zinc-300">{zap.comment}</p>}
+      <Name pubkey={zap.by} host={zap.by === host} />
+      <span className="font-semibold text-zap">{zap.sats.toLocaleString()} sats</span>
+      {zap.words && <p className="whitespace-pre-wrap break-words text-zinc-700 dark:text-zinc-300">{zap.words}</p>}
     </div>
   );
 }
+
+const satsOf = (receipt: unknown): number | null => {
+  try { return Math.round((zapInvoiceFromEvent(receipt as NDKEvent)?.amount ?? 0) / 1000) || null; } catch { return null; }
+};
 
 function Answered({ event }: { event: NDKEvent }) {
   const name = useName(event.pubkey);
@@ -107,7 +111,7 @@ function Host({ me, live, onZap }: { me: string; live: Live; onZap: () => void }
           <Announced live={live} />
         </div>
         {live.host !== me && (
-          <button type="button" onClick={onZap} className="flex shrink-0 items-center gap-1 rounded-full border border-zap/50 px-3 py-1 text-xs font-medium text-zap transition-colors hover:bg-zap/10">
+          <button type="button" onClick={onZap} className="flex shrink-0 items-center gap-1 rounded-full bg-zap px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-zap/90">
             <IconBolt size={13} /> Zap
           </button>
         )}
@@ -133,7 +137,8 @@ export function LiveView({ event: opened }: { event: NDKEvent }) {
   const [joined, setJoined] = useState(false);
   const relayKey = live && configured ? JSON.stringify(Array.from(new Map([...(joined ? live.relays : []), ...configured].map(url => [plain(url), url])).values())) : '';
   const relays = useMemo(() => (relayKey ? JSON.parse(relayKey) as string[] : null), [relayKey]);
-  const chat = useLiveChat(live?.address, relays);
+  const chat = useLiveChat(live?.address, live?.host, relays);
+  const receiptKey = useReceiptKey(live?.host, joined || (me !== '' && me === live?.host));
 
   const [sent, setSent] = useState<NDKEvent[]>([]);
   const [text, setText] = useState('');
@@ -158,12 +163,22 @@ export function LiveView({ event: opened }: { event: NDKEvent }) {
     void saveLiveScreen(now);
   };
 
+  const zaps = useMemo(() => {
+    const found = new Map<string, LiveZap>();
+    for (const ev of live ? chat.events : []) {
+      const zap = ev.kind === 9735 && readZap(ev, { address: live!.address, posts: chat.posts, key: receiptKey, isSigned: verifyEvent, satsOf });
+      if (zap && !hides({ pubkey: zap.by, content: zap.words, tags: [] })) found.set(ev.id, zap);
+    }
+    return found;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chat.events, chat.posts, receiptKey, live?.address, hides]);
+  const real = useMemo(() => (receiptKey ? Array.from(zaps.values()) : []), [zaps, receiptKey]);
   const lines = useMemo(() => {
     const all = new Map([...chat.events, ...sent].map(ev => [ev.id, ev]));
     return Array.from(all.values())
-      .filter(ev => !deleted.has(ev.id) && (ev.kind === 9735 || (ev.content.trim() !== '' && !hides(ev))))
+      .filter(ev => !deleted.has(ev.id) && (ev.kind === 9735 ? zaps.has(ev.id) : (ev.content.trim() !== '' && !hides(ev))))
       .sort((a, b) => (a.created_at ?? 0) - (b.created_at ?? 0));
-  }, [chat.events, sent, deleted, hides]);
+  }, [chat.events, sent, deleted, hides, zaps]);
   const byId = useMemo(() => new Map(lines.map(ev => [ev.id, ev])), [lines]);
   const shown = lines.slice(-length);
 
@@ -242,6 +257,9 @@ export function LiveView({ event: opened }: { event: NDKEvent }) {
         <Host me={me} live={live} onZap={() => setZapping(true)} />
       </div>
 
+      <Boosts zaps={real} screen={screen} />
+      <ZapBar zaps={real} />
+
       {screen && <Divider screen={screen} chat={list.current} share={share} onShare={changeShare} />}
 
       <div
@@ -255,7 +273,7 @@ export function LiveView({ event: opened }: { event: NDKEvent }) {
           <button type="button" onClick={() => { atEnd.current = false; setLength(n => n + PAGE); }} className="text-xs text-accent hover:underline">Show earlier messages</button>
         )}
         {shown.map(ev => (ev.kind === 9735
-          ? <ZapLine key={ev.id} event={ev} live={live} />
+          ? <ZapLine key={ev.id} zap={zaps.get(ev.id)!} host={live.host} />
           : (
             <Message key={ev.id} event={ev} me={me} host={live.host} answered={byId.get(answeredIn(ev) ?? '')}
               onAnswer={() => { setAnswerTo(ev); box.current?.focus(); }} onDelete={() => void remove(ev)} />

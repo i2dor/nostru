@@ -1,6 +1,7 @@
 import { getPublicKey, type NostrEvent } from 'nostr-tools';
 import { deliver } from '../dm/socket';
 import { listenAll } from './relays';
+import { readReaction } from './boost';
 import { newConnection, readyCall, videoBits } from './rtc';
 import { readJoin, sealSignal, type Answer, type Join, type Refusal } from './signals';
 
@@ -8,18 +9,24 @@ export const MOST_VIEWERS = 8;
 const CONNECT_MS = 40_000;
 const AWAY_MS = 15_000;       // a short break of the network is not the end
 const REFUSALS = 20;          // a minute
+export const MOST_KNOCKS = 10;
+const GONE_MS = 50_000;       // whoever waits at the door says so more often than that
+const REACT_MS = 150;         // between two reactions of one viewer
+const TOLD = 3;               // times that one who waits is told so
 
 export interface Viewer { pubkey: string; watching: boolean }
 
-interface Peer { reply: string; pc: RTCPeerConnection; channel?: RTCDataChannel; answer?: Answer; watching: boolean; timer?: ReturnType<typeof setTimeout> }
+interface Peer { reply: string; pc: RTCPeerConnection; channel?: RTCDataChannel; answer?: Answer; watching: boolean; reacted?: number; timer?: ReturnType<typeof setTimeout> }
 
 export interface HostOptions {
   address: string;
   relays: string[];
   key: Uint8Array;                                 // of this live, not of the account
-  mayWatch: (pubkey: string) => Promise<boolean>;
+  mayWatch: (pubkey: string) => Promise<boolean | 'ask'>;
   track: (kind: string) => MediaStreamTrack | null;
   onViewers: (viewers: Viewer[]) => void;
+  onReaction?: (emoji: string) => void;
+  onKnocks?: (pubkeys: string[]) => void;          // who asks to come in
 }
 
 // The side that is live: one connection for each viewer, straight from this computer to theirs
@@ -27,6 +34,10 @@ export class LiveHost {
   private peers = new Map<string, Peer>();
   private sentAway = new Set<string>();
   private refused: number[] = [];
+  private knocks = new Map<string, { join: Join; told: number; timer: ReturnType<typeof setTimeout> }>();
+  private letInByHand = new Set<string>();
+  private declined = new Set<string>();
+  private doorOpen = true;
   private stopListening: () => void;
   private over = false;
 
@@ -50,9 +61,66 @@ export class LiveHost {
   async asked(event: NostrEvent): Promise<void> {
     const join = readJoin(event, this.options.key, this.options.address);
     if (!join) return;
-    const { who, reply } = join;
-    if (this.sentAway.has(who) || !await this.options.mayWatch(who)) { this.refuse(join, 'circle'); return; }
+    const { who } = join;
+    if (this.declined.has(who)) { this.refuse(join, 'declined'); return; }
+    const may = !this.sentAway.has(who) && await this.options.mayWatch(who);
     if (this.over) return;
+    if (!may) { this.refuse(join, 'circle'); return; }
+    if (may === true || this.letInByHand.has(who)) await this.admit(join);
+    else this.knock(join);
+  }
+
+  // Not one of the circle: nothing about this computer is told until the host lets them in
+  private knock(join: Join): void {
+    const { who, reply } = join;
+    if (!this.doorOpen) { this.refuse(join, 'circle'); return; }
+    const before = this.knocks.get(who);
+    if (!before && this.knocks.size >= MOST_KNOCKS) { this.refuse(join, 'full'); return; }
+    clearTimeout(before?.timer);
+    const told = before?.join.reply === reply ? before.told : 0;
+    this.knocks.set(who, { join, told: told + 1, timer: setTimeout(() => { this.knocks.delete(who); this.knocked(); }, GONE_MS) });
+    if (told < TOLD) this.send(reply, { wait: true });
+    if (!before) this.knocked();
+  }
+
+  private knocked(): void {
+    if (!this.over) this.options.onKnocks?.(Array.from(this.knocks.keys()));
+  }
+
+  private fromDoor(who: string): Join | null {
+    const knock = this.knocks.get(who);
+    if (!knock) return null;
+    clearTimeout(knock.timer);
+    this.knocks.delete(who);
+    this.knocked();
+    return knock.join;
+  }
+
+  async letIn(who: string): Promise<void> {
+    const join = this.fromDoor(who);
+    if (!join) return;
+    this.letInByHand.add(who); // also when they come back
+    await this.admit(join);
+  }
+
+  decline(who: string): void {
+    const join = this.fromDoor(who);
+    if (!join) return;
+    this.declined.add(who);
+    this.send(join.reply, { no: 'declined' });
+  }
+
+  // Nobody else may ask
+  closeDoor(): void {
+    this.doorOpen = false;
+    for (const who of Array.from(this.knocks.keys())) {
+      const join = this.fromDoor(who);
+      if (join) this.send(join.reply, { no: 'circle' });
+    }
+  }
+
+  private async admit(join: Join): Promise<void> {
+    const { who, reply } = join;
     const before = this.peers.get(who);
     if (before?.reply === reply) { // the answer did not arrive, or is on its way
       if (before.answer) this.send(reply, before.answer);
@@ -78,6 +146,15 @@ export class LiveHost {
     pc.addEventListener('datachannel', ({ channel }) => {
       peer.channel = channel;
       channel.addEventListener('close', leave);
+      channel.addEventListener('message', ({ data }) => {
+        if (this.peers.get(who) !== peer || Date.now() - (peer.reacted ?? 0) < REACT_MS) return;
+        peer.reacted = Date.now();
+        let emoji: string | null = null;
+        try { emoji = readReaction((JSON.parse(String(data)) as { react?: unknown } | null)?.react); } catch { /* not for this version */ }
+        if (!emoji) return;
+        this.react(emoji, peer);
+        this.options.onReaction?.(emoji);
+      });
       channel.addEventListener('open', () => this.tell(peer));
       this.tell(peer);
     });
@@ -108,6 +185,14 @@ export class LiveHost {
       .map(line => line.sender.replaceTrack(track).catch(() => { /* it is closing */ }))));
   }
 
+  // To everyone but the one it came from
+  react(emoji: string, from?: object): void {
+    for (const peer of this.peers.values()) {
+      if (peer === from) continue;
+      try { peer.channel?.send(JSON.stringify({ react: emoji })); } catch { /* not open */ }
+    }
+  }
+
   sendAway(who: string): void {
     this.sentAway.add(who);
     const peer = this.peers.get(who);
@@ -121,6 +206,11 @@ export class LiveHost {
   close(): void {
     this.over = true;
     this.stopListening();
+    for (const { join, timer } of this.knocks.values()) {
+      clearTimeout(timer);
+      this.send(join.reply, { no: 'over' });
+    }
+    this.knocks.clear();
     for (const { pc, channel, timer } of this.peers.values()) {
       clearTimeout(timer);
       try { channel?.send(JSON.stringify({ over: true })); } catch { /* not open */ }

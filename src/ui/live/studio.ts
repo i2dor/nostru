@@ -14,6 +14,7 @@ import { getBlocks } from '../../core/store/blocks';
 import { getMutes } from '../../core/store/mutes';
 import { beat, clearOnAir, saveOnAir, stopBeat } from '../../core/store/onAir';
 import { getSavedRelays } from '../../core/store/relays';
+import { floatReaction, forgetReactions } from './Reactions';
 
 const AGAIN_MS = 20 * 60_000;  // others count a live as over an hour after its last word
 const BEAT_MS = 20_000;
@@ -28,9 +29,10 @@ export interface Studio {
   microphone: boolean;
   onAir: { pubkey: string; address: string; event: NDKEvent; ending: boolean } | null;
   viewers: Viewer[];
+  knocks: string[] | null;     // who asks to come in; null: nobody can ask
 }
 
-const OFF: Studio = { picture: 'none', stream: null, microphone: false, onAir: null, viewers: [] };
+const OFF: Studio = { picture: 'none', stream: null, microphone: false, onAir: null, viewers: [], knocks: null };
 
 // One for the whole tab: the live goes on while the user looks at something else in Nostru, or while Nostru is locked.
 // It never holds the account's key: it borrows the open account to announce the live, and only while one is open.
@@ -148,7 +150,7 @@ export function leaveStudio(): void {
 
 const stay = (e: BeforeUnloadEvent) => { e.preventDefault(); };
 
-export async function goLive(title: string, follows: string[], onStep?: (step: Step) => void): Promise<NDKEvent> {
+export async function goLive(title: string, follows: string[], onStep?: (step: Step) => void, ask = false): Promise<NDKEvent> {
   if (!account) throw new Error('No account is open.');
   if (studio.onAir) return studio.onAir.event;
   const { pubkey } = account;
@@ -156,12 +158,13 @@ export async function goLive(title: string, follows: string[], onStep?: (step: S
   const relays = Array.from(new Map([...own, ...DEFAULT_RELAYS].map(url => [plain(url), url])).values()).slice(0, RELAYS);
   const key = generateSecretKey();
   const live: OwnLive = {
-    id: bytesToHex(generateSecretKey()).slice(0, 16), title, room: getPublicKey(key), starts: Math.floor(Date.now() / 1000), relays, host: pubkey,
+    id: bytesToHex(generateSecretKey()).slice(0, 16), title, room: getPublicKey(key), starts: Math.floor(Date.now() / 1000), relays, host: pubkey, ask,
   };
   announced = { live, at: 0 };
   const event = await announce('live', onStep).catch(e => { announced = null; throw e; });
   if (!event || announced?.live !== live) throw new Error('The live was not started.');
   const address = addressOf(event)!;
+  forgetReactions();
   circle = new Set(follows);
   stopCircle = onPublished((who, kind, list) => {
     if (who === pubkey && kind === 3) circle = new Set(cleanPubkeys(list.tags.filter(t => t[0] === 'p').map(t => t[1])));
@@ -170,11 +173,18 @@ export async function goLive(title: string, follows: string[], onStep?: (step: S
     address,
     relays,
     key,
-    mayWatch: async who => who === pubkey || (circle.has(who) && ![...await getBlocks(pubkey), ...await getMutes(pubkey)].includes(who)),
+    mayWatch: async who => {
+      if (who === pubkey) return true;
+      if (!ask && !circle.has(who)) return false;
+      if ([...await getBlocks(pubkey), ...await getMutes(pubkey)].includes(who)) return false;
+      return circle.has(who) || 'ask';
+    },
     track: kind => (kind === 'video' ? video : sound),
     onViewers: viewers => set({ viewers }),
+    onReaction: floatReaction,
+    onKnocks: knocks => { if (studio.knocks) set({ knocks }); },
   });
-  set({ onAir: { pubkey, address, event, ending: false }, viewers: [] });
+  set({ onAir: { pubkey, address, event, ending: false }, viewers: [], knocks: ask ? [] : null });
   window.addEventListener('beforeunload', stay);
   timer = setInterval(() => { void beat(); void sayAgain(); }, BEAT_MS);
   void beat();
@@ -183,6 +193,32 @@ export async function goLive(title: string, follows: string[], onStep?: (step: S
 }
 
 export const sendAway = (pubkey: string) => host?.sendAway(pubkey);
+export const react = (emoji: string) => host?.react(emoji);
+
+export async function changeTitle(title: string): Promise<void> {
+  if (!announced || !studio.onAir || studio.onAir.ending) return;
+  const { live } = announced;
+  announced.live = { ...live, title };
+  try {
+    const event = await announce('live');
+    if (!event || !studio.onAir) return;
+    set({ onAir: { ...studio.onAir, event } });
+    await saveOnAir(studio.onAir.pubkey, event.rawEvent() as NostrEvent);
+  } catch (e) {
+    if (announced) announced.live = { ...announced.live, title: live.title };
+    throw e;
+  }
+}
+
+export const letIn = (pubkey: string) => { void host?.letIn(pubkey).catch(() => { /* the connection was not made: they can try again */ }); };
+export const decline = (pubkey: string) => host?.decline(pubkey);
+
+// The announcement says so the next time it is made; until then those who ask are told no at once
+export function closeDoor(): void {
+  host?.closeDoor();
+  if (announced) announced.live = { ...announced.live, ask: false };
+  set({ knocks: null });
+}
 
 // The camera goes off at once. That the live is over is said when the relays can be reached and the account is open;
 // otherwise it stays noted, see StillAnnounced.
@@ -195,7 +231,7 @@ export async function endLive(): Promise<void> {
   clearInterval(timer);
   stopCircle();
   window.removeEventListener('beforeunload', stay);
-  set({ onAir: { ...onAir, ending: true }, stream: null, picture: 'none', microphone: false });
+  set({ onAir: { ...onAir, ending: true }, knocks: null, stream: null, picture: 'none', microphone: false });
   void stopBeat();
   try {
     if (await announce('ended')) await clearOnAir(onAir.pubkey);

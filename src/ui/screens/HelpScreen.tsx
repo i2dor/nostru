@@ -234,10 +234,21 @@ function StartSection({ onNavigate }: SectionProps) {
       </P>
       <P>
         To be live yourself, press <strong>Go live</strong> there. It works in a tab, since Chrome does not ask for the camera in the side
-        panel. The video goes straight from your computer to each viewer, with no server in between, so only people that you follow can
-        watch, 8 at a time, and they need Nostru. You and your viewers can learn each other&apos;s internet address. Everyone can see
+        panel. The video goes straight from your computer to each viewer, with no server in between. People that you follow
+        come in at once, 8 at a time, and they need Nostru. If you leave <strong>Others can ask to come in</strong> on, you see who asks, and
+        press <strong>Let in</strong> or <strong>No</strong>; they learn nothing about your computer before that. <strong>Stop requests</strong> ends it.
+        <strong>Tell people</strong> stays there all the time: it opens a post with the title, the way to your live, and a line for those who
+        do not have Nostru yet. You only write what is new, such as a guest. <strong>Change the title</strong> does it for everyone who watches. You and your viewers can learn each other&apos;s internet address. Everyone can see
         the title, that you are live, and the chat. Nothing is recorded. Keep the tab open: closing it stops the picture. Some networks,
         often those of companies and phones, do not let two computers reach each other; Nostru then says so.
+      </P>
+
+      <P>
+        A zap in a live shows as a bubble over the picture, for everyone in it, with its comment. From 1,000 sats it also stays above the
+        chat: 2 minutes, from 5,000 sats 5 minutes, from 21,000 sats 20 minutes and from 100,000 sats an hour. Zaps on the posts of the host
+        about the live count too, also from other apps. Nostru shows a bubble only when the wallet service of the host signed the zap; to
+        know its key, it asks that service once you watch or write. In a live straight from a computer you can also send reactions. They go
+        from computer to computer: nobody signs them, and no relay sees them.
       </P>
 
       <H2>Mutes and bookmarks</H2>
@@ -258,7 +269,7 @@ function StartSection({ onNavigate }: SectionProps) {
 
       <H2>Private messages</H2>
       <P>
-        To write to someone, open their profile and press <strong>DM</strong>. Nostru sends the new kind of private message (NIP-17):
+        To write to someone, open their profile and press the envelope. Nostru sends the new kind of private message (NIP-17):
         relays see that this person gets a message, but not who wrote it. It goes to the relays that the person chose for messages.
         Like every server, a relay still sees your internet address.
       </P>

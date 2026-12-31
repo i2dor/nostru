@@ -26,6 +26,7 @@ export interface Live {
   picture?: string;
   stream?: string;
   direct?: string;        // no server: the key under which the host answers whoever wants to watch
+  asks?: boolean;         // people that the host does not follow can ask them to come in
   recording?: string;
   status: 'live' | 'planned' | 'ended';
   starts?: number;
@@ -59,7 +60,7 @@ export function readLive(event: LiveEvent, now = Math.floor(Date.now() / 1000)):
   const named = people.find(t => t[3]?.toLowerCase() === 'host');
   const host = named?.[1] ?? event.pubkey;
   const starts = number('starts');
-  const room = first('webrtc');
+  const [, room = '', door] = event.tags.find(t => t[0] === 'webrtc') ?? [];
   const said = first('status').toLowerCase();
   const status = said === 'live' ? ((event.created_at ?? 0) < now - SILENT ? 'ended' : 'live')
     : said === 'planned' && (starts === undefined || starts > now - LATE) ? 'planned'
@@ -74,6 +75,7 @@ export function readLive(event: LiveEvent, now = Math.floor(Date.now() / 1000)):
     picture: httpsOnly(first('image')),
     stream: httpsOnly(first('streaming')),
     direct: host === event.pubkey && /^[0-9a-f]{64}$/.test(room) ? room : undefined,
+    asks: door === 'ask' || undefined,
     recording: httpsOnly(first('recording')),
     status,
     starts,
@@ -111,21 +113,30 @@ export function matchesLive(asked: string, live: Live, tags: string[][], name = 
   return plain(asked).split(/\s+/).filter(Boolean).every(word => all.includes(word));
 }
 
-export interface OwnLive { id: string; title: string; room: string; starts: number; relays: string[]; host: string }
+export interface OwnLive { id: string; title: string; room: string; starts: number; relays: string[]; host: string; ask?: boolean }
 
 // The user's own live, straight from their computer. Other apps show its title and who it is for.
 export const FOR_WHOM = 'For the people I follow, in Nostru.';
-export function ownLive({ id, title, room, starts, relays, host }: OwnLive, status: 'live' | 'ended', now = Math.floor(Date.now() / 1000)): Post {
+export const FOR_OTHERS = 'For the people I follow, in Nostru. Others can ask to come in.';
+
+// In a post of the host, whatever else they write there
+export const liveNow = (title: string) => `🔴 ${title.endsWith(' is live') ? title : `Live now: ${title}`}`;
+
+// At the end of a post about such a live, for those who read it elsewhere. Nostru does not show it.
+export const GET_NOSTRU = 'To watch it, get Nostru, a free extension for Chrome: https://github.com/i2dor/nostru#install';
+export const withoutInvitation = (content: string) => (content.trimEnd().endsWith(GET_NOSTRU) ? content.trimEnd().slice(0, -GET_NOSTRU.length).trimEnd() : content);
+
+export function ownLive({ id, title, room, starts, relays, host, ask }: OwnLive, status: 'live' | 'ended', now = Math.floor(Date.now() / 1000)): Post {
   return {
     kind: LIVE_KIND,
     content: '',
     tags: [
       ['d', id],
       ['title', title],
-      ['summary', FOR_WHOM],
+      ['summary', ask ? FOR_OTHERS : FOR_WHOM],
       ['status', status],
       ['starts', String(starts)],
-      ...(status === 'ended' ? [['ends', String(now)]] : [['webrtc', room]]),
+      ...(status === 'ended' ? [['ends', String(now)]] : [['webrtc', room, ...(ask ? ['ask'] : [])]]),
       ['p', host, '', 'Host'],
       ['relays', ...relays],
     ],
@@ -145,11 +156,11 @@ export function chatMessage(live: Live, content: string, answered?: { id: string
 
 export const answeredIn = (message: { tags: string[][] }) => message.tags.find(t => t[0] === 'e' && t[3] !== 'mention')?.[1];
 
-// The request inside a zap, when whoever it names really signed it, for this live. Anyone can write a receipt.
-export function zapRequestFor(receipt: { tags: string[][] }, address: string, isSigned: (event: NostrEvent) => boolean): NostrEvent | null {
+// The request inside a zap, when whoever it names really signed it, for this live or one of these posts about it. Anyone can write a receipt.
+export function zapRequestFor(receipt: { tags: string[][] }, address: string, isSigned: (event: NostrEvent) => boolean, posts: string[] = []): NostrEvent | null {
   try {
     const request = JSON.parse(receipt.tags.find(t => t[0] === 'description')?.[1] ?? '') as NostrEvent;
-    return request.kind === 9734 && request.tags.some(t => t[0] === 'a' && t[1] === address) && isSigned(request) ? request : null;
+    return request.kind === 9734 && request.tags.some(t => (t[0] === 'a' && t[1] === address) || (t[0] === 'e' && posts.includes(t[1]))) && isSigned(request) ? request : null;
   } catch {
     return null;
   }

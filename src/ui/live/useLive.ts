@@ -1,14 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { NDKEvent } from '@nostr-dev-kit/ndk';
+import type { NDKEvent, NDKFilter } from '@nostr-dev-kit/ndk';
 import { useNDK } from '../../core/ndk';
 import { addressOf } from '../../core/events/deletion';
 import { LIVE_CHAT_KIND, LIVE_KIND, readLive, type Live } from '../../core/events/live';
-import { useFeed } from '../feed/hooks';
+import { resolveLud16 } from '../../core/wallet/lnurl';
+import { useFeed, useProfile } from '../feed/hooks';
 
 const NOW_MS = 60_000;
 const SHOW_MS = 250;
 const AT_FIRST = 200;
 const MOST = 600;
+const POSTS = 20;
 const CLOCK = 120; // seconds that somebody's clock may be ahead
 
 export const seconds = () => Math.floor(Date.now() / 1000);
@@ -29,11 +31,12 @@ export function useLive(opened: NDKEvent): { event: NDKEvent; live: Live | null 
 }
 
 // What is written in the chat and the zaps, the oldest first, as they come in
-export function useLiveChat(address: string | undefined, relays: string[] | null): { events: NDKEvent[]; asked: boolean } {
+export function useLiveChat(address: string | undefined, host: string | undefined, relays: string[] | null): { events: NDKEvent[]; asked: boolean; posts: string[] } {
   const { ndk } = useNDK();
   const found = useRef(new Map<string, NDKEvent>());
   const [state, setState] = useState<{ events: NDKEvent[]; asked: boolean }>({ events: [], asked: false });
   const key = JSON.stringify(relays);
+  const [posts, setPosts] = useState<string[]>([]);
 
   useEffect(() => {
     if (!ndk || !address || !relays?.length) return;
@@ -65,5 +68,46 @@ export function useLiveChat(address: string | undefined, relays: string[] | null
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ndk, address, key]);
 
-  return state;
+  // The host tells people about the live in posts. A zap on one of them, from any app, is a zap in the live.
+  const postKey = posts.join(',');
+  useEffect(() => {
+    if (!ndk || !address || !host || !relays?.length) return;
+    const sub = ndk.subscribe({ kinds: [1], authors: [host], '#q': [address], limit: POSTS } as NDKFilter, { closeOnEose: false, groupable: false, relayUrls: relays });
+    sub.on('event', (post: NDKEvent) => {
+      if (post.pubkey === host && post.tags.some(t => t[0] === 'q' && t[1] === address)) setPosts(before => (before.includes(post.id) || before.length >= POSTS ? before : [...before, post.id]));
+    });
+    return () => { sub.stop(); };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ndk, address, host, key]);
+  useEffect(() => {
+    if (!ndk || !postKey || !relays?.length) return;
+    const sub = ndk.subscribe({ kinds: [9735], '#e': postKey.split(','), limit: AT_FIRST } as NDKFilter, { closeOnEose: false, groupable: false, relayUrls: relays });
+    sub.on('event', (event: NDKEvent) => {
+      if ((event.created_at ?? 0) > seconds() + CLOCK || found.current.has(event.id)) return;
+      found.current.set(event.id, event);
+      setState(before => ({ ...before, events: Array.from(found.current.values()).sort((a, b) => (a.created_at ?? 0) - (b.created_at ?? 0)).slice(-MOST) }));
+    });
+    return () => { sub.stop(); };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ndk, postKey, key]);
+
+  return { ...state, posts };
+}
+
+const keys = new Map<string, Promise<string | null>>();
+
+// The key with which the wallet service of the host signs receipts. Asked from that service, so only for someone who takes part.
+export function useReceiptKey(host: string | undefined, takesPart: boolean): string | null {
+  const address = useProfile(host ?? '')?.lud16;
+  const [known, setKnown] = useState<{ address: string; key: string | null } | null>(null);
+  useEffect(() => {
+    if (!address || !takesPart) return;
+    let gone = false;
+    if (!keys.has(address)) {
+      keys.set(address, resolveLud16(address).then(found => (/^[0-9a-f]{64}$/.test(found.nostrPubkey ?? '') ? found.nostrPubkey! : null)).catch(() => { keys.delete(address); return null; }));
+    }
+    void keys.get(address)!.then(key => { if (!gone) setKnown({ address, key }); });
+    return () => { gone = true; };
+  }, [address, takesPart]);
+  return known?.address === address ? known?.key ?? null : null;
 }

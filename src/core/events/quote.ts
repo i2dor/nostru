@@ -13,10 +13,11 @@ export interface Quote {
 export function quoteOf(post: Post): Quote {
   const address = addressOf(post);
   // A live is often signed by the service that carries it: who should hear about it is the host
-  const p = ['p', readLive(post)?.host ?? post.pubkey];
+  const live = readLive(post);
+  const p = ['p', live?.host ?? post.pubkey];
   if (address) {
     const identifier = address.split(':').slice(2).join(':');
-    return { link: `nostr:${nip19.naddrEncode({ identifier, pubkey: post.pubkey, kind: post.kind ?? 1 })}`, tags: [['q', address], p] };
+    return { link: `nostr:${nip19.naddrEncode({ identifier, pubkey: post.pubkey, kind: post.kind ?? 1, ...(live?.relays.length ? { relays: live.relays.slice(0, 2) } : {}) })}`, tags: [['q', address], p] };
   }
   return {
     link: `nostr:${nip19.neventEncode({ id: post.id, author: post.pubkey, kind: post.kind ?? 1 })}`,

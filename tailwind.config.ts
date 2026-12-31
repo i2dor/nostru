@@ -21,6 +21,11 @@ export default {
           DEFAULT: '#f59e0b',
         },
       },
+      keyframes: {
+        // A zap that comes in, in a live
+        boost: { '0%': { opacity: '0', scale: '0.6' }, '60%': { opacity: '1', scale: '1.06' }, '100%': { scale: '1' } },
+      },
+      animation: { boost: 'boost 0.45s ease-out' },
       fontFamily: {
         sans: ['Inter', 'system-ui', 'sans-serif'],
       },

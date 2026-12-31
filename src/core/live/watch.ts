@@ -2,6 +2,7 @@ import { generateSecretKey, getPublicKey, type NostrEvent } from 'nostr-tools';
 import { deliver } from '../dm/socket';
 import type { Live } from '../events/live';
 import type { Post } from '../events/publish';
+import { readReaction } from './boost';
 import { listenAll } from './relays';
 import { newConnection, readyCall } from './rtc';
 import { pass, readAnswer, sealJoin, type Refusal } from './signals';
@@ -9,21 +10,27 @@ import { pass, readAnswer, sealJoin, type Refusal } from './signals';
 const LISTEN_MS = 4000;
 const ASK_AGAIN_MS = 7000;
 const ASKS = 4;
+const KNOCK_MS = 280_000;     // what the user signed counts for five minutes
+const KNOCK_AGAIN_MS = 20_000;
 const CONNECT_MS = 25_000;
 const AWAY_MS = 12_000;
 
 // 'unsigned': the user, or their signer app, did not sign. 'silent': no answer. 'blocked': the two computers cannot reach each other. 'lost': it worked and then broke off.
-export type Watching = 'asking' | 'connecting' | 'on' | 'over' | 'unsigned' | 'silent' | 'blocked' | 'lost' | Refusal;
+// 'knocking': the host sees that the user wants to come in. 'unheard': they did not say yes or no.
+export type Watching = 'asking' | 'knocking' | 'unheard' | 'connecting' | 'on' | 'over' | 'unsigned' | 'silent' | 'blocked' | 'lost' | Refusal;
 
 export interface WatchOptions {
   live: Pick<Live, 'address' | 'direct' | 'relays'>;
   sign: (post: Post) => Promise<NostrEvent>;
   onStream: (stream: MediaStream) => void;
   onChange: (state: Watching, viewers?: number) => void;
+  onReaction?: (emoji: string) => void;
 }
 
-// The side that watches. Returns a function that leaves.
-export function watchDirect({ live: { address, direct: room, relays }, sign, onStream, onChange }: WatchOptions): () => void {
+export type Seat = (() => void) & { react: (emoji: string) => void };
+
+// The side that watches. Returns a function that leaves, and one that reacts.
+export function watchDirect({ live: { address, direct: room, relays }, sign, onStream, onChange, onReaction }: WatchOptions): Seat {
   const key = generateSecretKey();
   const pc = newConnection();
   const stream = new MediaStream();
@@ -31,6 +38,7 @@ export function watchDirect({ live: { address, direct: room, relays }, sign, onS
   let stopListening = () => {};
   let done = false;
   let answered = false;
+  let channel: RTCDataChannel | undefined;
   let away: ReturnType<typeof setTimeout> | undefined;
 
   const after = (ms: number, act: () => void) => {
@@ -70,6 +78,7 @@ export function watchDirect({ live: { address, direct: room, relays }, sign, onS
     const said = readAnswer(event, key, room!);
     if (!said || answered || done) return;
     if ('no' in said) { end(said.no); return; }
+    if ('wait' in said) { if (state === 'asking') show('knocking'); return; }
     answered = true;
     show('connecting');
     after(CONNECT_MS, () => { if (state !== 'on') end('blocked'); });
@@ -85,10 +94,12 @@ export function watchDirect({ live: { address, direct: room, relays }, sign, onS
     if (done) return;
     pc.addTransceiver('video', { direction: 'recvonly' });
     pc.addTransceiver('audio', { direction: 'recvonly' });
-    const channel = pc.createDataChannel('nostru');
+    channel = pc.createDataChannel('nostru');
     channel.addEventListener('message', ({ data }) => {
       try {
-        const said = JSON.parse(String(data)) as { viewers?: unknown; over?: unknown };
+        const said = JSON.parse(String(data)) as { viewers?: unknown; over?: unknown; react?: unknown };
+        const emoji = readReaction(said.react);
+        if (emoji && !done) onReaction?.(emoji);
         if (said.over === true) end('over');
         else if (typeof said.viewers === 'number') { viewers = said.viewers; show(state); }
       } catch { /* not for this version */ }
@@ -102,12 +113,16 @@ export function watchDirect({ live: { address, direct: room, relays }, sign, onS
       after(LISTEN_MS, resolve);
       stopListening = listenAll(relays, me, key, event => { void answer(event).catch(() => end('blocked')); }, resolve);
     });
-    for (let i = 0; i < ASKS && !answered && !done; i++) {
+    const since = Date.now();
+    const knocking = () => state === 'knocking';
+    for (let i = 0; !answered && !done && (knocking() ? Date.now() - since < KNOCK_MS : i < ASKS); i++) {
       void deliver(relays, sealJoin(key, room, offer, signed), key);
-      await new Promise<void>(resolve => { after(ASK_AGAIN_MS, resolve); });
+      await new Promise<void>(resolve => { after(knocking() ? KNOCK_AGAIN_MS : ASK_AGAIN_MS, resolve); });
     }
-    if (!answered) end('silent');
+    if (!answered) end(knocking() ? 'unheard' : 'silent');
   })().catch(() => end('silent'));
 
-  return leave;
+  return Object.assign(leave, {
+    react: (emoji: string) => { try { channel?.send(JSON.stringify({ react: emoji })); } catch { /* not open */ } },
+  });
 }

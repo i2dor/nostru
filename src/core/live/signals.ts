@@ -51,12 +51,14 @@ export function readJoin(event: NostrEvent, key: Uint8Array, address: string): J
   }
 }
 
-export type Refusal = 'circle' | 'full';
-export type Answer = { answer: string } | { no: Refusal };
+export type Refusal = 'circle' | 'full' | 'declined' | 'over';
+export type Answer = { answer: string } | { no: Refusal } | { wait: true }; // 'wait': the host decides about this one
+const REFUSALS: unknown[] = ['circle', 'full', 'declined', 'over'];
 
 export function readAnswer(event: NostrEvent, key: Uint8Array, room: string): Answer | null {
   if (event.pubkey !== room) return null;
   const body = open(event, key);
   if (isCall(body?.answer)) return { answer: body.answer };
-  return body?.no === 'circle' || body?.no === 'full' ? { no: body.no } : null;
+  if (body?.wait === true) return { wait: true };
+  return REFUSALS.includes(body?.no) ? { no: body!.no as Refusal } : null;
 }

@@ -15,6 +15,10 @@ describe('zapRelays', () => {
     expect(zapRelays(mine, [{ url: 'wss://B.test/', read: true, write: true }, ...reads('c')])).toEqual(['wss://a.test', 'wss://b.test', 'wss://c.test']);
   });
 
+  it('starts with the relays of a live, where its viewers look', () => {
+    expect(zapRelays(reads('a'), reads('b'), ['wss://live.test', 'wss://a.test'])).toEqual(['wss://live.test', 'wss://a.test', 'wss://b.test']);
+  });
+
   it('names at most four from each side', () => {
     expect(zapRelays(reads('a', 'b', 'c', 'd', 'e'), reads('f', 'g', 'h', 'i', 'j'))).toEqual(
       ['a', 'b', 'c', 'd', 'f', 'g', 'h', 'i'].map(name => `wss://${name}.test`));

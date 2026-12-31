@@ -21,7 +21,7 @@ import { addBookmark, removeBookmark } from '../../core/store/bookmarks';
 import { addMute, removeMute } from '../../core/store/mutes';
 import { addressOf } from '../../core/events/deletion';
 import { wordsOf } from '../../core/events/text';
-import { LIVE_KIND } from '../../core/events/live';
+import { LIVE_KIND, withoutInvitation } from '../../core/events/live';
 import { POLL_KIND } from '../../core/events/poll';
 import { captionOf, isMediaKind, linkedFiles, mediaOf, warningOf, type MediaFile } from '../../core/events/media';
 import { readInvoice } from '../../core/wallet/invoice';
@@ -326,7 +326,7 @@ function TryImage({ url, onImageClick }: { url: string; onImageClick?: OpenPictu
 
 function ContentRenderer({ content, files, onImageClick }: { content: string; files?: Map<string, MediaFile>; onImageClick?: OpenPictures }) {
   const { push } = useNav();
-  const segments = parseSegments(content, files);
+  const segments = parseSegments(withoutInvitation(content), files);
   const inlineSegs = wordsOf(segments, s => s.kind === 'image' || s.kind === 'video' || s.kind === 'nostr-event' || s.kind === 'nostr-address' || s.kind === 'invoice');
   const invoiceSegs = segments.filter(s => s.kind === 'invoice') as Extract<Segment, { kind: 'invoice' }>[];
   const imageSegs = segments.filter(s => s.kind === 'image') as Extract<Segment, { kind: 'image' }>[];
