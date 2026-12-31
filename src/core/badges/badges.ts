@@ -73,6 +73,14 @@ export function withAnswers(old: BadgeState, events: Signed[]): BadgeState {
   return { awards: Array.from(awards.values()).filter(({ id }) => !gone.has(id)).sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1)), lists };
 }
 
+// Two states of knowledge in one, the newer list of each person
+export function merged(one: BadgeState, other: BadgeState): BadgeState {
+  const awards = new Map([...one.awards, ...other.awards].map(award => [award.id, award]));
+  const lists = { ...one.lists };
+  for (const [pubkey, list] of Object.entries(other.lists)) if (list.at > (lists[pubkey]?.at ?? -1)) lists[pubkey] = list;
+  return withAnswers({ awards: Array.from(awards.values()), lists }, []);
+}
+
 // The badges of one person, the rarest first. A badge is worn from the day it is given, until its owner publishes a
 // list of badges without it.
 export function badgesOf({ awards, lists }: BadgeState, pubkey: string): Held[] {

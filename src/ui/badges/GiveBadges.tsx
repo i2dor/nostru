@@ -3,7 +3,7 @@ import { useNDK } from '../../core/ndk';
 import { encodePubkey, truncateNpub } from '../../core/keys';
 import { BADGES, badgesOf, namesIn, nextNumber, pictureOf, type Badge } from '../../core/badges/badges';
 import { giveBadge } from '../../core/badges/give';
-import { badgesNow, loadBadges } from '../../core/badges/store';
+import { badgeRelays, badgesNow, loadBadges } from '../../core/badges/store';
 import { whoIs } from '../../core/badges/who';
 import { useConfiguredRelays, useProfile } from '../feed/hooks';
 
@@ -66,14 +66,14 @@ export function GiveBadges() {
     } finally { setBusy(''); }
   };
   const give = async () => {
-    if (!ndk || busy || people.length === 0 || people.length > left) return;
+    if (!ndk || !relays || busy || people.length === 0 || people.length > left) return;
     setBusy('give');
     setError('');
     try {
-      await giveBadge(ndk, badge, people, first);
+      const missing = await giveBadge(ndk, badgeRelays(relays), badge, people, first);
       setText('');
       setFound(null);
-      setDone(`${badge.name}: given to ${people.length} ${people.length === 1 ? 'person' : 'people'}.`);
+      setDone(`${badge.name}: given to ${people.length} ${people.length === 1 ? 'person' : 'people'}. ${missing.length === 0 ? 'All relays have it.' : `Not yet at ${missing.map(url => new URL(url).hostname).join(', ')}: Nostru tries again by itself.`}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not give the badge');
     } finally { setBusy(''); }

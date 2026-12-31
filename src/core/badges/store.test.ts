@@ -58,4 +58,18 @@ describe('loadBadges', () => {
     expect(await store.loadBadges(ndk, [], true)).toBe(false);
     expect(badgesOf(store.badgesNow(), ANA)).toHaveLength(1);
   });
+
+  it('does not write over what another window of Nostru learned meanwhile', async () => {
+    const other = { ...award, id: 'y', created_at: 50 };
+    answer(2, award);
+    const first = await fresh();
+    await first.loadBadges(ndk, []);
+    const second = await fresh();
+    await second.loadBadges(ndk, []);
+    second.noteBadgeEvent({ ...other, tags: [['a', addressOfBadge('inner-circle')], ['p', ANA]] });
+    await vi.waitFor(() => expect((disk['nostru:badges'] as { state: { awards: unknown[] } }).state.awards).toHaveLength(2));
+    await first.loadBadges(ndk, [], true);
+    expect(badgesOf(first.badgesNow(), ANA)).toHaveLength(2);
+    expect((disk['nostru:badges'] as { state: { awards: unknown[] } }).state.awards).toHaveLength(2);
+  });
 });

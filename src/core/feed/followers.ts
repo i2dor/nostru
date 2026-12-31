@@ -1,5 +1,6 @@
 import type { NDKFilter } from '@nostr-dev-kit/ndk';
 import { verifyEvent, type NostrEvent } from 'nostr-tools';
+import { newId, talk } from '../events/talk';
 
 // Who follows somebody stands in the lists of the followers, one event each, often of 50 KB and more. For a popular
 // account that is hundreds of MB, and all else waits behind it on the same connection. So the relays count them
@@ -17,47 +18,6 @@ export function followerFilters(pubkey: string, among?: string[]): NDKFilter[] {
   for (let i = 0; i < among.length; i += AUTHORS_AT_ONCE) out.push({ kinds: [3], '#p': [pubkey], authors: among.slice(i, i + AUTHORS_AT_ONCE) });
   return out;
 }
-
-// Sends these requests on a new connection. `onEnd` comes once: when `onMessage` says so, or the relay is gone or slow.
-function talk(
-  url: string, requests: [type: string, id: string, filter: NDKFilter][], waitMs: number,
-  onMessage: (type: string, id: string, what: unknown) => boolean, onEnd: (answered: boolean) => void,
-): () => void {
-  let over = false;
-  let ws: WebSocket | undefined;
-  const stop = () => {
-    over = true;
-    clearTimeout(timer);
-    try { ws?.close(); } catch { /* already closed */ }
-  };
-  const end = (answered: boolean) => {
-    if (over) return;
-    stop();
-    onEnd(answered);
-  };
-  const timer = setTimeout(() => end(false), waitMs);
-  try {
-    ws = new WebSocket(url);
-    const socket = ws;
-    socket.onopen = () => { if (!over) for (const request of requests) socket.send(JSON.stringify(request)); };
-    socket.onmessage = message => {
-      if (over) return;
-      let done = false;
-      try {
-        const [type, id, what] = JSON.parse(message.data as string) as [string, string, unknown];
-        done = onMessage(type, id, what);
-      } catch { /* ignore malformed */ }
-      if (done) end(true);
-    };
-    socket.onclose = () => end(false);
-    socket.onerror = () => end(false);
-  } catch {
-    setTimeout(() => end(false), 0); // not a valid address
-  }
-  return stop;
-}
-
-const newId = () => `f${Math.random().toString(36).slice(2, 10)}`;
 
 // How many events each filter finds at this relay. null where it does not count.
 export function countAt(url: string, filters: NDKFilter[], onCounts: (counts: (number | null)[]) => void): () => void {
