@@ -51,18 +51,23 @@ function Spinner() {
   );
 }
 
+// The post that was liked or zapped
+function OpenPost({ id }: { id: string }) {
+  const { push } = useNav();
+  return <button type="button" onClick={() => push({ view: 'event-ref', eventId: id })} className="text-accent hover:underline">a post</button>;
+}
+
 function LikeCard({ event }: { event: NDKEvent }) {
   const ts = event.created_at ?? 0;
   const reaction = event.content || '+';
-  const eTag = event.tags.find(t => t[0] === 'e')?.[1];
-  const label = eTag ? `${eTag.slice(0, 8)}...` : 'a note';
+  const eTag = event.tags.filter(t => t[0] === 'e').at(-1)?.[1]; // with several, the last one is the post itself (NIP-25)
 
   return (
     <article className="px-4 py-3 border-b border-zinc-100 dark:border-zinc-800 flex items-start gap-3">
       <span className="text-lg mt-0.5">{reaction === '+' ? '❤' : reaction}</span>
       <div className="flex-1 min-w-0">
         <p className="text-sm text-zinc-600 dark:text-zinc-400">
-          Liked <span className="font-mono text-xs">{label}</span>
+          Liked {eTag ? <OpenPost id={eTag} /> : 'a post'}
         </p>
         <p className="text-xs text-zinc-400 mt-0.5">
           {new Date(ts * 1000).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
@@ -74,12 +79,14 @@ function LikeCard({ event }: { event: NDKEvent }) {
 }
 
 function ZapSenderName({ pubkey }: { pubkey: string }) {
+  const { push } = useNav();
   const profile = useProfile(pubkey);
   const fallback = pubkey.length === 64 ? truncateNpub(encodePubkey(pubkey)) : pubkey.slice(0, 12);
-  return <>{profile?.displayName ?? profile?.name ?? fallback}</>;
+  return <button type="button" onClick={() => push({ view: 'profile', pubkey })} className="font-medium hover:underline">{profile?.displayName ?? profile?.name ?? fallback}</button>;
 }
 
 function ZapCard({ event, zap }: { event: NDKEvent; zap: Receipt }) {
+  const post = event.tags.find(t => t[0] === 'e')?.[1];
   const ts = event.created_at ?? 0;
 
   return (
@@ -89,6 +96,7 @@ function ZapCard({ event, zap }: { event: NDKEvent; zap: Receipt }) {
         <p className="text-sm text-zinc-700 dark:text-zinc-300">
           <ZapSenderName pubkey={zap.by} />
           <span className="font-semibold text-zap"> zapped {satsText(zap.msats)}</span>
+          {post && <span className="text-zinc-500"> for <OpenPost id={post} /></span>}
           {zap.words && <span className="text-zinc-500"> &middot; {zap.words}</span>}
         </p>
         {!zap.sure && <p className="text-xs text-zinc-400">Not confirmed by their Lightning address</p>}

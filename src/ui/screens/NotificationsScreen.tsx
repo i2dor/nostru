@@ -58,15 +58,15 @@ function NotificationRow({ event, myPubkey, zap }: { event: NDKEvent; myPubkey: 
   };
 
   return (
-    <button
+    <div
       onClick={handleClick}
-      className="w-full flex items-start gap-3 px-4 py-3 hover:bg-zinc-50 dark:hover:bg-zinc-900/50 transition-colors border-b border-zinc-100 dark:border-zinc-800 text-left"
+      className="w-full cursor-pointer flex items-start gap-3 px-4 py-3 hover:bg-zinc-50 dark:hover:bg-zinc-900/50 transition-colors border-b border-zinc-100 dark:border-zinc-800 text-left"
     >
       <div className="mt-0.5 shrink-0">{notificationIcon(kind)}</div>
       <div className="flex-1 min-w-0 space-y-0.5">
         <p className="text-sm">
-          <span className="font-medium">{display}</span>{' '}
-          <span className="text-zinc-500">{zap ? `zapped you ${satsText(zap.msats)}` : kind === 1 && quotes(event, myPubkey) ? 'quoted you' : notificationLabel(kind)}</span>
+          <button type="button" onClick={e => { e.stopPropagation(); push({ view: 'profile', pubkey: from }); }} className="font-medium hover:underline">{display}</button>{' '}
+          <button type="button" onClick={e => { e.stopPropagation(); handleClick(); }} className="text-zinc-500">{zap ? `zapped you ${satsText(zap.msats)}` : kind === 1 && quotes(event, myPubkey) ? 'quoted you' : notificationLabel(kind)}</button>
         </p>
         {zap && !zap.sure && <p className="text-xs text-amber-600 dark:text-amber-400">Your Lightning address did not confirm it. Look in your wallet.</p>}
         {zap?.words && <p className="truncate text-xs text-zinc-400">{zap.words}</p>}
@@ -75,7 +75,7 @@ function NotificationRow({ event, myPubkey, zap }: { event: NDKEvent; myPubkey: 
         )}
       </div>
       {event.created_at && <span title={exactTime(event.created_at)} className="text-xs text-zinc-400 shrink-0">{relativeTime(event.created_at)}</span>}
-    </button>
+    </div>
   );
 }
 
