@@ -1,4 +1,4 @@
-import { seal, unseal } from '../keys/seal';
+import { readSealed, writeSealed } from './sealedStore';
 import { goneIn } from '../dm/talk';
 import type { DecryptedMessage } from '../dm/types';
 
@@ -19,8 +19,7 @@ export function mergeNotes(kept: DecryptedMessage[], found: DecryptedMessage[], 
 }
 
 export async function getKeptNotes(pubkey: string, secretHex: string): Promise<DecryptedMessage[]> {
-  const stored = (await chrome.storage.local.get(keptNotesKey(pubkey)))[keptNotesKey(pubkey)] as string | undefined;
-  const plain = stored && await unseal(stored, secretHex, KEPT_NOTES_LABEL);
+  const plain = await readSealed(keptNotesKey(pubkey), secretHex, KEPT_NOTES_LABEL);
   return plain ? JSON.parse(plain) as DecryptedMessage[] : [];
 }
 
@@ -30,7 +29,7 @@ export function keepNotes(pubkey: string, secretHex: string, found: DecryptedMes
   const work = last.catch(() => { /* the next one starts anyway */ }).then(async () => {
     const before = await getKeptNotes(pubkey, secretHex);
     const after = mergeNotes(before, found, pubkey);
-    if (after !== before) await chrome.storage.local.set({ [keptNotesKey(pubkey)]: await seal(JSON.stringify(after), secretHex, KEPT_NOTES_LABEL) });
+    if (after !== before) await writeSealed(pubkey, keptNotesKey(pubkey), secretHex, KEPT_NOTES_LABEL, JSON.stringify(after));
   });
   last = work;
   return work;

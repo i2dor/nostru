@@ -26,8 +26,8 @@ export const startOfSearch = (madeAt: number) => madeAt - DAY;
 export const dayOf = (seconds: number) => new Date(seconds * 1000).toISOString().slice(0, 10);
 
 // The last block before a moment, in seconds
-export async function blockBefore(seconds: number): Promise<number> {
-  const res = await fetch(`https://mempool.space/api/v1/mining/blocks/timestamp/${Math.max(0, Math.floor(seconds))}`);
+export async function blockBefore(seconds: number, explorer = 'https://mempool.space'): Promise<number> {
+  const res = await reach(`${explorer.replace(/\/+$/, '')}/api/v1/mining/blocks/timestamp/${Math.max(0, Math.floor(seconds))}`);
   const height = res.ok ? Number((await res.json() as { height?: unknown }).height) : NaN;
   if (!Number.isInteger(height) || height <= 0) throw new Error('Could not find out the block of that day. Fill in the birthday height.');
   return height;

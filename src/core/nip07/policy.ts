@@ -91,25 +91,54 @@ export function actionLabel(action: SignerAction): string {
   return SIGN_LABEL[kind] ?? `Sign an event of kind ${kind}`;
 }
 
-const MAX_PREVIEW = 1000;
-const MAX_TAGS = 8;
+const MAX_PREVIEW = 20_000;
+const MAX_TAGS = 40;
+const MAX_TAG = 300;
 const ODD_DATE = 15 * 60; // seconds from now; a date further away is worth a word
 
+// Signs that cannot be seen, or that turn the text around, would let it read otherwise than it is
+const HIDDEN = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g;
+const seen = (text: string) => text.replace(/\r\n?/g, '\n').replace(HIDDEN, '\u25a1');
+
+const PROFILE: [string, string][] = [['lud16', 'Zaps go to'], ['lud06', 'Zaps go to'], ['name', 'Name'], ['display_name', 'Shown name'], ['nip05', 'Address'], ['website', 'Website'], ['picture', 'Picture']];
+
+// A new profile replaces the old one whole, and holds the address that gets the money
+function profileFacts(text: string): [string, string][] {
+  try {
+    const said = JSON.parse(text) as Record<string, unknown>;
+    if (typeof said !== 'object' || said === null || Array.isArray(said)) throw new Error('no profile');
+    const facts = PROFILE.flatMap(([name, label]): [string, string][] => (said[name] ? [[label, seen(String(said[name])).slice(0, MAX_TAG)]] : []));
+    return said.lud16 || said.lud06 ? facts : [['Zaps go to', 'nobody: it has no Lightning address'], ...facts];
+  } catch {
+    return [['Careful', 'this is not a profile that apps can read']];
+  }
+}
+
+const tagText = (tag: unknown) => {
+  const text = seen(Array.isArray(tag) ? tag.map(String).join(' ') : String(tag)).replace(/\s+/g, ' ');
+  return text.length > MAX_TAG ? `${text.slice(0, MAX_TAG)}... (cut)` : text;
+};
+
+const textPreview = (text: string): RequestPreview => ({ content: seen(text.slice(0, MAX_PREVIEW)), cut: text.length > MAX_PREVIEW, letters: text.length });
+
 export function previewFor(method: NIP07Method, params: unknown): RequestPreview {
-  const p = (params ?? {}) as { event?: { content?: unknown; tags?: unknown; created_at?: unknown }; pubkey?: unknown };
+  const p = (params ?? {}) as { event?: { kind?: unknown; content?: unknown; tags?: unknown; created_at?: unknown }; pubkey?: unknown; plaintext?: unknown };
   if (method === 'signEvent') {
     const text = typeof p.event?.content === 'string' ? p.event.content : '';
     const tags: unknown[] = Array.isArray(p.event?.tags) ? p.event.tags : [];
     const at = p.event?.created_at;
     return {
       ...(typeof at === 'number' && Math.abs(at - Date.now() / 1000) > ODD_DATE ? { at } : {}),
-      content: text.slice(0, MAX_PREVIEW),
-      cut: text.length > MAX_PREVIEW,
-      tags: tags.slice(0, MAX_TAGS).map(t => (Array.isArray(t) ? t.join(' ') : String(t)).slice(0, 200)),
+      ...(p.event?.kind === 0 ? { facts: profileFacts(text) } : {}),
+      ...textPreview(text),
+      tags: tags.slice(0, MAX_TAGS).map(tagText),
       moreTags: Math.max(0, tags.length - MAX_TAGS),
     };
   }
-  return typeof p.pubkey === 'string' && /^[0-9a-f]{64}$/i.test(p.pubkey) ? { peer: p.pubkey.toLowerCase() } : {};
+  return {
+    ...(typeof p.pubkey === 'string' && /^[0-9a-f]{64}$/i.test(p.pubkey) ? { peer: p.pubkey.toLowerCase() } : {}),
+    ...(method.endsWith('.encrypt') && typeof p.plaintext === 'string' ? textPreview(p.plaintext) : {}),
+  };
 }
 
 // The browser's own word for who is asking. Files, sandboxed frames and other extensions get nothing.

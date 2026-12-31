@@ -58,14 +58,28 @@ describe('previewFor', () => {
     expect(previewFor('signEvent', { event: { kind: 1, content: '', tags: [], created_at: now + 86_400 } }).at).toBe(now + 86_400);
   });
 
-  it('shows the text and the tags, both limited', () => {
-    const tags = Array.from({ length: 11 }, (_, i) => ['p', String(i)]);
-    const p = previewFor('signEvent', { event: { kind: 1, content: 'x'.repeat(1500), tags } });
-    expect(p.content).toHaveLength(1000);
-    expect(p.cut).toBe(true);
-    expect(p.tags).toHaveLength(8);
+  it('shows the text and the tags, both limited, and how long they are', () => {
+    const tags = Array.from({ length: 43 }, (_, i) => ['p', String(i)]);
+    const p = previewFor('signEvent', { event: { kind: 1, content: 'x'.repeat(25_000), tags } });
+    expect(p).toMatchObject({ cut: true, letters: 25_000, moreTags: 3 });
+    expect(p.content).toHaveLength(20_000);
+    expect(p.tags).toHaveLength(40);
     expect(p.tags?.[0]).toBe('p 0');
-    expect(p.moreTags).toBe(3);
+    expect(previewFor('signEvent', { event: { kind: 1, content: '', tags: [['p', 'y'.repeat(500)]] } }).tags?.[0]).toMatch(/^p y+\.\.\. \(cut\)$/);
+  });
+
+  it('shows signs that are not seen, or that turn the text around', () => {
+    const p = previewFor('signEvent', { event: { kind: 1, content: 'a\u202eb\u200bc\nd', tags: [['x', 'e\n\n\nf\u2066']] } });
+    expect(p.content).toBe('a\u25a1b\u25a1c\nd');
+    expect(p.tags).toEqual(['x e f\u25a1']);
+  });
+
+  it('says first where the zaps of a new profile would go', () => {
+    const facts = (content: string) => previewFor('signEvent', { event: { kind: 0, content, tags: [] } }).facts;
+    expect(facts(JSON.stringify({ about: 'x'.repeat(5000), name: 'ana', lud16: 'thief@evil.example' }))).toEqual([['Zaps go to', 'thief@evil.example'], ['Name', 'ana']]);
+    expect(facts('{"name":"ana"}')?.[0]).toEqual(['Zaps go to', 'nobody: it has no Lightning address']);
+    for (const wrong of ['', 'null', '[]', 'x']) expect(facts(wrong)?.[0][0]).toBe('Careful');
+    expect(previewFor('signEvent', { event: { kind: 1, content: '{}', tags: [] } }).facts).toBeUndefined();
   });
 
   it('shows the address a website sign-in is for', () => {
@@ -73,10 +87,10 @@ describe('previewFor', () => {
     expect(p.tags).toEqual(['u https://other.example/login']);
   });
 
-  it('shows the other person only for a valid key, and never the text to encrypt', () => {
-    expect(previewFor('nip44.encrypt', { pubkey: pk.toUpperCase(), plaintext: 'secret' })).toEqual({ peer: pk });
+  it('shows the other person only for a valid key, and the text that would go to them', () => {
+    expect(previewFor('nip44.encrypt', { pubkey: pk.toUpperCase(), plaintext: 'secret' })).toEqual({ peer: pk, content: 'secret', cut: false, letters: 6 });
     expect(previewFor('nip44.decrypt', { pubkey: 'npub1x', ciphertext: 'c' })).toEqual({});
-    expect(previewFor('signEvent', null)).toEqual({ content: '', cut: false, tags: [], moreTags: 0 });
+    expect(previewFor('signEvent', null)).toEqual({ content: '', cut: false, letters: 0, tags: [], moreTags: 0 });
   });
 });
 

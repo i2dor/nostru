@@ -1,5 +1,5 @@
 import { useState, useCallback } from 'react';
-import { useAccount } from '../../context/AccountContext';
+import { OldPasswordError, useAccount } from '../../context/AccountContext';
 import { PasswordInput } from '../PasswordInput';
 import { derivePubkey, parsePrivkey } from '../../../core/keys';
 import { OldPasswordHint } from './OldPasswordHint';
@@ -15,10 +15,12 @@ export function ImportKeyFlow({ onBack }: { onBack?: () => void }) {
   const [confirm, setConfirm] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [oldKept, setOldKept] = useState(false); // what is here already stays closed with this password
 
   const isNcryptsecInput = input.trim().startsWith('ncryptsec1');
 
-  const handleImport = useCallback(async () => {
+  const handleImport = useCallback(async (withoutOld = false) => {
+    setOldKept(false);
     if (!input.trim()) { setError('Paste your nsec, hex key, or ncryptsec'); return; }
     if (!isNcryptsecInput) {
       if (password.length < 8) { setError('Password must be at least 8 characters'); return; }
@@ -29,9 +31,10 @@ export function ImportKeyFlow({ onBack }: { onBack?: () => void }) {
     setError('');
     setBusy(true);
     try {
-      await importKey(input, password);
+      await importKey(input, password, withoutOld);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Import failed - check your key and password');
+      if (e instanceof OldPasswordError) setOldKept(true);
+      else setError(e instanceof Error ? e.message : 'Import failed - check your key and password');
       setBusy(false);
     }
   }, [importKey, input, password, confirm, isNcryptsecInput]);
@@ -61,8 +64,14 @@ export function ImportKeyFlow({ onBack }: { onBack?: () => void }) {
         <PasswordInput label="Confirm password" value={confirm} onChange={setConfirm} />
       )}
       {error && <p className="text-xs text-red-500">{error}</p>}
+      {oldKept && (
+        <div role="alert" className="space-y-2 rounded-lg border border-amber-300 p-3 text-xs leading-relaxed text-zinc-600 dark:border-amber-800 dark:text-zinc-300">
+          <p>This account is already here, and this password does not open its drafts, the copy of its notes and its wallet link. To keep them, first open the account with the password that it has now. Then import the key.</p>
+          <button type="button" disabled={busy} onClick={() => void handleImport(true)} className="text-red-500 hover:underline">Import without them</button>
+        </div>
+      )}
       <button
-        onClick={handleImport}
+        onClick={() => void handleImport()}
         disabled={busy}
         className="w-full py-2 rounded-lg bg-accent text-white text-sm font-medium hover:bg-accent/90 disabled:opacity-50 transition-colors"
       >

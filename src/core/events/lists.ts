@@ -206,7 +206,7 @@ export async function publishRelayList(
     const normUrl = normalizeRelayUrl(relay.url);
 
     let newTags: string[][];
-    if (op === 'remove') {
+    if (op === 'remove' || (!relay.read && !relay.write)) { // without a mark other apps would read and write there
       newTags = tags.filter(t => !(t[0] === 'r' && normalizeRelayUrl(t[1]) === normUrl));
     } else {
       const marker = relay.read && relay.write ? undefined
@@ -242,7 +242,7 @@ export async function resetRelayList(ndk: NDK, relays: RelayConfig[]): Promise<v
     const oldTs = result.status === 'found' ? result.event.created_at : undefined;
     const content = result.status === 'found' ? result.event.content : '';
 
-    const tags = relays.map(({ url, read, write }) => {
+    const tags = relays.filter(r => r.read || r.write).map(({ url, read, write }) => {
       if (read && write) return ['r', url];
       if (read) return ['r', url, 'read'];
       return ['r', url, 'write'];

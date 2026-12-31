@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   IconWallet, IconUnlink, IconBolt, IconScan, IconExternalLink,
   IconAlertTriangle, IconLoader2, IconBroadcast, IconChevronDown, IconChevronUp,
@@ -12,6 +12,8 @@ import { CopyButton } from '../components/CopyButton';
 import { PaymentAddress } from '../wallet/PaymentAddress';
 import { useSpKeys } from '../wallet/useSpKeys';
 import { blockBefore, dayOf, newestBlock, scanParts, startOfSearch } from '../../core/sp/scanRange';
+import { isSegwitAddress } from '../../core/sp/address';
+import { reach } from '../../core/access';
 import { getShowMovedPayments, setShowMovedPayments } from '../../core/store/settings';
 import { DEFAULT_INDEX_SERVER, helperStatus, type HelperStatus } from '../../core/sp/helper';
 
@@ -147,11 +149,14 @@ function TxLinks({ txid, explorer }: { txid: string; explorer: string }) {
   );
 }
 
-function PaymentRow({ payment, explorer, moved = false }: { payment: SpUtxo; explorer: string; moved?: boolean }) {
+const outputOf = (u: SpUtxo) => `${u.txid}:${u.vout}`;
+
+function PaymentRow({ payment, explorer, moved = false, taken, onTake }: { payment: SpUtxo; explorer: string; moved?: boolean; taken?: boolean; onTake?: () => void }) {
   return (
     <li className="space-y-1.5 text-xs bg-zinc-50 dark:bg-zinc-900 rounded px-2 py-1.5">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-zinc-500">{payment.block_height ? `Block ${payment.block_height}` : 'Not in a block yet'}, output {payment.vout}</span>
+        {onTake && <input type="checkbox" checked={taken} onChange={onTake} aria-label="Move this payment" title="Move this payment" className="accent-accent" />}
+        <span className="flex-1 text-zinc-500">{payment.block_height ? `Block ${payment.block_height}` : 'Not in a block yet'}, output {payment.vout}</span>
         <span className={`private tabular-nums font-medium ${moved ? 'text-zinc-500' : 'text-zinc-700 dark:text-zinc-300'}`}>{payment.value.toLocaleString()} sats</span>
       </div>
       <p className="font-mono text-zinc-500 break-all select-all">{payment.txid}</p>
@@ -179,12 +184,15 @@ function SpSection() {
   const [scanningTx, setScanningTx] = useState(false);
   const [scanTxErr, setScanTxErr] = useState('');
   const [explorer, setExplorer] = useState('https://mempool.space');
+  const ownExplorer = explorer.trim().replace(/\/+$/, '') || 'https://mempool.space';
   const [scanningEsplora, setScanningEsplora] = useState(false);
   const [scanEsploraErr, setScanEsploraErr] = useState('');
   const [nothingIn, setNothingIn] = useState<'' | 'tx' | 'esplora'>('');
   const [discovering, setDiscovering] = useState(false);
   const [discoverErr, setDiscoverErr] = useState('');
   const [utxos, setUtxos] = useState<SpUtxo[]>([]);
+  const [out, setOut] = useState<string[]>([]); // payments that stay where they are
+  const chosen = useMemo(() => utxos.filter(u => !out.includes(outputOf(u))), [utxos, out]);
   const [moved, setMoved] = useState<SpUtxo[]>([]);
   const [showMoved, setShowMoved] = useState(false);
   useEffect(() => { getShowMovedPayments().then(setShowMoved).catch(() => { /* stays off */ }); }, []);
@@ -237,7 +245,7 @@ function SpSection() {
     stopScan.current = false;
     setScanning(true);
     if (!birthday && since) {
-      try { from = await blockBefore(startOfSearch(since)); } catch (e) {
+      try { from = await blockBefore(startOfSearch(since), ownExplorer); } catch (e) {
         setScanErr(e instanceof Error ? e.message : 'Scan failed');
         setScanning(false);
         return;
@@ -248,7 +256,7 @@ function SpSection() {
     let count = 0;
     let movedCount = 0;
     try {
-      const to = tip ? parseInt(tip, 10) : await newestBlock(explorer.trim() || 'https://mempool.space');
+      const to = tip ? parseInt(tip, 10) : await newestBlock(ownExplorer);
       if (to < from) throw new Error(`The tip height (${to}) is lower than the birthday height (${from}).`);
       for (const [birthdayHeight, tipHeight] of scanParts(from, to)) {
         if (stopScan.current) { setProgress(`Stopped. Searched up to block ${birthdayHeight - 1} of ${to}.`); return; }
@@ -276,7 +284,7 @@ function SpSection() {
     } finally {
       setScanning(false);
     }
-  }, [server, explorer, birthday, since, tip, showMoved, paymentMode, paymentIndex]);
+  }, [server, explorer, ownExplorer, birthday, since, tip, showMoved, paymentMode, paymentIndex]);
 
   const handleScanTx = useCallback(async () => {
     setScanTxErr('');
@@ -310,7 +318,7 @@ function SpSection() {
     try {
       const res = await sendToBackground({
         type:           'sp:scan_esplora',
-        explorer:       explorer.trim() || 'https://mempool.space',
+        explorer:       ownExplorer,
         birthdayHeight: birthday ? parseInt(birthday, 10) : 0,
         tipHeight:      tip      ? parseInt(tip, 10)      : 0,
         paymentMode,
@@ -325,7 +333,7 @@ function SpSection() {
     } finally {
       setScanningEsplora(false);
     }
-  }, [explorer, birthday, tip, paymentMode, paymentIndex]);
+  }, [ownExplorer, birthday, tip, paymentMode, paymentIndex]);
 
 
   const handleDiscover = useCallback(async () => {
@@ -352,7 +360,7 @@ function SpSection() {
         // Apply a 1-week safety margin: npub may have been shared before first event.
         start = oldestTs - 7 * 24 * 3600;
       }
-      const height = String(await blockBefore(start));
+      const height = String(await blockBefore(start, ownExplorer));
       setBirthday(height);
       setFound(height);
     } catch (e) {
@@ -360,18 +368,19 @@ function SpSection() {
     } finally {
       setDiscovering(false);
     }
-  }, [ndk, pubkey, since]);
+  }, [ndk, pubkey, since, ownExplorer]);
 
   const handleSweep = useCallback(async () => {
-    if (!dest.trim() || utxos.length === 0) return;
+    if (!dest.trim() || chosen.length === 0) return;
     setSweepErr('');
+    if (!isSegwitAddress(dest)) { setSweepErr('This is not an address that starts with bc1 and is complete. Copy it again.'); return; }
     setSweepResult(null);
     setBroadcastResult('');
     setSweeping(true);
     try {
       const res = await sendToBackground({
         type:         'sp:sweep',
-        utxos,
+        utxos:        chosen,
         destination:  dest.trim(),
         feeRate:      Math.max(1, parseInt(feeRate, 10) || 5),
         paymentMode,
@@ -389,14 +398,14 @@ function SpSection() {
     } finally {
       setSweeping(false);
     }
-  }, [utxos, dest, feeRate, paymentMode, paymentIndex]);
+  }, [chosen, dest, feeRate, paymentMode, paymentIndex]);
 
   const handleBroadcast = useCallback(async () => {
     if (!sweepResult) return;
     setBroadcasting(true);
     setBroadcastResult('');
     try {
-      const res = await fetch('https://mempool.space/api/tx', {
+      const res = await reach(`${ownExplorer}/api/tx`, {
         method: 'POST',
         body: sweepResult.rawTx,
       });
@@ -404,19 +413,21 @@ function SpSection() {
       if (res.ok) {
         setBroadcastResult(`Broadcast OK: txid ${text.trim()}`);
       } else {
-        setBroadcastResult(`Error: ${text.trim()}`);
+        const missing = /missingorspent|missing-inputs|missing or spent/i.test(text) && chosen.length > 1;
+        setBroadcastResult(`Error: ${text.trim().slice(0, 500)}${missing ? '. One of the payments was already moved, or never existed: the list comes from the index server. Untick them one by one and build it again.' : ''}`);
       }
     } catch (e) {
       setBroadcastResult(e instanceof Error ? e.message : 'Broadcast failed');
     } finally {
       setBroadcasting(false);
     }
-  }, [sweepResult]);
+  }, [sweepResult, ownExplorer, chosen.length]);
 
   // What was built goes to the address of that moment, so another address or fee needs a new transaction
-  useEffect(() => { setSweepResult(null); setBroadcastResult(''); }, [dest, feeRate]);
+  useEffect(() => { setSweepResult(null); setBroadcastResult(''); }, [dest, feeRate, out]);
 
   const totalSats = utxos.reduce((s, u) => s + u.value, 0);
+  const chosenSats = chosen.reduce((s, u) => s + u.value, 0);
 
   return (
     <div className="px-4 py-4">
@@ -645,8 +656,12 @@ function SpSection() {
                     Found {utxos.length} UTXO{utxos.length !== 1 ? 's' : ''} - total{' '}
                     <span className="private text-zinc-700 dark:text-zinc-300">{totalSats.toLocaleString()} sats</span>
                   </p>
+                  <p className="text-xs text-zinc-400">This comes from the servers above. The money is certain once it is in your own wallet.</p>
                   <ul className="space-y-1">
-                    {utxos.map(u => <PaymentRow key={`${u.txid}:${u.vout}`} payment={u} explorer={explorer} />)}
+                    {utxos.map(u => (
+                      <PaymentRow key={outputOf(u)} payment={u} explorer={explorer} taken={!out.includes(outputOf(u))}
+                        onTake={!watched && utxos.length > 1 ? () => setOut(list => (list.includes(outputOf(u)) ? list.filter(o => o !== outputOf(u)) : [...list, outputOf(u)])) : undefined} />
+                    ))}
                   </ul>
 
                   {watched && (
@@ -655,8 +670,8 @@ function SpSection() {
                     </p>
                   )}
                   {!watched && <div className="pt-2 space-y-2 border-t border-zinc-100 dark:border-zinc-800">
-                    <p className="text-xs font-medium text-zinc-500">Sweep all to address</p>
-                    {utxos.length > 1 && <p className="text-xs text-zinc-500">All {utxos.length} payments go into one transaction. Everyone can then see on the blockchain that they belong to the same person.</p>}
+                    <p className="text-xs font-medium text-zinc-500">{chosen.length === utxos.length ? 'Sweep all to address' : <>Sweep {chosen.length} of {utxos.length} payments, <span className="private">{chosenSats.toLocaleString()} sats</span>, to address</>}</p>
+                    {chosen.length > 1 && <p className="text-xs text-zinc-500">All {chosen.length} payments go into one transaction. Everyone can then see on the blockchain that they belong to the same person.</p>}
                     <input
                       type="text"
                       value={dest}
@@ -676,7 +691,7 @@ function SpSection() {
                     </div>
                     <button
                       onClick={() => void handleSweep()}
-                      disabled={busy || !dest.trim()}
+                      disabled={busy || !dest.trim() || chosen.length === 0}
                       className="w-full py-2 rounded-lg border border-accent text-accent text-sm font-medium hover:bg-accent/10 disabled:opacity-50 transition-colors flex items-center justify-center gap-2"
                     >
                       {sweeping
@@ -720,7 +735,7 @@ function SpSection() {
                           {broadcastResult}
                         </p>
                       )}
-                      {/^Broadcast OK: txid [0-9a-f]{64}$/.test(broadcastResult) && <TxLinks txid={broadcastResult.slice(-64)} explorer="https://mempool.space" />}
+                      {/^Broadcast OK: txid [0-9a-f]{64}$/.test(broadcastResult) && <TxLinks txid={broadcastResult.slice(-64)} explorer={ownExplorer} />}
                     </div>
                   )}
                 </div>

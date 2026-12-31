@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useReducer, useCallback, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useReducer, useCallback, useRef, useState, type ReactNode } from 'react';
 import {
   bytesToHex,
   decryptKey,
@@ -29,6 +29,7 @@ import { markNewAccount } from '../../core/store/newAccount';
 import type { RemoteSession } from '../../core/remote/signer';
 import { getNwcUri } from '../../core/wallet/storage';
 import { hasSealed, moveSealed } from '../../core/store/reseal';
+import { asideKey } from '../../core/store/sealedStore';
 import { dropAllPictures } from '../../core/store/draftPictures';
 
 const ACCOUNTS_KEY = 'nostru:accounts';
@@ -53,9 +54,9 @@ export async function deleteAccountEffects(pubkey: string, isActive: boolean): P
   await removeAccount(pubkey);
   await deleteAccountName(pubkey);
   const perAccountKeys = [
-    'mutes', 'blocks', 'bookmarks', 'pins', 'nwcUri', 'notif_last_seen', 'notif_unread', 'notif_known', 'notif_shown', 'composer_draft', 'wot', 'nip07Permissions', 'deletedNotes', 'dmRelays', 'dmSeen', 'relays', 'mediaServers', 'nostru:spscan', 'nostru:dmPeople', 'nostru:notes', 'nostru:reminders', 'nostru:drafts', 'nostru:scheduled', 'nostru:ownMutes', 'nostru:ownBookmarks', 'nostru:onAir', 'nostru:receiptKey',
+    'mutes', 'blocks', 'bookmarks', 'pins', 'nwcUri', 'notif_last_seen', 'notif_unread', 'notif_known', 'notif_shown', 'composer_draft', 'wot', 'nip07Permissions', 'deletedNotes', 'dmRelays', 'dmSeen', 'relays', 'mediaServers', 'nostru:spscan', 'nostru:dmPeople', 'nostru:notes', 'nostru:reminders', 'nostru:drafts', 'nostru:scheduled', 'nostru:ownMutes', 'nostru:ownBookmarks', 'nostru:onAir', 'nostru:receiptKey', 'nostru:ownNewest',
   ].map(k => `${k}:${pubkey}`);
-  await chrome.storage.local.remove(perAccountKeys);
+  await chrome.storage.local.remove([...perAccountKeys, ...perAccountKeys.map(asideKey)]);
   await dropAllPictures(pubkey).catch(() => { /* nobody can open them without the drafts */ });
 }
 
@@ -77,6 +78,9 @@ export async function needsOldPassword(pubkey: string): Promise<boolean> {
   const [open, store, sealed] = await Promise.all([restoreSession(), loadAccounts(), hasSealed(pubkey)]);
   return sealed && open?.pubkey !== pubkey && !!store.accounts.find(a => a.pubkey === pubkey)?.remote;
 }
+
+// The drafts and notes here open only with the key that this account has now, and the password does not open that key
+export class OldPasswordError extends Error {}
 
 async function restoreSession(): Promise<{ pubkey: string; key: Uint8Array; isRemote: boolean } | null> {
   const result = await chrome.storage.session.get(SESSION_KEY);
@@ -143,7 +147,7 @@ interface AccountContextValue {
   unlock: (password: string) => Promise<void>;
   lock: () => void;
   createAccount: (privkey: Uint8Array, password: string) => Promise<void>;
-  importKey: (input: string, password: string) => Promise<void>;
+  importKey: (input: string, password: string, withoutOld?: boolean) => Promise<void>;
   restoreAccount: (pubkey: string, ncryptsec: string, privkey: Uint8Array) => Promise<void>;
   addRemoteAccount: (found: RemoteSession, password: string) => Promise<void>;
   moveToPhone: (found: RemoteSession, password: string) => Promise<void>;
@@ -176,6 +180,9 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     })();
   }, []);
 
+  const now = useRef(session);
+  now.current = session;
+
   // Cross-surface sync: propagate account changes and lock events across
   // side panel / new-tab instances via chrome.storage.onChanged.
   useEffect(() => {
@@ -192,9 +199,23 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       if (areaName === 'session' && changes[SESSION_KEY]) {
         if (!changes[SESSION_KEY].newValue) {
           dispatch({ type: 'LOCKED' });
+        } else {
+          void takeNewKey();
         }
       }
     };
+    // Another window connected the signer app again, or moved the key: with the old key this one could not read what is
+    // saved from now on
+    async function takeNewKey() {
+      const [store, cached] = await Promise.all([loadAccounts(), restoreSession()]);
+      const { current } = now;
+      if (!cached || current.status !== 'unlocked' || current.account.pubkey !== cached.pubkey) return;
+      if (bytesToHex(current.privkey ?? current.clientKey) === bytesToHex(cached.key)) return;
+      dispatch({ type: 'LOCKED' });
+      dispatch({ type: 'STORE_UPDATED', store });
+      const account = activeAccount(store);
+      if (account?.pubkey === cached.pubkey && !!account.remote === cached.isRemote) dispatch({ type: 'UNLOCKED', privkey: cached.key });
+    }
     chrome.storage.onChanged.addListener(listener);
     return () => chrome.storage.onChanged.removeListener(listener);
   }, []);
@@ -235,7 +256,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     await enter(account, privkey);
   }, [enter]);
 
-  const importKey = useCallback(async (input: string, password: string) => {
+  const importKey = useCallback(async (input: string, password: string, withoutOld = false) => {
     const trimmed = input.trim();
     let privkey: Uint8Array;
     let pubkey: string;
@@ -248,7 +269,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
         throw new Error(e instanceof Error && e.message === 'invalid tag' ? 'Wrong password' : 'Import failed');
       }
       pubkey = derivePubkey(privkey);
-      ncryptsec = trimmed;
+      ncryptsec = encryptKey(privkey, password); // the one that came may be made to be opened quickly, by anyone who finds it
     } else {
       privkey = parsePrivkey(trimmed);
       const built = buildEncryptedAccount(privkey, password);
@@ -256,6 +277,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       ncryptsec = built.ncryptsec;
     }
 
+    if (!withoutOld && await needsOldPassword(pubkey) && await keyBefore(pubkey, password) === null) throw new OldPasswordError();
     await enter({ pubkey, ncryptsec }, privkey, password);
   }, [enter]);
 

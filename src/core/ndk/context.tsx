@@ -3,7 +3,8 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import { bytesToHex, derivePubkey } from '../keys';
 import { createNDK } from './instance';
 import { keepConnected } from './reconnect';
-import { getSavedRelays } from '../store/relays';
+import { keepReadOnly } from './readOnly';
+import { getSavedRelays, relaysKey } from '../store/relays';
 import { RemoteNdkSigner } from '../remote/ndkSigner';
 import type { RemoteSession } from '../remote/signer';
 
@@ -30,14 +31,21 @@ export function NDKProvider({ children, privkey, remote }: { children: ReactNode
 
     let cancelled = false;
     let stopRetrying: (() => void) | undefined;
+    let stopWatching: (() => void) | undefined;
     const phone = remote ? new RemoteNdkSigner(remote) : null;
 
-    getSavedRelays(remote ? remote.pubkey : derivePubkey(privkey!)).then(relayConfigs => {
+    const pubkey = remote ? remote.pubkey : derivePubkey(privkey!);
+
+    getSavedRelays(pubkey).then(relayConfigs => {
       if (cancelled) return;
       const instance = createNDK(phone ?? bytesToHex(privkey!), relayConfigs.map(r => r.url));
       instanceRef.current = instance;
       setNdk(instance);
       stopRetrying = keepConnected(instance);
+      const take = keepReadOnly(instance, relayConfigs);
+      const onChange = (changes: Record<string, unknown>, area: string) => { if (area === 'local' && relaysKey(pubkey) in changes) void getSavedRelays(pubkey).then(take); };
+      chrome.storage.onChanged.addListener(onChange);
+      stopWatching = () => chrome.storage.onChanged.removeListener(onChange);
 
       instance.connect().then(() => {
         if (!cancelled && instanceRef.current === instance) setConnected(true);
@@ -49,6 +57,7 @@ export function NDKProvider({ children, privkey, remote }: { children: ReactNode
     return () => {
       cancelled = true;
       stopRetrying?.();
+      stopWatching?.();
       instanceRef.current?.pool.relays.forEach(r => r.disconnect());
     };
   }, [privkey, remote]);

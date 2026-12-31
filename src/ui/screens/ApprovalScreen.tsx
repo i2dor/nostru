@@ -6,6 +6,8 @@ import { encodePubkey, truncateNpub } from '../../core/keys';
 import { followLooks } from '../../core/store/theme';
 
 const dateOf = (at: number) => { const date = new Date(at * 1000); return Number.isNaN(date.getTime()) ? String(at) : date.toLocaleString(undefined, { dateStyle: 'long', timeStyle: 'short' }); };
+const FIRST_LINES = 12;
+const FIRST_LETTERS = 600;
 const ARM_DELAY_MS = 700; // windows can follow each other: a double click must not approve the next one
 
 export function ApprovalScreen() {
@@ -14,6 +16,7 @@ export function ApprovalScreen() {
   const [remember, setRemember] = useState(false);
   const [armed, setArmed] = useState(false);
   const [error, setError] = useState('');
+  const [whole, setWhole] = useState(false);
 
   useEffect(() => {
     const requestId = new URLSearchParams(location.search).get('requestId');
@@ -33,8 +36,12 @@ export function ApprovalScreen() {
 
   useEffect(() => {
     if (!pending) return;
-    const timer = setTimeout(() => setArmed(true), ARM_DELAY_MS);
-    return () => clearTimeout(timer);
+    let timer: ReturnType<typeof setTimeout>;
+    // Also each time the window comes to the front, since a page can choose the moment when it does
+    const arm = () => { clearTimeout(timer); setArmed(false); timer = setTimeout(() => setArmed(true), ARM_DELAY_MS); };
+    arm();
+    window.addEventListener('focus', arm);
+    return () => { clearTimeout(timer); window.removeEventListener('focus', arm); };
   }, [pending]);
 
   if (loading) {
@@ -55,6 +62,10 @@ export function ApprovalScreen() {
 
   const { origin, pubkey, action, preview } = pending;
   const rememberable = canRemember(action);
+  const text = (preview.content ?? '').trim();
+  // The start alone, so that a long text cannot push the rest out of sight
+  const start = text.split('\n').slice(0, FIRST_LINES).join('\n').slice(0, FIRST_LETTERS);
+  const tagCount = (preview.tags?.length ?? 0) + (preview.moreTags ?? 0);
 
   async function respond(approved: boolean) {
     if (!pending) return;
@@ -96,12 +107,23 @@ export function ApprovalScreen() {
         {preview.peer && (
           <p className="text-xs text-zinc-500 font-mono">with {truncateNpub(encodePubkey(preview.peer))}</p>
         )}
-        {preview.content && (
-          <p className="text-xs text-zinc-700 dark:text-zinc-300 whitespace-pre-wrap break-words">
-            {preview.content}{preview.cut ? '... (cut, the full text is longer)' : ''}
+        {preview.at !== undefined && <p className="text-xs text-amber-600 dark:text-amber-400">It would carry another date: {dateOf(preview.at)}</p>}
+        {preview.facts?.map(([label, value]) => (
+          <p key={label + value} className="text-xs break-all"><span className="text-zinc-400">{label}:</span> <strong className="font-medium">{value}</strong></p>
+        ))}
+        {(text || tagCount > 0) && (
+          <p className="text-xs text-zinc-400">
+            {[text && `${(preview.letters ?? text.length).toLocaleString()} letters`, tagCount > 0 && (tagCount === 1 ? '1 tag' : `${tagCount} tags`)].filter(Boolean).join(', ')}
           </p>
         )}
-        {preview.at !== undefined && <p className="text-xs text-amber-600 dark:text-amber-400">It would carry another date: {dateOf(preview.at)}</p>}
+        {text && (
+          <p className="text-xs text-zinc-700 dark:text-zinc-300 whitespace-pre-wrap break-words">
+            {whole ? text : start}{!whole && start.length < text.length ? '...' : ''}{whole && preview.cut ? '... (cut, the full text is longer)' : ''}
+          </p>
+        )}
+        {!whole && start.length < text.length && (
+          <button type="button" onClick={() => setWhole(true)} className="text-xs text-accent hover:underline">Show all of the text</button>
+        )}
         {preview.tags?.map((tag, i) => (
           <p key={i} className="text-[11px] text-zinc-500 font-mono break-all">{tag}</p>
         ))}

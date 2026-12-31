@@ -9,6 +9,7 @@ export interface SignerRequest {
   method: NIP07Method;
   action: SignerAction;
   preview: RequestPreview;
+  tab?: number; // of Chrome, where the page is open
 }
 
 export interface ApprovalDeps {
@@ -25,8 +26,10 @@ interface Waiting {
   over: boolean;
 }
 
-const MAX_PER_SITE = 50;
+const MAX_PER_SITE = 20;
 const DENY_PAUSE_MS = 10_000;
+const NOES = 2;                 // one after the other, and the site is left alone for a while
+const SITE_PAUSE_MS = 5 * 60_000;
 const EXPIRES_MS = 280_000; // the page gives up after 300 s
 
 // One window at a time. An answer that is remembered also settles the requests behind it.
@@ -35,11 +38,14 @@ export class ApprovalQueue {
   private active: Waiting | null = null;
   private pumping = false;
   private pausedUntil = new Map<string, number>();
+  private noes = new Map<string, number>();
+  private quietUntil = new Map<string, number>();
 
   constructor(private deps: ApprovalDeps, private expiresMs = EXPIRES_MS) {}
 
   async ask(request: SignerRequest): Promise<void> {
     if (await this.known(request)) return;
+    if (Date.now() < (this.quietUntil.get(request.origin) ?? 0)) throw new Error('User denied');
     const sameSite = this.queue.filter(w => w.request.origin === request.origin).length;
     if (sameSite >= MAX_PER_SITE) throw new Error('Too many requests from this site');
 
@@ -71,7 +77,7 @@ export class ApprovalQueue {
     if (!waiting || waiting.over || waiting.request.id !== id) return;
     const { request } = waiting;
     if (remember && canRemember(request.action)) await this.deps.remember(request, approved ? 'allow' : 'deny');
-    if (approved) waiting.settle(null);
+    if (approved) { this.noes.delete(request.origin); waiting.settle(null); }
     else this.deny(waiting);
   }
 
@@ -81,9 +87,24 @@ export class ApprovalQueue {
     if (waiting && waiting.request.id === id) this.deny(waiting);
   }
 
+  // Nobody is there any more to get the answer
+  tabClosed(tab: number): void {
+    for (const waiting of [...this.queue, ...(this.active ? [this.active] : [])]) {
+      if (waiting.request.tab === tab) waiting.settle(new Error('The page was closed'));
+    }
+  }
+
   private deny(waiting: Waiting): void {
     if (waiting.over) return;
+    const { origin } = waiting.request;
     this.pausedUntil.set(this.keyOf(waiting.request), Date.now() + DENY_PAUSE_MS);
+    const noes = (this.noes.get(origin) ?? 0) + 1;
+    this.noes.set(origin, noes);
+    if (noes >= NOES) {
+      this.noes.delete(origin);
+      this.quietUntil.set(origin, Date.now() + SITE_PAUSE_MS);
+      for (const other of this.queue) if (other.request.origin === origin) other.settle(new Error('User denied'));
+    }
     waiting.settle(new Error('User denied'));
   }
 

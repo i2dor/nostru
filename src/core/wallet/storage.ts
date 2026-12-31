@@ -6,7 +6,7 @@ export const SEALED = 'sealed:';
 
 export const walletLinkKey = (pubkey: string) => `nwcUri:${pubkey}`;
 
-async function unlockedKey(pubkey: string): Promise<string | null> {
+export async function unlockedKey(pubkey: string): Promise<string | null> {
   const data = await chrome.storage.session.get('nostru:session');
   const session = data['nostru:session'] as { pubkey: string; hex?: string; clientHex?: string } | undefined;
   return session?.pubkey === pubkey ? session.hex ?? session.clientHex ?? null : null;

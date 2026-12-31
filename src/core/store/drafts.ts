@@ -1,7 +1,7 @@
 import type { NostrEvent } from 'nostr-tools';
 import type { NewPoll } from '../events/poll';
 import type { Clip } from '../clip/clip';
-import { seal, unseal } from '../keys/seal';
+import { readSealed, writeSealed } from './sealedStore';
 import { alone } from './alone';
 
 // Posts that wait. Nobody else is to see them yet, so they are encrypted like the notes to oneself (see keptNotes.ts).
@@ -35,15 +35,13 @@ export interface Draft {
 export const newDraftId = () => crypto.randomUUID();
 
 export async function getDrafts(pubkey: string, secretHex: string): Promise<Draft[]> {
-  const stored = (await chrome.storage.local.get(draftsKey(pubkey)))[draftsKey(pubkey)] as string | undefined;
-  const plain = stored && await unseal(stored, secretHex, DRAFTS_LABEL);
+  const plain = await readSealed(draftsKey(pubkey), secretHex, DRAFTS_LABEL);
   return plain ? JSON.parse(plain) as Draft[] : [];
 }
 
 const change = (pubkey: string, secretHex: string, how: (before: Draft[]) => Draft[]) => alone('nostru:drafts', async () => {
   const after = how(await getDrafts(pubkey, secretHex));
-  if (after.length) await chrome.storage.local.set({ [draftsKey(pubkey)]: await seal(JSON.stringify(after), secretHex, DRAFTS_LABEL) });
-  else await chrome.storage.local.remove(draftsKey(pubkey));
+  await writeSealed(pubkey, draftsKey(pubkey), secretHex, DRAFTS_LABEL, after.length ? JSON.stringify(after) : null);
 });
 
 // The newest first

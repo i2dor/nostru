@@ -1,6 +1,6 @@
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
-import { seal, unseal } from '../keys/seal';
+import { readSealed, writeSealed } from './sealedStore';
 
 // Whose private messages are welcome. A group counts like a person, by its id (see roomId).
 // NIP-17 hides from relays who writes to whom, so the list is encrypted here too,
@@ -21,8 +21,7 @@ const NOBODY: DmPeople = { follows: null, accepted: [], pinned: [], hidden: [] }
 const short = (id: string) => (id.includes(',') ? `g${bytesToHex(sha256(new TextEncoder().encode(id)))}` : id).slice(0, SHORT);
 
 export async function getDmPeople(pubkey: string, secretHex: string): Promise<DmPeople> {
-  const stored = (await chrome.storage.local.get(dmPeopleKey(pubkey)))[dmPeopleKey(pubkey)] as string | undefined;
-  const plain = stored && await unseal(stored, secretHex, DM_PEOPLE_LABEL);
+  const plain = await readSealed(dmPeopleKey(pubkey), secretHex, DM_PEOPLE_LABEL);
   return plain ? { ...NOBODY, ...JSON.parse(plain) as Partial<DmPeople> } : NOBODY;
 }
 
@@ -33,7 +32,7 @@ function change(pubkey: string, secretHex: string, how: (before: DmPeople) => Dm
     const before = await getDmPeople(pubkey, secretHex);
     const after = how(before);
     if (JSON.stringify(after) === JSON.stringify(before)) return;
-    await chrome.storage.local.set({ [dmPeopleKey(pubkey)]: await seal(JSON.stringify(after), secretHex, DM_PEOPLE_LABEL) });
+    await writeSealed(pubkey, dmPeopleKey(pubkey), secretHex, DM_PEOPLE_LABEL, JSON.stringify(after));
   });
   last = work;
   return work;

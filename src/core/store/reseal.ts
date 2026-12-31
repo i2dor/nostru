@@ -1,5 +1,6 @@
 import { seal, unseal } from '../keys/seal';
 import { LABEL as WALLET_LINK, SEALED, walletLinkKey } from '../wallet/storage';
+import { BOX_LABEL, boxKey } from './draft';
 import { DM_PEOPLE_LABEL, dmPeopleKey } from './dmPeople';
 import { DRAFTS_LABEL, draftsKey } from './drafts';
 import { KEPT_NOTES_LABEL, keptNotesKey } from './keptNotes';
@@ -12,6 +13,7 @@ const sealed = (): { keyOf: (pubkey: string) => string; label: string; start?: s
   { keyOf: dmPeopleKey, label: DM_PEOPLE_LABEL },
   { keyOf: scanWalletKey, label: SCAN_KEY_LABEL },
   { keyOf: walletLinkKey, label: WALLET_LINK, start: SEALED },
+  { keyOf: boxKey, label: BOX_LABEL, start: SEALED },
 ];
 
 async function saved(pubkey: string): Promise<Record<string, unknown>> {
@@ -19,7 +21,8 @@ async function saved(pubkey: string): Promise<Record<string, unknown>> {
 }
 
 export async function hasSealed(pubkey: string): Promise<boolean> {
-  return Object.keys(await saved(pubkey)).length > 0;
+  const found = await saved(pubkey);
+  return sealed().some(({ keyOf, start = '' }) => String(found[keyOf(pubkey)] ?? '').startsWith(start) && found[keyOf(pubkey)] !== undefined);
 }
 
 // The account gets another key: it moves to a signer app or back, or the app is connected anew. Written in one go, so

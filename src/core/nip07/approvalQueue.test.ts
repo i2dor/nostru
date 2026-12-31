@@ -143,4 +143,42 @@ describe('ApprovalQueue', () => {
     const answers = await Promise.all(all);
     expect(answers.filter(a => a === 'Too many requests from this site').length).toBeGreaterThan(0);
   });
+
+  it('leaves a site alone after two noes, whatever it asks for next, and no other site', async () => {
+    const { queue, opened } = setup();
+    const all = Array.from({ length: 6 }, (_, i) => result(queue.ask(request(String(i), `sign:${i + 100}`))));
+    await tick();
+    await queue.answer('0', false, false);
+    await tick();
+    queue.windowClosed('1');
+    expect(await Promise.all(all)).toEqual(Array(6).fill('User denied'));
+    expect(await result(queue.ask(request('later', 'sign:9')))).toBe('User denied');
+    expect(opened).toEqual(['0', '1']);
+    void result(queue.ask(request('other', 'sign:1', { origin: 'https://b.example' })));
+    await tick();
+    expect(opened).toEqual(['0', '1', 'other']);
+  });
+
+  it('a yes in between starts the count again', async () => {
+    const { queue, opened } = setup();
+    for (const [id, yes] of [['0', false], ['1', true], ['2', false], ['3', true]] as const) {
+      const asked = result(queue.ask(request(id, `sign:${100 + Number(id)}`)));
+      await tick();
+      await queue.answer(id, yes, false);
+      expect(await asked).toBe(yes ? 'ok' : 'User denied');
+    }
+    expect(opened).toEqual(['0', '1', '2', '3']);
+  });
+
+  it('forgets what a page asked when its tab is closed', async () => {
+    const { queue, opened, closed } = setup();
+    const gone = ['0', '1'].map((id, i) => result(queue.ask(request(id, `sign:${100 + i}`, { tab: 7 }))));
+    void result(queue.ask(request('2', 'sign:102', { tab: 8 })));
+    await tick();
+    queue.tabClosed(7);
+    expect(await Promise.all(gone)).toEqual(['The page was closed', 'The page was closed']);
+    await tick();
+    expect(closed).toEqual(['0']);
+    expect(opened).toEqual(['0', '2']);
+  });
 });

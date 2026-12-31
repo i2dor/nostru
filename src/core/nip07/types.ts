@@ -40,7 +40,9 @@ export interface ApprovalResult {
 }
 
 export interface RequestPreview {
+  facts?: [string, string][]; // what matters most, said first
   content?: string;
+  letters?: number; // of the whole text
   cut?: boolean;
   tags?: string[];
   moreTags?: number;

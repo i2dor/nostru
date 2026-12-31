@@ -415,6 +415,8 @@ export default defineBackground(() => {
     approvals.windowClosed(requestId);
   });
 
+  chrome.tabs.onRemoved.addListener(tab => approvals.tabClosed(tab));
+
   removeOldPermissions().catch(() => { /* retried at the next start */ });
 
   // Notification alarm: create if not already scheduled
@@ -611,6 +613,7 @@ async function handleNip07(msg: BridgeNip07Request, sender: chrome.runtime.Messa
     method: msg.method,
     action,
     preview: previewFor(msg.method, msg.params),
+    tab: sender.tab?.id,
   });
 
   // Read again: the approval may have taken minutes

@@ -381,3 +381,39 @@ describe('recordPublished cache', () => {
     expect((result as { status: 'found'; event: NDKEvent }).event.id).toBe('cached-ev');
   });
 });
+
+describe('the own lists of the user', () => {
+  const me = 'cc'.repeat(32);
+  const list = (id: string, created_at: number) => ({ id, created_at, pubkey: me, kind: 10_001, tags: [['e', id]], content: '', sig: 's' });
+  const local: Record<string, unknown> = {};
+
+  beforeEach(() => {
+    for (const k of Object.keys(local)) delete local[k];
+    vi.stubGlobal('chrome', { storage: { local: { get: async (k: string) => (k in local ? { [k]: local[k] } : {}), set: async (o: object) => { Object.assign(local, o); } } } });
+    vi.stubGlobal('navigator', { locks: { request: (_: string, work: () => unknown) => work() } });
+  });
+
+  async function ask(answers: ReturnType<typeof list>[], relays = 1, author = me) {
+    const { ndk, emitEvent, emitEose } = makeNdkMock(3);
+    Object.assign(ndk, { signer: { user: async () => ({ pubkey: me }) } });
+    const asked = fetchLatestEvent(ndk, { kinds: [10_001], authors: [author] });
+    for (const event of answers) emitEvent({ ...event, rawEvent: () => event } as unknown as Partial<NDKEvent>);
+    emitEose(relays);
+    const result = await asked;
+    await new Promise(r => setTimeout(r, 5));
+    return result.status === 'found' ? result.event.id : result.status;
+  }
+
+  it('do not go back to an old version that a relay answers with, nor to none', async () => {
+    expect(await ask([list('new', 200)], 3)).toBe('new');
+    expect(await ask([list('old', 100)], 3)).toBe('new');
+    expect(await ask([], 3)).toBe('new');
+    expect(await ask([list('newer', 300)], 3)).toBe('newer');
+    expect(await ask([list('new', 200)], 3)).toBe('newer');
+  });
+
+  it('are not mixed up with those of others', async () => {
+    expect(await ask([list('new', 200)], 3)).toBe('new');
+    expect(await ask([], 3, 'dd'.repeat(32))).toBe('not_found');
+  });
+});

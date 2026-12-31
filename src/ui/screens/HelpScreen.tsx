@@ -78,7 +78,7 @@ function StartSection({ onNavigate }: SectionProps) {
 
       <H2>Relays</H2>
       <P>
-        Relays are the servers that keep the posts. Each account has its own, in <strong>Settings</strong>, <strong>Relays and servers</strong>.
+        Relays are the servers that keep the posts. Each account has its own, in <strong>Settings</strong>, <strong>Relays and servers</strong>. <strong>R</strong> is for reading there and <strong>W</strong> for writing: with <strong>W</strong> off, Nostru sends no posts to that relay, only deletions and your relay list.
         An account that you used in another app often has a public list of relays. Nostru offers it when you open the account,
         and <strong>Use my list from Nostr</strong> in the same place looks for it again.
       </P>
@@ -88,7 +88,7 @@ function StartSection({ onNavigate }: SectionProps) {
         Off at first, so that websites cannot see Nostru. To sign in to a site with your Nostr account, go to{' '}
         <strong>Settings</strong>, <strong>Web pages</strong>, <strong>Connected sites</strong> and turn on <strong>Sign in to websites with Nostru</strong>. Chrome then asks whether Nostru may read and change data on websites: until now it had no access to any.
         Then reload the page. You can let Nostru remember your answer for each kind of action. For your profile, your lists, deletions,
-        signing in elsewhere and files on a server it asks every time.
+        signing in elsewhere and files on a server it asks every time. After two noes in a row it asks nothing more for that site for five minutes.
       </P>
 
       <H2>Keep your key on your phone</H2>
@@ -515,8 +515,8 @@ function ScanSection(_: SectionProps) {
 
       <H2>After scanning</H2>
       <P>
-        Found UTXOs appear in the Wallet screen. Enter an address that starts with bc1 and a fee rate,
-        then click <strong>Build sweep transaction</strong>. The helper program signs on your computer. You can copy the raw transaction or broadcast directly to mempool.space.
+        Found UTXOs appear in the Wallet screen. With more than one, untick those that should stay. Enter an address that starts with bc1 and a fee rate,
+        then click <strong>Build sweep transaction</strong>. The helper program signs on your computer. You can copy the raw transaction or broadcast it through the block explorer that you chose.
       </P>
     </>
   );

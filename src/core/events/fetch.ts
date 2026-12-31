@@ -1,6 +1,8 @@
 import type NDK from '@nostr-dev-kit/ndk';
 import { NDKEvent, NDKRelaySet, type NDKFilter, type NDKSubscription } from '@nostr-dev-kit/ndk';
+import type { NostrEvent } from 'nostr-tools';
 import { safeRelay } from '../relays/safe';
+import { getOwnNewest, isNewer, isWhole, keepOwnNewest } from '../store/ownNewest';
 import { askRelay } from './askRelay';
 
 const FETCH_TIMEOUT_MS = 5000;
@@ -24,12 +26,20 @@ export function onPublished(listener: (pubkey: string, kind: number, event: NDKE
   return () => { publishedListeners.delete(listener); };
 }
 
+// For the next time, also after Nostru was closed
+function keep(event: NDKEvent): void {
+  try {
+    void keepOwnNewest(event.rawEvent() as NostrEvent).catch(() => { /* it is asked for again */ });
+  } catch { /* not signed */ }
+}
+
 export function recordPublished(pubkey: string, kind: number, event: NDKEvent): void {
   const key = `${pubkey}:${kind}`;
   const existing = publishedCache.get(key);
   if (!existing || (event.created_at ?? 0) > (existing.created_at ?? 0)) {
     publishedCache.set(key, event);
     for (const listener of publishedListeners) listener(pubkey, kind, event);
+    keep(event);
   }
 }
 
@@ -63,10 +73,29 @@ function notFoundThreshold(total: number): number {
   return Math.max(2, Math.ceil(total / 2));
 }
 
-export async function fetchLatestEvent(
-  ndk: NDK,
-  filter: NDKFilter,
-): Promise<FetchResult> {
+// The user's own list of this kind as this browser last saw it. undefined: it is not about one of those.
+async function keptOwn(ndk: NDK, { authors, kinds, ...rest }: NDKFilter): Promise<NostrEvent | null | undefined> {
+  if (authors?.length !== 1 || kinds?.length !== 1 || !isWhole(kinds[0]) || Object.keys(rest).length > 0) return undefined;
+  try {
+    if ((await ndk.signer?.user())?.pubkey !== authors[0]) return undefined;
+    return await getOwnNewest(authors[0], kinds[0]) ?? null;
+  } catch {
+    return undefined;
+  }
+}
+
+export async function fetchLatestEvent(ndk: NDK, filter: NDKFilter): Promise<FetchResult> {
+  const [result, kept] = await Promise.all([askRelays(ndk, filter), keptOwn(ndk, filter)]);
+  // With too few answers another app may have written a newer one, so nothing is said about it
+  if (kept === undefined || result.status === 'uncertain') return result;
+  if (kept && (result.status === 'not_found' || isNewer(kept, { id: result.event.id, created_at: result.event.created_at ?? 0 }))) {
+    return { status: 'found', event: new NDKEvent(ndk, kept) };
+  }
+  if (result.status === 'found') keep(result.event);
+  return result;
+}
+
+async function askRelays(ndk: NDK, filter: NDKFilter): Promise<FetchResult> {
   const relayUrls = buildRelayUrls(ndk, filter.authors as string[] | undefined);
   const totalRelays = relayUrls.length;
   if (totalRelays === 0) return { status: 'uncertain', responded: 0, total: 0 };
