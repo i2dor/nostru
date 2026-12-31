@@ -100,45 +100,51 @@ function AccountSwitcher({ onNavigate, menu, narrow }: { onNavigate: (view: Main
       {open && (
         <div className={`absolute w-56 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 shadow-lg py-1 z-50 ${MENU_AT[menu]}`}>
           {session.allAccounts.map(account => (
-            <div key={account.pubkey} className="flex items-center group">
-              <button
-                onClick={() => {
-                  if (account.pubkey === session.account.pubkey) {
-                    onNavigate('app');
-                    push({ view: 'profile', pubkey: account.pubkey });
-                    setOpen(false);
-                  } else {
-                    void switchAccount(account.pubkey);
-                    setOpen(false);
-                    setConfirmDelete(null);
-                  }
-                }}
-                className={`flex-1 text-left px-3 py-2 text-xs font-mono hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors ${
-                  account.pubkey === session.account.pubkey ? 'text-accent font-medium' : 'text-zinc-600 dark:text-zinc-400'
-                }`}
-              >
-                {truncateNpub(encodePubkey(account.pubkey))}
-                {account.remote && <span title="Its key is in a signer app on your phone"><IconDeviceMobile size={13} className="ml-1.5 inline align-[-2px]" aria-label="Its key is in a signer app on your phone" /></span>}
-              </button>
-              {confirmDelete === account.pubkey
-                ? (
-                  <button
-                    onClick={() => { void deleteAccount(account.pubkey); setConfirmDelete(null); setOpen(false); }}
-                    className="pr-3 text-xs text-red-500 font-medium hover:text-red-600 whitespace-nowrap"
-                  >
-                    Remove?
-                  </button>
-                )
-                : (
+            <div key={account.pubkey}>
+              <div className="flex items-center group">
+                <button
+                  onClick={() => {
+                    if (account.pubkey === session.account.pubkey) {
+                      onNavigate('app');
+                      push({ view: 'profile', pubkey: account.pubkey });
+                      setOpen(false);
+                    } else {
+                      void switchAccount(account.pubkey);
+                      setOpen(false);
+                      setConfirmDelete(null);
+                    }
+                  }}
+                  className={`flex-1 text-left px-3 py-2 text-xs font-mono hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors ${
+                    account.pubkey === session.account.pubkey ? 'text-accent font-medium' : 'text-zinc-600 dark:text-zinc-400'
+                  }`}
+                >
+                  {truncateNpub(encodePubkey(account.pubkey))}
+                  {account.remote && <span title="Its key is in a signer app on your phone"><IconDeviceMobile size={13} className="ml-1.5 inline align-[-2px]" aria-label="Its key is in a signer app on your phone" /></span>}
+                </button>
+                {confirmDelete !== account.pubkey && (
                   <button
                     onClick={e => { e.stopPropagation(); setConfirmDelete(account.pubkey); }}
-                    className="pr-3 text-zinc-300 dark:text-zinc-600 hover:text-red-400 opacity-0 group-hover:opacity-100 transition-opacity"
+                    className="pr-3 text-zinc-300 dark:text-zinc-600 hover:text-red-400 opacity-0 group-hover:opacity-100 focus:opacity-100 transition-opacity"
                     aria-label="Remove account"
                   >
                     <IconTrash size={12} />
                   </button>
-                )
-              }
+                )}
+              </div>
+              {confirmDelete === account.pubkey && (
+                <div className="mx-2 mb-1 space-y-2 rounded-lg bg-red-50 p-2.5 text-xs leading-relaxed text-zinc-700 dark:bg-red-950/40 dark:text-zinc-200">
+                  <p className="font-medium">Remove this account?</p>
+                  <p>
+                    {account.remote
+                      ? 'Its key stays in your signer app. The drafts and the copy of your notes that are here are deleted.'
+                      : 'Nostru deletes its secret key from this browser, with your drafts and the copy of your notes. Without your nsec, saved somewhere else, nobody can bring the account back, nor open its payment keys.'}
+                  </p>
+                  <div className="flex gap-3">
+                    <button onClick={() => { void deleteAccount(account.pubkey); setConfirmDelete(null); setOpen(false); }} className="font-medium text-red-500 hover:text-red-600">{account.remote ? 'Remove' : 'I have my nsec, remove'}</button>
+                    <button onClick={() => setConfirmDelete(null)} className="text-zinc-500 hover:underline">Keep</button>
+                  </div>
+                </div>
+              )}
             </div>
           ))}
           <div className="border-t border-zinc-100 dark:border-zinc-800 mt-1 pt-1">

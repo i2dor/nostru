@@ -7,7 +7,11 @@ import {
   IconPin,
 } from '@tabler/icons-react';
 import { fetchNip352Address } from '../../core/events/nip352';
-import { zapInvoiceFromEvent, type NDKEvent } from '@nostr-dev-kit/ndk';
+import type { NDKEvent } from '@nostr-dev-kit/ndk';
+import { verifyEvent } from 'nostr-tools';
+import { readReceipt, type Receipt } from '../../core/events/receipt';
+import { satsText } from '../../core/wallet/invoice';
+import { useReceiptKey } from '../live/useLive';
 import { useNDK } from '../../core/ndk';
 import { useFollowing } from '../feed/useFollowing';
 import { useProfile, useFollows, useFeed, useAllPosts, useNip05, useBlocks, useMutes } from '../feed/hooks';
@@ -75,21 +79,19 @@ function ZapSenderName({ pubkey }: { pubkey: string }) {
   return <>{profile?.displayName ?? profile?.name ?? fallback}</>;
 }
 
-function ZapCard({ event }: { event: NDKEvent }) {
-  const invoice = zapInvoiceFromEvent(event);
+function ZapCard({ event, zap }: { event: NDKEvent; zap: Receipt }) {
   const ts = event.created_at ?? 0;
-  const sats = invoice ? Math.round(invoice.amount / 1000) : null;
-  const sender = invoice?.zappee ?? null;
 
   return (
     <article className="px-4 py-3 border-b border-zinc-100 dark:border-zinc-800 flex items-start gap-3">
       <IconBolt size={16} className="text-zap shrink-0 mt-0.5" />
       <div className="flex-1 min-w-0">
         <p className="text-sm text-zinc-700 dark:text-zinc-300">
-          {sender ? <ZapSenderName pubkey={sender} /> : 'Someone'}
-          {sats !== null && <span className="font-semibold text-zap"> zapped {sats.toLocaleString()} sats</span>}
-          {invoice?.comment && <span className="text-zinc-500"> &middot; {invoice.comment}</span>}
+          <ZapSenderName pubkey={zap.by} />
+          <span className="font-semibold text-zap"> zapped {satsText(zap.msats)}</span>
+          {zap.words && <span className="text-zinc-500"> &middot; {zap.words}</span>}
         </p>
+        {!zap.sure && <p className="text-xs text-zinc-400">Not confirmed by their Lightning address</p>}
         <p className="text-xs text-zinc-400 mt-0.5">
           {new Date(ts * 1000).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
         </p>
@@ -464,8 +466,13 @@ export function ProfileView({ pubkey }: { pubkey: string }) {
     { kinds: [9735], '#p': [pubkey], limit: 50 },
     !!ndk && activeTab === 'zaps',
   );
+  const receiptKey = useReceiptKey(pubkey, activeTab === 'zaps');
+  const zaps = useMemo(() => new Map(zapFeed.events.flatMap(ev => {
+    const zap = readReceipt(ev, pubkey, receiptKey, verifyEvent);
+    return zap ? [[ev.id, zap] as const] : [];
+  })), [zapFeed.events, pubkey, receiptKey]);
   const youFeed = useFeed(
-    { kinds: [1, 6, 7, 9735] as number[], authors: [pubkey], '#p': [selfPubkey], limit: 100 },
+    { kinds: [1, 6, 7] as number[], authors: [pubkey], '#p': [selfPubkey], limit: 100 },
     !!ndk && activeTab === 'you' && !isSelf && !!selfPubkey,
   );
 
@@ -479,7 +486,7 @@ export function ProfileView({ pubkey }: { pubkey: string }) {
   const tabContent: () => { events: NDKEvent[] | null; eose: boolean; component?: 'like' | 'zap' } = () => {
     switch (activeTab) {
       case 'likes': return { events: likeFeed.events, eose: likeFeed.eose, component: 'like' };
-      case 'zaps': return { events: zapFeed.events, eose: zapFeed.eose, component: 'zap' };
+      case 'zaps': return { events: zapFeed.events.filter(ev => zaps.has(ev.id)), eose: zapFeed.eose, component: 'zap' };
       case 'you': return { events: youFeed.events, eose: youFeed.eose };
       default: return { events: [], eose: true };
     }
@@ -606,9 +613,8 @@ export function ProfileView({ pubkey }: { pubkey: string }) {
           )}
           {!mine && events !== null && events.map(ev => {
             if (component === 'like') return <LikeCard key={ev.id} event={ev} />;
-            if (component === 'zap') return <ZapCard key={ev.id} event={ev} />;
+            if (component === 'zap') return <ZapCard key={ev.id} event={ev} zap={zaps.get(ev.id)!} />;
             if (ev.kind === 7) return <LikeCard key={ev.id} event={ev} />;
-            if (ev.kind === 9735) return <ZapCard key={ev.id} event={ev} />;
             return <NoteCard key={ev.id} event={ev} />;
           })}
         </div>

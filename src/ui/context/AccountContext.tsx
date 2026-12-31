@@ -27,11 +27,8 @@ import { runMigrationIfNeeded } from '../../core/store/migration';
 import { SESSION_KEY, endSession } from '../../core/keys/session';
 import { markNewAccount } from '../../core/store/newAccount';
 import type { RemoteSession } from '../../core/remote/signer';
-import { getNwcUri, setNwcUri } from '../../core/wallet/storage';
-import { resealScanWallet } from '../../core/store/scanWallet';
-import { resealDmPeople } from '../../core/store/dmPeople';
-import { resealKeptNotes } from '../../core/store/keptNotes';
-import { resealDrafts } from '../../core/store/drafts';
+import { getNwcUri } from '../../core/wallet/storage';
+import { hasSealed, moveSealed } from '../../core/store/reseal';
 import { dropAllPictures } from '../../core/store/draftPictures';
 
 const ACCOUNTS_KEY = 'nostru:accounts';
@@ -56,10 +53,29 @@ export async function deleteAccountEffects(pubkey: string, isActive: boolean): P
   await removeAccount(pubkey);
   await deleteAccountName(pubkey);
   const perAccountKeys = [
-    'mutes', 'blocks', 'bookmarks', 'pins', 'nwcUri', 'notif_last_seen', 'notif_unread', 'composer_draft', 'wot', 'nip07Permissions', 'deletedNotes', 'dmRelays', 'dmSeen', 'relays', 'mediaServers', 'nostru:spscan', 'nostru:dmPeople', 'nostru:notes', 'nostru:reminders', 'nostru:drafts', 'nostru:scheduled', 'nostru:ownMutes', 'nostru:ownBookmarks', 'nostru:onAir',
+    'mutes', 'blocks', 'bookmarks', 'pins', 'nwcUri', 'notif_last_seen', 'notif_unread', 'composer_draft', 'wot', 'nip07Permissions', 'deletedNotes', 'dmRelays', 'dmSeen', 'relays', 'mediaServers', 'nostru:spscan', 'nostru:dmPeople', 'nostru:notes', 'nostru:reminders', 'nostru:drafts', 'nostru:scheduled', 'nostru:ownMutes', 'nostru:ownBookmarks', 'nostru:onAir', 'nostru:receiptKey',
   ].map(k => `${k}:${pubkey}`);
   await chrome.storage.local.remove(perAccountKeys);
   await dropAllPictures(pubkey).catch(() => { /* nobody can open them without the drafts */ });
+}
+
+// The key that Nostru had for an account until now: the open one, or the saved one when the password opens it
+async function keyBefore(pubkey: string, password?: string): Promise<string | null> {
+  const open = await restoreSession();
+  if (open?.pubkey === pubkey) return bytesToHex(open.key);
+  if (!password || !await hasSealed(pubkey)) return null;
+  const saved = (await loadAccounts()).accounts.find(a => a.pubkey === pubkey);
+  try {
+    return saved ? bytesToHex(decryptKey(saved.ncryptsec, password)) : null;
+  } catch {
+    return null; // another password
+  }
+}
+
+// The account is with a signer app and not open, so only the password it has now opens what is saved with it
+export async function needsOldPassword(pubkey: string): Promise<boolean> {
+  const [open, store, sealed] = await Promise.all([restoreSession(), loadAccounts(), hasSealed(pubkey)]);
+  return sealed && open?.pubkey !== pubkey && !!store.accounts.find(a => a.pubkey === pubkey)?.remote;
 }
 
 async function restoreSession(): Promise<{ pubkey: string; key: Uint8Array; isRemote: boolean } | null> {
@@ -196,15 +212,18 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   }, []);
 
   // Saves an account, in place of what was saved for it before, and opens it
-  const enter = useCallback(async (account: Account, key: Uint8Array) => {
+  const enter = useCallback(async (account: Account, key: Uint8Array, password?: string) => {
     const { pubkey } = account;
-    // The wallet link is encrypted with the key that Nostru holds, and that key may change here
-    const walletLink = await getNwcUri(pubkey);
+    // Drafts, notes and the wallet link are encrypted with the key that Nostru holds, and that key may change here
+    const old = await keyBefore(pubkey, password);
+    if (old) {
+      await getNwcUri(pubkey); // encrypts a link that a very old version saved as plain text
+      await moveSealed(pubkey, old, bytesToHex(key));
+    }
     const store = await upsertAccount(account, true);
     dispatch({ type: 'LOCKED' }); // or an open account would keep its old key
     dispatch({ type: 'STORE_UPDATED', store });
     await saveSession(pubkey, key, account.remote);
-    if (walletLink) await setNwcUri(pubkey, walletLink);
     await runMigrationIfNeeded(pubkey);
     dispatch({ type: 'UNLOCKED', privkey: key });
   }, []);
@@ -237,7 +256,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       ncryptsec = built.ncryptsec;
     }
 
-    await enter({ pubkey, ncryptsec }, privkey);
+    await enter({ pubkey, ncryptsec }, privkey, password);
   }, [enter]);
 
   // Saves a pre-computed {pubkey, ncryptsec} (produced by verifyAndReimport) and unlocks the session.
@@ -251,17 +270,13 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     if (existing && !existing.remote) {
       throw new Error('This account is already in Nostru, with its secret key. Open it and choose Settings, Account and keys, Move this key to your phone.');
     }
-    await enter({ pubkey, ncryptsec: encryptKey(clientKey, password), remote: info }, clientKey);
+    await enter({ pubkey, ncryptsec: encryptKey(clientKey, password), remote: info }, clientKey, password);
   }, [enter]);
 
   const moveToPhone = useCallback(async ({ pubkey, clientKey, info }: RemoteSession, password: string) => {
     if (session.status !== 'unlocked' || !session.privkey || session.account.pubkey !== pubkey) throw new Error('Open the account first');
     decryptKey(session.account.ncryptsec, password); // the same password stays in use
-    await resealScanWallet(pubkey, bytesToHex(session.privkey), bytesToHex(clientKey));
-    await resealDmPeople(pubkey, bytesToHex(session.privkey), bytesToHex(clientKey));
-    await resealKeptNotes(pubkey, bytesToHex(session.privkey), bytesToHex(clientKey));
-    await resealDrafts(pubkey, bytesToHex(session.privkey), bytesToHex(clientKey));
-    await enter({ pubkey, ncryptsec: encryptKey(clientKey, password), remote: info }, clientKey);
+    await enter({ pubkey, ncryptsec: encryptKey(clientKey, password), remote: info }, clientKey, password);
   }, [session, enter]);
 
   const switchAccount = useCallback(async (pubkey: string) => {

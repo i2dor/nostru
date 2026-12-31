@@ -6,7 +6,7 @@ import { seal, unseal } from '../keys/seal';
 // NIP-17 hides from relays who writes to whom, so the list is encrypted here too,
 // with the same secret as the scan key: the account's key or, with a signer app, Nostru's own key for talking to it.
 export const dmPeopleKey = (pubkey: string) => `nostru:dmPeople:${pubkey}`;
-const LABEL = 'nostru:dm-people-v1';
+export const DM_PEOPLE_LABEL = 'nostru:dm-people-v1';
 const SHORT = 16; // hex digits are enough to tell people apart, and keep the list small
 const MAX = 5000;
 
@@ -22,7 +22,7 @@ const short = (id: string) => (id.includes(',') ? `g${bytesToHex(sha256(new Text
 
 export async function getDmPeople(pubkey: string, secretHex: string): Promise<DmPeople> {
   const stored = (await chrome.storage.local.get(dmPeopleKey(pubkey)))[dmPeopleKey(pubkey)] as string | undefined;
-  const plain = stored && await unseal(stored, secretHex, LABEL);
+  const plain = stored && await unseal(stored, secretHex, DM_PEOPLE_LABEL);
   return plain ? { ...NOBODY, ...JSON.parse(plain) as Partial<DmPeople> } : NOBODY;
 }
 
@@ -33,7 +33,7 @@ function change(pubkey: string, secretHex: string, how: (before: DmPeople) => Dm
     const before = await getDmPeople(pubkey, secretHex);
     const after = how(before);
     if (JSON.stringify(after) === JSON.stringify(before)) return;
-    await chrome.storage.local.set({ [dmPeopleKey(pubkey)]: await seal(JSON.stringify(after), secretHex, LABEL) });
+    await chrome.storage.local.set({ [dmPeopleKey(pubkey)]: await seal(JSON.stringify(after), secretHex, DM_PEOPLE_LABEL) });
   });
   last = work;
   return work;
@@ -68,9 +68,3 @@ export const isWelcome = (people: DmPeople, person: string) => people.follows ==
 // A group is welcome when the user wrote in it, let it in, or knows somebody who writes in it
 export const isRoomWelcome = (people: DmPeople, id: string, writers: string[]) =>
   !isHidden(people, id) && (isWelcome(people, id) || writers.some(writer => isTrusted(people, writer)));
-
-// The account's key moves to a signer app, and with it what the list is encrypted with
-export async function resealDmPeople(pubkey: string, oldSecretHex: string, newSecretHex: string): Promise<void> {
-  const people = await getDmPeople(pubkey, oldSecretHex);
-  if (people !== NOBODY) await chrome.storage.local.set({ [dmPeopleKey(pubkey)]: await seal(JSON.stringify(people), newSecretHex, LABEL) });
-}

@@ -74,6 +74,8 @@ function ForgotPasswordFlow({ lockedPubkey, onBack }: { lockedPubkey: string; on
                 value={nsecInput}
                 onChange={e => setNsecInput(e.target.value)}
                 placeholder="nsec1..."
+                spellCheck={false}
+                autoComplete="off"
                 rows={3}
                 className="w-full px-3 py-2 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-transparent text-xs font-mono outline-none focus:ring-2 focus:ring-accent/40 resize-none"
               />

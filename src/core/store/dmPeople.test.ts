@@ -1,12 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { acceptPeople, getDmPeople, hideRoom, isHidden, isRoomWelcome, isTrusted, isWelcome, keepFollows, pinPerson, resealDmPeople, showHiddenRooms } from './dmPeople';
+import { acceptPeople, getDmPeople, hideRoom, isHidden, isRoomWelcome, isTrusted, isWelcome, keepFollows, pinPerson, showHiddenRooms } from './dmPeople';
+import { moveSealed } from './reseal';
 
 const store: Record<string, unknown> = {};
 const set = vi.fn(async (o: object) => { Object.assign(store, o); });
 beforeEach(() => {
   for (const k of Object.keys(store)) delete store[k];
   set.mockClear();
-  vi.stubGlobal('chrome', { storage: { local: { get: async (k: string) => (k in store ? { [k]: store[k] } : {}), set } } });
+  vi.stubGlobal('chrome', { storage: { local: { get: async (k: string | string[]) => Object.fromEntries([k].flat().filter(x => x in store).map(x => [x, store[x]])), set } } });
 });
 
 const ME = 'a'.repeat(64), KEY = '1'.repeat(64), APP = '2'.repeat(64);
@@ -71,9 +72,9 @@ describe('whose messages are welcome', () => {
 
   it('stays readable when the account moves to a signer app', async () => {
     await pinPerson(ME, KEY, ana, true);
-    await resealDmPeople(ME, KEY, APP);
+    await moveSealed(ME, KEY, APP);
     expect((await getDmPeople(ME, APP)).pinned).toEqual([ana]);
-    await resealDmPeople(bob, KEY, APP); // an account without a list
+    await moveSealed(bob, KEY, APP); // an account without a list
     expect(Object.keys(store)).toHaveLength(1);
   });
 });

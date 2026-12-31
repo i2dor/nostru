@@ -15,17 +15,21 @@ export function lud16ToUrl(lud16: string): string {
   return `https://${domain}/.well-known/lnurlp/${name}`;
 }
 
+// The coded form of the address (LUD-01), which a zap request names
+export const lnurlOf = (lud16: string): string => bech32.encode('lnurl', bech32.toWords(new TextEncoder().encode(lud16ToUrl(lud16.toLowerCase()))), 1000);
+
 // What a wallet scans to pay a Lightning address, null for something that is not one. Older wallets know only the coded form (LUD-01).
 export function lightningCode(lud16: string): string | null {
   if (!/^[a-z0-9_.+-]+@[a-z0-9.-]+\.[a-z0-9-]+$/i.test(lud16)) return null;
-  const words = bech32.toWords(new TextEncoder().encode(lud16ToUrl(lud16.toLowerCase())));
-  return `lightning:${bech32.encode('lnurl', words, 1000)}`.toUpperCase();
+  return `lightning:${lnurlOf(lud16)}`.toUpperCase();
 }
 
 export function buildCallbackUrl(callback: string, amountMsats: number, zapRequest?: string): string {
   const url = new URL(callback);
   url.searchParams.set('amount', String(amountMsats));
   if (zapRequest) url.searchParams.set('nostr', zapRequest);
+  // A space as %20 and not as a plus: a service that keeps the plus finds the signature wrong, and sends no receipt
+  url.search = url.search.replace(/\+/g, '%20');
   return url.toString();
 }
 
@@ -44,7 +48,12 @@ export async function resolveLud16(lud16: string): Promise<LnurlPayParams> {
   };
 }
 
-export async function fetchInvoice(callback: string, amountMsats: number, zapRequest?: string): Promise<string> {
+export interface AskedInvoice {
+  code: string;
+  verify: string | null; // where the service says whether it was paid (LUD-21), when it does
+}
+
+export async function fetchInvoice(callback: string, amountMsats: number, zapRequest?: string): Promise<AskedInvoice> {
   const url = buildCallbackUrl(callback, amountMsats, zapRequest);
   const resp = await fetch(url);
   if (!resp.ok) throw new Error(`Invoice fetch failed: ${resp.status}`);
@@ -52,5 +61,18 @@ export async function fetchInvoice(callback: string, amountMsats: number, zapReq
   if (data['status'] === 'ERROR') throw new Error(String(data['reason'] ?? 'Invoice error'));
   const pr = data['pr'];
   if (typeof pr !== 'string') throw new Error('No invoice in response');
-  return pr;
+  const verify = data['verify'];
+  return { code: pr, verify: typeof verify === 'string' && verify.startsWith('https://') ? verify : null };
+}
+
+// False also when the service does not answer: then it is asked again
+export async function isSettled(verify: string, code: string): Promise<boolean> {
+  try {
+    const resp = await fetch(verify, { credentials: 'omit', cache: 'no-store' });
+    const data = await resp.json() as Record<string, unknown>;
+    const same = typeof data['pr'] !== 'string' || data['pr'].toLowerCase() === code.toLowerCase();
+    return resp.ok && data['settled'] === true && same;
+  } catch {
+    return false;
+  }
 }

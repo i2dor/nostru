@@ -1,13 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DecryptedMessage } from '../dm/types';
-import { getKeptNotes, keepNotes, mergeNotes, resealKeptNotes } from './keptNotes';
+import { getKeptNotes, keepNotes, mergeNotes } from './keptNotes';
+import { moveSealed } from './reseal';
 
 const store: Record<string, unknown> = {};
 const set = vi.fn(async (o: object) => { Object.assign(store, o); });
 beforeEach(() => {
   for (const k of Object.keys(store)) delete store[k];
   set.mockClear();
-  vi.stubGlobal('chrome', { storage: { local: { get: async (k: string) => (k in store ? { [k]: store[k] } : {}), set } } });
+  vi.stubGlobal('chrome', { storage: { local: { get: async (k: string | string[]) => Object.fromEntries([k].flat().filter(x => x in store).map(x => [x, store[x]])), set } } });
 });
 
 const ME = 'a'.repeat(64), KEY = '1'.repeat(64), APP = '2'.repeat(64);
@@ -41,7 +42,7 @@ describe('the copy of the notes to oneself', () => {
     await keepNotes(ME, KEY, [note('a')]);
     expect(JSON.stringify(store)).not.toContain('words');
     expect(await ids(APP)).toEqual([]);
-    await resealKeptNotes(ME, KEY, APP);
+    await moveSealed(ME, KEY, APP);
     expect(await ids(APP)).toEqual(['a']);
   });
 });

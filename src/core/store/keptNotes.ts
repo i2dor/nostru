@@ -5,7 +5,7 @@ import type { DecryptedMessage } from '../dm/types';
 // The user's own copy of the notes to oneself. Relays may drop old messages, and a note is there to stay. Encrypted with
 // the same secret as the list of whose messages are welcome (see dmPeople.ts).
 export const keptNotesKey = (pubkey: string) => `nostru:notes:${pubkey}`;
-const LABEL = 'nostru:notes-v1';
+export const KEPT_NOTES_LABEL = 'nostru:notes-v1';
 
 const isNote = (message: DecryptedMessage, me: string) => message.people.length === 1 && message.people[0] === me && message.from === me;
 
@@ -20,7 +20,7 @@ export function mergeNotes(kept: DecryptedMessage[], found: DecryptedMessage[], 
 
 export async function getKeptNotes(pubkey: string, secretHex: string): Promise<DecryptedMessage[]> {
   const stored = (await chrome.storage.local.get(keptNotesKey(pubkey)))[keptNotesKey(pubkey)] as string | undefined;
-  const plain = stored && await unseal(stored, secretHex, LABEL);
+  const plain = stored && await unseal(stored, secretHex, KEPT_NOTES_LABEL);
   return plain ? JSON.parse(plain) as DecryptedMessage[] : [];
 }
 
@@ -30,14 +30,8 @@ export function keepNotes(pubkey: string, secretHex: string, found: DecryptedMes
   const work = last.catch(() => { /* the next one starts anyway */ }).then(async () => {
     const before = await getKeptNotes(pubkey, secretHex);
     const after = mergeNotes(before, found, pubkey);
-    if (after !== before) await chrome.storage.local.set({ [keptNotesKey(pubkey)]: await seal(JSON.stringify(after), secretHex, LABEL) });
+    if (after !== before) await chrome.storage.local.set({ [keptNotesKey(pubkey)]: await seal(JSON.stringify(after), secretHex, KEPT_NOTES_LABEL) });
   });
   last = work;
   return work;
-}
-
-// The account's key moves to a signer app, and with it what the copy is encrypted with
-export async function resealKeptNotes(pubkey: string, oldSecretHex: string, newSecretHex: string): Promise<void> {
-  const notes = await getKeptNotes(pubkey, oldSecretHex);
-  if (notes.length) await chrome.storage.local.set({ [keptNotesKey(pubkey)]: await seal(JSON.stringify(notes), newSecretHex, LABEL) });
 }

@@ -1,6 +1,7 @@
 import { NDKRelayStatus, type default as NDK } from '@nostr-dev-kit/ndk';
 import { askThese, safeRelay } from '../dm/relays';
 import { fetchLatestEvent } from '../events/fetch';
+import { addOwnRelay } from '../ndk/instance';
 import type { RelayConfig } from '../store/relays';
 
 export const MAX_LISTED = 10;
@@ -52,8 +53,7 @@ export function switchRelays(ndk: NDK, urls: string[]): void {
   for (const url of [...ndk.pool.relays.keys()]) {
     if (!wanted.has(plain(url))) ndk.pool.removeRelay(url);
   }
-  // Also for one that is already there, or NDK would drop it soon if it had come from a post
-  for (const url of urls) ndk.addExplicitRelay(url, undefined, true);
+  for (const url of urls) addOwnRelay(ndk, url);
 }
 
 export function isUp(ndk: NDK, url: string): boolean {

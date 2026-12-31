@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import QRCode from 'qrcode';
 import { IconBolt, IconCopy, IconExternalLink, IconQrcode } from '@tabler/icons-react';
 import { readInvoice, satsText } from '../../core/wallet/invoice';
+import { NoAnswerError } from '../../core/wallet/nwc';
 import { exactTime } from '../../core/time';
 import { useWallet } from '../context/WalletContext';
 
@@ -63,8 +64,7 @@ export function InvoiceCard({ code }: { code: string }) {
       await payInvoice(invoice.code, invoice.msats);
       paid.add(invoice.code);
     } catch (e) {
-      const why = e instanceof Error ? e.message : 'The payment did not go through.';
-      setError(/timed out/.test(why) ? 'Your wallet did not answer in time. Look there whether it was paid.' : why);
+      setError(e instanceof NoAnswerError ? 'Your wallet did not answer in time. Look there whether it was paid.' : e instanceof Error ? e.message : 'The payment did not go through.');
     } finally {
       setState('idle');
     }

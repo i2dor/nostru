@@ -34,6 +34,7 @@ import { scheduledKey, SCHEDULED_ALARM, sendScheduled, setScheduledAlarm } from 
 import { deliver } from '../src/core/dm/socket';
 import { popupsFor } from '../src/core/notify/popups';
 import { addUnread, getUnread } from '../src/core/store/unread';
+import { getReceiptKey, readReceipt } from '../src/core/events/receipt';
 import { getMutes } from '../src/core/store/mutes';
 import { getDmPeople, isRoomWelcome } from '../src/core/store/dmPeople';
 
@@ -179,7 +180,7 @@ async function checkNotifications(): Promise<void> {
       // Don't return - still fetch from `since` so first-run notifications work
     }
 
-    const [relays, blocked, muted] = await Promise.all([getReadRelays(pubkey), getBlockedPubkeys(pubkey), getMutes(pubkey)]);
+    const [relays, blocked, muted, receiptKey] = await Promise.all([getReadRelays(pubkey), getBlockedPubkeys(pubkey), getMutes(pubkey), getReceiptKey(pubkey)]);
     const collected: NostrEvent[] = [];
     // Strangers wait under Message requests. With the account locked Nostru cannot tell who wrote.
     const secret = await getActivePrivHex() ?? await getActiveRemote().then(remote => remote && bytesToHex(remote.clientKey));
@@ -195,10 +196,15 @@ async function checkNotifications(): Promise<void> {
     // one in the future would hide everything that comes before it
     const now = Math.floor(Date.now() / 1000);
     const seen = new Set<string>();
+    // Anyone can write a receipt, so a zap is news only when the user's own wallet service signed it, where that is known
+    const isZap = (ev: NostrEvent) => {
+      const zap = readReceipt(ev, pubkey, receiptKey, verifyEvent);
+      return !!zap && (zap.sure || !receiptKey) && !blocked.has(zap.by) && !muted.includes(zap.by);
+    };
     const fresh = collected.filter(ev => {
       if (seen.has(ev.id)) return false;
       seen.add(ev.id);
-      return ev.pubkey !== pubkey && !blocked.has(ev.pubkey) && !muted.includes(ev.pubkey) && ev.created_at < now + 600 && verifyEvent(ev);
+      return (ev.kind !== 9735 || isZap(ev)) && ev.pubkey !== pubkey && !blocked.has(ev.pubkey) && !muted.includes(ev.pubkey) && ev.created_at < now + 600 && verifyEvent(ev);
     });
     fresh.sort((a, b) => a.created_at - b.created_at);
 

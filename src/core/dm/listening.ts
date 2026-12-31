@@ -42,13 +42,12 @@ export function followMessages(ndk: NDK, pubkey: string, key: SignInKey, { onWra
   const sub04Out = ndk.subscribe({ kinds: [4 as number], authors: [pubkey] }, { closeOnEose: false });
   sub04Out.on('event', (event: NDKEvent) => onOld(raw(event)));
 
-  // The user may receive messages on relays that are not in the settings, chosen in another app. With a signer app
-  // the shared connections do not sign in to relays, so then all message relays are asked here.
-  const signsIn = typeof key !== 'function';
+  // The user may receive messages on relays that are not in the settings, chosen in another app. A shared connection
+  // that does not sign in is not enough either: with a signer app none does, otherwise only those of the settings.
   let listening = new Map<string, () => void>();
   let stopped = false;
   async function followMessageRelays() {
-    const shared = new Set(signsIn ? [...ndk.pool.relays.values()].map(relay => samePlace(relay.url)) : []);
+    const shared = new Set([...ndk.pool.relays.values()].filter(relay => relay.authPolicy).map(relay => samePlace(relay.url)));
     const extra = (await getMessageRelays(pubkey)).filter(url => !shared.has(samePlace(url)));
     if (stopped) return;
     const next = new Map(extra.map(url => [url, listening.get(url) ?? keepListening(url, pubkey, key, onWrap)]));

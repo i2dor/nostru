@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { NDKEvent, NDKFilter } from '@nostr-dev-kit/ndk';
-import { useNDK } from '../../core/ndk';
+import { holdRelays, useNDK } from '../../core/ndk';
 import { addressOf } from '../../core/events/deletion';
 import { LIVE_CHAT_KIND, LIVE_KIND, readLive, type Live } from '../../core/events/live';
 import { resolveLud16 } from '../../core/wallet/lnurl';
@@ -37,6 +37,14 @@ export function useLiveChat(address: string | undefined, host: string | undefine
   const [state, setState] = useState<{ events: NDKEvent[]; asked: boolean }>({ events: [], asked: false });
   const key = JSON.stringify(relays);
   const [posts, setPosts] = useState<string[]>([]);
+
+  // First, since the questions below go to these relays
+  useEffect(() => {
+    if (!ndk || !relays?.length) return;
+    const letGo = holdRelays(ndk, relays);
+    return () => { setTimeout(letGo, 1000); }; // whoever opens it again at once keeps the connection
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ndk, key]);
 
   useEffect(() => {
     if (!ndk || !address || !relays?.length) return;
@@ -98,6 +106,11 @@ const keys = new Map<string, Promise<string | null>>();
 
 // The key with which the wallet service of the host signs receipts. Asked from that service, so only for someone who takes part.
 export function useReceiptKey(host: string | undefined, takesPart: boolean): string | null {
+  return useReceiptKeyState(host, takesPart).key;
+}
+
+// 'known' once the service has answered
+export function useReceiptKeyState(host: string | undefined, takesPart: boolean): { known: boolean; key: string | null } {
   const address = useProfile(host ?? '')?.lud16;
   const [known, setKnown] = useState<{ address: string; key: string | null } | null>(null);
   useEffect(() => {
@@ -109,5 +122,5 @@ export function useReceiptKey(host: string | undefined, takesPart: boolean): str
     void keys.get(address)!.then(key => { if (!gone) setKnown({ address, key }); });
     return () => { gone = true; };
   }, [address, takesPart]);
-  return known?.address === address ? known?.key ?? null : null;
+  return known && known.address === address ? { known: true, key: known.key } : { known: false, key: null };
 }

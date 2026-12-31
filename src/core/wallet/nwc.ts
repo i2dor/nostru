@@ -9,6 +9,9 @@ export interface NwcInfo {
   lud16?: string;
 }
 
+// The wallet did not say yes or no, so a payment may have gone out all the same
+export class NoAnswerError extends Error {}
+
 export interface NwcBalance {
   balance: number; // sats
 }
@@ -16,6 +19,9 @@ export interface NwcBalance {
 export interface NwcPayResult {
   preimage: string;
 }
+
+const messageOf = (e: unknown) => (e instanceof Error ? e.message : 'The wallet did not answer.');
+const PAY_MS = 60_000; // a payment looks for its way through the network
 
 interface NwcResponse {
   result_type: string;
@@ -59,7 +65,7 @@ export class NwcClient {
     await this.ndk.connect(3000);
   }
 
-  private async sendRequest(method: string, params: Record<string, unknown>): Promise<Record<string, unknown>> {
+  private async sendRequest(method: string, params: Record<string, unknown>, waitMs = 30_000): Promise<Record<string, unknown>> {
     const payload = JSON.stringify({ method, params });
     const encrypted = await nip04.encrypt(this.info.secretHex, this.info.walletPubkey, payload);
 
@@ -73,8 +79,8 @@ export class NwcClient {
     return new Promise((resolve, reject) => {
       const timeout = setTimeout(() => {
         sub.stop();
-        reject(new Error('NWC request timed out'));
-      }, 30_000);
+        reject(new NoAnswerError('The wallet did not answer in time.'));
+      }, waitMs);
 
       const filter: NDKFilter = {
         kinds: [23195 as number],
@@ -100,7 +106,7 @@ export class NwcClient {
         } catch (err) {
           clearTimeout(timeout);
           sub.stop();
-          reject(err);
+          reject(new NoAnswerError(messageOf(err)));
         }
       });
 
@@ -108,7 +114,7 @@ export class NwcClient {
       reqEvent.publish().catch((err: unknown) => {
         clearTimeout(timeout);
         sub.stop();
-        reject(err);
+        reject(new NoAnswerError(messageOf(err))); // a relay may have passed it on before the connection broke
       });
     });
   }
@@ -120,10 +126,8 @@ export class NwcClient {
   }
 
   async payInvoice(invoice: string): Promise<string> {
-    const result = await this.sendRequest('pay_invoice', { invoice });
-    const preimage = result['preimage'] as string;
-    if (!preimage) throw new Error('No preimage in pay_invoice response');
-    return preimage;
+    const { preimage } = await this.sendRequest('pay_invoice', { invoice }, PAY_MS);
+    return typeof preimage === 'string' ? preimage : ''; // an answer without an error is a payment, also when it has no proof
   }
 
   disconnect(): void {

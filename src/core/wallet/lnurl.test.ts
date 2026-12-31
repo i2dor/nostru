@@ -78,13 +78,30 @@ describe('fetchInvoice', () => {
       ok: true,
       json: async () => ({ pr: 'lnbc210n1...' }),
     });
-    const pr = await fetchInvoice('https://cb.example.com', 21_000);
-    expect(pr).toBe('lnbc210n1...');
+    expect(await fetchInvoice('https://cb.example.com', 21_000)).toEqual({ code: 'lnbc210n1...', verify: null });
+  });
+
+  it('keeps the address that says whether it was paid, only a safe one', async () => {
+    const answer = (verify: string) => mockFetch.mockResolvedValueOnce({ ok: true, json: async () => ({ pr: 'lnbc1', verify }) });
+    answer('https://cb.example.com/verify/1');
+    expect((await fetchInvoice('https://cb.example.com', 1000)).verify).toBe('https://cb.example.com/verify/1');
+    answer('http://192.168.0.1/');
+    expect((await fetchInvoice('https://cb.example.com', 1000)).verify).toBeNull();
   });
 
   it('throws when pr is missing', async () => {
     mockFetch.mockResolvedValueOnce({ ok: true, json: async () => ({}) });
     await expect(fetchInvoice('https://cb.example.com', 1000)).rejects.toThrow('No invoice');
+  });
+});
+
+describe('a zap request in the address', () => {
+  it('comes out the same, also where a plus stays a plus', () => {
+    const request = JSON.stringify({ content: 'thank you + more & co' });
+    const url = buildCallbackUrl('https://cb.example.com/x?id=1', 1000, request);
+    expect(url).not.toContain('+');
+    expect(new URL(url).searchParams.get('nostr')).toBe(request);
+    expect(decodeURIComponent(url.split('nostr=')[1])).toBe(request);
   });
 });
 

@@ -9,6 +9,7 @@ export interface Waiting {
 }
 
 let own: Waiting[] = [];
+let answered: string | null = null; // the last question that got its answer
 const watchers = new Set<() => void>();
 
 function set(next: Waiting[]): void {
@@ -17,6 +18,7 @@ function set(next: Waiting[]): void {
 }
 
 export const waitingNow = (): Waiting[] => own;
+export const lastAnswered = (): string | null => answered;
 
 export function watchWaiting(tell: () => void): () => void {
   watchers.add(tell);
@@ -29,7 +31,9 @@ export async function whileWaiting<T>(action: SignerAction, work: () => Promise<
     set([...own, { id, action, stop: () => reject(new Error('You stopped waiting for your phone.')) }]);
   });
   try {
-    return await Promise.race([work(), stopped]);
+    const result = await Promise.race([work(), stopped]);
+    answered = id;
+    return result;
   } finally {
     set(own.filter(w => w.id !== id));
   }

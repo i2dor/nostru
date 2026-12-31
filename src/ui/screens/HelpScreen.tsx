@@ -87,7 +87,8 @@ function StartSection({ onNavigate }: SectionProps) {
       <P>
         Off at first, so that websites cannot see Nostru. To sign in to a site with your Nostr account, go to{' '}
         <strong>Settings</strong>, <strong>Web pages</strong>, <strong>Connected sites</strong> and turn on <strong>Sign in to websites with Nostru</strong>.
-        Then reload the page.
+        Then reload the page. You can let Nostru remember your answer for each kind of action. For your profile, your lists, deletions,
+        signing in elsewhere and files on a server it asks every time.
       </P>
 
       <H2>Keep your key on your phone</H2>
@@ -100,6 +101,14 @@ function StartSection({ onNavigate }: SectionProps) {
       <P>
         Private messages work too: in <strong>Messages</strong>, press <strong>Open my messages</strong>. The phone opens each message for Nostru,
         so let the signer app remember your answer, or it asks every time. In Amber, the choice <strong>Approve basic actions</strong> does that.
+      </P>
+      <P>
+        What you allowed for good, the app signs at once, also likes and posts: the bubble then says <strong>Signed by your signer app</strong>. To be asked
+        again, in Amber open <strong>Applications</strong>, Nostru, and press <strong>Remove all permissions</strong>.
+      </P>
+      <P>
+        If you connect the app anew, or bring your key back into Nostru, use the password that the account has now. With another one, your drafts,
+        the copy of your notes and your wallet link cannot be opened any more.
       </P>
       <P>
         A key that you once typed into a browser stays as exposed as it was. For the full benefit, make a new key in the signer app.
@@ -521,6 +530,16 @@ function NwcSection(_: SectionProps) {
         With NWC connected, a Zap button appears on profiles and notes. Enter an amount
         and optional comment - Nostru fetches the LNURL or invoice and pays via your
         wallet automatically. The receipt goes to the relays that you read and to those that the other person reads.
+      </P>
+      <P>
+        Without a connected wallet, scan the QR code with any Lightning app. Nostru then sees by itself that you paid, as soon as the
+        service of the other person says so; that can take some minutes. Some Lightning addresses take payments but not zaps: Nostru says so before you pay, since nothing would show
+        on Nostr.
+      </P>
+      <P>
+        From 10,000 sats, Nostru asks once more. If your wallet does not answer in time, look there first: <strong>Try again</strong> uses the same
+        invoice, which can be paid only once. Under <strong>Notifications</strong> you see who zapped you and how much. When your Lightning address did not
+        confirm a zap, it says so there, since anyone can write such a receipt.
       </P>
 
       <H2>Security</H2>

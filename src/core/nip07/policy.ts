@@ -4,9 +4,10 @@ import type { NIP07Method, RequestPreview } from './types';
 export type SignerAction = 'identity' | 'encrypt' | 'decrypt' | `sign:${number}`;
 
 // One of these can replace a list, delete posts, redirect payments or open an account elsewhere, so no site gets a
-// standing permission for it: profile (holds the Lightning address), follows, deletion, vanish, mutes, relays,
-// nutzaps, DM relays, sign-in to a website, payment address.
-const ALWAYS_ASK = new Set([0, 3, 5, 62, 10000, 10002, 10019, 10050, 27235, 30352]);
+// standing permission for it: profile (holds the Lightning address), follows, deletion, vanish,
+// sign-in to a website, payment address, files on a server. The same for every list that a new one replaces whole.
+const ALWAYS_ASK = new Set([0, 3, 5, 62, 24242, 27235, 30352]);
+const alwaysAsks = (kind: number) => ALWAYS_ASK.has(kind) || (kind >= 10000 && kind < 20000);
 
 const SIGN_LABEL: Record<number, string> = {
   0: 'Change your profile',
@@ -30,11 +31,15 @@ const SIGN_LABEL: Record<number, string> = {
   9734: 'Request a zap',
   9802: 'Publish a highlight',
   10000: 'Change your mute list',
+  10001: 'Change your pinned posts',
   10002: 'Change your relay list',
   10003: 'Change your bookmarks',
   10019: 'Change where your nutzaps go',
   10050: 'Change your message relays',
+  10063: 'Change your picture servers',
+  17375: 'Change your ecash wallet',
   22242: 'Sign in to a relay',
+  24242: 'Upload or delete files on a picture server',
   25050: 'Watch a live',
   27235: 'Sign in to a website',
   30023: 'Publish an article',
@@ -68,7 +73,7 @@ export function actionFor(method: NIP07Method, params: unknown): SignerAction {
 }
 
 export function canRemember(action: SignerAction): boolean {
-  return !action.startsWith('sign:') || !ALWAYS_ASK.has(Number(action.slice(5)));
+  return !action.startsWith('sign:') || !alwaysAsks(Number(action.slice(5)));
 }
 
 export function actionLabel(action: SignerAction): string {
@@ -81,13 +86,16 @@ export function actionLabel(action: SignerAction): string {
 
 const MAX_PREVIEW = 1000;
 const MAX_TAGS = 8;
+const ODD_DATE = 15 * 60; // seconds from now; a date further away is worth a word
 
 export function previewFor(method: NIP07Method, params: unknown): RequestPreview {
-  const p = (params ?? {}) as { event?: { content?: unknown; tags?: unknown }; pubkey?: unknown };
+  const p = (params ?? {}) as { event?: { content?: unknown; tags?: unknown; created_at?: unknown }; pubkey?: unknown };
   if (method === 'signEvent') {
     const text = typeof p.event?.content === 'string' ? p.event.content : '';
     const tags: unknown[] = Array.isArray(p.event?.tags) ? p.event.tags : [];
+    const at = p.event?.created_at;
     return {
+      ...(typeof at === 'number' && Math.abs(at - Date.now() / 1000) > ODD_DATE ? { at } : {}),
       content: text.slice(0, MAX_PREVIEW),
       cut: text.length > MAX_PREVIEW,
       tags: tags.slice(0, MAX_TAGS).map(t => (Array.isArray(t) ? t.join(' ') : String(t)).slice(0, 200)),

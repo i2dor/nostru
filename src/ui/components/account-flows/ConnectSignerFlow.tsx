@@ -6,6 +6,7 @@ import { encodePubkey, truncateNpub } from '../../../core/keys';
 import { connectWithLink, newInvitation, waitForScan, type RemoteSession } from '../../../core/remote/signer';
 import { CopyButton } from '../CopyButton';
 import { PasswordInput } from '../PasswordInput';
+import { OldPasswordHint } from './OldPasswordHint';
 
 const buttonClass = 'w-full py-2 rounded-lg bg-accent text-white text-sm font-medium hover:bg-accent/90 disabled:opacity-50 transition-colors';
 const messageOf = (e: unknown) => (e instanceof Error ? e.message : 'The connection failed.');
@@ -57,6 +58,8 @@ export function Pair({ onConnected }: { onConnected: (session: RemoteSession) =>
               value={link}
               onChange={e => setLink(e.target.value)}
               placeholder="bunker://..."
+              spellCheck={false}
+              autoComplete="off"
               rows={3}
               className="mt-1 w-full resize-none rounded-lg border border-zinc-200 dark:border-zinc-700 bg-transparent px-3 py-2 text-xs font-mono outline-none focus:ring-2 focus:ring-accent/40"
             />
@@ -119,6 +122,7 @@ function ChoosePassword({ found, onStartOver }: { found: RemoteSession; onStartO
         Connected to <span className="font-mono">{truncateNpub(encodePubkey(found.pubkey))}</span>. Choose a password for this account in Nostru.
         It locks the connection, not your key.
       </p>
+      <OldPasswordHint pubkey={found.pubkey} />
       <PasswordInput label="New password" value={password} onChange={setPassword} placeholder="Min. 8 characters" />
       <PasswordInput label="Confirm password" value={confirm} onChange={setConfirm} onKeyDown={e => { if (e.key === 'Enter') void save(); }} />
       {error && <p className="text-xs text-red-500">{error}</p>}

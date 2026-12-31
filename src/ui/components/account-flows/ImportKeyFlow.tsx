@@ -1,6 +1,12 @@
 import { useState, useCallback } from 'react';
 import { useAccount } from '../../context/AccountContext';
 import { PasswordInput } from '../PasswordInput';
+import { derivePubkey, parsePrivkey } from '../../../core/keys';
+import { OldPasswordHint } from './OldPasswordHint';
+
+function pubkeyOf(input: string): string | null {
+  try { return derivePubkey(parsePrivkey(input)); } catch { return null; } // not a whole key yet
+}
 
 export function ImportKeyFlow({ onBack }: { onBack?: () => void }) {
   const { importKey } = useAccount();
@@ -38,10 +44,13 @@ export function ImportKeyFlow({ onBack }: { onBack?: () => void }) {
           value={input}
           onChange={e => setInput(e.target.value)}
           placeholder="nsec1... or ncryptsec1... or 64-char hex"
+          spellCheck={false}
+          autoComplete="off"
           rows={3}
           className="w-full px-3 py-2 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-transparent text-xs font-mono outline-none focus:ring-2 focus:ring-accent/40 resize-none"
         />
       </div>
+      <OldPasswordHint pubkey={pubkeyOf(input)} />
       <PasswordInput
         label={isNcryptsecInput ? 'ncryptsec password' : 'New password'}
         value={password}

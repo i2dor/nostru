@@ -5,7 +5,7 @@ import { PasswordInput } from '../components/PasswordInput';
 import { SettingsTransfer } from '../components/SettingsTransfer';
 import { MoveToPhone } from '../components/account-flows/MoveToPhone';
 import { useAccount } from '../context/AccountContext';
-import { useNDK } from '../../core/ndk';
+import { addOwnRelay, useNDK } from '../../core/ndk';
 import { DEFAULT_RELAYS } from '../../core/ndk/config';
 import { getSavedRelays, saveRelays, type RelayConfig } from '../../core/store/relays';
 import { switchRelays } from '../../core/relays/own';
@@ -140,7 +140,8 @@ function AccountSecuritySection() {
           <button onClick={() => setMode('revealNsec')} className="flex items-center gap-2 w-full py-2 text-sm text-left"><IconEyeOff size={14} className="text-zinc-400 shrink-0" />Reveal secret key (nsec)</button>
           <button onClick={() => setMode('moveToPhone')} className="flex items-center gap-2 w-full py-2 text-sm text-left"><IconDeviceMobile size={14} className="text-zinc-400 shrink-0" />Move this key to your phone (Amber)</button>
           </> : (
-            <p className="py-2 text-xs text-zinc-400">The secret key of this account is in your signer app. To keep it in Nostru again, choose Add account, Import key.</p>
+            <p className="py-2 text-xs text-zinc-400">The secret key of this account is in your signer app. To keep it in Nostru again, choose Add account, Import key.
+              The app decides when it asks you: what you allowed there for good, it signs at once. In Amber you can change that under <strong>Applications</strong>, Nostru.</p>
           )}
           <div className="pt-2">
             <span className="text-sm">Lock Nostru after</span>
@@ -324,7 +325,7 @@ export function SettingsScreen({ page, onPage, narrow, wideLayout, onWideLayoutC
     setNewRelay('');
     await saveRelays(updated, selfPubkey);
     if (ndk) {
-      ndk.addExplicitRelay(trimmed, undefined, true);
+      addOwnRelay(ndk, trimmed);
       publishRelayList(ndk, 'add', newRelayCfg).catch(() => {
         setRelayError('Saved on this device, not published');
       });

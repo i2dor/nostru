@@ -1,0 +1,49 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { getReceiptKey, readReceipt, saveReceiptKey } from './receipt';
+
+// 250,000 sats, from the BOLT11 text itself
+const COFFEE = 'lnbc2500u1pvjluezpp5qqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqypqdq5xysxxatsyp3k7enxv4jsxqzpuaztrnwngzn3kdzw5hydlzf03qdgm2hdq27cqv3agm2awhz5se903vruatfhq77w3ls4evs3ch9zw97j25emudupq63nyw24cg27h2rspfj9srp';
+const [ME, ANA, SHOP, EVE] = ['a', 'b', 'c', 'd'].map(c => c.repeat(64));
+const request = (over: object = {}) => ({ id: 'r', sig: 's', kind: 9734, pubkey: ANA, created_at: 1, content: ' thanks ', tags: [['p', ME], ['amount', '250000000']], ...over });
+const receipt = (asked: object | string = request(), pubkey = SHOP, bolt11 = COFFEE) => ({ pubkey, tags: [['p', ME], ['bolt11', bolt11], ['description', typeof asked === 'string' ? asked : JSON.stringify(asked)]] });
+const signed = () => true;
+
+describe('readReceipt', () => {
+  it('says who sent how much, and whether the wallet service signed it', () => {
+    expect(readReceipt(receipt(), ME, SHOP, signed)).toEqual({ by: ANA, msats: 250_000_000, words: 'thanks', sure: true });
+    expect(readReceipt(receipt(request(), EVE), ME, SHOP, signed)?.sure).toBe(false);
+    expect(readReceipt(receipt(), ME, null, signed)?.sure).toBe(false);
+    expect(readReceipt(receipt(request({ tags: [['p', ME]] })), ME, SHOP, signed)?.sure).toBe(true);
+  });
+
+  it('refuses what cannot be one', () => {
+    expect(readReceipt(receipt(), ME, SHOP, () => false)).toBeNull();
+    expect(readReceipt(receipt(), EVE, SHOP, signed)).toBeNull();
+    expect(readReceipt(receipt(request({ kind: 1 })), ME, SHOP, signed)).toBeNull();
+    expect(readReceipt(receipt(request({ tags: [['p', EVE]] })), ME, SHOP, signed)).toBeNull();
+    expect(readReceipt(receipt(request({ tags: [['p', ME], ['amount', '1000']] })), ME, SHOP, signed)).toBeNull();
+    expect(readReceipt(receipt(request(), SHOP, 'lnbc1'), ME, SHOP, signed)).toBeNull();
+    expect(readReceipt(receipt('no json'), ME, SHOP, signed)).toBeNull();
+    expect(readReceipt({ pubkey: SHOP, tags: [] }, ME, SHOP, signed)).toBeNull();
+  });
+});
+
+describe('the key of the own wallet service', () => {
+  const store: Record<string, unknown> = {};
+  beforeEach(() => {
+    vi.stubGlobal('chrome', { storage: { local: {
+      get: async (k: string) => (k in store ? { [k]: store[k] } : {}),
+      set: async (o: object) => { Object.assign(store, o); },
+      remove: async (k: string) => { delete store[k]; },
+    } } });
+  });
+
+  it('is kept for each account, and forgotten when there is none', async () => {
+    expect(await getReceiptKey(ME)).toBeNull();
+    await saveReceiptKey(ME, SHOP);
+    expect(await getReceiptKey(ME)).toBe(SHOP);
+    expect(await getReceiptKey(ANA)).toBeNull();
+    await saveReceiptKey(ME, null);
+    expect(store).toEqual({});
+  });
+});

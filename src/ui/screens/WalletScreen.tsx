@@ -81,6 +81,8 @@ function NwcSection() {
           rows={3}
           className="w-full px-3 py-2 text-xs font-mono rounded-lg border border-zinc-200 dark:border-zinc-700 bg-transparent focus:outline-none focus:ring-1 focus:ring-accent resize-none"
           placeholder="nostr+walletconnect://..."
+          spellCheck={false}
+          autoComplete="off"
         />
         {error && <p className="text-xs text-red-500">{error}</p>}
         <button
@@ -115,6 +117,7 @@ interface SpUtxo {
 }
 
 interface SweepResult {
+  to: string;
   rawTx: string;
   feeSats: number;
   amountSats: number;
@@ -370,14 +373,14 @@ function SpSection() {
         type:         'sp:sweep',
         utxos,
         destination:  dest.trim(),
-        feeRate:      parseInt(feeRate, 10) || 5,
+        feeRate:      Math.max(1, parseInt(feeRate, 10) || 5),
         paymentMode,
         paymentIndex,
       });
       if (res?.error) { setSweepErr(res.error); return; }
       const data = res?.result as { status: string; raw_tx: string; fee_sats: number; amount_sats: number };
       if (data?.status === 'ok') {
-        setSweepResult({ rawTx: data.raw_tx, feeSats: data.fee_sats, amountSats: data.amount_sats });
+        setSweepResult({ to: dest.trim(), rawTx: data.raw_tx, feeSats: data.fee_sats, amountSats: data.amount_sats });
       } else {
         setSweepErr('Unexpected answer from the helper program');
       }
@@ -409,6 +412,9 @@ function SpSection() {
       setBroadcasting(false);
     }
   }, [sweepResult]);
+
+  // What was built goes to the address of that moment, so another address or fee needs a new transaction
+  useEffect(() => { setSweepResult(null); setBroadcastResult(''); }, [dest, feeRate]);
 
   const totalSats = utxos.reduce((s, u) => s + u.value, 0);
 
@@ -650,6 +656,7 @@ function SpSection() {
                   )}
                   {!watched && <div className="pt-2 space-y-2 border-t border-zinc-100 dark:border-zinc-800">
                     <p className="text-xs font-medium text-zinc-500">Sweep all to address</p>
+                    {utxos.length > 1 && <p className="text-xs text-zinc-500">All {utxos.length} payments go into one transaction. Everyone can then see on the blockchain that they belong to the same person.</p>}
                     <input
                       type="text"
                       value={dest}
@@ -681,14 +688,20 @@ function SpSection() {
 
                   {sweepResult && (
                     <div className="space-y-2 p-3 rounded-lg bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
+                      <div className="text-xs">
+                        <span className="text-zinc-500">To</span>
+                        <p className="select-all break-all font-mono text-zinc-700 dark:text-zinc-300">{sweepResult.to}</p>
+                      </div>
                       <div className="flex justify-between text-xs">
-                        <span className="text-zinc-500">Amount sent</span>
+                        <span className="text-zinc-500">Amount</span>
                         <span className="private font-medium tabular-nums">{sweepResult.amountSats.toLocaleString()} sats</span>
                       </div>
                       <div className="flex justify-between text-xs">
                         <span className="text-zinc-500">Fee</span>
                         <span className="private tabular-nums text-zinc-400">{sweepResult.feeSats.toLocaleString()} sats</span>
                       </div>
+                      {sweepResult.feeSats * 10 > sweepResult.amountSats && <p className="text-xs font-medium text-amber-600 dark:text-amber-400">The fee is more than a tenth of what arrives. Look at the fee rate again.</p>}
+                      <p className="text-xs text-zinc-500"><strong>Broadcast</strong> sends it. It cannot be taken back.</p>
                       <div className="flex gap-2 pt-1">
                         <CopyButton text={sweepResult.rawTx} label="Copy raw TX" />
                         <button

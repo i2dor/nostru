@@ -1,0 +1,40 @@
+import type { NostrEvent } from 'nostr-tools';
+import { readInvoice } from '../wallet/invoice';
+
+export interface Receipt {
+  by: string;
+  msats: number;
+  words: string;
+  sure: boolean; // the wallet service of whoever got it signed it; otherwise anyone may have written it
+}
+
+const HEX = /^[0-9a-f]{64}$/;
+const tagOf = (event: { tags: string[][] }, name: string) => event.tags.find(t => t[0] === name)?.[1];
+
+// A receipt of a zap to this person (NIP-57), or null for what cannot be one. The key is that of their wallet service.
+export function readReceipt(receipt: { pubkey: string; tags: string[][] }, to: string, key: string | null, isSigned: (event: NostrEvent) => boolean): Receipt | null {
+  try {
+    const request = JSON.parse(tagOf(receipt, 'description') ?? '') as NostrEvent;
+    if (request.kind !== 9734 || !Array.isArray(request.tags) || tagOf(request, 'p') !== to || tagOf(receipt, 'p') !== to || !isSigned(request)) return null;
+    const msats = readInvoice(tagOf(receipt, 'bolt11') ?? '')?.msats;
+    const asked = tagOf(request, 'amount');
+    if (!msats || (asked !== undefined && Number(asked) !== msats)) return null;
+    return { by: request.pubkey, msats, words: String(request.content).trim(), sure: key !== null && receipt.pubkey === key };
+  } catch {
+    return null;
+  }
+}
+
+const receiptKeyKey = (pubkey: string) => `nostru:receiptKey:${pubkey}`;
+
+// The user's own, for the background, which looks for news while Nostru is closed
+export async function getReceiptKey(pubkey: string): Promise<string | null> {
+  const saved = (await chrome.storage.local.get(receiptKeyKey(pubkey)))[receiptKeyKey(pubkey)];
+  return typeof saved === 'string' && HEX.test(saved) ? saved : null;
+}
+
+export async function saveReceiptKey(pubkey: string, key: string | null): Promise<void> {
+  if (await getReceiptKey(pubkey) === key) return;
+  if (key) await chrome.storage.local.set({ [receiptKeyKey(pubkey)]: key });
+  else await chrome.storage.local.remove(receiptKeyKey(pubkey));
+}

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { nip04 } from 'nostr-tools';
-import { parseNwcUri, NwcClient } from './nwc';
+import { NoAnswerError, parseNwcUri, NwcClient } from './nwc';
 
 // --- module mocks ---
 
@@ -103,6 +103,35 @@ describe('NwcClient', () => {
     setupPublishWithResponse({ result_type: 'pay_invoice', result: { preimage: 'abc123' } });
     const preimage = await client.payInvoice('lnbc1...');
     expect(preimage).toBe('abc123');
+  });
+
+  it('takes an answer without a proof for a payment', async () => {
+    setupPublishWithResponse({ result_type: 'pay_invoice', result: {} });
+    expect(await client.payInvoice('lnbc1...')).toBe('');
+  });
+
+  it('tells no answer apart from a no', async () => {
+    mockPublish.mockRejectedValueOnce(new Error('no relay'));
+    await expect(client.payInvoice('lnbc1...')).rejects.toBeInstanceOf(NoAnswerError);
+    mockNip04Decrypt.mockResolvedValueOnce(JSON.stringify({ result_type: 'pay_invoice', error: { code: 'OTHER', message: 'no route' } }));
+    mockPublish.mockImplementationOnce(async () => { queueMicrotask(() => capturedEventHandler?.({ content: 'ENCRYPTED' })); });
+    const refused = await client.payInvoice('lnbc1...').catch((e: unknown) => e);
+    expect(refused).not.toBeInstanceOf(NoAnswerError);
+  });
+
+  it('waits a minute for a payment', async () => {
+    vi.useFakeTimers();
+    try {
+      mockPublish.mockResolvedValueOnce(undefined);
+      let end: unknown = null;
+      void client.payInvoice('lnbc1...').catch((e: unknown) => { end = e; });
+      await vi.advanceTimersByTimeAsync(59_000);
+      expect(end).toBeNull();
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(end).toBeInstanceOf(NoAnswerError);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('throws when NWC returns error response', async () => {

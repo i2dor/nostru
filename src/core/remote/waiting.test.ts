@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { waitingNow, watchSites, watchWaiting, whileSiteWaits, whileWaiting, type Waiting } from './waiting';
+import { lastAnswered, waitingNow, watchSites, watchWaiting, whileSiteWaits, whileWaiting, type Waiting } from './waiting';
 
 let session: Record<string, unknown> = {};
 const listeners = new Set<(changes: object) => void>();
@@ -20,8 +20,11 @@ describe('waiting for the phone', () => {
     let answer = (_: string) => {};
     const work = whileWaiting('sign:1', () => new Promise<string>(resolve => { answer = resolve; }));
     expect(waitingNow()).toMatchObject([{ action: 'sign:1' }]);
+    const { id } = waitingNow()[0];
+    expect(lastAnswered()).not.toBe(id);
     answer('signed');
     expect(await work).toBe('signed');
+    expect(lastAnswered()).toBe(id);
     expect(waitingNow()).toEqual([]);
     expect(tell).toHaveBeenCalledTimes(2);
     end();
@@ -32,7 +35,9 @@ describe('waiting for the phone', () => {
     const first = whileWaiting('sign:1', () => new Promise(() => {}));
     const second = whileWaiting('decrypt', async () => 'opened');
     waitingNow()[0].stop!();
+    const { id } = waitingNow()[0];
     await expect(first).rejects.toThrow('You stopped');
+    expect(lastAnswered()).not.toBe(id);
     expect(await second).toBe('opened');
     expect(waitingNow()).toEqual([]);
   });

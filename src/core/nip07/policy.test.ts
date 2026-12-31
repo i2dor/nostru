@@ -32,7 +32,7 @@ describe('actionFor', () => {
 
 describe('canRemember', () => {
   it('always asks before profile, follows, deletion, lists, relays, website sign-in and payment address', () => {
-    for (const kind of [0, 3, 5, 62, 10000, 10002, 10019, 10050, 27235, 30352]) {
+    for (const kind of [0, 3, 5, 62, 10000, 10001, 10002, 10003, 10019, 10050, 10063, 17375, 24242, 27235, 30352]) {
       expect(canRemember(`sign:${kind}`), String(kind)).toBe(false);
     }
   });
@@ -52,6 +52,12 @@ describe('actionLabel', () => {
 });
 
 describe('previewFor', () => {
+  it('names a date that is not now', () => {
+    const now = Math.floor(Date.now() / 1000);
+    expect(previewFor('signEvent', { event: { kind: 1, content: '', tags: [], created_at: now - 60 } })).not.toHaveProperty('at');
+    expect(previewFor('signEvent', { event: { kind: 1, content: '', tags: [], created_at: now + 86_400 } }).at).toBe(now + 86_400);
+  });
+
   it('shows the text and the tags, both limited', () => {
     const tags = Array.from({ length: 11 }, (_, i) => ['p', String(i)]);
     const p = previewFor('signEvent', { event: { kind: 1, content: 'x'.repeat(1500), tags } });

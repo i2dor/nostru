@@ -44,6 +44,7 @@ export interface RequestPreview {
   cut?: boolean;
   tags?: string[];
   moreTags?: number;
+  at?: number; // the date that it would carry, when that is not now
   peer?: string;
 }
 

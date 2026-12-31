@@ -8,9 +8,12 @@ import { useNDK } from '../../core/ndk';
 import { useProfile } from '../feed/hooks';
 import { encodePubkey, truncateNpub } from '../../core/keys';
 import { useWallet } from '../context/WalletContext';
-import { resolveLud16, fetchInvoice } from '../../core/wallet/lnurl';
+import { fetchInvoice, lnurlOf, resolveLud16 } from '../../core/wallet/lnurl';
 import { buildZapRequest } from '../../core/wallet/zap';
 import { checkBolt11Amount } from '../../core/wallet/bolt11';
+import { readInvoice } from '../../core/wallet/invoice';
+import { NoAnswerError } from '../../core/wallet/nwc';
+import { canBeWatched, watchPaid, type Bill } from '../../core/wallet/settled';
 import { getSavedRelays, type RelayConfig } from '../../core/store/relays';
 import { relaysOf, zapRelays } from '../../core/relays/zap';
 import { useAccount } from '../context/AccountContext';
@@ -18,7 +21,18 @@ import { useAccount } from '../context/AccountContext';
 const RELAYS_WAIT_MS = 2000;
 const PRESET_AMOUNTS = [21, 100, 500, 1_000, 5_000];
 
-type ZapState = 'idle' | 'loading' | 'invoice' | 'paid' | 'error';
+const LATE_MS = 30_000; // the news of a payment in the last second needs a moment
+const LONGEST_MS = 24 * 3600_000;
+const LARGE = 10_000; // sats; from here on one click is not enough
+
+const PLAIN = (
+  <p role="alert" className="text-xs font-medium text-amber-600 dark:text-amber-400">
+    This Lightning address takes payments, but not zaps. The money arrives, and nothing shows on Nostr.
+  </p>
+);
+
+// 'unsure': the wallet did not answer, so the zap may have gone out
+type ZapState = 'idle' | 'loading' | 'invoice' | 'paid' | 'error' | 'unsure';
 
 // to: who gets it, when that is not the author, as in a live that a service carries for somebody
 export function ZapModal({ event, to = event.pubkey, onClose }: { event: NDKEvent; to?: string; onClose: () => void }) {
@@ -30,8 +44,12 @@ export function ZapModal({ event, to = event.pubkey, onClose }: { event: NDKEven
   const [amountSats, setAmountSats] = useState(21);
   const [comment, setComment] = useState('');
   const [state, setState] = useState<ZapState>('idle');
-  const [invoice, setInvoice] = useState<string | null>(null);
+  const [bill, setBill] = useState<Bill | null>(null);
+  const invoice = bill?.code ?? null;
   const [errorMsg, setErrorMsg] = useState('');
+  const [sure, setSure] = useState(false); // about a large amount
+  useEffect(() => setSure(false), [amountSats]);
+  const [plain, setPlain] = useState(false); // their service takes the money, but writes no receipt, so nobody sees a zap
 
   const live = useMemo(() => readLive(event), [event]);
   const stays = staysMinutes(amountSats);
@@ -39,6 +57,20 @@ export function ZapModal({ event, to = event.pubkey, onClose }: { event: NDKEven
   useEffect(() => {
     if (invoice) QRCode.toDataURL(`lightning:${invoice}`.toUpperCase(), { width: 480, margin: 2 }).then(setQr).catch(() => { /* the link is there too */ });
   }, [invoice]);
+
+  // Paid with another wallet, or with the connected one after all
+  useEffect(() => {
+    if (!bill || (state !== 'invoice' && state !== 'unsure')) return;
+    const stop = watchPaid(ndk, bill, () => setState('paid'));
+    const left = (readInvoice(bill.code)?.expiresAt ?? 0) * 1000 - Date.now();
+    const timer = setTimeout(() => {
+      stop();
+      if (state !== 'invoice') return;
+      setErrorMsg('This invoice has expired. If you did not pay it, get a new one.');
+      setState('error');
+    }, Math.min(Math.max(left, 0) + LATE_MS, LONGEST_MS));
+    return () => { clearTimeout(timer); stop(); };
+  }, [ndk, bill, state]);
 
   const displayName = profile?.displayName ?? profile?.name ?? truncateNpub(encodePubkey(to));
   const lud16 = profile?.lud16 ?? (profile as Record<string, unknown>)?.['lud06'] as string | undefined;
@@ -49,8 +81,25 @@ export function ZapModal({ event, to = event.pubkey, onClose }: { event: NDKEven
     if (ndk) theirRelays.current = relaysOf(ndk, to);
   }, [ndk, to]);
 
+  // The same invoice again is safe: it can be paid only once. A new one would be a second payment.
+  const pay = useCallback(async (asked: Bill, again = false) => {
+    setErrorMsg('');
+    setState('loading');
+    try {
+      await payInvoice(asked.code, amountSats * 1000);
+      setState('paid');
+    } catch (err) {
+      const silent = err instanceof NoAnswerError;
+      if (!silent) setErrorMsg(err instanceof Error ? err.message : 'Zap failed');
+      // A no to the second try may mean that the first one was paid, so there is no way to a new invoice from here
+      if (silent || again) setBill(asked);
+      setState(silent || again ? 'unsure' : 'error');
+    }
+  }, [amountSats, payInvoice]);
+
   const handleZap = useCallback(async () => {
     if (!lud16) { setErrorMsg('Recipient has no Lightning address'); setState('error'); return; }
+    if (isConnected && amountSats >= LARGE && !sure) { setSure(true); return; }
     setState('loading');
     try {
       const lnurlParams = await resolveLud16(lud16);
@@ -64,39 +113,46 @@ export function ZapModal({ event, to = event.pubkey, onClose }: { event: NDKEven
         throw new Error(`Amount too large (max ${lnurlParams.maxSendable / 1000} sats)`);
       }
 
+      const seen = lnurlParams.allowsNostr && !!lnurlParams.nostrPubkey;
+      if (!seen) setPlain(true);
+      if (!seen && isConnected && !plain) { setState('idle'); return; } // paying is still one click away
+
       let zapRequestJson: string | undefined;
+      let receipt: Bill['receipt'] = null;
       if (lnurlParams.allowsNostr && lnurlParams.nostrPubkey && ndk) {
         const [mine, theirs] = await Promise.all([
           getSavedRelays(myPubkey),
           Promise.race([theirRelays.current, new Promise<RelayConfig[]>(resolve => setTimeout(() => resolve([]), RELAYS_WAIT_MS))]),
         ]);
+        const relays = zapRelays(mine, theirs, live?.relays);
+        receipt = { to, key: lnurlParams.nostrPubkey, relays };
         zapRequestJson = await buildZapRequest(ndk, {
           recipientPubkey: to,
-          lnurl: lud16,
+          lnurl: lnurlOf(lud16),
           amountMsats,
-          relayUrls: zapRelays(mine, theirs, live?.relays),
+          relayUrls: relays,
           comment: comment || undefined,
           note: event,
         });
       }
 
-      const bolt11 = await fetchInvoice(lnurlParams.callback, amountMsats, zapRequestJson);
+      const { code, verify } = await fetchInvoice(lnurlParams.callback, amountMsats, zapRequestJson);
 
       // Verify the returned invoice amount matches what we requested before paying or showing it
-      checkBolt11Amount(bolt11, amountMsats);
+      checkBolt11Amount(code, amountMsats);
+      const asked: Bill = { code, verify, receipt };
 
       if (isConnected) {
-        await payInvoice(bolt11, amountMsats);
-        setState('paid');
+        await pay(asked);
       } else {
-        setInvoice(bolt11);
+        setBill(asked);
         setState('invoice');
       }
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Zap failed');
       setState('error');
     }
-  }, [lud16, amountSats, comment, ndk, myPubkey, event, to, isConnected, payInvoice, live]);
+  }, [lud16, amountSats, comment, ndk, myPubkey, event, to, isConnected, pay, sure, plain, live]);
 
   return (
     <div className="fixed inset-0 bg-black/50 flex items-end sm:items-center justify-center z-50 p-4">
@@ -111,30 +167,52 @@ export function ZapModal({ event, to = event.pubkey, onClose }: { event: NDKEven
           </button>
         </div>
 
-        {state === 'paid' ? (
+        {state === 'unsure' && bill ? (
+          <div className="space-y-3 px-4 pb-5 pt-2 text-sm">
+            <p role="alert" className="font-medium">{errorMsg ? `Your wallet says: ${errorMsg}` : 'Your wallet did not answer in time.'}</p>
+            <p className="text-xs leading-relaxed text-zinc-500">The {amountSats.toLocaleString()} sats may have gone out. Look in your wallet first. <strong>Try again</strong> uses the same invoice, which can be paid only once.</p>
+            <button type="button" onClick={() => void pay(bill, true)} className="w-full rounded-lg bg-zap py-2.5 text-sm font-medium text-white transition-colors hover:bg-zap/90">Try again</button>
+            <button type="button" onClick={onClose} className="w-full rounded-lg bg-zinc-100 py-2 text-sm transition-colors hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700">Close</button>
+          </div>
+        ) : state === 'paid' ? (
           <div className="px-4 pb-6 pt-4 text-center space-y-2">
             <div className="text-3xl">⚡</div>
-            <p className="font-medium text-sm">Zap sent!</p>
+            <p className="font-medium text-sm">{plain ? 'Paid!' : 'Zap sent!'}</p>
             <p className="text-xs text-zinc-400">{amountSats} sats to {displayName}</p>
+            {plain && <p className="text-xs text-zinc-500">It does not show on Nostr: their Lightning address writes no receipts.</p>}
             <button onClick={onClose} className="mt-3 w-full py-2 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-sm transition-colors hover:bg-zinc-200 dark:hover:bg-zinc-700">Close</button>
           </div>
-        ) : state === 'invoice' && invoice ? (
+        ) : state === 'invoice' && bill ? (
           <div className="px-4 pb-6 pt-2 space-y-3">
             <p className="text-xs text-zinc-500">No wallet connected. Scan this invoice with your Lightning app, or open it on this computer:</p>
+            {plain && PLAIN}
             {qr && <img src={qr} alt="QR code of the invoice" className="mx-auto w-48 rounded-lg" />}
             <a
-              href={`lightning:${invoice}`}
+              href={`lightning:${bill.code}`}
               className="flex items-center justify-center gap-2 w-full py-2.5 rounded-lg bg-zap/10 text-zap text-sm font-medium hover:bg-zap/20 transition-colors"
             >
               <IconExternalLink size={15} />
               Open in wallet ({amountSats} sats)
             </a>
             <button
-              onClick={() => { void navigator.clipboard.writeText(invoice); }}
+              onClick={() => { void navigator.clipboard.writeText(bill.code); }}
               className="w-full py-2 rounded-lg border border-zinc-200 dark:border-zinc-700 text-xs text-zinc-500 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors"
             >
               Copy invoice
             </button>
+            {canBeWatched(bill) ? (
+              <div className="space-y-1 text-center text-xs text-zinc-500">
+                <p role="status" className="flex items-center justify-center gap-2">
+                  <span className="h-3 w-3 shrink-0 animate-spin rounded-full border-2 border-zap/30 border-t-zap" /> Waiting for the payment
+                </p>
+                <p>Their Lightning service tells Nostru, sometimes only after a few minutes. Once you have paid, you can close this window.</p>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                <p className="text-xs text-zinc-500">This Lightning address does not tell Nostru when an invoice is paid. Your wallet shows it.</p>
+                <button type="button" onClick={onClose} className="w-full rounded-lg bg-zinc-100 py-2 text-sm transition-colors hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700">I have paid</button>
+              </div>
+            )}
           </div>
         ) : (
           <div className="px-4 pb-4 space-y-3">
@@ -170,6 +248,8 @@ export function ZapModal({ event, to = event.pubkey, onClose }: { event: NDKEven
               placeholder="Comment (optional)"
             />
             {live?.status === 'live' && <p className="text-xs text-zinc-500">Everyone in the live sees it, with your comment.{stays > 0 ? ` It stays above the chat for ${stays} minutes.` : ' From 1,000 sats it also stays above the chat for a while.'}</p>}
+            {plain && PLAIN}
+            {sure && <p role="alert" className="text-xs font-medium text-amber-600 dark:text-amber-400">Zap {amountSats.toLocaleString()} sats to {displayName}? It cannot be taken back.</p>}
             {state === 'error' && (
               <p className="text-xs text-red-500">{errorMsg}</p>
             )}
@@ -183,10 +263,11 @@ export function ZapModal({ event, to = event.pubkey, onClose }: { event: NDKEven
               ) : (
                 <>
                   <IconBolt size={15} />
-                  {isConnected ? `Zap ${amountSats} sats` : 'Get invoice'}
+                  {!isConnected ? 'Get invoice' : sure ? `Yes, zap ${amountSats.toLocaleString()} sats` : plain ? `Pay ${amountSats.toLocaleString()} sats` : `Zap ${amountSats} sats`}
                 </>
               )}
             </button>
+            {lud16 && <p className="break-all text-center text-xs text-zinc-400">Goes to {lud16}</p>}
             {!lud16 && (
               <p className="text-xs text-zinc-400 text-center">This user has no Lightning address</p>
             )}

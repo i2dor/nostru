@@ -28,6 +28,7 @@ export function PasswordInput({
           onKeyDown={onKeyDown}
           placeholder={placeholder}
           autoFocus={autoFocus}
+          spellCheck={false} // Chrome can send words to Google to check them, also a password that is shown
           className="w-full px-3 py-2 pr-9 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-transparent text-sm outline-none focus:ring-2 focus:ring-accent/40"
         />
         <button

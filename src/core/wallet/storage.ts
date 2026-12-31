@@ -1,12 +1,10 @@
 import { seal, unseal } from '../keys/seal';
 
 // The wallet link can spend money, so it is saved encrypted and opens only while its account is unlocked
-const LABEL = 'nostru:wallet-link-v1';
-const SEALED = 'sealed:';
+export const LABEL = 'nostru:wallet-link-v1';
+export const SEALED = 'sealed:';
 
-function key(pubkey: string): string {
-  return `nwcUri:${pubkey}`;
-}
+export const walletLinkKey = (pubkey: string) => `nwcUri:${pubkey}`;
 
 async function unlockedKey(pubkey: string): Promise<string | null> {
   const data = await chrome.storage.session.get('nostru:session');
@@ -15,7 +13,7 @@ async function unlockedKey(pubkey: string): Promise<string | null> {
 }
 
 export async function getNwcUri(pubkey: string): Promise<string | null> {
-  const k = key(pubkey);
+  const k = walletLinkKey(pubkey);
   const saved = (await chrome.storage.local.get(k))[k] as string | undefined;
   if (!saved) return null;
   if (saved.startsWith(SEALED)) {
@@ -30,9 +28,9 @@ export async function getNwcUri(pubkey: string): Promise<string | null> {
 export async function setNwcUri(pubkey: string, uri: string): Promise<void> {
   const privHex = await unlockedKey(pubkey);
   if (!privHex) throw new Error('Unlock Nostru first');
-  await chrome.storage.local.set({ [key(pubkey)]: SEALED + await seal(uri, privHex, LABEL) });
+  await chrome.storage.local.set({ [walletLinkKey(pubkey)]: SEALED + await seal(uri, privHex, LABEL) });
 }
 
 export async function clearNwcUri(pubkey: string): Promise<void> {
-  await chrome.storage.local.remove(key(pubkey));
+  await chrome.storage.local.remove(walletLinkKey(pubkey));
 }

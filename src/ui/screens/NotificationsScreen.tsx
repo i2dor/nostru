@@ -1,10 +1,14 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { verifyEvent } from 'nostr-tools';
 import { IconBell, IconHeart, IconRepeat, IconBolt, IconAt } from '@tabler/icons-react';
 import { NDKSubscriptionCacheUsage, type NDKEvent } from '@nostr-dev-kit/ndk';
 import { useAccount } from '../context/AccountContext';
 import { useFeed, useProfile, useBlocks } from '../feed/hooks';
 import { encodePubkey, truncateNpub } from '../../core/keys';
 import { COMMENT_KIND } from '../../core/events/nip22';
+import { getReceiptKey, readReceipt, saveReceiptKey, type Receipt } from '../../core/events/receipt';
+import { satsText } from '../../core/wallet/invoice';
+import { useReceiptKeyState } from '../live/useLive';
 import { quotes } from '../../core/events/quote';
 import { exactTime, isAhead, relativeTime } from '../../core/time';
 import { useNav } from '../context/NavContext';
@@ -24,10 +28,23 @@ function notificationLabel(kind: number): string {
   return 'mentioned you';
 }
 
-function NotificationRow({ event, myPubkey }: { event: NDKEvent; myPubkey: string }) {
+// The key of the user's own wallet service: what it answered now, or else what is kept from the last time
+function useOwnReceiptKey(me: string): string | null {
+  const { known, key } = useReceiptKeyState(me, me !== '');
+  const [kept, setKept] = useState<string | null>(null);
+  useEffect(() => {
+    if (!me) return;
+    if (known && key) void saveReceiptKey(me, key);
+    else void getReceiptKey(me).then(setKept);
+  }, [me, known, key]);
+  return key ?? kept;
+}
+
+function NotificationRow({ event, myPubkey, zap }: { event: NDKEvent; myPubkey: string; zap?: Receipt }) {
   const { push } = useNav();
-  const profile = useProfile(event.pubkey);
-  const display = profile?.displayName ?? profile?.name ?? truncateNpub(encodePubkey(event.pubkey));
+  const from = zap?.by ?? event.pubkey; // a wallet service writes the receipt of a zap, not whoever sent it
+  const profile = useProfile(from);
+  const display = profile?.displayName ?? profile?.name ?? truncateNpub(encodePubkey(from));
   const kind = event.kind ?? 1;
 
   const handleClick = () => {
@@ -36,7 +53,7 @@ function NotificationRow({ event, myPubkey }: { event: NDKEvent; myPubkey: strin
     } else {
       const targetId = event.tags.find(t => t[0] === 'e')?.[1];
       if (targetId) push({ view: 'event-ref', eventId: targetId });
-      else push({ view: 'profile', pubkey: event.pubkey });
+      else push({ view: 'profile', pubkey: from });
     }
   };
 
@@ -49,9 +66,11 @@ function NotificationRow({ event, myPubkey }: { event: NDKEvent; myPubkey: strin
       <div className="flex-1 min-w-0 space-y-0.5">
         <p className="text-sm">
           <span className="font-medium">{display}</span>{' '}
-          <span className="text-zinc-500">{kind === 1 && quotes(event, myPubkey) ? 'quoted you' : notificationLabel(kind)}</span>
+          <span className="text-zinc-500">{zap ? `zapped you ${satsText(zap.msats)}` : kind === 1 && quotes(event, myPubkey) ? 'quoted you' : notificationLabel(kind)}</span>
         </p>
-        {event.content && kind !== 6 && kind !== 16 && ( // a repost carries the whole post as code
+        {zap && !zap.sure && <p className="text-xs text-amber-600 dark:text-amber-400">Your Lightning address did not confirm it. Look in your wallet.</p>}
+        {zap?.words && <p className="truncate text-xs text-zinc-400">{zap.words}</p>}
+        {event.content && !zap && kind !== 6 && kind !== 16 && ( // a repost carries the whole post as code
           <p className="text-xs text-zinc-400 truncate">{event.content}</p>
         )}
       </div>
@@ -72,7 +91,12 @@ export function NotificationsScreen() {
     !!myPubkey,
     { cacheUsage: NDKSubscriptionCacheUsage.ONLY_RELAY },
   );
-  const events = raw.filter(ev => !blocks.has(ev.pubkey) && !isAhead(ev.created_at));
+  const receiptKey = useOwnReceiptKey(myPubkey);
+  const zaps = useMemo(() => new Map(raw.filter(ev => ev.kind === 9735).flatMap(ev => {
+    const zap = readReceipt(ev, myPubkey, receiptKey, verifyEvent);
+    return zap ? [[ev.id, zap] as const] : [];
+  })), [raw, myPubkey, receiptKey]);
+  const events = raw.filter(ev => (ev.kind !== 9735 || zaps.has(ev.id)) && !blocks.has(zaps.get(ev.id)?.by ?? ev.pubkey) && !isAhead(ev.created_at));
 
   if (!myPubkey) return null;
 
@@ -95,7 +119,7 @@ export function NotificationsScreen() {
 
   return (
     <div className="flex flex-col h-full overflow-y-auto">
-      {events.map(ev => <NotificationRow key={ev.id} event={ev} myPubkey={myPubkey} />)}
+      {events.map(ev => <NotificationRow key={ev.id} event={ev} myPubkey={myPubkey} zap={zaps.get(ev.id)} />)}
     </div>
   );
 }

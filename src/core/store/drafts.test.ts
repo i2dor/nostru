@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { dropDrafts, getDrafts, markScheduled, putDraft, resealDrafts, type Draft } from './drafts';
+import { dropDrafts, getDrafts, markScheduled, putDraft, type Draft } from './drafts';
+import { moveSealed } from './reseal';
 
 const store: Record<string, unknown> = {};
 let line: Promise<unknown> = Promise.resolve();
@@ -8,7 +9,7 @@ beforeEach(() => {
   for (const k of Object.keys(store)) delete store[k];
   vi.stubGlobal('navigator', { locks });
   vi.stubGlobal('chrome', { storage: { local: {
-    get: async (k: string) => (k in store ? { [k]: store[k] } : {}),
+    get: async (k: string | string[]) => Object.fromEntries([k].flat().filter(x => x in store).map(x => [x, store[x]])),
     set: async (o: object) => { Object.assign(store, o); },
     remove: async (k: string) => { delete store[k]; },
   } } });
@@ -40,7 +41,7 @@ describe('drafts', () => {
     await putDraft(ME, KEY, draft('a'));
     expect(JSON.stringify(store)).not.toContain('words');
     expect(await texts(APP)).toEqual([]);
-    await resealDrafts(ME, KEY, APP);
+    await moveSealed(ME, KEY, APP);
     expect(await texts(APP)).toEqual(['words of a']);
   });
 });

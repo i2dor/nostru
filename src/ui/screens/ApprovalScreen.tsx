@@ -5,6 +5,7 @@ import type { ApprovalResult, PendingApproval } from '../../core/nip07/types';
 import { encodePubkey, truncateNpub } from '../../core/keys';
 import { followLooks } from '../../core/store/theme';
 
+const dateOf = (at: number) => { const date = new Date(at * 1000); return Number.isNaN(date.getTime()) ? String(at) : date.toLocaleString(undefined, { dateStyle: 'long', timeStyle: 'short' }); };
 const ARM_DELAY_MS = 700; // windows can follow each other: a double click must not approve the next one
 
 export function ApprovalScreen() {
@@ -100,6 +101,7 @@ export function ApprovalScreen() {
             {preview.content}{preview.cut ? '... (cut, the full text is longer)' : ''}
           </p>
         )}
+        {preview.at !== undefined && <p className="text-xs text-amber-600 dark:text-amber-400">It would carry another date: {dateOf(preview.at)}</p>}
         {preview.tags?.map((tag, i) => (
           <p key={i} className="text-[11px] text-zinc-500 font-mono break-all">{tag}</p>
         ))}
