@@ -13,7 +13,7 @@ Um cliente social Nostr construido como extensao de navegador (Chrome MV3). Perm
 | Funcao | Descricao |
 |--------|-----------|
 | **Feed social** | Feed inicial via modelo outbox do Nostr (NDK), com respostas, reacoes, reposts, citacoes e zaps |
-| **Perfis** | Ver qualquer perfil Nostr, seguir/deixar de seguir, ver contagem de seguidores |
+| **Perfis** | Ver qualquer perfil Nostr, seguir/deixar de seguir, ver contagem de seguidores. Em **Edit profile** envias o teu avatar e o teu banner a partir do computador |
 | **Fotos e videos** | Mostra publicacoes de fotos (NIP-68) e de video (NIP-71) no feed, nos perfis, na pesquisa e dentro das citacoes, com titulo, descricao e aviso de conteudo. Se um arquivo sumiu, tenta os outros servidores. Suas respostas sao comentarios (NIP-22) |
 | **Publicar fotos** | Adicione, cole ou arraste fotos para uma nota ou resposta. O lugar, a hora e a camera sao retirados do arquivo. Com **Post** a foto vai para varios servidores Blossom que voce escolhe (kind 10063), e a nota nomeia todas as copias (NIP-92) |
 | **Publicar de qualquer pagina** | Clique com o botao direito em um texto marcado, um link, uma foto ou na pagina e escolha **Post on Nostr with Nostru**. Vai para uma nota nova com o endereco da pagina, sem codigos de rastreamento, e uma foto traz a sua descricao (texto alternativo). Um video vai como link, no YouTube com o momento em que voce estava. **Post** voce mesmo aperta |

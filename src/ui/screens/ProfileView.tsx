@@ -16,6 +16,7 @@ import { useNDK } from '../../core/ndk';
 import { useFollowing } from '../feed/useFollowing';
 import { FollowerPages, followerFilters } from '../../core/feed/followers';
 import { useFollowers } from '../feed/useFollowers';
+import { PictureField } from '../media/PictureField';
 import { LAST_BLOCK_ENDS, pictureOf } from '../../core/badges/badges';
 import { useProfile, useFollows, useFeed, useAllPosts, useNip05, useBlocks, useMutes } from '../feed/hooks';
 import { EventCard } from '../feed/EventCard';
@@ -308,6 +309,7 @@ export function ProfileView({ pubkey }: { pubkey: string }) {
   const [baseEditState, setBaseEditState] = useState<EditState | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
+  const [sending, setSending] = useState(false); // a new avatar or banner is on its way to the picture servers
   const [profileError, setProfileError] = useState('');
   const [zapOpen, setZapOpen] = useState(false);
   const [nip352Address, setNip352Address] = useState<string | null>(null);
@@ -546,6 +548,17 @@ export function ProfileView({ pubkey }: { pubkey: string }) {
                   {key === 'about'
                     ? <textarea value={editState.about} rows={4} onChange={e => setEditState(prev => ({ ...prev, about: e.target.value }))} placeholder={placeholder} className={`${FIELD} resize-y leading-relaxed`} />
                     : <input value={editState[key]} onChange={e => setEditState(prev => ({ ...prev, [key]: e.target.value }))} placeholder={placeholder} className={FIELD} />}
+                  {(key === 'picture' || key === 'banner') && (
+                    <PictureField
+                      key={pubkey}
+                      pubkey={pubkey}
+                      what={key === 'picture' ? 'avatar' : 'banner'}
+                      url={editState[key]}
+                      busy={saving || sending}
+                      onBusy={setSending}
+                      onUrl={url => setEditState(prev => ({ ...prev, [key]: url }))}
+                    />
+                  )}
                 </div>
               ))}
               <div>
@@ -564,7 +577,7 @@ export function ProfileView({ pubkey }: { pubkey: string }) {
               <div className="flex gap-2 pt-1">
                 <button
                   onClick={() => void handleSave()}
-                  disabled={saving}
+                  disabled={saving || sending}
                   className="flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-full bg-accent text-white hover:bg-accent/90 disabled:opacity-50 transition-colors"
                 >
                   {saving

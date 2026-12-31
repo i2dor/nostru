@@ -13,7 +13,7 @@ Ein Nostr-Social-Client als Browser-Erweiterung (Chrome MV3). Ermoeglicht das Le
 | Funktion | Beschreibung |
 |----------|--------------|
 | **Social Feed** | Startseiten-Feed ueber das Nostr-Outbox-Modell (NDK), mit Antworten, Reaktionen, Reposts, Zitaten und Zaps |
-| **Profile** | Beliebige Nostr-Profile anzeigen, folgen/entfolgen, Follower-Anzahl einsehen |
+| **Profile** | Beliebige Nostr-Profile anzeigen, folgen/entfolgen, Follower-Anzahl einsehen. Unter **Edit profile** laedst du Avatar und Banner vom Computer hoch |
 | **Bilder und Videos** | Zeigt Bildbeitraege (NIP-68) und Videobeitraege (NIP-71) im Feed, in Profilen, in der Suche und in Zitaten, mit Titel, Beschreibung und Inhaltswarnung. Fehlt eine Datei, werden die anderen Server versucht. Deine Antworten darauf sind Kommentare (NIP-22) |
 | **Bilder posten** | Bilder in eine Notiz oder Antwort einfuegen oder hineinziehen. Ort, Zeit und Kamera werden aus der Datei entfernt. Mit **Post** geht das Bild an mehrere Blossom-Server deiner Wahl (kind 10063), und die Notiz nennt alle Kopien (NIP-92) |
 | **Von jeder Seite posten** | Rechtsklick auf markierten Text, einen Link, ein Bild oder die Seite und **Post on Nostr with Nostru** waehlen. Es kommt in eine neue Notiz mit der Adresse der Seite, ohne Tracking-Codes, und ein Bild bringt seine Beschreibung (Alt-Text) mit. Ein Video kommt als Link hinein, bei YouTube mit der Stelle, an der du warst. **Post** drueckst du selbst |

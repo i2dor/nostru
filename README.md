@@ -41,7 +41,7 @@ By hand, or from 0.1.39 and older: put the new files in the folder that you load
 | Feature | Description |
 |---------|-------------|
 | **Social feed** | Home feed via Nostr outbox model (NDK), with replies, reactions, reposts, quotes, zaps |
-| **Profiles** | View any Nostr profile, follow/unfollow, see follower counts and who of the people you follow is among them. QR codes for the npub, the Lightning address and the Silent Payments address |
+| **Profiles** | View any Nostr profile, follow/unfollow, see follower counts and who of the people you follow is among them. In **Edit profile** you upload your avatar and banner from the computer. QR codes for the npub, the Lightning address and the Silent Payments address |
 | **Write from anywhere** | A colored button opens the box for a new post over nearly every screen. Put it aside with a click and take it up again where you were |
 | **Pictures and videos** | Shows picture posts (NIP-68) and video posts (NIP-71) in the feed, on profiles, in search and inside quotes, with their title, description and content warning. Tries the other servers when a file is gone. Your replies to them are comments (NIP-22) |
 | **Post pictures** | Add, paste or drop pictures into a note or a reply. The place, the time and the camera are taken out of the file. On **Post** it goes to several Blossom servers of your choice (kind 10063), and the note names all the copies (NIP-92) |
