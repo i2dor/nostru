@@ -46,7 +46,7 @@ interface UncertainProps {
 export function UncertainRelaysNotice({ responded, total }: UncertainProps) {
   return (
     <p className="text-sm text-amber-600 dark:text-amber-400">
-      Not enough relays answered ({responded}/{total}). Nothing was published. Settings, Relays shows which ones are not connected.
+      Not enough relays answered ({responded}/{total}). Nothing was published. Settings, Relays and servers shows which ones are not connected.
     </p>
   );
 }

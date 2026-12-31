@@ -63,9 +63,22 @@ function StartSection({ onNavigate }: SectionProps) {
         <Li><strong>Install the helper program (optional)</strong> - needed only to find and move Silent Payments. See the Scanning section.</Li>
       </ol>
 
+      <H2>How much you see</H2>
+      <P>
+        Nostru has three levels. <strong>Simple</strong> shows the feed, notifications, messages and search. <strong>Standard</strong> adds lives, notes
+        to yourself, the wallet, articles, filters, polls and posts for later. <strong>Nostr genius</strong> puts everything in sight. A new
+        installation starts simple, and after some days of use a card above the feed offers the next level once or twice. Nostru counts those days
+        on your computer only.
+      </P>
+      <P>
+        A level changes what stands in sight, not what works. What is not in the menu is under <strong>More</strong>: the pin next to a name keeps it in the
+        menu. <strong>Search</strong> finds functions too: type poll, relays or theme. Change the level in <strong>Settings</strong>,{' '}
+        <strong>How much you see</strong>.
+      </P>
+
       <H2>Relays</H2>
       <P>
-        Relays are the servers that keep the posts. Each account has its own, in <strong>Settings</strong>, <strong>Relays</strong>.
+        Relays are the servers that keep the posts. Each account has its own, in <strong>Settings</strong>, <strong>Relays and servers</strong>.
         An account that you used in another app often has a public list of relays. Nostru offers it when you open the account,
         and <strong>Use my list from Nostr</strong> in the same place looks for it again.
       </P>
@@ -73,7 +86,7 @@ function StartSection({ onNavigate }: SectionProps) {
       <H2>Signing in to websites</H2>
       <P>
         Off at first, so that websites cannot see Nostru. To sign in to a site with your Nostr account, go to{' '}
-        <strong>Settings</strong>, <strong>Connected sites</strong> and turn on <strong>Sign in to websites with Nostru</strong>.
+        <strong>Settings</strong>, <strong>Web pages</strong>, <strong>Connected sites</strong> and turn on <strong>Sign in to websites with Nostru</strong>.
         Then reload the page.
       </P>
 
@@ -81,7 +94,7 @@ function StartSection({ onNavigate }: SectionProps) {
       <P>
         The safest way to use Nostru: the key stays in a signer app, such as Amber for Android, and never enters the browser.
         For a new account, choose <strong>Use a signer app</strong> where you add one. For an account that is already in Nostru, open it and go to{' '}
-        <strong>Settings</strong>, <strong>Account security</strong>, <strong>Move this key to your phone</strong>. Then approve on the phone what you sign: a bubble in Nostru says when the phone waits for you, and for what.
+        <strong>Settings</strong>, <strong>Account and keys</strong>, <strong>Move this key to your phone</strong>. Then approve on the phone what you sign: a bubble in Nostru says when the phone waits for you, and for what.
         For Silent Payments, use the address of another wallet with its scan key: see <strong>Payment key</strong>.
       </P>
       <P>
@@ -95,7 +108,7 @@ function StartSection({ onNavigate }: SectionProps) {
       <H2>Writing a post</H2>
       <P>
         The round button with the feather opens the box for a new post on nearly every screen, over what you are looking at. With the menu at
-        the side, it stands in the menu, as <strong>New post</strong>. A click next to the box puts it aside with everything in it, so that you can look something
+        the side, it stands in the menu, as <strong>New post</strong>. A click next to the box, or the cross, puts it aside with everything in it, so that you can look something
         up; the feather then has a yellow dot, and brings it back. A red dot means that a post did not go out at its hour.
       </P>
 
@@ -121,7 +134,7 @@ function StartSection({ onNavigate }: SectionProps) {
         the camera out of the file, and makes very large pictures smaller. Nothing leaves your device until you press <strong>Post</strong>.
       </P>
       <P>
-        The picture then goes to all your picture servers, which you choose in <strong>Settings</strong>, <strong>Picture servers</strong>.
+        The picture then goes to all your picture servers, which you choose in <strong>Settings</strong>, <strong>Relays and servers</strong>.
         When one of them goes away, the others still have it. Everyone can see it there, and deleting the post does not delete the picture.
       </P>
 
@@ -132,7 +145,7 @@ function StartSection({ onNavigate }: SectionProps) {
         brings its description along, if the page has one; you can change it, and choose with{' '}
         <strong>Show the description in the post too</strong> whether everyone reads it or only people who cannot see the picture. To leave the address
         out, untick <strong>Name the source</strong>. Add your own words and press <strong>Post</strong>; until then nothing is sent. To take the entry out of the menu, turn off{' '}
-        <strong>Post with a right click</strong> in <strong>Settings</strong>.
+        <strong>Post with a right click</strong> in <strong>Settings</strong>, <strong>Web pages</strong>.
       </P>
       <P>
         A video goes into the note as a link; Nostru does not copy it. For YouTube, <strong>Start at</strong> makes the link begin
@@ -142,7 +155,7 @@ function StartSection({ onNavigate }: SectionProps) {
 
       <H2>Comments on web pages</H2>
       <P>
-        Turn on <strong>Comments on web pages</strong> in <strong>Settings</strong>. When someone from your network commented on
+        Turn on <strong>Comments on web pages</strong> in <strong>Settings</strong>, <strong>Web pages</strong>. When someone from your network commented on
         the page you are on, the Nostru icon shows how many comments there are. Open the side panel and press the line above the
         feed to read them, to answer, or to write one yourself. Comments made in other Nostr apps are there too.
       </P>
@@ -165,24 +178,24 @@ function StartSection({ onNavigate }: SectionProps) {
         To highlight words on a page, mark them, right-click, choose <strong>Post on Nostr with Nostru</strong> and tick{' '}
         <strong>Highlight it</strong>. You can say something about them, or just press <strong>Post</strong>. What your network
         highlighted on a page is listed with its comments (your network is the people you follow, and those close to them); <strong>Show on the page</strong> colors it there and scrolls to it.
-        To have it colored at once on every page, turn on <strong>Show highlights on the page</strong> in <strong>Settings</strong>.
+        To have it colored at once on every page, turn on <strong>Show highlights on the page</strong> in <strong>Settings</strong>, <strong>Web pages</strong>.
         A site could then find out that its text was colored.
       </P>
 
       <H2>Drafts, and posting later</H2>
       <P>
-        In a new post, the disk keeps what you wrote, with its pictures, under <strong>Drafts</strong>, at the top of the
+        In a new post, press the plus and <strong>Save as a draft</strong>. It keeps what you wrote, with its pictures, under <strong>Drafts</strong>, at the top of the
         box. You can have as many drafts as you like. They stay on this computer, encrypted.
       </P>
       <P>
-        The calendar next to it sends the post on the day and at the hour that you choose. Nostru signs it at once, so it goes out with the account
+        <strong>Post it later</strong>, under the same plus, sends the post on the day and at the hour that you choose. Nostru signs it at once, so it goes out with the account
         locked too, but Chrome has to be running. If Chrome was closed, the post goes out at the next start; after more than a day Nostru asks you
         first. Until then you can change the time, edit the post, post it at once or delete it under <strong>Drafts</strong>.
       </P>
 
       <H2>Polls</H2>
       <P>
-        In a new post, the bars under the text make it a poll: the text is the question, and you add up to ten answers. Choose how long it stays
+        In a new post, press the plus and <strong>Make it a poll</strong>: the text is the question, and you add up to ten answers. Choose how long it stays
         open and whether people may pick several answers. A poll cannot be changed after it is posted, only deleted.
       </P>
       <P>
@@ -198,29 +211,29 @@ function StartSection({ onNavigate }: SectionProps) {
         <strong>Reads</strong> has only articles and <strong>Media</strong> only pictures and videos, from the same people.
       </P>
       <P>
-        The funnel above the feed opens the filters: which kinds of posts <strong>Following</strong> and <strong>Global</strong> show,
+        The funnel above the feed opens the filters: whether <strong>Global</strong> shows your network or everyone, which kinds of posts <strong>Following</strong> and <strong>Global</strong> show,
         words and hashtags that hide a post, and what happens with sensitive posts (NSFW). Nostru covers a post when its author marked it,
         with a content warning or a hashtag such as #nsfw; it does not look at the pictures. Words hide posts in the feeds and in{' '}
-        <strong>Explore</strong>, not on a profile, in an open post or in <strong>Search</strong>. The filters are the same for all accounts
-        on this computer, and stand in <strong>Settings</strong>, <strong>Feed</strong> too.
+        <strong>Live</strong>, not on a profile, in an open post or in what you search. The filters are the same for all accounts
+        on this computer, and stand in <strong>Settings</strong>, <strong>Feed and filters</strong> too.
       </P>
       <P>
-        <strong>Explore</strong>, <strong>I am lucky</strong> picks a post, an article or a person at random, from the people around those
+        Before you type anything, <strong>Search</strong> shows more to discover. <strong>I am lucky</strong> picks a post, an article or a person at random, from the people around those
         you follow, whom you do not follow yet. Press the button again for another one. Posts come from any day of the last year. What you
         muted, blocked or filtered does not come up, and sensitive posts only if you chose <strong>Show</strong> for them.
       </P>
       <P>
-        <strong>Explore</strong>, <strong>Follow packs</strong> are lists of people that others made. Read what they post, or open{' '}
+        <strong>Follow packs</strong> are lists of people that others made. Read what they post, or open{' '}
         <strong>People</strong> to follow them together; tap a name to leave it out.
       </P>
       <P>
-        <strong>Explore</strong>, <strong>Feeds</strong> starts with what your network liked most in the last day, counted on your device.
+        <strong>Feeds</strong> starts with what your network liked most in the last day, counted on your device.
         The others are made by services of other people. Some are slow, and some no longer answer.
       </P>
 
       <H2>Lives</H2>
       <P>
-        <strong>Explore</strong>, <strong>Live</strong> shows who is live now and what was announced, first from your network.
+        <strong>Live</strong> in the menu shows who is live now and what was announced, first from your network.
         The box above them searches titles, hosts and topics. You can also
         paste the link or the code of a live into <strong>Search</strong>. Press <strong>Watch</strong> to start the video. Until then its
         server learns nothing about you; after that it sees your internet address, like every site with video. The video needs a recent
@@ -265,7 +278,7 @@ function StartSection({ onNavigate }: SectionProps) {
         Whom you mute and which posts you save is encrypted, so that only you can read it. Other apps that know private lists show the same,
         and Nostru takes over what you changed there. People and posts added by older versions, or by apps without private lists, may still be
         open for everyone. Then <strong>Make them private</strong> stands above them, in <strong>Saved</strong> and in <strong>Settings</strong>,{' '}
-        <strong>Muted users</strong>, and encrypts them too. Relays may keep the old list. When nothing is open, <strong>Only you can read this
+        <strong>Blocked and muted</strong>, and encrypts them too. Relays may keep the old list. When nothing is open, <strong>Only you can read this
         list</strong> stands there.
       </P>
 
@@ -304,7 +317,7 @@ function StartSection({ onNavigate }: SectionProps) {
         and the camera; other files go out as they are.
       </P>
       <P>
-        The button with a note at the top of Nostru opens <strong>Notes to yourself</strong>. They are encrypted, and go to your own message relays,
+        <strong>Notes</strong> in the menu, or under <strong>More</strong>, opens the notes to yourself. They are encrypted, and go to your own message relays,
         so that you have them on every computer. A copy, encrypted too, stays on this one, in case a relay drops old messages.
       </P>
       <P>
@@ -316,13 +329,13 @@ function StartSection({ onNavigate }: SectionProps) {
       <P>
         To keep something there, choose <strong>Save to your notes</strong> in the <strong>...</strong> menu of a post or next to a message, or{' '}
         <strong>Save this page to your notes</strong> above the comments of a web page. Pick a label, then send it. When you open that page again,
-        the line above the feed says that you have notes about it. In a new post, the button with a note keeps your draft for you alone.
+        the line above the feed says that you have notes about it. In a new post, the plus has <strong>Save to your notes instead</strong>.
       </P>
 
       <H2>GIFs</H2>
       <P>
-        Right-click a GIF on any web page, or in a post, and choose <strong>Keep this GIF in Nostru</strong>. Then the <strong>GIF</strong> button
-        under a note, an answer or a message has it. In search results, open the GIF first: the small one is often only a still picture. Under a
+        Right-click a GIF on any web page, or in a post, and choose <strong>Keep this GIF in Nostru</strong>. Then <strong>GIF</strong>
+        has it, under an answer or a message, and in a new post under the plus. In search results, open the GIF first: the small one is often only a still picture. Under a
         post, the GIF goes to your picture servers. In a private message, the other person loads it from the site it came from. The smiley next to it
         opens the emojis.
       </P>
@@ -336,9 +349,9 @@ function StartSection({ onNavigate }: SectionProps) {
 
       <H2>Discreet mode</H2>
       <P>
-        Press the eye at the top when others can see your screen. Private messages and the amounts in your wallet are blurred, and show when the
+        Press <strong>More</strong>, <strong>Blur messages and amounts</strong> when others can see your screen. Private messages and the amounts in your wallet are blurred, and show when the
         mouse is on them. Theme, color, text size and the compact view are in <strong>Settings</strong>, <strong>Appearance</strong>.
-        There, <strong>Menu</strong> moves the menu to the left or to the right. In a tab, the button with the two arrows uses the full width.
+        There, <strong>Menu</strong> moves the menu to the left or to the right. In a tab, <strong>More</strong>, <strong>Use the full width</strong> fills the window.
       </P>
 
       <H2>Side panel or tab</H2>

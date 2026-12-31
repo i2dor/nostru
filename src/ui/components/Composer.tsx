@@ -1,5 +1,5 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
-import { IconCalendarTime, IconChartBar, IconDeviceFloppy, IconFiles, IconMinus, IconNotes, IconSend, IconX } from '@tabler/icons-react';
+import { IconCalendarTime, IconChartBar, IconDeviceFloppy, IconFiles, IconGif, IconNotes, IconPlus, IconSend, IconX } from '@tabler/icons-react';
 import { NDKEvent } from '@nostr-dev-kit/ndk';
 import type { NostrEvent } from 'nostr-tools';
 import { useNDK } from '../../core/ndk';
@@ -33,6 +33,8 @@ export type WritingState = 'nothing' | 'begun' | 'missed';
 
 interface ComposerProps {
   asked: number;                  // one more each time the user wants to write
+  wish?: 'poll' | 'later';        // what for, when they came from Search
+  more: boolean;                  // the plus, with polls, posts for later and the rest
   onState: (state: WritingState) => void;
   onPublished: (event: NDKEvent) => void;
   quoted?: NDKEvent | null; // another post, which this one is about
@@ -47,7 +49,7 @@ interface ComposerProps {
 
 // The box for a new post. It opens over whatever is on the screen, so that the user does not lose their place, and goes out of the
 // way without losing a word: a click next to it, or on something in it that leads elsewhere, puts it aside as it is.
-export function Composer({ asked, onState, onPublished, quoted, onQuoteDone, words, onWordsDone, draft, onDraftDone, clip, onClipDone }: ComposerProps) {
+export function Composer({ asked, wish, more, onState, onPublished, quoted, onQuoteDone, words, onWordsDone, draft, onDraftDone, clip, onClipDone }: ComposerProps) {
   const { ndk } = useNDK();
   const { session } = useAccount();
   const { push, current } = useNav();
@@ -74,6 +76,7 @@ export function Composer({ asked, onState, onPublished, quoted, onQuoteDone, wor
   const [poll, setPoll] = useState<NewPoll | null>(null); // the text is the question then
   const [draftId, setDraftId] = useState<string | null>(null); // the saved draft that is in the box
   const [timing, setTiming] = useState(false);
+  const [plus, setPlus] = useState(false);
   const drafts = useDrafts();
   const { save: keepDraft, remove: dropDraft, picturesOf } = drafts;
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -167,6 +170,8 @@ export function Composer({ asked, onState, onPublished, quoted, onQuoteDone, wor
 
   useEffect(() => {
     if (!asked) return;
+    if (wish === 'poll') setPoll(p => p ?? EMPTY_POLL);
+    if (wish === 'later') setTiming(true);
     if (!open) { void handleOpen(); return; }
     show();
     setTimeout(() => textareaRef.current?.focus(), 0);
@@ -198,6 +203,7 @@ export function Composer({ asked, onState, onPublished, quoted, onQuoteDone, wor
     setPoll(null);
     setDraftId(null);
     setTiming(false);
+    setPlus(false);
     setError('');
     clearPictures();
   };
@@ -247,6 +253,9 @@ export function Composer({ asked, onState, onPublished, quoted, onQuoteDone, wor
     reset();
     setHasDraft(!!text);
   };
+
+  // One way out: what was begun waits behind the button for a new post
+  const close = () => { if (nothingInBox) handleCancel(); else setAside(true); };
 
   const handleDiscard = async () => {
     await forgetAutoSaved();
@@ -413,6 +422,13 @@ export function Composer({ asked, onState, onPublished, quoted, onQuoteDone, wor
     }
   };
 
+  const extra = (Icon: typeof IconGif, label: string, what: () => void, off = false) => (
+    <button key={label} type="button" disabled={off || busy || fetching} onClick={() => { setPlus(false); what(); }}
+      className="flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors hover:bg-zinc-100 disabled:opacity-40 dark:hover:bg-zinc-800">
+      <Icon size={16} className="shrink-0 text-zinc-400" /> {label}
+    </button>
+  );
+
   const waiting = drafts.drafts.filter(d => !d.scheduled).length + drafts.scheduled.length;
   const word = (notice || posted) && (
     <div role="status" data-find-ignore className="fixed inset-x-4 bottom-5 z-[45] mx-auto flex max-w-sm items-start gap-2 rounded-xl border border-zinc-200 bg-white px-3 py-2.5 text-xs shadow-lg dark:border-zinc-700 dark:bg-zinc-900">
@@ -424,7 +440,7 @@ export function Composer({ asked, onState, onPublished, quoted, onQuoteDone, wor
   if (!open || aside) return word || null;
 
   return (
-    <div data-find-ignore className="fixed inset-0 z-[45] flex items-start justify-center bg-black/50 px-3 pb-3 pt-12" onMouseDown={e => { if (e.target === e.currentTarget) setAside(true); }}>
+    <div data-find-ignore className="fixed inset-0 z-[45] flex items-start justify-center bg-black/50 px-3 pb-3 pt-12" onMouseDown={e => { if (e.target === e.currentTarget) close(); }}>
     <div role="dialog" aria-label="New post" className="max-h-full w-full max-w-2xl space-y-2 overflow-y-auto rounded-2xl bg-white p-4 shadow-2xl dark:bg-zinc-950 dark:ring-1 dark:ring-zinc-800">
       <div className="flex items-center gap-3">
         <h2 className="flex-1 text-sm font-semibold">{draftId ? 'Draft' : 'New post'}</h2>
@@ -434,14 +450,17 @@ export function Composer({ asked, onState, onPublished, quoted, onQuoteDone, wor
             <IconFiles size={14} /> Drafts {waiting}
           </button>
         )}
-        <button type="button" onClick={() => setAside(true)} aria-label="Put it aside" title="Put it aside. What you wrote stays." className="text-zinc-400 transition-colors hover:text-zinc-700 dark:hover:text-zinc-200"><IconMinus size={17} /></button>
+        {(hasDraft || !nothingInBox) && !busy && (
+          <button type="button" onClick={() => void handleDiscard()} className="text-xs text-zinc-400 transition-colors hover:text-red-500">Discard</button>
+        )}
+        <button type="button" onClick={close} aria-label="Close" title="Close. What you wrote stays." className="text-zinc-400 transition-colors hover:text-zinc-700 dark:hover:text-zinc-200"><IconX size={17} /></button>
       </div>
       <textarea
         ref={textareaRef}
         value={content}
         onChange={e => handleContentChange(e.target.value)}
         onKeyDown={e => {
-          if (e.key === 'Escape') handleCancel();
+          if (e.key === 'Escape') close();
           if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') void handlePost();
         }}
         {...takesPictures(pictures.add)}
@@ -524,76 +543,30 @@ export function Composer({ asked, onState, onPublished, quoted, onQuoteDone, wor
           </p>
         </div>
       )}
-      <WithExtras onGif={gif => void addGif(gif)} onEmoji={emoji => putIn(textareaRef.current, content, emoji, handleContentChange)} disabled={busy || fetching}>
-        {extras => (
+      <WithExtras onGif={gif => void addGif(gif)} onEmoji={emoji => putIn(textareaRef.current, content, emoji, handleContentChange)} disabled={busy || fetching} gifApart={more}>
+        {(extras, openGifs) => (<>
+          {more && plus && (
+            <div role="group" aria-label="More for this post" className="grid gap-0.5 rounded-xl border border-zinc-200 p-1 dark:border-zinc-700 sm:grid-cols-2">
+              {extra(IconGif, 'Add a GIF', openGifs)}
+              {!passage && !poll && extra(IconChartBar, 'Make it a poll', () => setPoll(EMPTY_POLL))}
+              {selfPubkey && extra(IconCalendarTime, 'Post it later', () => setTiming(true))}
+              {selfPubkey && extra(IconDeviceFloppy, 'Save as a draft', () => void toDrafts(), nothingInBox || pictures.items.some(item => !item.picture))}
+              {selfPubkey && extra(IconNotes, 'Save to your notes instead', toNotes, empty)}
+            </div>
+          )}
           <div className="flex flex-wrap items-center justify-between gap-y-2">
             <div className="flex items-center gap-3">
               <AttachButton pictures={pictures} disabled={busy} />
               {extras}
-              {!passage && (
-                <button
-                  onClick={() => setPoll(p => p ?? EMPTY_POLL)}
-                  disabled={busy || !!poll}
-                  aria-label="Make it a poll"
-                  title="Make it a poll"
-                  className={`transition-colors ${poll ? 'text-accent' : 'text-zinc-400 hover:text-accent'}`}
-                >
-                  <IconChartBar size={16} />
+              {more && (
+                <button type="button" onClick={() => setPlus(p => !p)} disabled={busy} aria-expanded={plus} aria-label="More for this post" title="GIF, poll, post it later, draft, notes"
+                  className={`rounded-md p-0.5 transition-colors ${plus ? 'bg-accent/10 text-accent' : 'text-zinc-400 hover:text-accent'}`}>
+                  <IconPlus size={18} />
                 </button>
               )}
-              <span className={`text-xs ${content.length > 480 ? 'text-red-400' : 'text-zinc-400'}`}>
-                {content.length}
-              </span>
+              {content.length > 400 && <span className={`text-xs ${content.length > 480 ? 'text-red-400' : 'text-zinc-400'}`}>{content.length}</span>}
             </div>
             <div className="flex items-center gap-2 ml-auto">
-              {selfPubkey && !nothingInBox && (
-                <>
-                  <button
-                    onClick={() => void toDrafts()}
-                    disabled={busy || fetching || pictures.items.some(item => !item.picture)}
-                    aria-label="Save as a draft"
-                    title="Save as a draft"
-                    className="text-zinc-400 hover:text-accent disabled:opacity-40 transition-colors"
-                  >
-                    <IconDeviceFloppy size={16} />
-                  </button>
-                  <button
-                    onClick={() => setTiming(t => !t)}
-                    disabled={!canPost}
-                    aria-expanded={timing}
-                    aria-label="Post it later"
-                    title="Post it later"
-                    className={`disabled:opacity-40 transition-colors ${timing ? 'text-accent' : 'text-zinc-400 hover:text-accent'}`}
-                  >
-                    <IconCalendarTime size={16} />
-                  </button>
-                </>
-              )}
-              {selfPubkey && !empty && (
-                <button
-                  onClick={toNotes}
-                  disabled={busy || fetching}
-                  aria-label="Save to your notes instead"
-                  title="Save to your notes instead"
-                  className="text-zinc-400 hover:text-accent disabled:opacity-40 transition-colors"
-                >
-                  <IconNotes size={16} />
-                </button>
-              )}
-              {hasDraft && (
-                <button
-                  onClick={() => void handleDiscard()}
-                  className="text-xs text-zinc-400 hover:text-red-500 transition-colors px-1"
-                >
-                  Discard draft
-                </button>
-              )}
-              <button
-                onClick={handleCancel}
-                className="flex items-center gap-1 px-2.5 py-1.5 text-xs text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300 rounded-lg transition-colors"
-              >
-                <IconX size={13} /> Cancel
-              </button>
               <button
                 onClick={() => void handlePost()}
                 disabled={!canPost}
@@ -604,7 +577,7 @@ export function Composer({ asked, onState, onPublished, quoted, onQuoteDone, wor
               </button>
             </div>
           </div>
-        )}
+        </>)}
       </WithExtras>
     </div>
     </div>

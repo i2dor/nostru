@@ -1,11 +1,15 @@
 import { useState, useCallback, useMemo } from 'react';
-import { IconSearch, IconX, IconAdjustments, IconUser, IconArticle, IconNote, IconPhoto, IconRefresh } from '@tabler/icons-react';
+import { IconSearch, IconX, IconAdjustments, IconUser, IconArticle, IconNote, IconPhoto, IconRefresh, IconPin, IconArrowUpRight } from '@tabler/icons-react';
 import type { NDKFilter } from '@nostr-dev-kit/ndk';
 import { useBlocks, useCollect, useConfiguredRelays, useFollows, useMutes, useProfile, useWot } from '../feed/hooks';
 import { useAccount } from '../context/AccountContext';
 import { NoteCard } from '../components/NoteCard';
 import { ArticleCard } from '../components/ArticleCard';
 import { useNav } from '../context/NavContext';
+import { useGo, useView } from '../context/GoContext';
+import { ExploreTab } from '../explore/ExploreTab';
+import { findFunctions, type NostruFunction } from '../functions';
+import { atLeast, isInLevel, keepInMenu, type View } from '../../core/store/level';
 import { encodePubkey, truncateNpub } from '../../core/keys';
 import { parseQuery } from '../../core/search/parseQuery';
 import { POLL_KIND } from '../../core/events/poll';
@@ -82,8 +86,36 @@ function ProfileCard({ pubkey }: { pubkey: string }) {
   );
 }
 
+// Nostru's own functions, above what the relays have
+function Functions({ found, view }: { found: NostruFunction[]; view: View | null }) {
+  const go = useGo();
+  if (found.length === 0) return null;
+  return (
+    <section aria-label="Functions of Nostru" className="border-b border-zinc-100 bg-accent/5 py-1.5 dark:border-zinc-800">
+      <p className="px-4 pb-0.5 pt-1 text-[11px] font-semibold uppercase tracking-wide text-zinc-400">In Nostru</p>
+      {found.map(({ label, about, target }) => {
+        const place = target.to === 'place' && view && !isInLevel(target.place, view.level) && !view.kept.includes(target.place) ? target.place : null;
+        return (
+          <div key={label} className="flex items-center">
+            <button type="button" onClick={() => go(target)} className="flex min-w-0 flex-1 items-center gap-2 px-4 py-1.5 text-left text-sm transition-colors hover:text-accent">
+              <IconArrowUpRight size={15} className="shrink-0 text-accent" />
+              <span className="shrink-0 font-medium">{label}</span><span className="truncate text-xs text-zinc-400">{about}</span>
+            </button>
+            {place && (
+              <button type="button" onClick={() => void keepInMenu(place, true)} className="flex shrink-0 items-center gap-1 px-4 py-1.5 text-xs text-accent hover:underline"><IconPin size={13} /> Keep in the menu</button>
+            )}
+          </div>
+        );
+      })}
+    </section>
+  );
+}
+
+const MOST_FUNCTIONS = 4;
+
 export function SearchScreen({ initialQuery = '' }: { initialQuery?: string }) {
   const { push } = useNav();
+  const view = useView();
   const [input, setInput] = useState(initialQuery);
   const [query, setQuery] = useState(initialQuery);
   const [kind, setKind] = useState<SearchKind>('notes');
@@ -190,7 +222,7 @@ export function SearchScreen({ initialQuery = '' }: { initialQuery?: string }) {
               value={input}
               onChange={e => setInput(e.target.value)}
               onKeyDown={handleKeyDown}
-              placeholder={kind === 'profiles' ? 'Search profiles...' : kind === 'articles' ? 'Search articles...' : kind === 'media' ? 'Search pictures and videos...' : 'Search notes or #hashtag...'}
+              placeholder={kind === 'profiles' ? 'Search profiles...' : kind === 'articles' ? 'Search articles...' : kind === 'media' ? 'Search pictures and videos...' : 'Search posts, #hashtags or functions...'}
               className="flex-1 text-sm bg-transparent focus:outline-none placeholder:text-zinc-400"
             />
             {input && (
@@ -313,13 +345,14 @@ export function SearchScreen({ initialQuery = '' }: { initialQuery?: string }) {
       </div>
 
       <div className="flex-1 overflow-y-auto">
-        {!enabled && !invalid && (
+        <Functions found={findFunctions(input).slice(0, MOST_FUNCTIONS)} view={view} />
+        {!enabled && !invalid && (me && view ? <ExploreTab key={me} pubkey={me} all={atLeast(view.level, 'genius')} /> : (
           <div className="flex flex-col items-center justify-center h-full gap-1 text-zinc-400">
             <IconSearch size={28} strokeWidth={1.5} />
             <p className="text-sm">Search Nostr</p>
             <p className="text-xs">Try a keyword, #hashtag, or filter by author</p>
           </div>
-        )}
+        ))}
         {enabled && nobody && (
           <p className="py-12 text-center text-sm text-zinc-400">You are not following anyone yet.</p>
         )}

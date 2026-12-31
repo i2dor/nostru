@@ -100,9 +100,9 @@ Remote code: none. Every script is in the package.
 ```text
 No account is needed to test. Open the side panel, press "Get started", then "New account", and choose a password.
 
-The feed, search and profiles work at once. To test sign-in on websites, turn on Settings, Connected sites, "Sign in to websites with Nostru", then open any Nostr web client.
+The feed, search and profiles work at once. To test sign-in on websites, turn on Settings, Web pages, Connected sites, "Sign in to websites with Nostru", then open any Nostr web client.
 
-Explore, Live, "Go live" uses the camera, the microphone or a shared screen, in a tab, after a click and after Chrome's own question. The video goes over WebRTC straight to the viewers, who must be people that the user follows. To test it, use two accounts in two Chrome profiles, where the first follows the second.
+Live, "Go live" uses the camera, the microphone or a shared screen, in a tab, after a click and after Chrome's own question. The video goes over WebRTC straight to the viewers, who must be people that the user follows. To test it, use two accounts in two Chrome profiles, where the first follows the second.
 
 The nativeMessaging permission is used only by Wallet, Silent Payments. Without the optional helper program, that screen shows how to install it, and everything else works.
 ```

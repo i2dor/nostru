@@ -3,8 +3,8 @@ import { IconSearch } from '@tabler/icons-react';
 import { LIVE_KIND, matchesLive, openLives, sortLives } from '../../core/events/live';
 import { getWotEnabled } from '../../core/store/settings';
 import { EmptyState, Spinner } from '../feed/EventCard';
-import { useCollect, useConfiguredRelays, useStoredFlag, useWot } from '../feed/hooks';
-import { useHides } from '../feed/rules';
+import { useCollect, useConfiguredRelays, useFollows, useStoredFlag, useWot } from '../feed/hooks';
+import { HidesContext, useHides } from '../feed/rules';
 import { GoLiveRow } from './GoLiveRow';
 import { LiveCard } from './LiveCard';
 import { useNames } from './names';
@@ -16,8 +16,18 @@ const CLOSE = 500;             // people of the network whose lives are asked fo
 const ON_NOW = 3600;           // whoever is live says so again within the hour
 const ANNOUNCED = 14 * 86400;
 
+export function LivesScreen({ pubkey }: { pubkey: string }) {
+  const { list, uncertain } = useFollows(pubkey);
+  const hides = useHides();
+  return (
+    <HidesContext.Provider value={hides}>
+      <div className="h-full overflow-y-auto"><Lives key={pubkey} pubkey={pubkey} follows={uncertain ? NOBODY : list} /></div>
+    </HidesContext.Provider>
+  );
+}
+
 // The lives of now and those that were announced: first those of the user's network
-export function Lives({ pubkey, follows }: { pubkey: string; follows: string[] | null }) {
+function Lives({ pubkey, follows }: { pubkey: string; follows: string[] | null }) {
   const configured = useConfiguredRelays();
   const wotEnabled = useStoredFlag('settings', getWotEnabled);
   const { entries, building } = useWot(pubkey, follows, wotEnabled);

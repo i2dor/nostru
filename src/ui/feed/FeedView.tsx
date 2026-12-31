@@ -2,7 +2,6 @@ import { useState, useMemo, useRef } from 'react';
 import type { NDKEvent } from '@nostr-dev-kit/ndk';
 import { IconFilter, IconFilterFilled } from '@tabler/icons-react';
 import { FeedFilters, filtersOn } from '../components/FeedFilters';
-import { ExploreTab } from '../explore/ExploreTab';
 import { EmptyState, EventCard, Spinner } from './EventCard';
 import { OlderPosts, useShown } from './OlderPosts';
 import {
@@ -16,6 +15,7 @@ import { getWotEnabled } from '../../core/store/settings';
 import { globalMode, globalFilters, NETWORK_KINDS } from '../../core/feed/wot';
 import { hasMedia, MEDIA_KINDS } from '../../core/events/media';
 import { articleDate, newestVersions } from '../../core/feed/explore';
+import { atLeast, type Level } from '../../core/store/level';
 
 function FindPeopleButton({ onClick }: { onClick: () => void }) {
   return (
@@ -27,7 +27,6 @@ function FindPeopleButton({ onClick }: { onClick: () => void }) {
 
 const FILTERED = 'Your filters hide all that came. Press the funnel above to change them.';
 const NONE: NDKEvent[] = [];
-const NOBODY: string[] = []; // Explore has something to show without the follow list too
 
 function mergeWithOptimistic(relayEvents: NDKEvent[], optimistic: NDKEvent[]): NDKEvent[] {
   const relayIds = new Set(relayEvents.map(e => e.id));
@@ -95,8 +94,10 @@ type Show = 'global' | 'reads' | 'media';
 const SHOWN_IN: Record<Show, number[] | undefined> = { global: undefined, reads: [30023], media: [1, ...MEDIA_KINDS] };
 const NOTHING: Record<Show, string> = { global: 'No events yet.', reads: 'No articles yet.', media: 'No pictures or videos yet.' };
 
-function GlobalFeed({ show, pubkey, follows, followsUncertain, retryFollows, optimistic }: {
+function GlobalFeed({ show, showAll, onShowAll, pubkey, follows, followsUncertain, retryFollows, optimistic }: {
   show: Show;
+  showAll: boolean; // everyone, not only the network
+  onShowAll: () => void;
   pubkey: string;
   follows: string[] | null;
   followsUncertain: boolean;
@@ -108,7 +109,6 @@ function GlobalFeed({ show, pubkey, follows, followsUncertain, retryFollows, opt
   // Pictures of strangers are never asked for
   const onlyNetwork = show === 'media';
   const wotEnabled = useStoredFlag('settings', getWotEnabled) || onlyNetwork;
-  const [showAll, setShowAll] = useState(false);
 
   // Global keeps the network it opened with. A new follow counts from the next opening.
   const openedWith = useRef<string[] | null>(null);
@@ -165,7 +165,7 @@ function GlobalFeed({ show, pubkey, follows, followsUncertain, retryFollows, opt
         {!onlyNetwork && (
           <button
             type="button"
-            onClick={() => setShowAll(true)}
+            onClick={() => onShowAll()}
             className="rounded border border-zinc-300 dark:border-zinc-600 px-4 py-2 text-sm font-medium text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800"
           >
             Show everything
@@ -181,7 +181,7 @@ function GlobalFeed({ show, pubkey, follows, followsUncertain, retryFollows, opt
         <div className={BANNER}>
           <span className="text-zinc-500 dark:text-zinc-400">Posts from popular accounts, until you follow someone</span>
           {!onlyNetwork && (
-            <button onClick={() => setShowAll(true)} className="text-accent hover:underline">
+            <button onClick={() => onShowAll()} className="text-accent hover:underline">
               Show everything
             </button>
           )}
@@ -189,25 +189,7 @@ function GlobalFeed({ show, pubkey, follows, followsUncertain, retryFollows, opt
       )}
       {mode === 'building' && (
         <div className={BANNER}>
-          <span className="text-zinc-500 dark:text-zinc-400">Building your network...</span>
-        </div>
-      )}
-      {mode === 'wot' && (
-        <div className={BANNER}>
-          <span className="text-zinc-500 dark:text-zinc-400">Showing your network</span>
-          {!onlyNetwork && (
-            <button onClick={() => setShowAll(true)} className="text-accent hover:underline">
-              Show everything
-            </button>
-          )}
-        </div>
-      )}
-      {mode === 'all' && wotEnabled && (
-        <div className={BANNER}>
-          <span className="text-zinc-500 dark:text-zinc-400">Showing everything</span>
-          <button onClick={() => setShowAll(false)} className="text-accent hover:underline">
-            Show your network
-          </button>
+          <span className="text-zinc-500 dark:text-zinc-400">Building your network, the first time takes a moment...</span>
         </div>
       )}
       {shown.length === 0 && !update?.done && <Spinner />}
@@ -217,24 +199,33 @@ function GlobalFeed({ show, pubkey, follows, followsUncertain, retryFollows, opt
   );
 }
 
-type Tab = 'following' | Show | 'explore';
-const TABS: Tab[] = ['following', 'global', 'reads', 'media', 'explore'];
+type Tab = 'following' | Show;
+const TABS: Tab[] = ['following', 'global', 'reads', 'media'];
 
-export function FeedView({ pubkey, onFindPeople, posted }: {
+const chip = (on: boolean) => `rounded-full px-3 py-1 text-xs transition-colors ${
+  on ? 'bg-accent text-white' : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300'}`;
+
+export function FeedView({ pubkey, level, onFindPeople, posted }: {
   pubkey: string;
+  level: Level;
   onFindPeople: () => void;
   posted: NDKEvent[]; // what the user just posted, before a relay sends it back
 }) {
-  const [tab, setTab] = useState<Tab>('following');
+  const [chosen, setTab] = useState<Tab>('following');
+  const [showAll, setShowAll] = useState(false);
   const [filtering, setFiltering] = useState(false);
-  const filtered = filtersOn(useFeedRules());
+  const wotEnabled = useStoredFlag('settings', getWotEnabled);
+  const filtered = filtersOn(useFeedRules()) || (wotEnabled && showAll);
+  const complete = atLeast(level, 'standard');
+  const tabs = complete ? TABS : TABS.slice(0, 2);
+  const tab = tabs.includes(chosen) ? chosen : 'following';
   const hidesReposted = useHides();
   const { list: follows, uncertain: followsUncertain, retry: retryFollows } = useFollows(pubkey);
 
   return (
     <div className="flex flex-col h-full">
       <div className="flex border-b border-zinc-100 dark:border-zinc-800 shrink-0">
-        {TABS.map(t => (
+        {tabs.map(t => (
           <button
             key={t}
             onClick={() => setTab(t)}
@@ -247,7 +238,7 @@ export function FeedView({ pubkey, onFindPeople, posted }: {
             {t}
           </button>
         ))}
-        <button
+        {(complete || filtered) && <button
           type="button"
           onClick={() => setFiltering(f => !f)}
           aria-expanded={filtering}
@@ -256,11 +247,20 @@ export function FeedView({ pubkey, onFindPeople, posted }: {
           className={`px-2.5 transition-colors ${filtered || filtering ? 'text-accent' : 'text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-300'}`}
         >
           {filtered ? <IconFilterFilled size={15} /> : <IconFilter size={15} />}
-        </button>
+        </button>}
       </div>
 
-      {filtering && (
+      {filtering && (complete || filtered) && (
         <div className="max-h-[60%] shrink-0 overflow-y-auto border-b border-zinc-100 dark:border-zinc-800 px-4 py-3">
+          {wotEnabled && (
+            <div className="mb-4 space-y-1.5">
+              <p className="text-xs font-medium text-zinc-600 dark:text-zinc-300">Who is in Global{complete ? ' and Reads' : ''}</p>
+              <div className="flex gap-1.5">
+                <button type="button" aria-pressed={!showAll} onClick={() => setShowAll(false)} className={chip(!showAll)}>Your network</button>
+                <button type="button" aria-pressed={showAll} onClick={() => setShowAll(true)} className={chip(showAll)}>Everyone</button>
+              </div>
+            </div>
+          )}
           <FeedFilters />
           <button type="button" onClick={() => setFiltering(false)} className="mt-3 text-xs text-accent hover:underline">Done</button>
         </div>
@@ -276,11 +276,11 @@ export function FeedView({ pubkey, onFindPeople, posted }: {
                 retryFollows={retryFollows}
                 optimistic={posted}
               />
-            : tab === 'explore'
-            ? <ExploreTab key={pubkey} pubkey={pubkey} follows={followsUncertain ? NOBODY : follows} />
             : <GlobalFeed
                 key={`${pubkey}-${tab}`}
                 show={tab}
+                showAll={showAll}
+                onShowAll={() => setShowAll(true)}
                 pubkey={pubkey}
                 follows={follows}
                 followsUncertain={followsUncertain}

@@ -106,4 +106,10 @@ describe('parseSettingsFile', () => {
     await importSettings(file, ME);
     expect(Object.keys(store).sort()).toEqual([`blocks:${ME}`, `relays:${ME}`]);
   });
+
+  it('takes the level along, and only one that it knows', async () => {
+    const file = (level: unknown) => JSON.stringify({ app: 'nostru', type: 'settings', version: 1, settings: { level }, relays: [] });
+    expect(parseSettingsFile(file('standard')).settings.level).toBe('standard');
+    expect(parseSettingsFile(file('boss')).settings.level).toBeUndefined();
+  });
 });

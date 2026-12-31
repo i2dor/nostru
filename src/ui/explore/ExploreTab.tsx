@@ -4,10 +4,9 @@ import {
   FEED_JOB, PACK_KIND, SERVICE_KIND, newestVersions, readFeedService, readPack, sortPacks, type Pack,
 } from '../../core/feed/explore';
 import { getWotEnabled } from '../../core/store/settings';
-import { Lives } from '../live/Lives';
 import { useNav } from '../context/NavContext';
 import { EmptyState, Spinner } from '../feed/EventCard';
-import { useBlocks, useCollect, useConfiguredRelays, useMutes, useProfile, useStoredFlag, useWot } from '../feed/hooks';
+import { useBlocks, useCollect, useConfiguredRelays, useFollows, useMutes, useProfile, useStoredFlag, useWot } from '../feed/hooks';
 import { encodePubkey, truncateNpub } from '../../core/keys';
 
 const Picture = 'img';
@@ -91,7 +90,8 @@ function Packs({ pubkey, follows }: { pubkey: string; follows: string[] | null }
   );
 }
 
-function Feeds() {
+// The services wait behind a button, unless the user wants everything in sight
+function Services() {
   const { push } = useNav();
   const configured = useConfiguredRelays();
   const update = useCollect([{ kinds: [SERVICE_KIND as number], '#k': [String(FEED_JOB)], limit: 200 }], configured, 8000);
@@ -103,13 +103,6 @@ function Feeds() {
   );
   return (
     <div>
-      <p className={HEADING}>Made here, on your device</p>
-      <Row
-        icon={<IconFlame size={18} />}
-        title="Popular in your network"
-        about="What the people close to you liked and reposted most in the last day"
-        onClick={() => push({ view: 'popular' })}
-      />
       <p className={HEADING}>Made by services</p>
       <p className="px-4 pb-1 text-xs leading-relaxed text-zinc-400">
         Other people run these. A service does not learn who you are, unless its feed is made for you alone; then Nostru asks first.
@@ -129,10 +122,33 @@ function Feeds() {
   );
 }
 
-type Part = 'packs' | 'feeds' | 'live';
-
-export function ExploreTab({ pubkey, follows }: { pubkey: string; follows: string[] | null }) {
+function Feeds({ all }: { all: boolean }) {
   const { push } = useNav();
+  const [services, setServices] = useState(all);
+  return (
+    <div>
+      <p className={HEADING}>Made here, on your device</p>
+      <Row
+        icon={<IconFlame size={18} />}
+        title="Popular in your network"
+        about="What the people close to you liked and reposted most in the last day"
+        onClick={() => push({ view: 'popular' })}
+      />
+      {services ? <Services /> : (
+        <button type="button" onClick={() => setServices(true)} className="px-4 py-3 text-xs text-accent hover:underline">Show feeds made by services too</button>
+      )}
+    </div>
+  );
+}
+
+type Part = 'packs' | 'feeds';
+const NOBODY: string[] = []; // there is something to show without the follow list too
+
+// What Search shows before anything is typed. all: with the feeds of services
+export function ExploreTab({ pubkey, all }: { pubkey: string; all: boolean }) {
+  const { push } = useNav();
+  const { list, uncertain } = useFollows(pubkey);
+  const follows = uncertain ? NOBODY : list;
   const [part, setPart] = useState<Part>('packs');
   const choice = (value: Part, label: string) => (
     <button
@@ -157,9 +173,8 @@ export function ExploreTab({ pubkey, follows }: { pubkey: string; follows: strin
       <div className="flex gap-2 px-4 pt-3 pb-1">
         {choice('packs', 'Follow packs')}
         {choice('feeds', 'Feeds')}
-        {choice('live', 'Live')}
       </div>
-      {part === 'packs' ? <Packs pubkey={pubkey} follows={follows} /> : part === 'feeds' ? <Feeds /> : <Lives pubkey={pubkey} follows={follows} />}
+      {part === 'packs' ? <Packs pubkey={pubkey} follows={follows} /> : <Feeds key={String(all)} all={all} />}
     </div>
   );
 }

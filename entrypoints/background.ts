@@ -17,6 +17,7 @@ import { getNotifyNumber, getNotifyPopups, getOpenIn, getPageComments, getSitesO
 import { applySites } from '../src/core/sites';
 import { lockIfIdle, watchIdle } from '../src/core/autoLock';
 import { openInTab, openWelcome } from '../src/core/openPages';
+import { startSimple } from '../src/core/store/level';
 import { applyClipMenu, clipClicked } from '../src/core/clip/menu';
 import { recount, refreshPages } from '../src/core/pages/refresh';
 import { showBadge, showBadges } from '../src/core/pages/badge';
@@ -420,7 +421,7 @@ export default defineBackground(() => {
 
   // Trigger first check immediately after install/update
   chrome.runtime.onInstalled.addListener(({ reason }) => {
-    if (reason === chrome.runtime.OnInstalledReason.INSTALL) void openWelcome();
+    if (reason === chrome.runtime.OnInstalledReason.INSTALL) void startSimple().catch(() => { /* then all is in sight */ }).then(openWelcome);
     chrome.alarms.create(ALARM_NAME, {
       delayInMinutes: 1,
       periodInMinutes: POLL_INTERVAL_MINUTES,

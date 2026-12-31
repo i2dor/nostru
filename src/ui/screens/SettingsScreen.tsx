@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback } from 'react';
-import { IconPlus, IconTrash, IconRefresh, IconChevronRight, IconEyeOff, IconShieldCheck, IconLock, IconDeviceMobile } from '@tabler/icons-react';
+import { IconAdjustments, IconArrowUpRight, IconBell, IconFilter, IconPalette, IconPlus, IconSearch, IconServer, IconTrash, IconRefresh, IconChevronRight, IconEyeOff, IconShieldCheck, IconLock, IconDeviceMobile, IconUserOff, IconWorld } from '@tabler/icons-react';
 import { NDKRelayStatus } from '@nostr-dev-kit/ndk';
 import { PasswordInput } from '../components/PasswordInput';
 import { SettingsTransfer } from '../components/SettingsTransfer';
@@ -9,17 +9,22 @@ import { useNDK } from '../../core/ndk';
 import { DEFAULT_RELAYS } from '../../core/ndk/config';
 import { getSavedRelays, saveRelays, type RelayConfig } from '../../core/store/relays';
 import { switchRelays } from '../../core/relays/own';
-import { LooksSettings } from '../components/LooksSettings';
+import { LooksSettings, TEXT_NAMES, THEME_NAMES, useLooks } from '../components/LooksSettings';
+import { LevelSettings } from '../components/LevelChoice';
+import { useGo, useView, type SettingsPage } from '../context/GoContext';
+import { findFunctions, SETTINGS } from '../functions';
+import { atLeast, LEVEL_NAMES } from '../../core/store/level';
+import { useFeedRules } from '../feed/rules';
 import { NotificationSettings } from '../components/NotificationSettings';
 import { RelayListBox } from '../components/RelayListBox';
 import { MediaServersSection } from '../media/MediaServersSection';
 import { getWideLayout } from '../../core/store/settings';
 import type { SettingsFile } from '../../core/store/transfer';
-import { useBlocks, useMutes } from '../feed/hooks';
+import { useBlocks, useMutes, useStoredFlag } from '../feed/hooks';
 import { Switch } from '../components/Switch';
 import { publishRelayList, resetRelayList } from '../../core/events/lists';
 import { versionLabel } from '../../core/build';
-import { getLockAfter, setLockAfter, type LockAfter, getOpenIn, setOpenIn, getRightClick, setRightClick, getPageComments, setPageComments, getMarkPages, setMarkPages, getWotEnabled, setWotEnabled, type OpenIn } from '../../core/store/settings';
+import { getNotifyNumber, getNotifyPopups, getLockAfter, setLockAfter, type LockAfter, getOpenIn, setOpenIn, getRightClick, setRightClick, getPageComments, setPageComments, getMarkPages, setMarkPages, getWotEnabled, setWotEnabled, type OpenIn } from '../../core/store/settings';
 import { FeedFilters } from '../components/FeedFilters';
 import { getSpamFilterEnabled, setSpamFilterEnabled } from '../../core/store/spamFilter';
 
@@ -127,7 +132,6 @@ function AccountSecuritySection() {
 
   return (
     <section className="px-4 py-4 border-b border-zinc-100 dark:border-zinc-800">
-      <h2 className="text-xs font-semibold text-zinc-400 uppercase tracking-wide mb-3">Account security</h2>
       {mode === null ? (
         <div className="space-y-0.5">
           <button onClick={() => setMode('changePassword')} className="flex items-center gap-2 w-full py-2 text-sm text-left"><IconLock size={14} className="text-zinc-400 shrink-0" />Change password</button>
@@ -191,12 +195,36 @@ function AccountSecuritySection() {
   );
 }
 
-export function SettingsScreen({ onOpenWallet, onOpenPermissions, onOpenHelp, onOpenBlocked, onOpenMuted, narrow, wideLayout, onWideLayoutChange }: {
-  onOpenWallet: () => void;
-  onOpenPermissions: () => void;
-  onOpenHelp: () => void;
-  onOpenBlocked: () => void;
-  onOpenMuted: () => void;
+export const PAGE_NAMES: Record<SettingsPage, string> = {
+  level: 'How much you see', looks: 'Appearance', account: 'Account and keys', notifications: 'Notifications',
+  feed: 'Feed and filters', web: 'Web pages', servers: 'Relays and servers', people: 'Blocked and muted',
+};
+const PAGE_ICONS: Record<SettingsPage, typeof IconBell> = {
+  level: IconAdjustments, looks: IconPalette, account: IconLock, notifications: IconBell, feed: IconFilter, web: IconWorld, servers: IconServer, people: IconUserOff,
+};
+const PAGES = Object.keys(PAGE_NAMES) as SettingsPage[];
+const FOR_ALL: SettingsPage[] = ['level', 'looks', 'account', 'notifications']; // the others wait behind a button at the simple level
+const LOCKS: Record<LockAfter, string> = { 5: 'Locks after 5 minutes', 15: 'Locks after 15 minutes', 60: 'Locks after an hour', 0: 'Never locks by itself' };
+const MENU_AT = { top: 'on top', left: 'on the left', right: 'on the right' };
+const howMany = (n: number, one: string, more = `${one}s`) => `${n.toLocaleString()} ${n === 1 ? one : more}`;
+
+function SettingRow({ icon: Icon, name, now, onOpen }: { icon: typeof IconBell; name: string; now: string; onOpen: () => void }) {
+  return (
+    <button type="button" onClick={onOpen} className="flex w-full items-center gap-3.5 border-b border-zinc-100 px-4 py-3 text-left transition-colors hover:bg-zinc-50 dark:border-zinc-800 dark:hover:bg-zinc-900">
+      <Icon size={19} className="shrink-0 text-zinc-400" />
+      <span className="min-w-0 flex-1">
+        <span className="block text-sm">{name}</span>
+        <span className="block truncate text-xs text-zinc-400">{now}</span>
+      </span>
+      <IconChevronRight size={16} className="shrink-0 text-zinc-300 dark:text-zinc-600" />
+    </button>
+  );
+}
+
+// Every row says what is chosen now. page: null is the list of them
+export function SettingsScreen({ page, onPage, narrow, wideLayout, onWideLayoutChange }: {
+  page: SettingsPage | null;
+  onPage: (page: SettingsPage) => void;
   narrow: boolean;
   wideLayout: boolean;
   onWideLayoutChange: (v: boolean) => Promise<void>;
@@ -218,6 +246,16 @@ export function SettingsScreen({ onOpenWallet, onOpenPermissions, onOpenHelp, on
   const [wotEnabledState, setWotEnabledState] = useState(true);
   const blocks = useBlocks();
   const mutes = useMutes();
+  const go = useGo();
+  const view = useView();
+  const looksNow = useLooks();
+  const rules = useFeedRules();
+  const number = useStoredFlag('settings', getNotifyNumber);
+  const popups = useStoredFlag('settings', getNotifyPopups);
+  const [lockAfter, setLockAfterState] = useState<LockAfter>(15);
+  useEffect(() => { void getLockAfter().then(setLockAfterState); }, [page]);
+  const [typed, setTyped] = useState('');
+  const [all, setAll] = useState(false);
 
   const loadSaved = useCallback(() => {
     getSavedRelays(selfPubkey).then(setRelays);
@@ -390,15 +428,58 @@ export function SettingsScreen({ onOpenWallet, onOpenPermissions, onOpenHelp, on
     await setWotEnabled(v);
   }, []);
 
+  if (page === null) {
+    const connected = Array.from(relayStatuses.values()).filter(r => r.connected).length;
+    const looks = looksNow?.looks;
+    const now: Record<SettingsPage, string> = {
+      level: view ? LEVEL_NAMES[view.level] : '',
+      looks: looksNow && looks ? `${THEME_NAMES[looksNow.theme]}, ${TEXT_NAMES[looks.text].toLowerCase()} text, menu ${MENU_AT[looks.menu]}${looks.compact ? ', compact' : ''}` : '',
+      account: LOCKS[lockAfter],
+      notifications: `Number on the icon ${number ? 'on' : 'off'}, pop-ups ${popups ? 'on' : 'off'}`,
+      feed: [wotEnabledState ? 'Your network' : 'Everyone', `spam ${spamFilterState ? 'hidden' : 'shown'}`, ...(rules.words.length > 0 ? [howMany(rules.words.length, 'hidden word')] : [])].join(', '),
+      web: `Right click ${rightClick ? 'on' : 'off'}, comments ${pageComments ? 'on' : 'off'}`,
+      servers: `${howMany(relays.length, 'relay')}, ${connected.toLocaleString()} connected`,
+      people: `${blocks.size.toLocaleString()} blocked, ${mutes.size.toLocaleString()} muted`,
+    };
+    const complete = all || !view || atLeast(view.level, 'standard');
+    const pages = complete ? PAGES : FOR_ALL;
+    const searching = typed.trim() !== '';
+    const found = searching ? findFunctions(typed, SETTINGS, 1) : [];
+    return (
+      <div className="h-full overflow-y-auto">
+        <label className="mx-4 my-3 flex items-center gap-2 rounded-lg bg-zinc-100 px-3 py-1.5 dark:bg-zinc-800">
+          <IconSearch size={15} className="shrink-0 text-zinc-400" />
+          <input type="search" value={typed} onChange={e => setTyped(e.target.value)} placeholder="Find a setting" aria-label="Find a setting" className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-zinc-400" />
+        </label>
+        {searching ? (
+          <div role="status">
+            {found.map(f => <SettingRow key={f.label} icon={IconArrowUpRight} name={f.label} now={f.about} onOpen={() => { setTyped(''); go(f.target); }} />)}
+            {found.length === 0 && <p className="px-4 py-8 text-center text-sm text-zinc-400">No setting has this name. Try another word.</p>}
+          </div>
+        ) : (
+          <>
+            {pages.map(p => <SettingRow key={p} icon={PAGE_ICONS[p]} name={PAGE_NAMES[p]} now={now[p]} onOpen={() => onPage(p)} />)}
+            {!complete && <button type="button" onClick={() => setAll(true)} className="px-4 py-3 text-xs text-accent hover:underline">Show {PAGES.length - FOR_ALL.length} more</button>}
+            <div className="space-y-1 px-4 py-4 text-sm">
+              <button type="button" onClick={() => go({ to: 'screen', screen: 'help' })} className="block py-1 transition-colors hover:text-accent">Help &amp; docs</button>
+              <a href="https://nostru.net" target="_blank" rel="noopener noreferrer" className="block py-1 transition-colors hover:text-accent">Get your name@nostru.net</a>
+              <p className="select-text pt-2 text-xs text-zinc-400">Nostru {versionLabel()}</p>
+            </div>
+          </>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="h-full overflow-y-auto">
-      <AccountSecuritySection />
-      <section className="px-4 py-4 border-b border-zinc-100 dark:border-zinc-800">
-        <h2 className="text-xs font-semibold text-zinc-400 uppercase tracking-wide mb-3">Appearance</h2>
+      {page === 'level' && <LevelSettings />}
+      {page === 'account' && <AccountSecuritySection />}
+      {page === 'looks' && <section className="px-4 py-4">
         <LooksSettings />
         {!narrow && (
           <Switch on={wideLayout} label="Wide layout (in a tab)" onChange={v => void onWideLayoutChange(v)}>
-            Nostru takes the whole width of the window. The button with the two arrows in the menu does the same
+            Nostru takes the whole width of the window. <strong>More</strong> in the menu does the same
           </Switch>
         )}
         <div className="flex items-center justify-between w-full py-2">
@@ -420,6 +501,9 @@ export function SettingsScreen({ onOpenWallet, onOpenPermissions, onOpenHelp, on
             ))}
           </div>
         </div>
+      </section>}
+
+      {page === 'web' && <section className="px-4 py-4">
         <Switch on={rightClick} label="Post with a right click" onChange={v => void handleRightClickChange(v)}>
           On web pages, the right-click menu has <strong>Post on Nostr with Nostru</strong>
         </Switch>
@@ -433,12 +517,15 @@ export function SettingsScreen({ onOpenWallet, onOpenPermissions, onOpenHelp, on
             </Switch>
           </div>
         )}
-      </section>
+        <button type="button" onClick={() => go({ to: 'screen', screen: 'permissions' })} className="flex w-full items-center justify-between py-2 text-left text-sm transition-colors hover:text-accent">
+          <span>Connected sites<span className="mt-0.5 block text-xs text-zinc-400">Sign in to websites with Nostru, and what each may do</span></span>
+          <IconChevronRight size={16} className="shrink-0 text-zinc-400" />
+        </button>
+      </section>}
 
-      <NotificationSettings />
+      {page === 'notifications' && <NotificationSettings />}
 
-      <section className="px-4 py-4 border-b border-zinc-100 dark:border-zinc-800">
-        <h2 className="text-xs font-semibold text-zinc-400 uppercase tracking-wide mb-3">Feed</h2>
+      {page === 'feed' && <section className="px-4 py-4">
         <Switch on={wotEnabledState} label="Web of trust filter" onChange={v => void handleWotEnabledChange(v)}>
           Shows people you follow, the people they follow, and one circle further
         </Switch>
@@ -446,9 +533,9 @@ export function SettingsScreen({ onOpenWallet, onOpenPermissions, onOpenHelp, on
           Hides link-only posts and hashtag-stuffed notes
         </Switch>
         <div className="mt-3"><FeedFilters /></div>
-      </section>
+      </section>}
 
-      <section className="px-4 py-4 border-b border-zinc-100 dark:border-zinc-800">
+      {page === 'servers' && <><section className="px-4 py-4 border-b border-zinc-100 dark:border-zinc-800">
         <div className="flex items-center justify-between mb-3">
           <h2 className="text-xs font-semibold text-zinc-400 uppercase tracking-wide">Relays</h2>
           <button
@@ -517,53 +604,18 @@ export function SettingsScreen({ onOpenWallet, onOpenPermissions, onOpenHelp, on
         {selfPubkey && <RelayListBox pubkey={selfPubkey} byButton onUsed={loadSaved} />}
       </section>
 
-      {selfPubkey && <MediaServersSection pubkey={selfPubkey} />}
+      {selfPubkey && <MediaServersSection pubkey={selfPubkey} />}</>}
 
-      <SettingsTransfer pubkey={selfPubkey} onImported={handleImported} />
+      {page === 'account' && <SettingsTransfer pubkey={selfPubkey} onImported={handleImported} />}
 
-      <section className="px-4 py-4 border-b border-zinc-100 dark:border-zinc-800">
-        <h2 className="text-xs font-semibold text-zinc-400 uppercase tracking-wide mb-3">More</h2>
-        <button
-          onClick={onOpenWallet}
-          className="w-full text-left py-2 text-sm hover:text-accent transition-colors"
-        >
-          Wallet
-        </button>
-        <button
-          onClick={onOpenPermissions}
-          className="w-full text-left py-2 text-sm hover:text-accent transition-colors"
-        >
-          Connected sites
-        </button>
-        <button
-          onClick={onOpenHelp}
-          className="w-full text-left py-2 text-sm hover:text-accent transition-colors"
-        >
-          Help &amp; docs
-        </button>
-        <a
-          href="https://nostru.net"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="flex items-center justify-between w-full py-2 text-sm hover:text-accent transition-colors"
-        >
-          <span>Get your name@nostru.net</span>
-          <span className="text-xs text-zinc-400">nostru.net</span>
-        </a>
-      </section>
-
-      <section className="px-4 py-4">
-        <h2 className="text-xs font-semibold text-zinc-400 uppercase tracking-wide mb-3">Blocked and muted</h2>
-        {([['Blocked users', blocks.size, onOpenBlocked], ['Muted users', mutes.size, onOpenMuted]] as const).map(([label, count, open]) => (
-          <button key={label} type="button" onClick={open} className="flex w-full items-center justify-between py-2 text-left text-sm transition-colors hover:text-accent">
+      {page === 'people' && <section className="px-4 py-4">
+        {([['Blocked users', blocks.size, 'blocked'], ['Muted users', mutes.size, 'muted']] as const).map(([label, count, screen]) => (
+          <button key={label} type="button" onClick={() => go({ to: 'screen', screen })} className="flex w-full items-center justify-between py-2 text-left text-sm transition-colors hover:text-accent">
             <span>{label}</span>
             <span className="flex items-center gap-1 text-xs text-zinc-400">{count.toLocaleString()} <IconChevronRight size={14} /></span>
           </button>
         ))}
-      </section>
-      <p className="px-4 py-4 text-xs text-zinc-400 select-text">
-        Nostru {versionLabel()}
-      </p>
+      </section>}
     </div>
   );
 }

@@ -75,7 +75,7 @@ export function MessageRelaysBox({ onlyWhenMissing = false }: { onlyWhenMissing?
       setEditing(false);
     } catch (err) {
       setError(err instanceof UncertainRelaysError
-        ? `Not enough relays answered (${err.responded}/${err.total}). Nothing was published. Settings, Relays shows which ones are not connected.`
+        ? `Not enough relays answered (${err.responded}/${err.total}). Nothing was published. Settings, Relays and servers shows which ones are not connected.`
         : 'No relay took the list. Try again in a moment.');
     } finally {
       setBusy(false);

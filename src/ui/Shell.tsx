@@ -1,25 +1,6 @@
 import {
-  IconLayoutGrid,
-  IconBell,
-  IconMail,
-  IconSearch,
-  IconBookmark,
-  IconWallet,
-  IconLogout,
-  IconTrash,
-  IconChevronDown,
-  IconDeviceMobile,
-  IconUserCircle,
-  IconArrowLeft,
-  IconShield,
-  IconSettings,
-  IconUserPlus,
-  IconFileSearch,
-  IconExternalLink,
-  IconEye,
-  IconEyeOff,
-  IconNotes,
-  IconArrowAutofitWidth,
+  IconArrowAutofitWidth, IconArrowLeft, IconChevronDown, IconDeviceMobile, IconExternalLink, IconEye, IconEyeOff, IconFileSearch,
+  IconHelpCircle, IconLogout, IconSettings, IconTrash, IconUserCircle, IconUserPlus, IconUsers, IconWorld,
 } from '@tabler/icons-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { NDKEvent } from '@nostr-dev-kit/ndk';
@@ -47,7 +28,7 @@ import { NotificationsScreen } from './screens/NotificationsScreen';
 import { SearchScreen } from './screens/SearchScreen';
 import { BookmarksScreen } from './screens/BookmarksScreen';
 import { PeopleListScreen } from './screens/PeopleListScreen';
-import { SettingsScreen } from './screens/SettingsScreen';
+import { PAGE_NAMES, SettingsScreen } from './screens/SettingsScreen';
 import { FollowSuggestions } from './screens/FollowSuggestions';
 import { HelpScreen } from './screens/HelpScreen';
 import { EventRefView } from './screens/EventRefView';
@@ -73,6 +54,11 @@ import { openInTab } from '../core/openPages';
 import { useClip } from './clip/useClip';
 import { Composer, type WritingState } from './components/Composer';
 import { WriteButton } from './components/WriteButton';
+import { MoreMenu, NewDot, PLACE_LOOKS, type MoreAction } from './components/MoreMenu';
+import { ViewCards } from './components/ViewCards';
+import { GoContext, useView, type SettingsPage, type Target } from './context/GoContext';
+import { atLeast, countDay, isNews, keepInMenu, LEVEL_NAMES, menuOf, opened, today, type Place } from '../core/store/level';
+import { LivesScreen } from './live/Lives';
 import { DraftsScreen } from './drafts/DraftsScreen';
 import type { Draft } from '../core/store/drafts';
 import { useAskForNotes, useDueReminders } from './messages/reminders';
@@ -87,35 +73,29 @@ function AccountSwitcher({ onNavigate, menu, narrow }: { onNavigate: (view: Main
   const [open, setOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const npub = useNpub();
+  const profile = useProfile(session.status === 'unlocked' ? session.account.pubkey : '');
 
   if (session.status !== 'unlocked') return null;
+  const name = normalizeAccountName(profile?.displayName, profile?.name) || (npub ? truncateNpub(npub, 6) : '');
 
   return (
-    <div className={`relative flex items-center gap-2 ${menu !== 'top' && narrow ? 'flex-col' : ''}`}>
-      <button
-        onClick={() => { onNavigate('settings'); }}
-        className="text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 transition-colors"
-        aria-label="Settings"
-        title="Settings"
-      >
-        <IconSettings size={16} />
-      </button>
+    <div className={`relative flex min-w-0 items-center gap-1.5 ${menu === 'top' ? '' : narrow ? 'flex-col' : 'w-full'}`}>
       <button
         onClick={() => { onNavigate('app'); push({ view: 'profile', pubkey: session.account.pubkey }); setOpen(false); }}
-        className="flex items-center gap-1 text-xs text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 transition-colors"
+        className="flex min-w-0 flex-1 items-center gap-1.5 text-xs text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 transition-colors"
         aria-label="View your profile"
         title="Your profile"
       >
-        <IconUserCircle size={16} />
-        <span className={`font-mono ${menu !== 'top' ? 'hidden' : ''}`}>{npub ? truncateNpub(npub, 6) : ''}</span>
+        <IconUserCircle size={18} className="shrink-0" />
+        <span className={`max-w-[9rem] truncate ${menu !== 'top' && narrow ? 'hidden' : ''}`}>{name}</span>
       </button>
       <button
         onClick={() => setOpen(o => !o)}
-        className="text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-300 transition-colors"
+        className="shrink-0 p-1 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-300 transition-colors"
         aria-label="Account menu"
         title="Accounts, log out"
       >
-        <IconChevronDown size={12} />
+        <IconChevronDown size={14} />
       </button>
       {open && (
         <div className={`absolute w-56 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 shadow-lg py-1 z-50 ${MENU_AT[menu]}`}>
@@ -169,12 +149,6 @@ function AccountSwitcher({ onNavigate, menu, narrow }: { onNavigate: (view: Main
               <IconUserPlus size={12} /> Add account
             </button>
             <button
-              onClick={() => { onNavigate('permissions'); setOpen(false); }}
-              className="w-full text-left px-3 py-2 text-xs text-zinc-500 hover:bg-zinc-50 dark:hover:bg-zinc-800 flex items-center gap-2 transition-colors"
-            >
-              <IconShield size={12} /> Connected sites
-            </button>
-            <button
               onClick={() => { lock(); setOpen(false); }}
               className="w-full text-left px-3 py-2 text-xs text-zinc-500 hover:bg-zinc-50 dark:hover:bg-zinc-800 flex items-center gap-2 transition-colors"
             >
@@ -193,18 +167,15 @@ const NOTHING = () => {};
 // Where the user already writes something, or is live, no button lies over it
 const HAS_ITS_OWN_BOX: string[] = ['conversation', 'write-to', 'live', 'go-live', 'page'];
 
-const NAV_ITEMS = [
-  { icon: IconLayoutGrid, label: 'Feed' },
-  { icon: IconBell, label: 'Notifications' },
-  { icon: IconMail, label: 'Messages' },
-  { icon: IconSearch, label: 'Search' },
-  { icon: IconBookmark, label: 'Saved' },
-  { icon: IconWallet, label: 'Wallet' },
-];
+// How many places of the menu fit next to each other; at the side there is room for all
+const ROOM = { side: 9, narrow: 7, wide: 6 };
 
 function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
   const { current, push, pop, home, canPop } = useNav();
-  const [activeTab, setActiveTab] = useState(0);
+  const [activeTab, setActiveTab] = useState<Place>('feed');
+  const [visited, setVisited] = useState<Place[]>([]); // what asks the relays only once it is opened
+  const [settingsPage, setSettingsPage] = useState<SettingsPage | null>(null);
+  const view = useView();
   const [mainView, setMainView] = useState<MainView>('app');
   const [fromSettings, setFromSettings] = useState(false); // then Back goes there
   const [wideLayout, setWideLayoutState] = useState(false);
@@ -222,7 +193,8 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
   const [draft, setDraft] = useState<Draft | null>(null);
   const draftDone = useCallback(() => setDraft(null), []);
   const openDraft = useCallback((saved: Draft) => setDraft(saved), []);
-  const [asked, setAsked] = useState(0); // how often the user wanted to write
+  const [asked, setAsked] = useState<{ times: number; wish?: 'poll' | 'later' }>({ times: 0 }); // how often the user wanted to write
+  const askToWrite = (wish?: 'poll' | 'later') => setAsked(a => ({ times: a.times + 1, wish }));
   const [writing, setWriting] = useState<WritingState>('nothing');
   const [posts, setPosts] = useState<NDKEvent[]>([]);
   const onPublished = useCallback((event: NDKEvent) => setPosts(before => [event, ...before]), []);
@@ -275,6 +247,7 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
   };
   const goBack = () => {
     if (!isOverlay) pop();
+    else if (mainView === 'settings' && settingsPage) setSettingsPage(null);
     else if (fromSettings) openMain('settings');
     else closeOverlay();
   };
@@ -328,13 +301,14 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
     document.addEventListener('visibilitychange', onChange);
     return () => document.removeEventListener('visibilitychange', onChange);
   }, []);
-  const seesNotes = visible && !isOverlay && current.view === 'feed' && activeTab === 1;
-  const seesMessages = visible && !isOverlay && (current.view === 'conversation' || (current.view === 'feed' && activeTab === 2));
+  const seesNotes = visible && !isOverlay && current.view === 'feed' && activeTab === 'notifications';
+  const seesMessages = visible && !isOverlay && (current.view === 'conversation' || (current.view === 'feed' && activeTab === 'messages'));
   useEffect(() => {
     if (seesNotes && notes.length > 0) void clearUnread(pubkey, 'notes');
     if (seesMessages && messages > 0) void clearUnread(pubkey, 'messages');
   }, [pubkey, seesNotes, seesMessages, notes, messages]);
-  const news: Record<string, number> = { Notifications: notes.length, Messages: messages };
+  const news: Partial<Record<Place, number>> = { notifications: notes.length, messages };
+  useEffect(() => { if (visible) void countDay(today()); }, [visible]);
   const showBack = canPop || isOverlay;
 
   const headerTitles: Partial<Record<MainView, string>> = {
@@ -362,112 +336,108 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
 
   const widthCls = narrow || wideLayout ? 'w-full' : `w-full mx-auto ${beside ? 'max-w-[52rem]' : 'max-w-2xl'}`;
 
-  const toTab = (i: number) => {
+  const toPlace = (place: Place) => {
+    void opened(place);
+    if (place === 'notes') { toNotes(); return; }
     if (isOverlay) closeOverlay();
     home();
-    setActiveTab(i);
+    setActiveTab(place);
+    setVisited(before => (before.includes(place) ? before : [...before, place]));
   };
-  const tabs = NAV_ITEMS.map(({ icon: Icon, label }, i) => {
-    const here = activeTab === i && !isOverlay && current.view === 'feed';
+  const go = (target: Target) => {
+    if (target.to === 'place') toPlace(target.place);
+    else if (target.to === 'settings') { setSettingsPage(target.page ?? null); openMain('settings'); }
+    else if (target.to === 'write') askToWrite(target.wish);
+    else if (target.to === 'screen') openMain(target.screen, mainView === 'settings');
+    else { setMainView('app'); push({ view: target.to }); }
+  };
+
+  const shown = menuOf(view ?? { level: 'genius', kept: [] }, beside ? ROOM.side : narrow ? ROOM.narrow : ROOM.wide);
+  const isDot = (place: Place) => !!view && isNews(view, place);
+  const redDot = <span className="h-2 w-2 shrink-0 rounded-full bg-red-600" />;
+  const tabs = shown.menu.map(id => {
+    const { icon: Icon, label } = PLACE_LOOKS[id];
+    const here = id === 'notes' ? inNotes : activeTab === id && !isOverlay && current.view === 'feed';
+    const count = news[id] ?? 0;
+    const waits = id === 'notes' && due > 0;
     const place = !beside
-      ? `gap-1.5 px-3 py-2.5 text-xs border-b-2 ${here ? 'border-accent' : 'border-transparent'} ${narrow ? 'flex-col text-[10px]' : ''}`
+      ? `gap-1.5 px-3 py-2.5 text-xs border-b-2 ${here ? 'border-accent' : 'border-transparent'}`
       : narrow ? `justify-center rounded-lg py-2 ${here ? 'bg-accent/10' : ''}` : `gap-3 rounded-lg px-3 py-2 text-sm ${here ? 'bg-accent/10 font-medium' : ''}`;
+    const says = count > 0 ? `${label}, ${count} new` : waits ? `${label}, ${due} due` : label;
     return (
       <button
-        key={label}
-        onClick={() => toTab(i)}
-        title={label}
-        aria-label={news[label] > 0 ? `${label}, ${news[label]} new` : label}
+        key={id}
+        onClick={() => toPlace(id)}
+        title={waits ? `Notes to yourself (reminders due: ${due})` : label}
+        aria-label={says}
         aria-current={here ? 'page' : undefined}
-        className={`flex items-center transition-colors ${place} ${here ? 'text-accent' : 'text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-300'}`}
+        className={`flex shrink-0 items-center transition-colors ${place} ${here ? 'text-accent' : 'text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-300'}`}
       >
         <span className="relative">
           <Icon size={18} />
-          {news[label] > 0 && (
+          {count > 0 && (
             <span className="absolute -top-1.5 left-2.5 min-w-[14px] px-0.5 rounded-full bg-red-600 text-white text-[9px] leading-[14px] text-center tabular-nums">
-              {countText(news[label])}
+              {countText(count)}
             </span>
           )}
+          {waits ? <span className="absolute -right-1 -top-1 h-2 w-2 rounded-full bg-red-600" /> : isDot(id) && <NewDot className="absolute -right-1 -top-1" />}
         </span>
         {!narrow && <span>{label}</span>}
       </button>
     );
   });
 
-  const tools = (
-    <>
-      <button
-        onClick={toNotes}
-        className={`relative transition-colors ${inNotes ? 'text-accent' : 'text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200'}`}
-        aria-label={due > 0 ? `Notes to yourself, ${due} due` : 'Notes to yourself'}
-        title={due > 0 ? `Notes to yourself (reminders due: ${due})` : 'Notes to yourself'}
-      >
-        <IconNotes size={16} />
-        {due > 0 && <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-red-600" />}
-      </button>
-      <button
-        onClick={() => void setLooks({ discreet: !discreet })}
-        className={`transition-colors ${discreet ? 'text-accent' : 'text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200'}`}
-        aria-label="Discreet mode"
-        aria-pressed={discreet}
-        title={discreet ? 'Show messages and amounts' : 'Blur messages and amounts'}
-      >
-        {discreet ? <IconEyeOff size={16} /> : <IconEye size={16} />}
-      </button>
-      {narrow && (
-        <button
-          onClick={() => setFindKey(k => k + 1)}
-          className="text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 transition-colors"
-          aria-label="Find on this screen"
-          title="Find on this screen"
-        >
-          <IconFileSearch size={16} />
-        </button>
-      )}
-      {narrow && (
-        <button
-          onClick={() => void openInTab()}
-          className="text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 transition-colors"
-          aria-label="Open in a tab"
-          title="Open in a tab"
-        >
-          <IconExternalLink size={16} />
-        </button>
-      )}
-      {!narrow && (
-        <button
-          onClick={() => void handleWideLayoutChange(!wideLayout)}
-          className={`transition-colors ${wideLayout ? 'text-accent' : 'text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200'}`}
-          aria-label="Full width"
-          aria-pressed={wideLayout}
-          title={wideLayout ? 'Back to a narrow column' : 'Use the full width'}
-        >
-          <IconArrowAutofitWidth size={16} />
-        </button>
-      )}
-      <AccountSwitcher onNavigate={view => { if (view !== 'app') openMain(view); else if (isOverlay) closeOverlay(); }} menu={menu} narrow={narrow} />
-    </>
+  const complete = !view || atLeast(view.level, 'standard');
+  const actions: MoreAction[][] = [
+    [
+      ...(complete || discreet ? [{ icon: discreet ? IconEyeOff : IconEye, label: discreet ? 'Show messages and amounts' : 'Blur messages and amounts', onPick: () => void setLooks({ discreet: !discreet }) }] : []),
+      ...(narrow ? [
+        { icon: IconFileSearch, label: 'Find on this screen', onPick: () => setFindKey(k => k + 1) },
+        { icon: IconExternalLink, label: 'Open in a tab', onPick: () => void openInTab() },
+      ] : [{ icon: IconArrowAutofitWidth, label: wideLayout ? 'Back to a narrow column' : 'Use the full width', onPick: () => void handleWideLayoutChange(!wideLayout) }]),
+    ],
+    [
+      { icon: IconUsers, label: 'People to follow', onPick: () => openMain('suggestions') },
+      ...(complete ? [{ icon: IconWorld, label: 'Connected sites', onPick: () => openMain('permissions') }] : []),
+      { icon: IconSettings, label: 'Settings', onPick: () => go({ to: 'settings' }) },
+      { icon: IconHelpCircle, label: 'Help', onPick: () => openMain('help') },
+    ],
+  ];
+  const more = (
+    <MoreMenu
+      menu={menu}
+      narrow={narrow}
+      places={shown.more}
+      signs={Object.fromEntries(shown.more.map(p => [p, p === 'notes' && due > 0 ? redDot : isDot(p) ? <NewDot /> : null]))}
+      attention={shown.more.some(p => isDot(p) || (p === 'notes' && due > 0))}
+      groups={actions}
+      foot={{ text: `You see: ${view ? LEVEL_NAMES[view.level] : ''}. Change it`, onPick: () => go({ to: 'settings', page: 'level' }) }}
+      onPlace={toPlace}
+      onKeep={place => void keepInMenu(place, true)}
+    />
   );
+  const account = <AccountSwitcher onNavigate={screen => { if (screen !== 'app') openMain(screen); else if (isOverlay) closeOverlay(); }} menu={menu} narrow={narrow} />;
 
   return (
+    <GoContext.Provider value={go}>
     <QuoteContext.Provider value={quote}>
     <WriteContext.Provider value={write}>
     <DraftContext.Provider value={openDraft}>
-    <div ref={rootRef} className={`flex h-full ${menu === 'right' ? 'flex-row-reverse' : ''} ${looks ? '' : 'invisible'} ${widthCls}`}>
+    <div ref={rootRef} className={`flex h-full ${menu === 'right' ? 'flex-row-reverse' : ''} ${looks && view ? '' : 'invisible'} ${widthCls}`}>
       {beside && (
         <aside data-find-ignore className={`flex shrink-0 flex-col border-zinc-100 py-3 dark:border-zinc-800 ${menu === 'left' ? 'border-r' : 'border-l'} ${narrow ? 'w-12 px-1.5' : 'w-40 px-2'}`}>
           {!narrow && <span className="px-3 pb-3 text-sm font-medium text-accent">Nostru</span>}
-          <nav className="flex flex-col gap-0.5">{tabs}</nav>
-          <WriteButton state={writing} place={narrow ? 'icon' : 'menu'} onPress={() => setAsked(n => n + 1)} />
-          <div className={`mt-auto flex items-center gap-2.5 pt-3 ${narrow ? 'flex-col' : 'flex-wrap px-3'}`}>{tools}</div>
+          <nav className="flex min-h-0 flex-col gap-0.5 overflow-y-auto overflow-x-hidden">{tabs}{more}</nav>
+          <WriteButton state={writing} place={narrow ? 'icon' : 'menu'} onPress={() => askToWrite()} />
+          <div className={`mt-auto flex pt-3 ${narrow ? 'justify-center' : 'px-3'}`}>{account}</div>
         </aside>
       )}
       <div key="main" className="relative flex h-full min-w-0 flex-1 flex-col">
       <header data-find-ignore className={`items-center justify-between px-4 py-3 border-b border-zinc-100 dark:border-zinc-800 shrink-0 ${beside && !showBack ? 'hidden' : 'flex'}`}>
         {headerLeft}
         {isOverlay
-          ? <span className="text-sm font-medium">{headerTitles[mainView] ?? ''}</span>
-          : !beside && <div className="flex items-center gap-2">{tools}</div>
+          ? <span className="text-sm font-medium">{mainView === 'settings' && settingsPage ? PAGE_NAMES[settingsPage] : headerTitles[mainView] ?? ''}</span>
+          : !beside && <div className="flex min-w-0 items-center gap-3">{more}{account}</div>
         }
       </header>
       <StudioBar on={isOverlay ? undefined : current} onShow={event => { setMainView('app'); push({ view: 'live', event }); }} />
@@ -480,11 +450,8 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
             <PermissionsScreen />
           ) : mainView === 'settings' ? (
             <SettingsScreen
-              onOpenWallet={() => openMain('wallet', true)}
-              onOpenPermissions={() => openMain('permissions', true)}
-              onOpenHelp={() => openMain('help', true)}
-              onOpenBlocked={() => openMain('blocked', true)}
-              onOpenMuted={() => openMain('muted', true)}
+              page={settingsPage}
+              onPage={setSettingsPage}
               narrow={narrow}
               wideLayout={wideLayout}
               onWideLayoutChange={handleWideLayoutChange}
@@ -552,28 +519,32 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
         {!beside && tabs}
       </nav>
       <main className={`flex-1 overflow-hidden ${isOverlay || current.view !== 'feed' ? 'hidden' : ''}`}>
-        <div className={`h-full flex flex-col ${activeTab !== 0 ? 'hidden' : ''}`}>
+        <div className={`h-full flex flex-col ${activeTab !== 'feed' ? 'hidden' : ''}`}>
           {narrow && <PageBar pubkey={pubkey} />}
           <RelayListBox pubkey={pubkey} />
+          {view && <ViewCards view={view} />}
           <div className="flex-1 min-h-0">
             {/* With other relays the feed starts again, or it would go on asking those it opened with */}
-            {relayUrls && <FeedView key={relayUrls.join(' ')} pubkey={pubkey} onFindPeople={() => openMain('suggestions')} posted={posted} />}
+            {relayUrls && <FeedView key={relayUrls.join(' ')} pubkey={pubkey} level={view?.level ?? 'genius'} onFindPeople={() => openMain('suggestions')} posted={posted} />}
           </div>
         </div>
-        <div className={`h-full ${activeTab !== 1 ? 'hidden' : ''}`}><NotificationsScreen /></div>
-        <div className={`h-full ${activeTab !== 2 ? 'hidden' : ''}`}><MessagesScreen /></div>
-        <div className={`h-full ${activeTab !== 3 ? 'hidden' : ''}`}><SearchScreen /></div>
-        <div className={`h-full ${activeTab !== 4 ? 'hidden' : ''}`}><BookmarksScreen /></div>
-        <div className={`h-full ${activeTab !== 5 ? 'hidden' : ''}`}><WalletScreen /></div>
+        <div className={`h-full ${activeTab !== 'notifications' ? 'hidden' : ''}`}><NotificationsScreen /></div>
+        <div className={`h-full ${activeTab !== 'messages' ? 'hidden' : ''}`}><MessagesScreen /></div>
+        <div className={`h-full ${activeTab !== 'saved' ? 'hidden' : ''}`}><BookmarksScreen /></div>
+        <div className={`h-full ${activeTab !== 'wallet' ? 'hidden' : ''}`}><WalletScreen /></div>
+        {visited.includes('search') && <div className={`h-full ${activeTab !== 'search' ? 'hidden' : ''}`}><SearchScreen /></div>}
+        {visited.includes('live') && <div className={`h-full ${activeTab !== 'live' ? 'hidden' : ''}`}><LivesScreen pubkey={pubkey} /></div>}
+        {activeTab === 'drafts' && <DraftsScreen />}
       </main>
-      {!beside && !isOverlay && !HAS_ITS_OWN_BOX.includes(current.view) && <WriteButton state={writing} place="corner" onPress={() => setAsked(n => n + 1)} />}
+      {!beside && !isOverlay && !HAS_ITS_OWN_BOX.includes(current.view) && <WriteButton state={writing} place="corner" onPress={() => askToWrite()} />}
       </div>
-      <Composer asked={asked} onState={setWriting} onPublished={onPublished} quoted={quoted} onQuoteDone={quoteDone} words={words} onWordsDone={wordsDone}
+      <Composer asked={asked.times} wish={asked.wish} more={!view || atLeast(view.level, 'standard')} onState={setWriting} onPublished={onPublished} quoted={quoted} onQuoteDone={quoteDone} words={words} onWordsDone={wordsDone}
         draft={draft} onDraftDone={draftDone} clip={clip} onClipDone={clipDone} />
     </div>
     </DraftContext.Provider>
     </WriteContext.Provider>
     </QuoteContext.Provider>
+    </GoContext.Provider>
   );
 }
 

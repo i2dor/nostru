@@ -110,7 +110,7 @@ export function RelayListBox({ pubkey, byButton = false, onUsed }: { pubkey: str
           Keep the current ones
         </button>
       </div>
-      {!byButton && <p className="mt-2 text-zinc-400">You can change this later in Settings, Relays.</p>}
+      {!byButton && <p className="mt-2 text-zinc-400">You can change this later in Settings, Relays and servers.</p>}
     </div>
   );
 }

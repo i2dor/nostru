@@ -26,7 +26,7 @@ export async function runListAction(opts: ListActionOptions): Promise<void> {
       }
     } else if (err instanceof UncertainRelaysError) {
       revert();
-      onError(`Not enough relays answered (${err.responded}/${err.total}). Nothing was published. Settings, Relays shows which ones are not connected.`);
+      onError(`Not enough relays answered (${err.responded}/${err.total}). Nothing was published. Settings, Relays and servers shows which ones are not connected.`);
     } else {
       revert();
       onError(err instanceof Error ? err.message : 'Error');

@@ -3,6 +3,7 @@ import {
   IconArrowUpRight, IconBook, IconCheck, IconHeart, IconMessageCircle, IconPin, IconPinFilled, IconPuzzle,
 } from '@tabler/icons-react';
 import { followLooks } from '../../core/store/theme';
+import { LevelChoice } from '../components/LevelChoice';
 import { HelpScreen } from './HelpScreen';
 
 const README = 'https://github.com/i2dor/nostru#readme';
@@ -165,6 +166,16 @@ export function WelcomeScreen() {
             </p>
           </Step>
         </ol>
+
+        <section className="space-y-3">
+          <div>
+            <h2 className="text-base font-medium">How much do you want to see?</h2>
+            <p className="mt-1 text-sm leading-relaxed text-zinc-500">
+              Nostru starts simple, and offers you more once you know your way around. Change it at any time in <strong>Settings</strong>, <strong>How much you see</strong>.
+            </p>
+          </div>
+          <LevelChoice wide />
+        </section>
 
         <section id="guide" className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">

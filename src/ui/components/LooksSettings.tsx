@@ -3,8 +3,8 @@ import { IconCheck } from '@tabler/icons-react';
 import { ACCENTS, getLooks, getTheme, MENUS, setLooks, setTheme, TEXT_SIZES, THEMES, type Accent, type Looks, type Menu, type TextSize, type Theme } from '../../core/store/theme';
 import { Switch } from './Switch';
 
-const THEME_NAMES: Record<Theme, string> = { system: 'System', light: 'Light', dark: 'Dark', black: 'Black' };
-const TEXT_NAMES: Record<TextSize, string> = { small: 'Small', normal: 'Normal', large: 'Large', larger: 'Larger' };
+export const THEME_NAMES: Record<Theme, string> = { system: 'System', light: 'Light', dark: 'Dark', black: 'Black' };
+export const TEXT_NAMES: Record<TextSize, string> = { small: 'Small', normal: 'Normal', large: 'Large', larger: 'Larger' };
 const MENU_NAMES: Record<Menu, string> = { top: 'On top', left: 'Left', right: 'Right' };
 
 // What is saved now. Changes of another window count too.
@@ -61,7 +61,7 @@ export function LooksSettings() {
         Less space between posts and smaller pictures, so that more fits on the screen
       </Switch>
       <Switch on={looks.discreet} label="Discreet mode" onChange={discreet => void setLooks({ discreet })}>
-        Private messages and amounts in your wallet are blurred until the mouse is on them. The eye at the top turns it on and off too
+        Private messages and amounts in your wallet are blurred until the mouse is on them. <strong>More</strong> in the menu turns it on and off too
       </Switch>
     </>
   );

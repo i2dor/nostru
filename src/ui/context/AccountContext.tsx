@@ -249,7 +249,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     const existing = (await loadAccounts()).accounts.find(a => a.pubkey === pubkey);
     // Nostru's copy of a key goes away only in Settings, where the user is told what that means
     if (existing && !existing.remote) {
-      throw new Error('This account is already in Nostru, with its secret key. Open it and choose Settings, Account security, Move this key to your phone.');
+      throw new Error('This account is already in Nostru, with its secret key. Open it and choose Settings, Account and keys, Move this key to your phone.');
     }
     await enter({ pubkey, ncryptsec: encryptKey(clientKey, password), remote: info }, clientKey);
   }, [enter]);

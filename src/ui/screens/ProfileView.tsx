@@ -387,7 +387,7 @@ export function ProfileView({ pubkey }: { pubkey: string }) {
       setEditing(false);
     } catch (err) {
       if (err instanceof UncertainRelaysError) {
-        setSaveError(`Not enough relays answered (${err.responded}/${err.total}). Nothing was published. Settings, Relays shows which ones are not connected.`);
+        setSaveError(`Not enough relays answered (${err.responded}/${err.total}). Nothing was published. Settings, Relays and servers shows which ones are not connected.`);
       } else {
         setSaveError('Could not save profile');
       }
