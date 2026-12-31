@@ -28,7 +28,9 @@ npm run build   # output → dist/chrome-mv3/
 
 Load `dist/chrome-mv3/` as an unpacked extension.
 
-**Updating.** Put the new files in the folder that you loaded, over the old ones, then press the reload arrow on the Nostru card at `chrome://extensions`. Never press **Remove** there: Chrome then deletes your accounts and payment keys. If you load the new version from another folder, Chrome treats it as a separate extension, without your accounts.
+**Updating.** When there is a new version, Nostru says so at the top and offers **Update**. The first time you choose the folder that you loaded; Chrome asks whether Nostru may write there. Then Nostru gets the archive from GitHub, installs it only if its SHA-256 is the one that the maker signed with their Nostr key, and starts again. The word about the version comes from the relays, so no other server learns that you use Nostru. **Settings** has **Look for a new version** too.
+
+By hand, or from 0.1.39 and older: put the new files in the folder that you loaded, over the old ones, then press the reload arrow on the Nostru card at `chrome://extensions`. Never press **Remove** there: Chrome then deletes your accounts and payment keys. If you load the new version from another folder, Chrome treats it as a separate extension, without your accounts.
 
 **First steps.** After you install it, Nostru opens a welcome page once: pin the icon, click it, then make an account or import your key. A new account is offered people to follow: the maker of Nostru, one account that the maker recommends, and accounts picked at random from those that several well-known people follow. Nobody is picked for you. To open Nostru in a tab instead of the side panel, use **Settings**, **Appearance**, **Open Nostru in**.
 

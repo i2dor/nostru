@@ -67,6 +67,11 @@ export function actionFor(method: NIP07Method, params: unknown): SignerAction {
       if (typeof kind !== 'number' || !Number.isInteger(kind) || kind < 0 || kind > 65535) {
         throw new Error('signEvent: invalid event kind');
       }
+      // Nostru's own word about new versions: no website gets a signature for it
+      const tags = (params as { event?: { tags?: unknown } }).event?.tags;
+      if (kind === 30078 && Array.isArray(tags) && tags.some(t => Array.isArray(t) && t[0] === 'd' && String(t[1]).startsWith('nostru:'))) {
+        throw new Error('signEvent: only Nostru itself signs this');
+      }
       return `sign:${kind}`;
     }
     default:

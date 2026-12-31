@@ -38,6 +38,8 @@ import { ListActionProvider } from './context/ListActionContext';
 import { FeedView } from './feed/FeedView';
 import { GoLive } from './live/GoLive';
 import { GiveBadges } from './badges/GiveBadges';
+import { TellRelease, TellReleaseLine } from './update/TellRelease';
+import { UpdateBanner } from './update/UpdateBanner';
 import { useBadgeUpdates } from './badges/hooks';
 import { isMaker } from '../core/feed/maker';
 import { LiveView } from './live/LiveView';
@@ -451,6 +453,7 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
         }
       </header>
       <StudioBar on={isOverlay ? undefined : current} onShow={event => { setMainView('app'); push({ view: 'live', event }); }} />
+      <TellReleaseLine pubkey={pubkey} />
       {findKey > 0 && <FindBar rootRef={rootRef} focusKey={findKey} onClose={() => setFindKey(0)} />}
 
       {/* Overlay screens (settings / wallet / etc.) - unmount/remount is fine */}
@@ -507,6 +510,8 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
             <GoLive pubkey={pubkey} narrow={narrow} />
           ) : current.view === 'give-badges' ? (
             isMaker(pubkey) ? <GiveBadges /> : null
+          ) : current.view === 'tell-release' ? (
+            isMaker(pubkey) ? <TellRelease /> : null
           ) : current.view === 'bookmarks' ? (
             <BookmarksScreen />
           ) : current.view === 'article' ? (
@@ -623,7 +628,8 @@ export function Shell({ narrow = false }: { narrow?: boolean }) {
   return (
     <AccountProvider>
       <div className="flex flex-col h-screen bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100">
-        <NDKBridge narrow={narrow} />
+        <UpdateBanner />
+        <div className="min-h-0 flex-1"><NDKBridge narrow={narrow} /></div>
         <PhoneBubble />
       </div>
     </AccountProvider>

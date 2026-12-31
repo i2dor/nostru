@@ -24,6 +24,8 @@ import { useBlocks, useMutes, useStoredFlag } from '../feed/hooks';
 import { Switch } from '../components/Switch';
 import { publishRelayList, resetRelayList } from '../../core/events/lists';
 import { versionLabel } from '../../core/build';
+import { openUpdate } from '../../core/openPages';
+import { fromStore } from '../../core/update/release';
 import { getNotifyNumber, getNotifyPopups, getLockAfter, setLockAfter, type LockAfter, getOpenIn, setOpenIn, getRightClick, setRightClick, getPageComments, setPageComments, getMarkPages, setMarkPages, getWotEnabled, setWotEnabled, type OpenIn } from '../../core/store/settings';
 import { FeedFilters } from '../components/FeedFilters';
 import { getSpamFilterEnabled, setSpamFilterEnabled } from '../../core/store/spamFilter';
@@ -465,6 +467,7 @@ export function SettingsScreen({ page, onPage, narrow, wideLayout, onWideLayoutC
               <button type="button" onClick={() => go({ to: 'screen', screen: 'help' })} className="block py-1 transition-colors hover:text-accent">Help &amp; docs</button>
               <a href="https://nostru.net" target="_blank" rel="noopener noreferrer" className="block py-1 transition-colors hover:text-accent">Get your name@nostru.net</a>
               <p className="select-text pt-2 text-xs text-zinc-400">Nostru {versionLabel()}</p>
+              {!fromStore() && <button type="button" onClick={() => void openUpdate()} className="block py-1 text-xs text-accent hover:underline">Look for a new version</button>}
             </div>
           </>
         )}

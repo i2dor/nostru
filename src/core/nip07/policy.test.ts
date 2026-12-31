@@ -100,3 +100,11 @@ describe('isPlainHttp', () => {
     }
   });
 });
+
+describe('the word about new versions', () => {
+  it('is never signed for a website', () => {
+    const ask = (d: string) => actionFor('signEvent', { event: { kind: 30078, tags: [['d', d]], content: '' } });
+    expect(() => ask('nostru:release')).toThrow('only Nostru');
+    expect(ask('another-app')).toBe('sign:30078');
+  });
+});

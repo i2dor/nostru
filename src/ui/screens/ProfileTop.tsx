@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
-  IconAt, IconAward, IconBan, IconBolt, IconCheck, IconCopy, IconCurrencyBitcoin, IconDots, IconEyeOff, IconLink, IconMail, IconPencil, IconQrcode,
+  IconAt, IconAward, IconBan, IconBolt, IconCheck, IconCopy, IconCurrencyBitcoin, IconDots, IconEyeOff, IconLink, IconMail, IconPencil, IconQrcode, IconSpeakerphone,
   IconRosetteDiscountCheckFilled, IconWorld, IconX,
 } from '@tabler/icons-react';
 import QRCode from 'qrcode';
@@ -219,6 +219,7 @@ export function ProfileTop({ pubkey, profile, verified, isSelf, me, following, f
                     {valid && inMenu(<IconCopy size={14} />, 'Copy nprofile (with relays)', () => copy('npub', nip19.nprofileEncode({ pubkey, relays: ['wss://relay.damus.io', 'wss://nos.lol'] })))}
                     {valid && inMenu(<IconLink size={14} />, 'Copy a link for everyone', () => copy('npub', `https://njump.me/${npub}`))}
                     {isSelf && isMaker(pubkey) && inMenu(<IconAward size={14} />, 'Give badges', () => push({ view: 'give-badges' }))}
+                    {isSelf && isMaker(pubkey) && inMenu(<IconSpeakerphone size={14} />, 'Tell about this version', () => push({ view: 'tell-release' }))}
                     {!isSelf && inMenu(<IconEyeOff size={14} />, muted ? 'Unmute' : 'Mute', onMute, busy.mute)}
                     {!isSelf && inMenu(<IconBan size={14} />, blocked ? 'Unblock' : 'Block', onBlock, busy.block)}
                   </div>

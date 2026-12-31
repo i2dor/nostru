@@ -12,6 +12,10 @@ export async function openInTab(): Promise<void> {
   await chrome.windows.update(open.windowId, { focused: true });
 }
 
+export async function openUpdate(how: '' | 'done' | 'again' = ''): Promise<void> {
+  await chrome.tabs.create({ url: chrome.runtime.getURL(`update.html${how && `#${how}`}`) });
+}
+
 export async function openWelcome(): Promise<void> {
   await chrome.tabs.create({ url: chrome.runtime.getURL('welcome.html') });
 }

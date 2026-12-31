@@ -573,6 +573,14 @@ function ExtLink({ href, children }: { href: string; children: React.ReactNode }
 function ContributeSection(_: SectionProps) {
   return (
     <>
+      <H2>New versions</H2>
+      <P>
+        When there is a new version, a line at the top of Nostru offers <strong>Update</strong>. The first time, you choose the folder that you
+        loaded in Chrome, and Chrome asks whether Nostru may write there. Nostru then gets the new version from GitHub, checks that it is the one
+        that the maker signed, and starts again. Unlock it with your password; your accounts stay where they are. To look yourself, open{' '}
+        <strong>Settings</strong> and press <strong>Look for a new version</strong>.
+      </P>
+
       <H2>Open source</H2>
       <P>
         Nostru is open source and free to use, study, and build on. If the idea of

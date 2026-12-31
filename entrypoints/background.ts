@@ -16,7 +16,8 @@ import type { RemoteInfo } from '../src/core/store/accounts';
 import { getNotifyNumber, getNotifyPopups, getOpenIn, getPageComments, getSitesOn } from '../src/core/store/settings';
 import { applySites } from '../src/core/sites';
 import { lockIfIdle, watchIdle } from '../src/core/autoLock';
-import { openInTab, openWelcome } from '../src/core/openPages';
+import { howItWent } from '../src/core/update/install';
+import { openInTab, openUpdate, openWelcome } from '../src/core/openPages';
 import { startSimple } from '../src/core/store/level';
 import { applyClipMenu, clipClicked } from '../src/core/clip/menu';
 import { recount, refreshPages } from '../src/core/pages/refresh';
@@ -306,6 +307,7 @@ async function lockWhenIdle(): Promise<void> {
 // --- background entrypoint ---
 
 export default defineBackground(() => {
+  howItWent().then(how => (how ? openUpdate(how) : undefined)).catch(() => { /* the version stands in Settings too */ });
   applyOpenIn().catch(() => { /* Chrome keeps the last choice */ });
   applyClipMenu().catch(() => { /* Chrome keeps the last menu */ });
   // Code that runs in web pages cannot read what Nostru saves
