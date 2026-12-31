@@ -1,8 +1,10 @@
 import { SimplePool, generateSecretKey, getEventHash, getPublicKey, type VerifiedEvent } from 'nostr-tools';
 import { BUNKER_REGEX, BunkerSigner, createNostrConnectURI, parseBunkerInput, type BunkerSignerParams } from 'nostr-tools/nip46';
 import type { DmSigner } from '../dm/signer';
+import type { SignerAction } from '../nip07/policy';
 import type { NIP07Method } from '../nip07/types';
 import type { RemoteInfo } from '../store/accounts';
+import { whileWaiting } from './waiting';
 
 // Signing outside the browser (NIP-46): the account's key stays in a signer app, such as Amber on a phone.
 // Nostru holds only a key of its own, made for this connection, which can ask and nothing more.
@@ -101,13 +103,18 @@ async function withPool<T>(work: (pool: Pool) => Promise<T>, pool = newPool()): 
 // One connection for several questions. Whoever opens it closes it.
 export interface RemoteLine {
   pubkey: string; // the account
-  ask<T>(question: (bunker: BunkerSigner) => Promise<T>): Promise<T>;
+  // what: for the bubble that sends the user to the phone. null: the screen says it itself.
+  ask<T>(what: SignerAction | null, question: (bunker: BunkerSigner) => Promise<T>): Promise<T>;
   close(): void;
 }
 
 export function openLine({ pubkey, clientKey, info }: RemoteSession, pool = newPool()): RemoteLine {
   const bunker = BunkerSigner.fromBunker(clientKey, { pubkey: info.signer, relays: [...info.relays], secret: null }, { pool });
-  return { pubkey, ask: question => answer(question(bunker)), close: () => { pool.destroy(); } };
+  return {
+    pubkey,
+    ask: (what, question) => (what ? whileWaiting(what, () => answer(question(bunker))) : answer(question(bunker))),
+    close: () => { pool.destroy(); },
+  };
 }
 
 async function onLine<T>(session: RemoteSession, work: (line: RemoteLine) => Promise<T>, pool?: Pool): Promise<T> {
@@ -119,12 +126,12 @@ async function onLine<T>(session: RemoteSession, work: (line: RemoteLine) => Pro
   }
 }
 
-export function ask<T>(session: RemoteSession, question: (bunker: BunkerSigner) => Promise<T>, pool?: Pool): Promise<T> {
-  return onLine(session, line => line.ask(question), pool);
+export function ask<T>(session: RemoteSession, what: SignerAction | null, question: (bunker: BunkerSigner) => Promise<T>, pool?: Pool): Promise<T> {
+  return onLine(session, line => line.ask(what, question), pool);
 }
 
-export function signRemote(session: RemoteSession, event: EventToSign, pool?: Pool): Promise<VerifiedEvent> {
-  return onLine(session, line => signOn(line, event), pool);
+export function signRemote(session: RemoteSession, event: EventToSign, pool?: Pool, quiet = false): Promise<VerifiedEvent> {
+  return onLine(session, line => signOn(line, event, quiet), pool);
 }
 
 // The signer app does each step of a private message, so its key is never here
@@ -132,15 +139,15 @@ export function remoteDmSigner(line: RemoteLine): DmSigner {
   return {
     pubkey: line.pubkey,
     sign: event => signOn(line, event),
-    encrypt: (to, text, cipher) => line.ask(b => (cipher === 'nip04' ? b.nip04Encrypt(to, text) : b.nip44Encrypt(to, text))),
-    decrypt: (from, text, cipher) => line.ask(b => (cipher === 'nip04' ? b.nip04Decrypt(from, text) : b.nip44Decrypt(from, text))),
+    encrypt: (to, text, cipher) => line.ask('encrypt', b => (cipher === 'nip04' ? b.nip04Encrypt(to, text) : b.nip44Encrypt(to, text))),
+    decrypt: (from, text, cipher) => line.ask('decrypt', b => (cipher === 'nip04' ? b.nip04Decrypt(from, text) : b.nip44Decrypt(from, text))),
   };
 }
 
 // Takes the signature only for the very event that was sent, by the right account
-async function signOn({ pubkey, ask: askApp }: RemoteLine, event: EventToSign): Promise<VerifiedEvent> {
+async function signOn({ pubkey, ask: askApp }: RemoteLine, event: EventToSign, quiet = false): Promise<VerifiedEvent> {
   const { kind, content, tags, created_at } = event;
-  const signed = await askApp(b => b.signEvent({ kind, content, tags, created_at }));
+  const signed = await askApp(quiet ? null : `sign:${kind}`, b => b.signEvent({ kind, content, tags, created_at }));
   if (signed.pubkey !== pubkey) throw new Error('Your signer app signed with another account.');
   if (signed.id !== getEventHash({ kind, content, tags, created_at, pubkey })) throw new Error('Your signer app changed what it signed.');
   return signed;
@@ -150,10 +157,10 @@ async function signOn({ pubkey, ask: askApp }: RemoteLine, event: EventToSign): 
 export async function proveKey(session: RemoteSession, pubkey: string, pool?: Pool): Promise<void> {
   if (session.pubkey !== pubkey) throw new Error('The signer app connected with another account. Choose the right one there and scan again.');
   const content = 'Nostru checks that this phone has the key of your account. This text is not published.';
-  await signRemote(session, { kind: 1, content, tags: [], created_at: Math.floor(Date.now() / 1000) }, pool);
+  await signRemote(session, { kind: 1, content, tags: [], created_at: Math.floor(Date.now() / 1000) }, pool, true);
 }
 
-// What a website may ask, answered by the signer app
+// What a website may ask, answered by the signer app. It runs in the background, see whileSiteWaits.
 export async function executeRemote(method: NIP07Method, params: unknown, session: RemoteSession, pool?: Pool): Promise<unknown> {
   if (method === 'signEvent') {
     const ev = (params as { event?: unknown } | undefined)?.event as Partial<EventToSign> | undefined;
@@ -161,14 +168,14 @@ export async function executeRemote(method: NIP07Method, params: unknown, sessio
       throw new Error('signEvent: event must have numeric kind, string content, and array tags');
     }
     const created_at = typeof ev.created_at === 'number' ? ev.created_at : Math.floor(Date.now() / 1000);
-    return signRemote(session, { kind: ev.kind, content: ev.content, tags: ev.tags, created_at }, pool);
+    return signRemote(session, { kind: ev.kind, content: ev.content, tags: ev.tags, created_at }, pool, true);
   }
   const { pubkey, plaintext, ciphertext } = (params ?? {}) as Record<string, string>;
   switch (method) {
-    case 'nip04.encrypt': return ask(session, b => b.nip04Encrypt(pubkey, plaintext), pool);
-    case 'nip04.decrypt': return ask(session, b => b.nip04Decrypt(pubkey, ciphertext), pool);
-    case 'nip44.encrypt': return ask(session, b => b.nip44Encrypt(pubkey, plaintext), pool);
-    case 'nip44.decrypt': return ask(session, b => b.nip44Decrypt(pubkey, ciphertext), pool);
+    case 'nip04.encrypt': return ask(session, null, b => b.nip04Encrypt(pubkey, plaintext), pool);
+    case 'nip04.decrypt': return ask(session, null, b => b.nip04Decrypt(pubkey, ciphertext), pool);
+    case 'nip44.encrypt': return ask(session, null, b => b.nip44Encrypt(pubkey, plaintext), pool);
+    case 'nip44.decrypt': return ask(session, null, b => b.nip44Decrypt(pubkey, ciphertext), pool);
     default: throw new Error(`Unknown NIP-07 method: ${method}`);
   }
 }

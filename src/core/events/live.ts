@@ -25,6 +25,7 @@ export interface Live {
   summary: string;
   picture?: string;
   stream?: string;
+  direct?: string;        // no server: the key under which the host answers whoever wants to watch
   recording?: string;
   status: 'live' | 'planned' | 'ended';
   starts?: number;
@@ -58,6 +59,7 @@ export function readLive(event: LiveEvent, now = Math.floor(Date.now() / 1000)):
   const named = people.find(t => t[3]?.toLowerCase() === 'host');
   const host = named?.[1] ?? event.pubkey;
   const starts = number('starts');
+  const room = first('webrtc');
   const said = first('status').toLowerCase();
   const status = said === 'live' ? ((event.created_at ?? 0) < now - SILENT ? 'ended' : 'live')
     : said === 'planned' && (starts === undefined || starts > now - LATE) ? 'planned'
@@ -71,6 +73,7 @@ export function readLive(event: LiveEvent, now = Math.floor(Date.now() / 1000)):
     summary: first('summary').slice(0, 2000),
     picture: httpsOnly(first('image')),
     stream: httpsOnly(first('streaming')),
+    direct: host === event.pubkey && /^[0-9a-f]{64}$/.test(room) ? room : undefined,
     recording: httpsOnly(first('recording')),
     status,
     starts,
@@ -90,7 +93,7 @@ export function openLives<T extends LiveEvent>(events: T[], now = Math.floor(Dat
   }
   return Array.from(newest.values()).flatMap(event => {
     const live = readLive(event, now);
-    return live && live.status !== 'ended' && (live.status === 'planned' || live.stream) ? [{ event, live }] : [];
+    return live && live.status !== 'ended' && (live.status === 'planned' || live.stream || live.direct) ? [{ event, live }] : [];
   });
 }
 
@@ -99,6 +102,27 @@ export function sortLives<T>(lives: FoundLive<T>[]): FoundLive<T>[] {
   const rank = (l: Live) => (l.status === 'live' ? 0 : 1);
   return [...lives].sort(({ live: a }, { live: b }) => rank(a) - rank(b)
     || (a.status === 'live' ? (b.viewers ?? 0) - (a.viewers ?? 0) : (a.starts ?? Infinity) - (b.starts ?? Infinity)) || 0);
+}
+
+export interface OwnLive { id: string; title: string; room: string; starts: number; relays: string[]; host: string }
+
+// The user's own live, straight from their computer. Other apps show its title and who it is for.
+export const FOR_WHOM = 'For the people I follow, in Nostru.';
+export function ownLive({ id, title, room, starts, relays, host }: OwnLive, status: 'live' | 'ended', now = Math.floor(Date.now() / 1000)): Post {
+  return {
+    kind: LIVE_KIND,
+    content: '',
+    tags: [
+      ['d', id],
+      ['title', title],
+      ['summary', FOR_WHOM],
+      ['status', status],
+      ['starts', String(starts)],
+      ...(status === 'ended' ? [['ends', String(now)]] : [['webrtc', room]]),
+      ['p', host, '', 'Host'],
+      ['relays', ...relays],
+    ],
+  };
 }
 
 export function chatMessage(live: Live, content: string, answered?: { id: string; pubkey: string }): Post {

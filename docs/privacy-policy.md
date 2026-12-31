@@ -23,6 +23,7 @@
 | Posts that go out at a time you chose, signed and ready | `chrome.storage.local`, not encrypted, since Nostru sends them also while the account is locked | When they go out, when you delete them or change them back into drafts, or when you remove the account |
 | A copy of your notes to yourself, since relays may drop old messages | `chrome.storage.local`, encrypted with a key made from your nsec, or from the connection key if you use a signer app | A note when you delete it; all of them when you remove the account |
 | The times of the reminders on those notes, without the notes | `chrome.storage.local`, not encrypted | When a reminder is done, or when you remove the account |
+| What you announced of your own live: its title, its relays and when it began | `chrome.storage.local`, not encrypted, since it is public | When you end the live or remove the account |
 | What you pick on a web page with **Post on Nostr with Nostru**: the marked words with those around them, the link with its title, the picture with its description, or the address of the video and the moment it has reached, the address of the picture that the page shows for a link or a video, and the address and title of the page | `chrome.storage.session`, which is memory only, then the text box of a new post | When the text box takes it, or after ten minutes |
 | With **Comments on web pages** on: public comments that people made on web pages, and words that they highlighted there. The address of the page you are on is compared with them on your device and is not kept | `chrome.storage.session`, which is memory only | When you turn it off, remove the account or close the browser |
 
@@ -33,6 +34,7 @@ Uninstalling the extension deletes all of it. **Export settings** saves a file o
 ## What Nostru never does
 
 - **It never sends your private keys over the network.** To scan for or move Silent Payments, it passes the payment keys, or the scan key of your other wallet, to the helper program on your own computer, through Chrome Native Messaging.
+- **It never turns on your camera, your microphone or the view of your screen by itself.** That takes a click of yours on **Go live**, and Chrome asks you too. The picture and the sound go only to the people who watch your live, encrypted, and Nostru does not record them.
 - **No telemetry, analytics or tracking.** There are no analytics scripts, beacons or crash reports.
 - **No advertising**, and no data is sold or given to advertisers.
 
@@ -55,6 +57,8 @@ Every service that Nostru contacts sees your IP address. Beyond that:
 | **File servers, for files in private messages**: one that you added yourself, or nostr.download and blossom.ditto.pub; if they refuse, blossom.yakihonne.com and blossom.data.haus | An encrypted file, its size and when it came. Nostru encrypts it on your device and sends it under a key made for that one file, so the server does not learn whose it is. If every server refuses and some want to know the sender, Nostru asks those again under your public key. What opens the file travels only inside the message | When you send a message with a file |
 | **Servers of pictures and videos** in posts, profiles, private messages and your GIF collection; for a link to a YouTube video, the picture server of YouTube | Which file was opened | When such a file is on the screen. What a person you do not know sent in a private message waits for a click |
 | **Servers of live video**, which the person who is live chose | Which live you watch, and for how long | When you press **Watch** or **Watch the recording** |
+| **The other side of a live without a server**: the person who is live, or whoever watches you | Your IP address, and that you watch or are live. The host also learns which account watches. The two find each other through the relays of the live, with encrypted messages under keys made for that one live, so the relays do not learn who watches | When you press **Watch** on such a live, or when somebody that you follow watches yours |
+| **stun.cloudflare.com** | Your IP address and nothing else: it tells your computer how it is seen from outside, so that the two sides of such a live can reach each other | At the same moments |
 | **Domains of Nostr addresses** (name@domain) | Which name is checked | When a post or profile with such an address is on the screen |
 | **The website that you have open** | That someone asks which Nostr account the site has (`/.well-known/nostr.json`). The request holds no cookies and nothing about you | When you press **Look for the author on Nostr** and the page itself names nobody |
 | **Lightning address servers** | The amount and the zap request, which holds your public key, your comment, the post, and up to eight relays, yours and the other person's, for the receipt | When you send a zap |

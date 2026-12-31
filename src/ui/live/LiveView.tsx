@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { NDKRelaySet, zapInvoiceFromEvent, type NDKEvent } from '@nostr-dev-kit/ndk';
+import { zapInvoiceFromEvent, type NDKEvent } from '@nostr-dev-kit/ndk';
 import { verifyEvent } from 'nostr-tools';
 import { IconAlertTriangle, IconArrowBackUp, IconBolt, IconExternalLink, IconQuote, IconSend, IconTrash, IconX } from '@tabler/icons-react';
 import { useNDK } from '../../core/ndk';
 import { answeredIn, chatMessage, liveLink, LONGEST_MESSAGE, zapRequestFor, type Live } from '../../core/events/live';
 import { warningOf } from '../../core/events/media';
-import { publishDeletion, relaysHolding, signPost } from '../../core/events/publish';
+import { publishDeletion, relaysHolding, sendTo, signPost } from '../../core/events/publish';
 import { plain } from '../../core/relays/others';
 import { addDeletedNote } from '../../core/store/deletedNotes';
 import { getLiveScreen, readShare, saveLiveScreen } from '../../core/store/liveScreen';
@@ -23,6 +23,7 @@ import { useFollowing } from '../feed/useFollowing';
 import { putIn, WithExtras } from '../media/Extras';
 import { Announced, LiveState } from './LiveCard';
 import { Divider } from './Divider';
+import { DirectPlayer } from './DirectPlayer';
 import { LivePlayer } from './LivePlayer';
 import { useName } from './names';
 import { useLive, useLiveChat } from './useLive';
@@ -188,7 +189,7 @@ export function LiveView({ event: opened }: { event: NDKEvent }) {
     setError('');
     try {
       const signed = await signPost(ndk, chatMessage(live, content, answerTo ?? undefined));
-      await signed.publish(NDKRelaySet.fromRelayUrls(Array.from(new Set([...live.relays, ...relays])), ndk));
+      await sendTo(ndk, signed, Array.from(new Set([...live.relays, ...relays])));
       setJoined(true);
       atEnd.current = true;
       setSent(before => [...before, signed]);
@@ -223,13 +224,15 @@ export function LiveView({ event: opened }: { event: NDKEvent }) {
           </p>
           <button type="button" onClick={() => setRevealed(true)} className="text-xs text-accent hover:underline">Show anyway</button>
         </div>
-      ) : <LivePlayer live={live} onPlay={() => setJoined(true)} share={share} screenRef={setScreen} />}
+      ) : live.direct && live.status === 'live'
+        ? <DirectPlayer live={live} me={me} onPlay={() => setJoined(true)} share={share} screenRef={setScreen} />
+        : <LivePlayer live={live} onPlay={() => setJoined(true)} share={share} screenRef={setScreen} />}
 
       <div className={`shrink-0 space-y-2 px-4 pt-3 ${screen ? 'pb-1.5' : 'border-b border-zinc-100 pb-3 dark:border-zinc-800'}`}>
         <div className="flex items-center gap-3">
           <span className="min-w-0 flex-1"><LiveState live={live} /></span>
           {quote && me && <button type="button" onClick={() => quote(event)} aria-label="Post about this live" title="Post about this live" className={icon}><IconQuote size={16} /></button>}
-          <a href={liveLink(live)} target="_blank" rel="noopener noreferrer" aria-label="Open it on zap.stream" title="Open it on zap.stream" className={icon}><IconExternalLink size={16} /></a>
+          {!live.direct && <a href={liveLink(live)} target="_blank" rel="noopener noreferrer" aria-label="Open it on zap.stream" title="Open it on zap.stream" className={icon}><IconExternalLink size={16} /></a>}
         </div>
         <p className="break-words text-sm font-semibold leading-snug">{live.title}</p>
         {live.summary && (

@@ -3,7 +3,7 @@ import { schnorr } from '@noble/curves/secp256k1.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { nip19 } from 'nostr-tools';
-import { answeredIn, chatMessage, liveLink, openLives, readLive, sortLives, zapRequestFor } from './live';
+import { answeredIn, chatMessage, liveLink, openLives, ownLive, readLive, sortLives, zapRequestFor } from './live';
 import { quoteOf } from './quote';
 
 const NOW = 1_800_000_000;
@@ -85,6 +85,25 @@ describe('the list of lives', () => {
       one('some other day', [['status', 'planned']]),
     ], NOW);
     expect(sortLives(lives).map(l => l.event.id)).toEqual(['many', 'few', 'unknown', 'next', 'later', 'some day', 'some other day']);
+  });
+});
+
+describe('a live straight from the computer of its host', () => {
+  const ROOM = 'cc'.repeat(32);
+  const own = { id: 'one', title: 'Hi', room: ROOM, starts: NOW - 9, relays: ['wss://one.test'], host: HOST };
+  const signed = (status: 'live' | 'ended') => ({ ...ownLive(own, status, NOW), id: 'e1', pubkey: HOST, created_at: NOW });
+
+  it('says where to ask, until it is over', () => {
+    const live = readLive(signed('live'), NOW)!;
+    expect(live).toMatchObject({ address: `30311:${HOST}:one`, host: HOST, agreed: true, title: 'Hi', status: 'live', direct: ROOM, starts: NOW - 9, relays: ['wss://one.test'] });
+    expect(live.stream).toBeUndefined();
+    expect(openLives([signed('live')], NOW)).toHaveLength(1);
+    expect(readLive(signed('ended'), NOW)).toMatchObject({ status: 'ended', direct: undefined });
+    expect(signed('ended').tags).toContainEqual(['ends', String(NOW)]);
+  });
+
+  it('is only what its host signed', () => {
+    expect(readLive({ ...signed('live'), pubkey: SERVICE }, NOW)!.direct).toBeUndefined();
   });
 });
 

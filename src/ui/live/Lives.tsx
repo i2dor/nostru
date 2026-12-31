@@ -4,6 +4,7 @@ import { getWotEnabled } from '../../core/store/settings';
 import { EmptyState, Spinner } from '../feed/EventCard';
 import { useCollect, useConfiguredRelays, useStoredFlag, useWot } from '../feed/hooks';
 import { useHides } from '../feed/rules';
+import { GoLiveRow } from './GoLiveRow';
 import { LiveCard } from './LiveCard';
 import { seconds } from './useLive';
 
@@ -39,7 +40,7 @@ export function Lives({ pubkey, follows }: { pubkey: string; follows: string[] |
     const all = sortLives(openLives(update?.events ?? []).filter(({ event, live }) =>
       live.host === pubkey || (!hides(event) && !hides({ pubkey: live.host, content: '', tags: [] }))));
     const isNear = (l: (typeof all)[number]) => people.has(l.live.host) || people.has(l.live.by);
-    return [all.filter(isNear), all.filter(l => !isNear(l))];
+    return [all.filter(isNear), all.filter(l => !isNear(l) && !l.live.direct)];
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [update, hides, pubkey, network.length]);
 
@@ -47,10 +48,16 @@ export function Lives({ pubkey, follows }: { pubkey: string; follows: string[] |
     <button type="button" onClick={() => setAsked(before => Math.max(seconds(), before + 1))} className="px-4 py-3 text-xs text-accent hover:underline">Look again</button>
   );
   if (near.length + far.length === 0) {
-    return update?.done ? <div className="text-center"><EmptyState text="No one is live on your relays right now." />{again}</div> : <Spinner />;
+    return (
+      <div>
+        <GoLiveRow pubkey={pubkey} />
+        {update?.done ? <div className="text-center"><EmptyState text="No one is live on your relays right now." />{again}</div> : <Spinner />}
+      </div>
+    );
   }
   return (
     <div>
+      <GoLiveRow pubkey={pubkey} />
       {near.length > 0 && <p className={HEADING}>From your network</p>}
       {near.map(l => <LiveCard key={l.live.address} event={l.event} />)}
       {far.length > 0 && <p className={HEADING}>From other people</p>}

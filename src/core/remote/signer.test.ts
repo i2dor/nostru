@@ -1,10 +1,13 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { finalizeEvent, generateSecretKey, getPublicKey, nip44, nip59, type Event, type EventTemplate } from 'nostr-tools';
 import type { BunkerSignerParams } from 'nostr-tools/nip46';
 import { localDmSigner } from '../dm/signer';
 import { decryptNip17GiftWrap } from '../dm/nip17';
 import { answer, connectWithLink, executeRemote, newInvitation, openLine, proveKey, remoteDmSigner, waitForScan } from './signer';
+
+const actions: string[] = [];
+vi.mock('./waiting', () => ({ whileWaiting: (action: string, work: () => Promise<unknown>) => { actions.push(action); return work(); } }));
 
 const accountKey = generateSecretKey();
 const account = getPublicKey(accountKey);
@@ -127,6 +130,7 @@ describe('private messages through the app', () => {
     expect(await own.decrypt(friend, await signer.encrypt(friend, 'answer', 'nip44'), 'nip44')).toBe('answer');
     expect((await signer.sign({ kind: 13, content: 'x', tags: [], created_at: 1 })).pubkey).toBe(account);
     line.close();
+    expect(actions.slice(-3)).toEqual(['decrypt', 'encrypt', 'sign:13']); // what the bubble says
   });
 });
 

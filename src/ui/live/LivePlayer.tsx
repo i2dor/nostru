@@ -9,9 +9,11 @@ const IS_HLS = /\.m3u8(?:[?#]|$)/i;
 const playsHls = () => document.createElement('video').canPlayType(HLS) !== '';
 
 // Never so tall, in a wide and low panel, that the chat has no place under it
-const SCREEN = 'relative aspect-video max-h-[38vh] w-full shrink-0 overflow-hidden bg-black';
+export const SCREEN = 'relative aspect-video max-h-[38vh] w-full shrink-0 overflow-hidden bg-black';
 
-function Line({ children }: { children: ReactNode }) {
+export const heightOf = (share: number | null) => (share === null ? undefined : { height: `${share * 100}%`, maxHeight: 'none' });
+
+export function Line({ children }: { children: ReactNode }) {
   return <p className="space-x-3 px-4 py-6 text-center text-xs leading-relaxed text-zinc-400">{children}</p>;
 }
 
@@ -24,7 +26,7 @@ export function LivePlayer({ live, onPlay, share, screenRef }: { live: Live; onP
   const [noPicture, setNoPicture] = useState(false);
   const video = live.status === 'live' ? live.stream : live.status === 'ended' ? live.recording : undefined;
 
-  const size = share === null ? undefined : { height: `${share * 100}%`, maxHeight: 'none' };
+  const size = heightOf(share);
   const elsewhere = <a href={liveLink(live)} target="_blank" rel="noopener noreferrer" className="text-accent hover:underline">Open it on zap.stream</a>;
   const picture = live.picture && !noPicture && (
     // All of it, whatever the height that the user gave it; its own colors fill the sides

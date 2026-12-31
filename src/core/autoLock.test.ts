@@ -24,6 +24,14 @@ describe('lockIfIdle', () => {
     expect(remove).toHaveBeenCalledWith(['nostru:session', 'nostru:openedMessages']);
   });
 
+  it('does not lock while the user is live, unless the screen is locked', async () => {
+    state = 'idle';
+    expect(await lockIfIdle(false, async () => true)).toBe('later');
+    expect(await lockIfIdle(false, async () => false)).toBe('locked');
+    state = 'locked';
+    expect(await lockIfIdle(false, async () => true)).toBe('locked');
+  });
+
   it('lets a running scan finish, and never locks when turned off', async () => {
     state = 'locked';
     expect(await lockIfIdle(true)).toBe('later');

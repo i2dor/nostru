@@ -6,7 +6,7 @@ import type { FetchResult } from './fetch';
 vi.mock('@nostr-dev-kit/ndk');
 vi.mock('./fetch', () => ({ fetchLatestEvent: vi.fn(), recordPublished: vi.fn() }));
 
-import { publishDeletion, publishProfile, publishReply, relaysHolding } from './publish';
+import { publishDeletion, publishProfile, publishReply, relaysHolding, sendTo } from './publish';
 import { fetchLatestEvent } from './fetch';
 
 type FakeEvent = {
@@ -18,6 +18,24 @@ type FakeEvent = {
 };
 
 function makeNdk(): NDK { return {} as NDK; }
+
+describe('sendTo', () => {
+  const event = (publish: () => Promise<unknown>) => {
+    let took = () => {};
+    return { event: { once: (_name: string, tell: () => void) => { took = tell; }, publish } as unknown as NDKEvent, take: () => took() };
+  };
+
+  it('is done when one relay took it, while another one hangs', async () => {
+    const { event: post, take } = event(() => new Promise(() => {}));
+    const sending = sendTo(makeNdk(), post, ['wss://a.test', 'wss://down.test']);
+    take();
+    await expect(sending).resolves.toBeUndefined();
+  });
+
+  it('says when no relay took it', async () => {
+    await expect(sendTo(makeNdk(), event(() => Promise.reject(new Error('x'))).event, ['wss://down.test'])).rejects.toThrow('No relay took it');
+  });
+});
 
 describe('publishDeletion', () => {
   let signMock: ReturnType<typeof vi.fn>;

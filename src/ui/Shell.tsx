@@ -8,6 +8,7 @@ import {
   IconLogout,
   IconTrash,
   IconChevronDown,
+  IconDeviceMobile,
   IconUserCircle,
   IconArrowLeft,
   IconShield,
@@ -54,7 +55,11 @@ import { ArticleView } from './screens/ArticleView';
 import { WalletProvider } from './context/WalletContext';
 import { ListActionProvider } from './context/ListActionContext';
 import { FeedView } from './feed/FeedView';
+import { GoLive } from './live/GoLive';
 import { LiveView } from './live/LiveView';
+import { PhoneBubble } from './components/PhoneBubble';
+import { StudioBar } from './live/StudioBar';
+import { useAskToGoLive, useLentAccount } from './live/hooks';
 import { LuckyView } from './explore/LuckyView';
 import { PackView } from './explore/PackView';
 import { PopularView, ServiceFeedView } from './explore/FeedViews';
@@ -131,6 +136,7 @@ function AccountSwitcher({ onNavigate, menu, narrow }: { onNavigate: (view: Main
                 }`}
               >
                 {truncateNpub(encodePubkey(account.pubkey))}
+                {account.remote && <span title="Its key is in a signer app on your phone"><IconDeviceMobile size={13} className="ml-1.5 inline align-[-2px]" aria-label="Its key is in a signer app on your phone" /></span>}
               </button>
               {confirmDelete === account.pubkey
                 ? (
@@ -222,6 +228,9 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
   }, [inNotes, push, pubkey]);
   useAskForNotes(toNotes);
   const due = useDueReminders(pubkey);
+  const toGoLive = useCallback(() => { setMainView('app'); push({ view: 'go-live' }); }, [push]);
+  useAskToGoLive(!narrow, toGoLive);
+  useLentAccount(pubkey);
 
   useEffect(() => {
     getWideLayout().then(setWideLayoutState);
@@ -447,6 +456,7 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
           : !beside && <div className="flex items-center gap-2">{tools}</div>
         }
       </header>
+      <StudioBar on={isOverlay ? undefined : current} onShow={event => { setMainView('app'); push({ view: 'live', event }); }} />
       {findKey > 0 && <FindBar rootRef={rootRef} focusKey={findKey} onClose={() => setFindKey(0)} />}
 
       {/* Overlay screens (settings / wallet / etc.) - unmount/remount is fine */}
@@ -500,6 +510,8 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
             <EventRefView key={`${current.kind}:${current.pubkey}:${current.identifier}`} address={current} />
           ) : current.view === 'live' ? (
             <LiveView key={current.event.id} event={current.event} />
+          ) : current.view === 'go-live' ? (
+            <GoLive pubkey={pubkey} narrow={narrow} />
           ) : current.view === 'bookmarks' ? (
             <BookmarksScreen />
           ) : current.view === 'article' ? (
@@ -587,16 +599,20 @@ function NDKBridge({ children, narrow }: { children?: never; narrow: boolean }) 
 function Router({ narrow }: { narrow: boolean }) {
   const { session } = useAccount();
 
-  if (session.status === 'loading') {
-    return (
-      <div className="flex h-full items-center justify-center">
-        <div className="w-5 h-5 rounded-full border-2 border-accent border-t-transparent animate-spin" />
+  if (session.status === 'unlocked') return <MainView narrow={narrow} />;
+  // A live goes on while Nostru is locked, and can be ended there
+  return (
+    <div className="flex h-full flex-col">
+      <StudioBar />
+      <div className="min-h-0 flex-1">
+        {session.status === 'loading' ? (
+          <div className="flex h-full items-center justify-center">
+            <div className="w-5 h-5 rounded-full border-2 border-accent border-t-transparent animate-spin" />
+          </div>
+        ) : session.status === 'onboarding' ? <OnboardingScreen /> : <UnlockScreen />}
       </div>
-    );
-  }
-  if (session.status === 'onboarding') return <OnboardingScreen />;
-  if (session.status === 'locked') return <UnlockScreen />;
-  return <MainView narrow={narrow} />;
+    </div>
+  );
 }
 
 export function Shell({ narrow = false }: { narrow?: boolean }) {
@@ -606,6 +622,7 @@ export function Shell({ narrow = false }: { narrow?: boolean }) {
     <AccountProvider>
       <div className="flex flex-col h-screen bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100">
         <NDKBridge narrow={narrow} />
+        <PhoneBubble />
       </div>
     </AccountProvider>
   );

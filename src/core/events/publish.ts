@@ -60,6 +60,16 @@ export function relaysHolding(ndk: NDK, event: NDKEvent): string[] {
   return Array.from(urls);
 }
 
+const SEND_MS = 8000;
+
+// To these relays. Done as soon as one took it, since a relay that is down would hold up the user; the others get it meanwhile.
+export async function sendTo(ndk: NDK, event: NDKEvent, relayUrls: string[], ms = SEND_MS): Promise<void> {
+  await new Promise<void>((resolve, reject) => {
+    event.once('relay:published', () => resolve());
+    event.publish(NDKRelaySet.fromRelayUrls(relayUrls, ndk), ms).then(() => resolve(), () => reject(new Error('No relay took it. Check your internet connection and try again.')));
+  });
+}
+
 export async function publishDeletion(ndk: NDK, eventId: string, eventKind: number, relayUrls: string[] = [], address: string | null = null): Promise<void> {
   const event = new NDKEvent(ndk);
   event.kind = 5;

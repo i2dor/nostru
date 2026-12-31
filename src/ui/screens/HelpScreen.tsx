@@ -81,7 +81,7 @@ function StartSection({ onNavigate }: SectionProps) {
       <P>
         The safest way to use Nostru: the key stays in a signer app, such as Amber for Android, and never enters the browser.
         For a new account, choose <strong>Use a signer app</strong> where you add one. For an account that is already in Nostru, open it and go to{' '}
-        <strong>Settings</strong>, <strong>Account security</strong>, <strong>Move this key to your phone</strong>. Then approve on the phone what you sign.
+        <strong>Settings</strong>, <strong>Account security</strong>, <strong>Move this key to your phone</strong>. Then approve on the phone what you sign: a bubble in Nostru says when the phone waits for you, and for what.
         For Silent Payments, use the address of another wallet with its scan key: see <strong>Payment key</strong>.
       </P>
       <P>
@@ -216,6 +216,13 @@ function StartSection({ onNavigate }: SectionProps) {
         What you write in the chat is public, and so are zaps. Pictures of others in the chat wait for a click. Nostru looks for messages
         on your own relays; when you watch or write, also on those that the live names. <strong>Announced by</strong> stands where
         somebody else signed the live, often the service that carries it: anyone can put the name of another person on a live.
+      </P>
+      <P>
+        To be live yourself, press <strong>Go live</strong> there. It works in a tab, since Chrome does not ask for the camera in the side
+        panel. The video goes straight from your computer to each viewer, with no server in between, so only people that you follow can
+        watch, 8 at a time, and they need Nostru. You and your viewers can learn each other&apos;s internet address. Everyone can see
+        the title, that you are live, and the chat. Nothing is recorded. Keep the tab open: closing it stops the picture. Some networks,
+        often those of companies and phones, do not let two computers reach each other; Nostru then says so.
       </P>
 
       <H2>Mutes and bookmarks</H2>

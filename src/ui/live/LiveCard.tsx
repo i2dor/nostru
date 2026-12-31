@@ -54,6 +54,7 @@ export function LiveCard({ event, framed }: { event: NDKEvent; framed?: boolean 
         <span className="line-clamp-2 break-words text-sm font-medium leading-snug">{live.title}</span>
         <span className="block truncate text-xs text-zinc-500">{host}</span>
         <Announced live={live} />
+        {live.direct && live.status === 'live' && <span className="block truncate text-xs text-zinc-400">For the people they follow</span>}
         {warning && <span className="block truncate text-xs text-amber-600 dark:text-amber-400">Content warning{warning.reason ? `: ${warning.reason}` : ''}</span>}
       </span>
     </button>

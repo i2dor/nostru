@@ -21,11 +21,11 @@ export class RemoteNdkSigner implements NDKSigner {
   }
 
   async encrypt(to: NDKUser, value: string, scheme: NDKEncryptionScheme = 'nip44'): Promise<string> {
-    return ask(this.session, b => (scheme === 'nip04' ? b.nip04Encrypt(to.pubkey, value) : b.nip44Encrypt(to.pubkey, value)));
+    return ask(this.session, 'encrypt', b => (scheme === 'nip04' ? b.nip04Encrypt(to.pubkey, value) : b.nip44Encrypt(to.pubkey, value)));
   }
 
   async decrypt(from: NDKUser, value: string, scheme: NDKEncryptionScheme = 'nip44'): Promise<string> {
-    return ask(this.session, b => (scheme === 'nip04' ? b.nip04Decrypt(from.pubkey, value) : b.nip44Decrypt(from.pubkey, value)));
+    return ask(this.session, 'decrypt', b => (scheme === 'nip04' ? b.nip04Decrypt(from.pubkey, value) : b.nip44Decrypt(from.pubkey, value)));
   }
 
   // The connection key belongs to the encrypted account and is never written anywhere else

@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
-import { NDKRelaySet, type NDKEvent } from '@nostr-dev-kit/ndk';
+import type { NDKEvent } from '@nostr-dev-kit/ndk';
 import { IconCheck } from '@tabler/icons-react';
 import { useNDK } from '../../core/ndk';
 import { chosenIn, hasEnded, lastVotes, readPoll, tally, VOTE_KIND, voteOf } from '../../core/events/poll';
-import { signPost } from '../../core/events/publish';
+import { sendTo, signPost } from '../../core/events/publish';
 import { plain } from '../../core/relays/others';
 import { getWotCache } from '../../core/store/wot';
 import { exactTime } from '../../core/time';
@@ -87,7 +87,7 @@ export function PollBox({ event }: { event: NDKEvent }) {
       const at = Math.max(Math.floor(Date.now() / 1000), (mine?.created_at ?? 0) + 1);
       if (poll.endsAt !== undefined && at > poll.endsAt) throw new Error('This poll has ended meanwhile.');
       const signed = await signPost(ndk, voteOf(event.id, picked), at);
-      await signed.publish(NDKRelaySet.fromRelayUrls(relays, ndk));
+      await sendTo(ndk, signed, relays);
       setSent(signed);
       setNow(Math.floor(Date.now() / 1000));
       setChanging(false);

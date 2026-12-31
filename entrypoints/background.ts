@@ -11,6 +11,7 @@ import { getSavedRelays } from '../src/core/store/relays';
 import { sessionKeyForActive, requireConsistentSession } from '../src/core/keys/session';
 import { bytesToHex, hexToBytes } from '../src/core/keys/crypto';
 import { executeRemote, type RemoteSession } from '../src/core/remote/signer';
+import { whileSiteWaits } from '../src/core/remote/waiting';
 import type { RemoteInfo } from '../src/core/store/accounts';
 import { getNotifyNumber, getNotifyPopups, getOpenIn, getPageComments, getSitesOn } from '../src/core/store/settings';
 import { applySites } from '../src/core/sites';
@@ -26,6 +27,7 @@ import { countNewMessages } from '../src/core/dm/notify';
 import { roomId } from '../src/core/dm/rooms';
 import { newsOf, NO_NEWS, type News } from '../src/core/notify/news';
 import { REMINDER_ALARM, REMINDER_ID, remindersKey, tellReminders } from '../src/core/notify/reminders';
+import { isOnAir } from '../src/core/store/onAir';
 import { askForNotes } from '../src/core/clip/goNotes';
 import { scheduledKey, SCHEDULED_ALARM, sendScheduled, setScheduledAlarm } from '../src/core/store/scheduled';
 import { deliver } from '../src/core/dm/socket';
@@ -291,7 +293,7 @@ let lastScanEnd = 0;
 async function lockWhenIdle(): Promise<void> {
   // A long scan runs in parts. The minute after each part belongs to it too.
   const busy = scansRunning > 0 || Date.now() - lastScanEnd < 60_000;
-  if (await lockIfIdle(busy) === 'later') await chrome.alarms.create(LOCK_ALARM, { delayInMinutes: 1 });
+  if (await lockIfIdle(busy, isOnAir) === 'later') await chrome.alarms.create(LOCK_ALARM, { delayInMinutes: 1 });
 }
 
 // --- background entrypoint ---
@@ -591,7 +593,7 @@ async function handleNip07(msg: BridgeNip07Request, sender: chrome.runtime.Messa
       chrome.storage.session.set({ _ka: Date.now() }).catch(() => { /* ignore */ });
     }, 20_000);
     try {
-      return await executeRemote(msg.method, msg.params, remote);
+      return await whileSiteWaits(new URL(origin).host, action, () => executeRemote(msg.method, msg.params, remote));
     } finally {
       clearInterval(keepalive);
     }

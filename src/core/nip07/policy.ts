@@ -35,6 +35,7 @@ const SIGN_LABEL: Record<number, string> = {
   10019: 'Change where your nutzaps go',
   10050: 'Change your message relays',
   22242: 'Sign in to a relay',
+  25050: 'Watch a live',
   27235: 'Sign in to a website',
   30023: 'Publish an article',
   30311: 'Announce or change a live',
