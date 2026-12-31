@@ -5,6 +5,7 @@ import { useBlocks, useCollect, useConfiguredRelays, useFollows, useMutes, usePr
 import { useAccount } from '../context/AccountContext';
 import { NoteCard } from '../components/NoteCard';
 import { ArticleCard } from '../components/ArticleCard';
+import { MakerMark } from '../components/MakerBadge';
 import { useNav } from '../context/NavContext';
 import { useGo, useView } from '../context/GoContext';
 import { ExploreTab } from '../explore/ExploreTab';
@@ -76,7 +77,7 @@ function ProfileCard({ pubkey }: { pubkey: string }) {
         : <span className="w-10 h-10 rounded-full bg-zinc-200 dark:bg-zinc-700 shrink-0" />
       }
       <div className="flex-1 min-w-0">
-        <p className="text-sm font-medium truncate">{display}</p>
+        <p className="flex items-center gap-1 text-sm font-medium"><span className="truncate">{display}</span> <MakerMark pubkey={pubkey} /></p>
         {profile?.about && (
           <p className="text-xs text-zinc-500 truncate mt-0.5">{profile.about}</p>
         )}

@@ -11,6 +11,7 @@ import { encodePubkey, truncateNpub } from '../../core/keys';
 import { exactTime, relativeTime } from '../../core/time';
 import { useProfile, useNip05, useNoteStats, useBookmarks, useMutes, usePins, useDeleted, useDeletedNotes } from '../feed/hooks';
 import { useFeedRules } from '../feed/rules';
+import { isMaker } from '../../core/feed/maker';
 import { useNDK } from '../../core/ndk';
 import { useAccount } from '../context/AccountContext';
 import { publishLike, publishRepost } from '../../core/events/reactions';
@@ -35,6 +36,7 @@ import { PollBox } from '../polls/PollBox';
 import { InvoiceCard } from './InvoiceCard';
 import { ZapModal } from './ZapModal';
 import { Lightbox, type OpenPictures, type Shown } from './Lightbox';
+import { MakerMark, MakerRing } from './MakerBadge';
 import { MediaFiles, Pictures, Video } from './MediaFiles';
 import { RepostButton } from './RepostButton';
 import { RewriteNote } from './RewriteNote';
@@ -229,6 +231,7 @@ function QuotedCard({ event }: { event: NDKEvent }) {
     >
       <div className="flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400 font-medium">
         <span className="truncate">{profile?.displayName ?? profile?.name ?? truncateNpub(encodePubkey(event.pubkey))}</span>
+        <MakerMark pubkey={event.pubkey} size={12} />
         {event.created_at && <span title={exactTime(event.created_at)} className="shrink-0 text-zinc-400">{relativeTime(event.created_at)}</span>}
         <button
           className="ml-auto shrink-0 text-zinc-400 hover:text-accent transition-colors"
@@ -616,12 +619,16 @@ export function NoteCard({ event, pinned = false, showDeleted = false, hidePage 
         </div>
       )}
       <div className="flex gap-3">
-        <Avatar pubkey={event.pubkey} name={name} picture={picture} onClick={goProfile} />
+        <span className="relative h-9 w-9 shrink-0">
+          <Avatar pubkey={event.pubkey} name={name} picture={picture} onClick={goProfile} />
+          <MakerRing pubkey={event.pubkey} />
+        </span>
         <div className="flex-1 min-w-0 space-y-1">
           <div className="flex items-center gap-2">
             <button onClick={e => { e.stopPropagation(); goProfile(); }}
               className="text-sm font-medium truncate hover:underline text-left focus:outline-none">{display}</button>
-            {verified && <IconRosetteDiscountCheckFilled size={14} className="text-accent shrink-0" aria-label="NIP-05 verified" />}
+            <MakerMark pubkey={event.pubkey} />
+            {verified && !isMaker(event.pubkey) && <IconRosetteDiscountCheckFilled size={14} className="text-accent shrink-0" aria-label="NIP-05 verified" />}
             <span title={exactTime(ts)} className="text-xs text-zinc-400 shrink-0 ml-auto">{relativeTime(ts)}</span>
           </div>
 

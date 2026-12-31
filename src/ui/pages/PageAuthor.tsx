@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import { IconRosetteDiscountCheckFilled, IconUserSearch } from '@tabler/icons-react';
 import { encodePubkey, truncateNpub } from '../../core/keys';
+import { isMaker } from '../../core/feed/maker';
 import { shortAddress } from '../../core/pages/address';
 import { authorOfSite, authorsOnPage, namesSite, type PageAuthor as Found } from '../../core/pages/author';
 import { FollowButton } from '../components/FollowButton';
+import { MakerMark } from '../components/MakerBadge';
 import { useNav } from '../context/NavContext';
 import { useNip05, useProfile } from '../feed/hooks';
 import { useFollowing } from '../feed/useFollowing';
@@ -38,7 +40,8 @@ function Person({ me, found, address }: { me: string; found: Found; address: str
       <div className="flex-1 min-w-0">
         <button type="button" onClick={open} className="flex items-center gap-1 max-w-full text-sm font-medium hover:underline">
           <span className="truncate">{name}</span>
-          {checked && <IconRosetteDiscountCheckFilled size={14} className="text-accent shrink-0" aria-label="NIP-05 verified" />}
+          <MakerMark pubkey={pubkey} />
+          {checked && !isMaker(pubkey) && <IconRosetteDiscountCheckFilled size={14} className="text-accent shrink-0" aria-label="NIP-05 verified" />}
         </button>
         <p className="text-xs text-zinc-400 leading-relaxed">
           {whereFound(found, address)}

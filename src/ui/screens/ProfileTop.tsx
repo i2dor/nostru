@@ -8,11 +8,13 @@ import { nip19 } from 'nostr-tools';
 import type { NDKUserProfile } from '@nostr-dev-kit/ndk';
 import { encodePubkey, truncateNpub } from '../../core/keys';
 import { isSpAddress } from '../../core/nsp';
+import { isMaker } from '../../core/feed/maker';
 import { lightningCode } from '../../core/wallet/lnurl';
 import { useNav } from '../context/NavContext';
 import { useProfile } from '../feed/hooks';
 import type { Following } from '../feed/useFollowing';
 import { Lightbox } from '../components/Lightbox';
+import { MakerMark, MakerPill, MakerRing } from '../components/MakerBadge';
 import { ChatText } from '../components/NoteCard';
 
 const FACES = 5;
@@ -198,8 +200,11 @@ export function ProfileTop({ pubkey, profile, verified, isSelf, me, following, f
 
       <div className="px-4 pb-4">
         <div className="flex items-start justify-between gap-2">
-          <Face key={profile?.picture} pubkey={pubkey} name={profile?.displayName ?? profile?.name} picture={profile?.picture} className={`relative -mt-12 h-24 w-24 border-4 text-2xl ${profile?.picture ? 'cursor-zoom-in' : 'cursor-default'}`}
-            onOpen={() => { if (profile?.picture) setLarge(profile.picture); }} />
+          <div className="relative -mt-12 h-24 w-24 shrink-0">
+            <Face key={profile?.picture} pubkey={pubkey} name={profile?.displayName ?? profile?.name} picture={profile?.picture} className={`h-24 w-24 border-4 text-2xl ${profile?.picture ? 'cursor-zoom-in' : 'cursor-default'}`}
+              onOpen={() => { if (profile?.picture) setLarge(profile.picture); }} />
+            <MakerRing pubkey={pubkey} />
+          </div>
           <div className="relative flex min-w-0 flex-1 flex-wrap items-center justify-end gap-1.5 pt-3">
             <>
               <button type="button" onClick={() => setMenu(m => !m)} aria-label="More" title="More" aria-expanded={menu} className={ROUND}><IconDots size={18} /></button>
@@ -243,7 +248,9 @@ export function ProfileTop({ pubkey, profile, verified, isSelf, me, following, f
             <div>
               <h1 className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-lg font-bold leading-tight">
                 <span className="min-w-0 break-words">{name}</span>
-                {verified && <IconRosetteDiscountCheckFilled size={18} className="shrink-0 text-accent" aria-label="NIP-05 verified" />}
+                <MakerMark pubkey={pubkey} size={18} />
+                <MakerPill pubkey={pubkey} />
+                {verified && !isMaker(pubkey) && <IconRosetteDiscountCheckFilled size={18} className="shrink-0 text-accent" aria-label="NIP-05 verified" />}
                 {followsMe && <span className="rounded bg-zinc-100 px-1.5 py-0.5 text-[10px] font-medium text-zinc-500 dark:bg-zinc-800">Follows you</span>}
                 {muted && <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 dark:bg-amber-900/40 dark:text-amber-300">Muted</span>}
                 {blocked && <span className="rounded bg-red-100 px-1.5 py-0.5 text-[10px] font-medium text-red-700 dark:bg-red-900/40 dark:text-red-300">Blocked</span>}

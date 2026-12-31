@@ -2,8 +2,8 @@ import type NDK from '@nostr-dev-kit/ndk';
 import { collect } from '../events/collect';
 import { collectFollowLists } from './wot';
 
-// The account of the person who makes Nostru. Always offered first, and labeled as such.
-export const MAKER = 'f06f5ead66e65a7d53370965a6ad3708a45e8a94733833b440d2ea4d46206678';
+// The account of the person who makes Nostru is always offered first, and labeled as such
+export { MAKER } from './maker';
 
 // Offered to everyone in the first list, among the popular accounts
 export const RECOMMENDED = [
