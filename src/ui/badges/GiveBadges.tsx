@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNDK } from '../../core/ndk';
 import { encodePubkey, truncateNpub } from '../../core/keys';
-import { BADGES, badgesOf, namesIn, nextNumber, pictureOf, type Badge } from '../../core/badges/badges';
+import { BADGES, badgeById, badgesOf, namesIn, nextNumber, pictureOf, type Badge } from '../../core/badges/badges';
 import { giveBadge } from '../../core/badges/give';
 import { badgeRelays, badgesNow, loadBadges } from '../../core/badges/store';
 import { whoIs } from '../../core/badges/who';
@@ -23,6 +23,7 @@ async function lookUp(words: string[], badge: Badge): Promise<Found[]> {
     if (!found.pubkey) return found;
     if (seen.has(found.pubkey)) return { word: found.word, problem: 'twice in the list' };
     seen.add(found.pubkey);
+    if (badge.only && badge.only !== found.pubkey) return { word: found.word, problem: 'it is only for the account of Nostru' };
     return badgesOf(badgesNow(), found.pubkey).some(held => held.badge.id === badge.id) ? { word: found.word, problem: 'has it already' } : found;
   });
 }
@@ -42,7 +43,7 @@ function Line({ found, number }: { found: Found; number: number | null }) {
 export function GiveBadges() {
   const { ndk } = useNDK();
   const relays = useConfiguredRelays();
-  const [badge, setBadge] = useState<Badge>(BADGES[3]);
+  const [badge, setBadge] = useState<Badge>(badgeById('last-block-2026')!);
   const [text, setText] = useState('');
   const [found, setFound] = useState<Found[] | null>(null);
   const [first, setFirst] = useState<number | null>(null);

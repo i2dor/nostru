@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { existsSync } from 'node:fs';
-import { MAKER } from '../feed/maker';
+import { MAKER, OFFICIAL } from '../feed/maker';
 import { AWARD_KIND, BADGES, NO_BADGES, WORN_KIND, addressOfBadge, awardOf, badgeById, badgesOf, definitionOf, namesIn, nextNumber, readAward, titleOf, withAnswers, wornTags, type BadgeState } from './badges';
 
 const key = (n: number) => n.toString(16).padStart(64, '0');
@@ -32,6 +32,14 @@ describe('who has which badge', () => {
   it('puts the rarest first, and counts the same badge once, with its first number', () => {
     const state = withAnswers(NO_BADGES, [give('c', 'genesis', [ana], 300, 9), give('b', 'last-block-2026', [ana]), give('a', 'genesis', [ana], 100, 2), give('d', 'inner-circle', [ana])]);
     expect(titles(state, ana)).toEqual(['Inner Circle', 'Genesis #2', 'Last Block 2026']);
+  });
+
+  it('keeps the badge of the Nostru account for that account alone', () => {
+    const state = withAnswers(NO_BADGES, [give('x', 'official', [ana, OFFICIAL])]);
+    expect(titles(state, OFFICIAL)).toEqual(['Official']);
+    expect(titles(state, ana)).toEqual([]);
+    expect(() => awardOf(badgeById('official')!, [ana], null)).toThrow('only for the account of Nostru');
+    expect(awardOf(badgeById('official')!, [OFFICIAL], null).tags).toContainEqual(['p', OFFICIAL]);
   });
 
   it('gives no number outside the range of the badge', () => {

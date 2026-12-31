@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { IconRosetteDiscountCheckFilled, IconUserSearch } from '@tabler/icons-react';
 import { encodePubkey, truncateNpub } from '../../core/keys';
-import { isMaker } from '../../core/feed/maker';
+import { hasOwnMark } from '../../core/feed/maker';
 import { shortAddress } from '../../core/pages/address';
 import { authorOfSite, authorsOnPage, namesSite, type PageAuthor as Found } from '../../core/pages/author';
 import { FollowButton } from '../components/FollowButton';
@@ -42,7 +42,7 @@ function Person({ me, found, address }: { me: string; found: Found; address: str
         <button type="button" onClick={open} className="flex items-center gap-1 max-w-full text-sm font-medium hover:underline">
           <span className="truncate">{name}</span>
           <MakerMark pubkey={pubkey} />
-          {checked && !isMaker(pubkey) && <IconRosetteDiscountCheckFilled size={14} className="text-accent shrink-0" aria-label="NIP-05 verified" />}
+          {checked && !hasOwnMark(pubkey) && <IconRosetteDiscountCheckFilled size={14} className="text-accent shrink-0" aria-label="NIP-05 verified" />}
           <BadgeMark pubkey={pubkey} />
         </button>
         <p className="text-xs text-zinc-400 leading-relaxed">

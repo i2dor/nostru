@@ -7,9 +7,9 @@ import { pictureOf, titleOf, type Held } from '../../core/badges/badges';
 import { useListActionConfirm } from '../context/ListActionContext';
 import { useBadgesOf } from './hooks';
 
-// Beside a name: the rarest badge that somebody wears
+// Beside a name: the rarest badge that somebody wears. The one for a single key is there already, as its own mark.
 export function BadgeMark({ pubkey, size = 16 }: { pubkey: string; size?: number }) {
-  const held = useBadgesOf(pubkey).find(one => one.worn);
+  const held = useBadgesOf(pubkey).find(one => one.worn && !one.badge.only);
   if (!held) return null;
   return <img src={pictureOf(held.badge.id)} width={size} height={size} alt={titleOf(held)} title={titleOf(held)} className="shrink-0" />;
 }

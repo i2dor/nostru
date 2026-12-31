@@ -11,7 +11,7 @@ import { encodePubkey, truncateNpub } from '../../core/keys';
 import { exactTime, relativeTime } from '../../core/time';
 import { useProfile, useNip05, useNoteStats, useBookmarks, useMutes, usePins, useDeleted, useDeletedNotes } from '../feed/hooks';
 import { useFeedRules } from '../feed/rules';
-import { isMaker } from '../../core/feed/maker';
+import { hasOwnMark } from '../../core/feed/maker';
 import { useNDK } from '../../core/ndk';
 import { useAccount } from '../context/AccountContext';
 import { publishLike, publishRepost } from '../../core/events/reactions';
@@ -669,7 +669,7 @@ function WholeNoteCard({ event, pinned = false, showDeleted = false, hidePage = 
             <button onClick={e => { e.stopPropagation(); goProfile(); }}
               className="text-sm font-medium truncate hover:underline text-left focus:outline-none">{display}</button>
             <MakerMark pubkey={event.pubkey} />
-            {verified && !isMaker(event.pubkey) && <IconRosetteDiscountCheckFilled size={14} className="text-accent shrink-0" aria-label="NIP-05 verified" />}
+            {verified && !hasOwnMark(event.pubkey) && <IconRosetteDiscountCheckFilled size={14} className="text-accent shrink-0" aria-label="NIP-05 verified" />}
             <BadgeMark pubkey={event.pubkey} />
             <span title={exactTime(ts)} className="text-xs text-zinc-400 shrink-0 ml-auto">{relativeTime(ts)}</span>
           </div>

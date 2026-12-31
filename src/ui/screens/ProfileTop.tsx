@@ -8,7 +8,7 @@ import { nip19 } from 'nostr-tools';
 import type { NDKUserProfile } from '@nostr-dev-kit/ndk';
 import { encodePubkey, truncateNpub } from '../../core/keys';
 import { isSpAddress } from '../../core/nsp';
-import { isMaker } from '../../core/feed/maker';
+import { hasOwnMark, isMaker } from '../../core/feed/maker';
 import { lightningCode } from '../../core/wallet/lnurl';
 import { useNav } from '../context/NavContext';
 import { useProfile } from '../feed/hooks';
@@ -255,7 +255,7 @@ export function ProfileTop({ pubkey, profile, verified, isSelf, me, following, f
                 <span className="min-w-0 break-words">{name}</span>
                 <MakerMark pubkey={pubkey} size={18} />
                 <MakerPill pubkey={pubkey} />
-                {verified && !isMaker(pubkey) && <IconRosetteDiscountCheckFilled size={18} className="shrink-0 text-accent" aria-label="NIP-05 verified" />}
+                {verified && !hasOwnMark(pubkey) && <IconRosetteDiscountCheckFilled size={18} className="shrink-0 text-accent" aria-label="NIP-05 verified" />}
                 {followsMe && <span className="rounded bg-zinc-100 px-1.5 py-0.5 text-[10px] font-medium text-zinc-500 dark:bg-zinc-800">Follows you</span>}
                 {muted && <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 dark:bg-amber-900/40 dark:text-amber-300">Muted</span>}
                 {blocked && <span className="rounded bg-red-100 px-1.5 py-0.5 text-[10px] font-medium text-red-700 dark:bg-red-900/40 dark:text-red-300">Blocked</span>}

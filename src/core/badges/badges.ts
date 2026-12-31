@@ -1,4 +1,4 @@
-import { MAKER } from '../feed/maker';
+import { MAKER, OFFICIAL } from '../feed/maker';
 
 // The badges of Nostru's users (NIP-58). The account that makes Nostru gives them by hand; the key signs, so nobody can
 // give one to themselves. Other apps can show them too.
@@ -11,10 +11,12 @@ export interface Badge {
   name: string;
   about: string;
   numbers?: [first: number, last: number]; // each person gets one of these
+  only?: string; // the one key that can have it
 }
 
 // The first one that somebody has stands beside their name, so the rarest come first
 export const BADGES: readonly Badge[] = [
+  { id: 'official', name: 'Official', about: 'The account of Nostru itself.', only: OFFICIAL },
   { id: 'inner-circle', name: 'Inner Circle', about: 'Helps to make Nostru better. Given by invitation only.' },
   { id: 'genesis', name: 'Genesis', about: 'One of the first 21 people with a name at nostru.net.', numbers: [1, 21] },
   { id: 'the-100', name: 'The 100', about: 'One of the first 100 people with a name at nostru.net.', numbers: [22, 100] },
@@ -86,6 +88,7 @@ export function merged(one: BadgeState, other: BadgeState): BadgeState {
 export function badgesOf({ awards, lists }: BadgeState, pubkey: string): Held[] {
   const list = lists[pubkey];
   return BADGES.flatMap(badge => {
+    if (badge.only && badge.only !== pubkey) return [];
     for (const award of awards) { // the oldest first: the same badge twice counts once
       const place = award.badge === badge.id ? award.people.indexOf(pubkey) : -1;
       if (place < 0) continue;
@@ -116,6 +119,7 @@ export function definitionOf(badge: Badge): { kind: number; content: string; tag
 }
 
 export function awardOf(badge: Badge, people: string[], first: number | null): { kind: number; content: string; tags: string[][] } {
+  if (badge.only && people.some(pubkey => pubkey !== badge.only)) throw new Error(`${badge.name} is only for the account of Nostru.`);
   if (badge.numbers) {
     if (first === null || first < badge.numbers[0] || first + people.length - 1 > badge.numbers[1]) throw new Error(`${badge.name} has numbers from ${badge.numbers[0]} to ${badge.numbers[1]}.`);
   }
