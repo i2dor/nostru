@@ -1,6 +1,8 @@
-import NDK, { NDKEvent, NDKFilter, NDKPrivateKeySigner } from '@nostr-dev-kit/ndk';
+import { NDKEvent, type NDKFilter, type default as NDK } from '@nostr-dev-kit/ndk';
 import { nip04, getPublicKey } from 'nostr-tools';
 import { hexToBytes } from '@noble/hashes/utils.js';
+import { createWalletNDK } from '../ndk/instance';
+import { isPaidBy } from './invoice';
 
 export interface NwcInfo {
   walletPubkey: string;
@@ -9,8 +11,13 @@ export interface NwcInfo {
   lud16?: string;
 }
 
-// The wallet did not say yes or no, so a payment may have gone out all the same
-export class NoAnswerError extends Error {}
+// The wallet did not say a clear yes or no, so a payment may have gone out all the same
+export class NoAnswerError extends Error {
+  constructor(message: string, public readonly words = false) { super(message); } // words: worth showing
+}
+
+// After these nothing can have been paid. Any other trouble, such as a wait that ran out, leaves it open.
+const SURE_NO = ['INSUFFICIENT_BALANCE', 'QUOTA_EXCEEDED', 'RESTRICTED', 'UNAUTHORIZED', 'NOT_IMPLEMENTED', 'RATE_LIMITED'];
 
 export interface NwcBalance {
   balance: number; // sats
@@ -54,10 +61,7 @@ export class NwcClient {
 
   constructor(info: NwcInfo) {
     this.info = info;
-    this.ndk = new NDK({
-      explicitRelayUrls: [info.relayUrl],
-      signer: new NDKPrivateKeySigner(info.secretHex),
-    });
+    this.ndk = createWalletNDK(info.secretHex, info.relayUrl);
     this.clientPubkey = getPublicKey(hexToBytes(info.secretHex));
   }
 
@@ -96,10 +100,12 @@ export class NwcClient {
         try {
           const decrypted = await nip04.decrypt(this.info.secretHex, this.info.walletPubkey, ev.content);
           const resp = JSON.parse(decrypted) as NwcResponse;
+          if (resp.result_type !== method) return; // the answer to something else, which a relay sends again
           clearTimeout(timeout);
           sub.stop();
           if (resp.error) {
-            reject(new Error(`NWC error ${resp.error.code}: ${resp.error.message}`));
+            const says = `${resp.error.message || 'no reason'} (${resp.error.code})`;
+            reject(method !== 'pay_invoice' || SURE_NO.includes(resp.error.code) ? new Error(says) : new NoAnswerError(says, true));
           } else {
             resolve(resp.result ?? {});
           }
@@ -127,7 +133,9 @@ export class NwcClient {
 
   async payInvoice(invoice: string): Promise<string> {
     const { preimage } = await this.sendRequest('pay_invoice', { invoice }, PAY_MS);
-    return typeof preimage === 'string' ? preimage : ''; // an answer without an error is a payment, also when it has no proof
+    // The relay in between can send an old answer again. Only the proof of this very invoice shows that it was paid.
+    if (typeof preimage !== 'string' || !isPaidBy(invoice, preimage)) throw new NoAnswerError('paid, without a proof', true);
+    return preimage;
   }
 
   disconnect(): void {

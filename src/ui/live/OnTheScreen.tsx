@@ -18,7 +18,10 @@ export function OnTheScreen({ place, seat, host }: { place: Place; seat: RefObje
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
+  const visit = useRef(0); // grows when the camera has to be off, also while Chrome still asks
+
   const dark = useCallback(() => {
+    visit.current++;
     camera.current?.stop();
     microphone.current?.stop();
     camera.current = microphone.current = null;
@@ -47,10 +50,10 @@ export function OnTheScreen({ place, seat, host }: { place: Place; seat: RefObje
     }
   };
   const comeOn = (withCamera: boolean) => act(async () => {
-    const mine = seat.current;
+    const [mine, during] = [seat.current, visit.current];
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true, ...(withCamera ? { video: CAMERA } : {}) });
     const [video, audio] = [stream.getVideoTracks()[0] ?? null, stream.getAudioTracks()[0] ?? null];
-    if (!mine || seat.current !== mine) { for (const track of stream.getTracks()) track.stop(); return; } // they left while Chrome asked
+    if (!mine || seat.current !== mine || visit.current !== during) { for (const track of stream.getTracks()) track.stop(); return; } // they left while Chrome asked
     dark();
     camera.current = video;
     microphone.current = audio;
@@ -70,9 +73,9 @@ export function OnTheScreen({ place, seat, host }: { place: Place; seat: RefObje
       await seat.current?.swap('video', null);
       return;
     }
-    const mine = seat.current;
+    const [mine, during] = [seat.current, visit.current];
     const track = (await navigator.mediaDevices.getUserMedia({ video: CAMERA })).getVideoTracks()[0];
-    if (!mine || seat.current !== mine || !stillOn()) { track.stop(); return; }
+    if (!mine || seat.current !== mine || visit.current !== during || !stillOn()) { track.stop(); return; }
     camera.current = track;
     watchEnd(track);
     setSees(true);
@@ -80,9 +83,9 @@ export function OnTheScreen({ place, seat, host }: { place: Place; seat: RefObje
   });
   const switchMicrophone = () => act(async () => {
     if (!microphone.current) {
-      const mine = seat.current;
+      const [mine, during] = [seat.current, visit.current];
       const track = (await navigator.mediaDevices.getUserMedia({ audio: true })).getAudioTracks()[0];
-      if (!mine || seat.current !== mine || !stillOn()) { track.stop(); return; }
+      if (!mine || seat.current !== mine || visit.current !== during || !stillOn()) { track.stop(); return; }
       microphone.current = track;
       watchEnd(track);
       setHears(true);

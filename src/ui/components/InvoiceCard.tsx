@@ -64,7 +64,7 @@ export function InvoiceCard({ code }: { code: string }) {
       await payInvoice(invoice.code, invoice.msats);
       paid.add(invoice.code);
     } catch (e) {
-      setError(e instanceof NoAnswerError ? 'Your wallet did not answer in time. Look there whether it was paid.' : e instanceof Error ? e.message : 'The payment did not go through.');
+      setError(e instanceof NoAnswerError ? `${e.words ? `Your wallet says: ${e.message}.` : 'Your wallet did not answer in time.'} Look there whether it was paid.` : e instanceof Error ? e.message : 'The payment did not go through.');
     } finally {
       setState('idle');
     }

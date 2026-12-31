@@ -1,4 +1,5 @@
 import { finalizeEvent, generateSecretKey, type EventTemplate, type NostrEvent } from 'nostr-tools';
+import { eventCheck } from '../ndk/checked';
 
 const DELIVER_MS = 10_000;
 const SLOW_MS = 2000; // once one relay has the event, the others get this much longer before the user can go on
@@ -106,9 +107,10 @@ interface Listener {
 // Asks one relay for the encrypted messages of `pubkey`. Good message relays give them only to their owner, so this
 // signs in when a key is there. Returns a function that ends it.
 export function listenForWraps(url: string, pubkey: string, key: SignInKey | null, since: number | undefined, on: Listener): () => void {
+  const isTrue = eventCheck(); // or a spoiled copy from one relay would stand for the real message of another
   return listen(url, { kinds: [1059], '#p': [pubkey], ...(since === undefined ? {} : { since }) }, key, {
     ...on,
-    onEvent: event => { if (event.kind === 1059 && event.tags.some(t => t[0] === 'p' && t[1] === pubkey) && !isRelayCheck(event)) on.onEvent(event); },
+    onEvent: event => { if (event.kind === 1059 && event.tags.some(t => t[0] === 'p' && t[1] === pubkey) && !isRelayCheck(event) && isTrue(event)) on.onEvent(event); },
   });
 }
 

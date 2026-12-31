@@ -14,6 +14,7 @@ import {
 } from '../../core/feed/wot';
 import { loadPopular } from '../../core/feed/popular';
 import { knownProfile, takeProfile, watchProfile } from '../../core/feed/profiles';
+import { ownRelays } from '../../core/feed/near';
 import { History } from '../../core/events/history';
 import { newestVersions } from '../../core/feed/explore';
 import { relaysOf } from '../../core/relays/zap';
@@ -178,8 +179,8 @@ export function useFollows(pubkey: string | null): UseFollowsResult {
 const PROFILE_WAIT_MS = 3000;
 
 // The first version that a relay sends is shown at once, and a newer one takes its place. With `sure`, on the profile
-// itself, relays that say nothing are asked again directly.
-export function useProfile(pubkey: string, sure = false): NDKUserProfile | null {
+// itself, relays that say nothing are asked again directly. With `near`, only the user's own relays are asked.
+export function useProfile(pubkey: string, sure = false, near = false): NDKUserProfile | null {
   const { ndk } = useNDK();
   const watch = useCallback((tell: () => void) => watchProfile(pubkey, tell), [pubkey]);
   const profile = useSyncExternalStore(watch, () => knownProfile(pubkey));
@@ -188,6 +189,7 @@ export function useProfile(pubkey: string, sure = false): NDKUserProfile | null 
     if (!ndk || !pubkey) return;
     const sub = ndk.subscribe({ kinds: [0], authors: [pubkey] }, {
       closeOnEose: true, groupable: true, groupableDelay: 25, cacheUsage: NDKSubscriptionCacheUsage.ONLY_RELAY,
+      ...(near ? { relaySet: ownRelays(ndk) } : {}),
     });
     sub.on('event', (event: NDKEvent) => { takeProfile(event); });
     const timer = sure ? setTimeout(() => {
@@ -197,7 +199,7 @@ export function useProfile(pubkey: string, sure = false): NDKUserProfile | null 
       }).catch(() => { /* the short key stands in for the name */ });
     }, PROFILE_WAIT_MS) : undefined;
     return () => { clearTimeout(timer); sub.stop(); };
-  }, [ndk, pubkey, sure]);
+  }, [ndk, pubkey, sure, near]);
 
   return profile;
 }

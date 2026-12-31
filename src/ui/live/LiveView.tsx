@@ -16,6 +16,7 @@ import { useAccount } from '../context/AccountContext';
 import { useNav } from '../context/NavContext';
 import { useQuote } from '../context/QuoteContext';
 import { FollowButton } from '../components/FollowButton';
+import { Guard } from '../components/Guard';
 import { ChatText } from '../components/NoteCard';
 import { ZapModal } from '../components/ZapModal';
 import { Spinner } from '../feed/EventCard';
@@ -66,7 +67,7 @@ function Answered({ event }: { event: NDKEvent }) {
   const name = useName(event.pubkey);
   return (
     <p className="flex items-center gap-1 text-xs text-zinc-400">
-      <IconArrowBackUp size={11} className="shrink-0" /><span className="min-w-0 truncate">{name}: {event.content}</span>
+      <IconArrowBackUp size={11} className="shrink-0" /><span className="min-w-0 truncate">{name}: {event.content.slice(0, 200)}</span>
     </p>
   );
 }
@@ -286,9 +287,9 @@ export function LiveView({ event: opened }: { event: NDKEvent }) {
         {shown.map(ev => (ev.kind === 9735
           ? <ZapLine key={ev.id} zap={zaps.get(ev.id)!} host={live.host} />
           : (
-            <Message key={ev.id} event={ev} me={me} host={live.host} answered={byId.get(answeredIn(ev) ?? '')}
+            <Guard key={ev.id} small what="This message"><Message event={ev} me={me} host={live.host} answered={byId.get(answeredIn(ev) ?? '')}
               onAnswer={() => { setAnswerTo(ev); box.current?.focus(); }} onDelete={() => void remove(ev)}
-              onHide={onAir && onAir.address === live.address ? all => hideFromChat(all ? { person: ev.pubkey } : { message: ev.id }) : undefined} />
+              onHide={onAir && onAir.address === live.address ? all => hideFromChat(all ? { person: ev.pubkey } : { message: ev.id }) : undefined} /></Guard>
           )))}
         {lines.length === 0 && (chat.asked ? <p className="py-6 text-center text-sm text-zinc-400">No messages yet.</p> : <Spinner />)}
       </div>

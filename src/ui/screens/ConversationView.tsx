@@ -13,12 +13,13 @@ import { takesFiles, useMediaServers } from '../media/usePictures';
 import { useNav, type ToKeep } from '../context/NavContext';
 import { useWrite } from '../context/QuoteContext';
 import { addBlock } from '../../core/store/blocks';
+import { Guard } from '../components/Guard';
 import { MessageBubble } from '../messages/MessageBubble';
 import { QuotedPost } from '../components/QuotedPost';
 import { previewOf } from '../../core/dm/shared';
 import { quoteOf, withQuote } from '../../core/events/quote';
 import { choosePath } from '../../core/dm/relays';
-import { roomId, withoutBlocked } from '../../core/dm/rooms';
+import { MAX_GROUP, roomId, withoutBlocked } from '../../core/dm/rooms';
 import { uploadFile } from '../../core/dm/files';
 import { MAX_SUBJECT, writeRumor, type Outgoing, type Rumor } from '../../core/dm/nip17';
 import { ARCHIVED, keptText, PIN, rumorOf, type Note } from '../../core/dm/notes';
@@ -33,6 +34,7 @@ import type { DmProtocol, SentFile, TalkMessage } from '../../core/dm/types';
 const listed = (names: string[]) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0] ?? '');
 
 const NO_MESSAGES: TalkMessage[] = [];
+const NOBODY: string[] = [];
 
 export function ConversationView({ people, post, subject: firstSubject = '', keep }: { people: string[]; post?: NDKEvent; subject?: string; keep?: ToKeep }) {
   const { session } = useAccount();
@@ -75,7 +77,10 @@ export function ConversationView({ people, post, subject: firstSubject = '', kee
   const write = useWrite();
   const stranger = !!conversation && isStranger(conversation);
   const nameOf = useNames(people);
-  const { relays, retry } = useRelaysOf(toMyself ? [] : people);
+  // The search for their relays can lead to a relay of theirs, so a stranger's waits until the user answers or accepts
+  const tooLarge = people.length > MAX_GROUP;
+  const quiet = tooLarge || (stranger && !text.trim() && files.items.length === 0 && !post && !keep);
+  const { relays, retry } = useRelaysOf(toMyself || quiet ? NOBODY : people);
   const servers = useMediaServers(me || null, files.items.length > 0);
   const [chosen, setChosen] = useState<DmProtocol | null>(null);
   const [blocked, setBlocked] = useState(false); // tells why one cannot react here, or send a file
@@ -288,7 +293,7 @@ export function ConversationView({ people, post, subject: firstSubject = '', kee
         {newSubject && conversation && newSubject !== conversation.subject && !renaming && <p className="text-xs text-zinc-400">The new name goes out with your next message.</p>}
         <p className="text-xs text-zinc-400 mt-0.5">
           {toMyself && 'Encrypted, on your own message relays and in a copy on this computer.'}
-          {!path && 'Looking for the relays where they receive messages...'}
+          {!path && (tooLarge ? `This group has more than ${MAX_GROUP} people. You can read it here, but not answer.` : quiet ? 'Nostru looks for their relays only when you begin to answer, so they do not learn that you read this.' : 'Looking for the relays where they receive messages...')}
           {path === 'nip17' && !toMyself && 'New private messages (NIP-17): relays do not see who wrote them.'}
           {path === 'nip04' && 'Old messages (NIP-04): the text is encrypted, but relays see who writes to whom, and when.'}
           {path === 'nip04' && Array.isArray(peer?.list) && (
@@ -322,13 +327,13 @@ export function ConversationView({ people, post, subject: firstSubject = '', kee
           <p className="text-center text-xs text-zinc-400 mt-8">No messages yet. Say hello!</p>
         ) : (
           messages.map(msg => (
-            <MessageBubble key={msg.id} msg={msg} me={me} nameOf={nameOf} inGroup={inGroup} trusted={isTrusted(msg.from)}
+            <Guard key={msg.id} small what="This message"><MessageBubble msg={msg} me={me} nameOf={nameOf} inGroup={inGroup} trusted={isTrusted(msg.from)}
               answered={msg.about && (messages.find(m => m.id === msg.about?.[0]) ?? null)}
               onAnswer={() => { setAnswerTo(msg); textRef.current?.focus(); }}
               onReact={emoji => { void work(() => deliver({ reaction: emoji, to: msg })); }}
               onKeep={() => push({ view: 'conversation', people: [me], keep: { content: keptText(msg, msg.from === me ? 'You' : nameOf(msg.from)), file: msg.file } })}
               onTakeBack={ids => { void work(() => deliver({ takeBack: ids })); }}
-              onBlocked={path === 'nip17' ? undefined : () => setBlocked(true)} />
+              onBlocked={path === 'nip17' ? undefined : () => setBlocked(true)} /></Guard>
           ))
         )}
         </div>

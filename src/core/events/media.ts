@@ -1,3 +1,5 @@
+import { namesFile } from './files';
+
 // Pictures (NIP-68) and videos (NIP-71) are posts of their own kind. The files are named in "imeta" tags (NIP-92),
 // which ordinary notes may carry too.
 export const PICTURE_KIND = 20;
@@ -147,13 +149,11 @@ export function linkedFiles(tags: string[][]): Map<string, MediaFile> {
   return out;
 }
 
-const SHOWN_FILE = /https:\/\/\S+\.(?:jpe?g|png|gif|webp|avif|mp4|webm|mov|m4v)(?:[?#]\S*)?(?=\s|$)/i;
-
 // Whether a post is worth a place among pictures and videos: a media post, or a note with such a file in it
 export function hasMedia(post: Post): boolean {
   const media = mediaOf(post);
   if (media) return media.files.length > 0;
-  return post.kind === 1 && (SHOWN_FILE.test(post.content) || linkedFiles(post.tags).size > 0);
+  return post.kind === 1 && (namesFile(post.content) || linkedFiles(post.tags).size > 0);
 }
 
 // Hashtags by which people mark such posts themselves, when their app has no better way

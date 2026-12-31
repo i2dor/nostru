@@ -6,6 +6,7 @@ import { SettingsTransfer } from '../components/SettingsTransfer';
 import { MoveToPhone } from '../components/account-flows/MoveToPhone';
 import { useAccount } from '../context/AccountContext';
 import { addOwnRelay, useNDK } from '../../core/ndk';
+import { plain } from '../../core/relays/others';
 import { DEFAULT_RELAYS } from '../../core/ndk/config';
 import { getSavedRelays, saveRelays, type RelayConfig } from '../../core/store/relays';
 import { switchRelays } from '../../core/relays/own';
@@ -345,6 +346,7 @@ export function SettingsScreen({ page, onPage, narrow, wideLayout, onWideLayoutC
     await saveRelays(updated, selfPubkey);
     if (ndk) {
       ndk.pool.removeRelay(normalizeUrl(url));
+      ndk.explicitRelayUrls = ndk.explicitRelayUrls.filter(own => plain(own) !== plain(url)); // or NDK goes on asking it
       publishRelayList(ndk, 'remove', { url, read: false, write: false }).catch(() => {
         setRelayError('Saved on this device, not published');
       });

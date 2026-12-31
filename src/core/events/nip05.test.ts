@@ -7,7 +7,7 @@ const IDENTIFIER = 'alice@example.com';
 function mockFetch(names: Record<string, string>, ok = true) {
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
     ok,
-    json: () => Promise.resolve({ names }),
+    text: () => Promise.resolve(JSON.stringify({ names })),
   }));
 }
 
@@ -46,6 +46,20 @@ describe('verifyNip05', () => {
   it('returns false for identifiers missing the @ separator', async () => {
     mockFetch({ alice: PUBKEY });
     expect(await verifyNip05('nodomain', PUBKEY)).toBe(false);
+  });
+
+  it('knows one address only: name@domain, with one @', async () => {
+    mockFetch({ '_@evil.example': PUBKEY, _: PUBKEY });
+    for (const spoof of ['_@evil.example@nostru.example', '@nostru.example', 'a b@nostru.example', 'a@nostru.example/x?', 'a@nostru.example:8080@x', `a@${'x'.repeat(300)}.example`]) {
+      expect(await verifyNip05(spoof, PUBKEY)).toBe(false);
+    }
+    expect(vi.mocked(fetch)).not.toHaveBeenCalled();
+  });
+
+  it('follows no detour to another server', async () => {
+    mockFetch({ zoe: PUBKEY });
+    await verifyNip05('zoe@detour.example', PUBKEY);
+    expect(vi.mocked(fetch).mock.calls[0][1]).toMatchObject({ redirect: 'error' });
   });
 
   it('uses cached result on second call without re-fetching', async () => {

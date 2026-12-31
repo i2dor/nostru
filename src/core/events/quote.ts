@@ -17,7 +17,9 @@ export function quoteOf(post: Post): Quote {
   const p = ['p', live?.host ?? post.pubkey];
   if (address) {
     const identifier = address.split(':').slice(2).join(':');
-    return { link: `nostr:${nip19.naddrEncode({ identifier, pubkey: post.pubkey, kind: post.kind ?? 1, ...(live?.relays.length ? { relays: live.relays.slice(0, 2) } : {}) })}`, tags: [['q', address], p] };
+    try {
+      return { link: `nostr:${nip19.naddrEncode({ identifier, pubkey: post.pubkey, kind: post.kind ?? 1, ...(live?.relays.length ? { relays: live.relays.slice(0, 2) } : {}) })}`, tags: [['q', address], p] };
+    } catch { /* a name too long for a link: the post itself is quoted */ }
   }
   return {
     link: `nostr:${nip19.neventEncode({ id: post.id, author: post.pubkey, kind: post.kind ?? 1 })}`,

@@ -1,4 +1,6 @@
 import NDK, { NDKPrivateKeySigner, NDKRelayAuthPolicies, type NDKSigner } from '@nostr-dev-kit/ndk';
+import { safeRelay } from '../relays/safe';
+import { checkAll } from './checked';
 import { DEFAULT_RELAYS } from './config';
 
 const plain = (url: string) => url.replace(/\/+$/, '').toLowerCase();
@@ -13,7 +15,10 @@ function signInAt(ndk: NDK, urls: string[]): void {
   }
 }
 
+const chosen = new WeakMap<NDK, Set<string>>(); // by the user
+
 export function createNDK(key: string | NDKSigner, relayUrls: string[] = [...DEFAULT_RELAYS]): NDK {
+  const own = new Set(relayUrls.map(plain));
   const ndk = new NDK({
     explicitRelayUrls: relayUrls,
     signer: typeof key === 'string' ? new NDKPrivateKeySigner(key) : key,
@@ -22,14 +27,32 @@ export function createNDK(key: string | NDKSigner, relayUrls: string[] = [...DEF
     initialValidationRatio: 1,
     lowestValidationRatio: 1,
     validationRatioFn: () => 1,
+    // Lists of other people name relays too. Those may not lead into the user's own computer or network.
+    relayConnectionFilter: url => own.has(plain(url)) || safeRelay(url) !== null,
   });
+  chosen.set(ndk, own);
+  checkAll(ndk);
   signInAt(ndk, relayUrls);
   return ndk;
+}
+
+// Only the relay of the wallet: nobody else has to learn which keys the link has
+export function createWalletNDK(secretHex: string, relayUrl: string): NDK {
+  return checkAll(new NDK({
+    explicitRelayUrls: [relayUrl],
+    signer: new NDKPrivateKeySigner(secretHex),
+    enableOutboxModel: false,
+    autoConnectUserRelays: false,
+    initialValidationRatio: 1,
+    lowestValidationRatio: 1,
+    validationRatioFn: () => 1,
+  }));
 }
 
 // A relay that the user chose while Nostru is open. Also for one that is already there, or NDK would drop it soon if it
 // had come from a post.
 export function addOwnRelay(ndk: NDK, url: string): void {
+  chosen.get(ndk)?.add(plain(url));
   ndk.addExplicitRelay(url, undefined, true);
   signInAt(ndk, [url]);
 }

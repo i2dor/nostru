@@ -16,6 +16,7 @@ import { exactTime, isAhead, relativeTime } from '../../core/time';
 import { useNav } from '../context/NavContext';
 import { MAKER } from '../../core/feed/maker';
 import { AWARD_KIND, badgeById, readAward } from '../../core/badges/badges';
+import { Guard } from '../components/Guard';
 
 function notificationIcon(kind: number) {
   if (kind === AWARD_KIND) return <IconAward size={14} className="text-accent" />;
@@ -50,7 +51,7 @@ function useOwnReceiptKey(me: string): string | null {
 function NotificationRow({ event, myPubkey, zap, canCheck }: { event: NDKEvent; myPubkey: string; zap?: Receipt; canCheck: boolean }) {
   const { push } = useNav();
   const from = zap?.by ?? event.pubkey; // a wallet service writes the receipt of a zap, not whoever sent it
-  const profile = useProfile(from);
+  const profile = useProfile(from, false, true); // anyone can stand here
   const display = profile?.displayName ?? profile?.name ?? truncateNpub(encodePubkey(from));
   const kind = event.kind ?? 1;
 
@@ -136,7 +137,7 @@ export function NotificationsScreen({ seen }: { seen: boolean }) {
 
   return (
     <div className="flex flex-col h-full overflow-y-auto">
-      {events.map(ev => <NotificationRow key={ev.id} event={ev} myPubkey={myPubkey} zap={zaps.get(ev.id)} canCheck={receiptKey !== null} />)}
+      {events.map(ev => <Guard key={ev.id} small what="This notification"><NotificationRow event={ev} myPubkey={myPubkey} zap={zaps.get(ev.id)} canCheck={receiptKey !== null} /></Guard>)}
     </div>
   );
 }

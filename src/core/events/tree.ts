@@ -4,6 +4,9 @@ import { COMMENT_KIND } from './nip22';
 
 type Post = { id: string; kind?: number; created_at?: number; content?: string; tags: string[][] };
 
+// Relays refuse a question about anything else
+export const isId = (id: string | undefined): id is string => /^[0-9a-f]{64}$/.test(id ?? '');
+
 // The posts that this one shows inside itself. Many apps also name them in an e tag, as if it answered them.
 function quotedIds({ content, tags }: Post): Set<string> {
   const ids = new Set(tags.filter(t => t[0] === 'q').map(t => t[1]));
@@ -21,14 +24,14 @@ function quotedIds({ content, tags }: Post): Set<string> {
 export function answeredIds(event: Post): string[] {
   const quoted = event.kind === COMMENT_KIND ? new Set<string>() : quotedIds(event);
   const ids = event.tags
-    .filter(([name, id, , mark]) => name === 'e' && id && id !== event.id && (mark === 'root' || mark === 'reply' || (mark !== 'mention' && !quoted.has(id))))
+    .filter(([name, id, , mark]) => name === 'e' && isId(id) && id !== event.id && (mark === 'root' || mark === 'reply' || (mark !== 'mention' && !quoted.has(id))))
     .map(t => t[1]);
   return [...new Set(ids)];
 }
 
 // The post that this one answers. Comments (NIP-22) name it in the small e, notes (NIP-10) with a marker or by order.
 export function answeredId(event: Post): string | undefined {
-  if (event.kind === COMMENT_KIND) return event.tags.find(t => t[0] === 'e')?.[1];
+  if (event.kind === COMMENT_KIND) return event.tags.find(t => t[0] === 'e' && isId(t[1]))?.[1];
   const above = answeredIds(event);
   const { reply, root } = parseNIP10(event.tags.filter(t => t[0] === 'e' && above.includes(t[1])));
   return (reply ?? root)?.id;

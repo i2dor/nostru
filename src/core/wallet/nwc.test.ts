@@ -25,19 +25,15 @@ const mockSubscribe = vi.fn(() => ({
   stop: mockStop,
 }));
 
+vi.mock('../ndk/instance', () => ({
+  createWalletNDK: vi.fn(() => ({ connect: vi.fn().mockResolvedValue(undefined), subscribe: mockSubscribe })),
+}));
+vi.mock('./invoice', () => ({ isPaidBy: (code: string, preimage: string) => preimage === `proof of ${code}` }));
+
 vi.mock('@nostr-dev-kit/ndk', () => ({
-  default: vi.fn().mockImplementation(() => ({
-    connect: vi.fn().mockResolvedValue(undefined),
-    subscribe: mockSubscribe,
-  })),
-  NDKEvent: vi.fn().mockImplementation(() => ({
-    id: 'reqid',
-    content: '',
-    tags: [],
-    sign: mockSign,
-    publish: mockPublish,
-  })),
-  NDKPrivateKeySigner: vi.fn(),
+  NDKEvent: vi.fn(function () {
+    return { id: 'reqid', content: '', tags: [], sign: mockSign, publish: mockPublish };
+  }),
 }));
 
 const mockNip04Decrypt = vi.mocked(nip04.decrypt);
@@ -100,23 +96,38 @@ describe('NwcClient', () => {
   });
 
   it('payInvoice returns the preimage', async () => {
-    setupPublishWithResponse({ result_type: 'pay_invoice', result: { preimage: 'abc123' } });
+    setupPublishWithResponse({ result_type: 'pay_invoice', result: { preimage: 'proof of lnbc1...' } });
     const preimage = await client.payInvoice('lnbc1...');
-    expect(preimage).toBe('abc123');
+    expect(preimage).toBe('proof of lnbc1...');
   });
 
-  it('takes an answer without a proof for a payment', async () => {
-    setupPublishWithResponse({ result_type: 'pay_invoice', result: {} });
-    expect(await client.payInvoice('lnbc1...')).toBe('');
+  it('believes that it is paid only with the proof of this very invoice', async () => {
+    for (const result of [{}, { preimage: '' }, { preimage: 'proof of another' }, { preimage: 5 }]) {
+      setupPublishWithResponse({ result_type: 'pay_invoice', result });
+      await expect(client.payInvoice('lnbc1...')).rejects.toBeInstanceOf(NoAnswerError);
+    }
+  });
+
+  it('waits on when a relay sends the answer to something else', async () => {
+    mockNip04Decrypt
+      .mockResolvedValueOnce(JSON.stringify({ result_type: 'get_balance', error: { code: 'QUOTA_EXCEEDED', message: 'old' } }))
+      .mockResolvedValueOnce(JSON.stringify({ result_type: 'pay_invoice', result: { preimage: 'proof of lnbc1...' } }));
+    mockPublish.mockImplementationOnce(async () => {
+      queueMicrotask(() => { capturedEventHandler?.({ content: 'ENCRYPTED' }); capturedEventHandler?.({ content: 'ENCRYPTED' }); });
+    });
+    expect(await client.payInvoice('lnbc1...')).toBe('proof of lnbc1...');
   });
 
   it('tells no answer apart from a no', async () => {
     mockPublish.mockRejectedValueOnce(new Error('no relay'));
     await expect(client.payInvoice('lnbc1...')).rejects.toBeInstanceOf(NoAnswerError);
-    mockNip04Decrypt.mockResolvedValueOnce(JSON.stringify({ result_type: 'pay_invoice', error: { code: 'OTHER', message: 'no route' } }));
-    mockPublish.mockImplementationOnce(async () => { queueMicrotask(() => capturedEventHandler?.({ content: 'ENCRYPTED' })); });
-    const refused = await client.payInvoice('lnbc1...').catch((e: unknown) => e);
-    expect(refused).not.toBeInstanceOf(NoAnswerError);
+    const refusedWith = (code: string) => {
+      setupPublishWithResponse({ result_type: 'pay_invoice', error: { code, message: 'no' } });
+      return client.payInvoice('lnbc1...').catch((e: unknown) => e instanceof NoAnswerError);
+    };
+    expect(await refusedWith('INSUFFICIENT_BALANCE')).toBe(false);
+    // The wallet may have sent it before it ran into trouble
+    for (const code of ['PAYMENT_FAILED', 'INTERNAL', 'OTHER', 'UNKNOWN']) expect(await refusedWith(code)).toBe(true);
   });
 
   it('waits a minute for a payment', async () => {

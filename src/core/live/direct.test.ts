@@ -22,7 +22,7 @@ vi.mock('../dm/socket', () => ({
 
 import { LiveHost, MOST_GUESTS, MOST_KNOCKS, MOST_VIEWERS, type Viewer } from './host';
 import { videoBits } from './rtc';
-import { pass, readJoin, sealJoin } from './signals';
+import { isOneCall, pass, readJoin, sealJoin } from './signals';
 import type { Hidden } from './hidden';
 import { watchDirect, type Place, type Watching } from './watch';
 
@@ -417,6 +417,14 @@ describe('who may ask', () => {
     const event = await ask();
     vi.setSystemTime(Date.now() + 600_000);
     expect(readJoin(event, ROOM, ADDRESS)).toBeNull();
+  });
+});
+
+describe('a call', () => {
+  it('has one picture, one sound and one line for messages at most', () => {
+    const lines = (...kinds: string[]) => ['v=0', ...kinds.map(kind => `m=${kind} 9 UDP/TLS/RTP/SAVPF 96`)].join('\r\n');
+    expect([lines('audio', 'video', 'application'), lines('application')].map(isOneCall)).toEqual([true, true]);
+    expect([lines('video', 'video'), lines('audio', 'video', 'application', 'text')].map(isOneCall)).toEqual([false, false]);
   });
 });
 

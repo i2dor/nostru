@@ -1,8 +1,10 @@
 import type NDK from '@nostr-dev-kit/ndk';
 import { NDKEvent, NDKRelaySet, type NDKFilter, type NDKSubscription } from '@nostr-dev-kit/ndk';
+import { safeRelay } from '../relays/safe';
 import { askRelay } from './askRelay';
 
 const FETCH_TIMEOUT_MS = 5000;
+const THEIR_RELAYS = 4; // of one person; a list can name thousands
 const SLOW_TIMEOUT_MS = 12_000; // when too few relays answered by then, the silent ones are asked again directly
 
 export type FetchResult =
@@ -45,7 +47,7 @@ function buildRelayUrls(ndk: NDK, authors?: string[]): string[] {
       for (const pk of authors) {
         const entry = tracker.data.get(pk);
         if (entry?.writeRelays) {
-          for (const url of entry.writeRelays) urls.add(url);
+          for (const url of [...entry.writeRelays].filter(url => safeRelay(url) !== null).slice(0, THEIR_RELAYS)) urls.add(url);
         }
       }
     }

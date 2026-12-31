@@ -14,6 +14,7 @@ const { relays, mockSignInPolicy, mockSignIn, MockNDK, MockSigner } = vi.hoisted
     this.signer = options.signer;
     this.explicitRelayUrls = options.explicitRelayUrls;
     this.addExplicitRelay = vi.fn();
+    this.subManager = { dispatchEvent: vi.fn() };
     this.relayAuthDefaultPolicy = undefined;
   });
   const MockSigner = vi.fn(function (this: Record<string, unknown>, hex: string) {
@@ -30,7 +31,7 @@ vi.mock('@nostr-dev-kit/ndk', () => ({
 
 vi.mock('./config', () => ({ DEFAULT_RELAYS: ['wss://relay.example.com'] }));
 
-import { addOwnRelay, createNDK, holdRelays } from './instance';
+import { addOwnRelay, createNDK, createWalletNDK, holdRelays } from './instance';
 
 const PRIV = '0000000000000000000000000000000000000000000000000000000000000001';
 
@@ -57,6 +58,19 @@ describe('createNDK', () => {
     const options = (MockNDK.mock.calls as unknown as { validationRatioFn: () => number }[][])[0][0];
     expect(options).toMatchObject({ initialValidationRatio: 1, lowestValidationRatio: 1 });
     expect(options.validationRatioFn()).toBe(1);
+  });
+
+  it('goes to the relays of the user wherever they are, and to those that others name only on the internet', () => {
+    const ndk = createNDK(PRIV, ['ws://192.168.1.5:7777']);
+    const { relayConnectionFilter: may } = (MockNDK.mock.calls as unknown as { relayConnectionFilter: (url: string) => boolean }[][])[0][0];
+    expect(['ws://192.168.1.5:7777/', 'wss://a.example.com', 'ws://192.168.1.6/', 'wss://localhost', 'wss://10.0.0.1/', 'nonsense'].map(may)).toEqual([true, true, false, false, false, false]);
+    addOwnRelay(ndk, 'ws://192.168.1.6');
+    expect(may('ws://192.168.1.6/')).toBe(true);
+  });
+
+  it('asks nobody but the relay of the wallet about the wallet', () => {
+    createWalletNDK(PRIV, 'wss://wallet.example.com');
+    expect(MockNDK).toHaveBeenCalledWith(expect.objectContaining({ explicitRelayUrls: ['wss://wallet.example.com'], enableOutboxModel: false, autoConnectUserRelays: false, lowestValidationRatio: 1 }));
   });
 
   it('passes provided relay URLs to NDK constructor', () => {

@@ -37,9 +37,8 @@ import { encodePubkey, truncateNpub } from '../../core/keys';
 import { useAccount } from '../context/AccountContext';
 import { useNav } from '../context/NavContext';
 import { ProfileTop } from './ProfileTop';
+import { namesFile } from '../../core/events/files';
 import { checkName, claimName, releaseName, PubkeyTakenError } from '../../core/names/nostruNet';
-
-const FILE_RE = /https?:\/\/\S+\.(?:jpg|jpeg|png|gif|webp|avif|mp4|webm|mov|m4v)(?:[?#]\S*)?/i;
 
 const NOBODY: string[] = [];
 
@@ -494,7 +493,7 @@ export function ProfileView({ pubkey }: { pubkey: string }) {
     if (activeTab === 'posts') return own.filter(ev => !isReply(ev));
     if (activeTab === 'replies') return own.filter(isReply);
     if (activeTab !== 'media') return null;
-    return own.filter(ev => isMediaKind(ev.kind) || (!isRepost(ev) && ev.kind !== 30023 && (FILE_RE.test(ev.content) || linkedFiles(ev.tags).size > 0)));
+    return own.filter(ev => isMediaKind(ev.kind) || (!isRepost(ev) && ev.kind !== 30023 && (namesFile(ev.content) || linkedFiles(ev.tags).size > 0)));
   }, [own, activeTab]);
 
   const tabContent: () => { events: NDKEvent[] | null; eose: boolean; component?: 'like' | 'zap' } = () => {

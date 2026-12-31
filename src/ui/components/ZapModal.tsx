@@ -24,6 +24,19 @@ const PRESET_AMOUNTS = [21, 100, 500, 1_000, 5_000];
 const LATE_MS = 30_000; // the news of a payment in the last second needs a moment
 const LONGEST_MS = 24 * 3600_000;
 const LARGE = 10_000; // sats; from here on one click is not enough
+const DOUBLE_CLICK_MS = 700;
+
+// Zaps that may have gone out, by post and person. They stay when the window is closed, so that opening it again does
+// not ask for a new invoice, which would be a second payment.
+const open = new Map<string, { bill: Bill; sats: number }>();
+
+function stillOpen(key: string): { bill: Bill; sats: number } | null {
+  const found = open.get(key);
+  if (!found) return null;
+  if ((readInvoice(found.bill.code)?.expiresAt ?? 0) * 1000 + LATE_MS > Date.now()) return found;
+  open.delete(key);
+  return null;
+}
 
 const PLAIN = (
   <p role="alert" className="text-xs font-medium text-amber-600 dark:text-amber-400">
@@ -41,13 +54,16 @@ export function ZapModal({ event, to = event.pubkey, onClose }: { event: NDKEven
   const myPubkey = session.status === 'unlocked' ? session.account.pubkey : null;
   const profile = useProfile(to);
   const { isConnected, payInvoice } = useWallet();
-  const [amountSats, setAmountSats] = useState(21);
+  const key = `${event.id}:${to}`;
+  const [before] = useState(() => stillOpen(key));
+  const [amountSats, setAmountSats] = useState(before?.sats ?? 21);
   const [comment, setComment] = useState('');
-  const [state, setState] = useState<ZapState>('idle');
-  const [bill, setBill] = useState<Bill | null>(null);
+  const [state, setState] = useState<ZapState>(before ? 'unsure' : 'idle');
+  const [bill, setBill] = useState<Bill | null>(before?.bill ?? null);
   const invoice = bill?.code ?? null;
   const [errorMsg, setErrorMsg] = useState('');
   const [sure, setSure] = useState(false); // about a large amount
+  const askedAt = useRef(0);
   useEffect(() => setSure(false), [amountSats]);
   const [plain, setPlain] = useState(false); // their service takes the money, but writes no receipt, so nobody sees a zap
 
@@ -61,7 +77,7 @@ export function ZapModal({ event, to = event.pubkey, onClose }: { event: NDKEven
   // Paid with another wallet, or with the connected one after all
   useEffect(() => {
     if (!bill || (state !== 'invoice' && state !== 'unsure')) return;
-    const stop = watchPaid(ndk, bill, () => setState('paid'));
+    const stop = watchPaid(ndk, bill, () => { open.delete(key); setState('paid'); });
     const left = (readInvoice(bill.code)?.expiresAt ?? 0) * 1000 - Date.now();
     const timer = setTimeout(() => {
       stop();
@@ -70,7 +86,7 @@ export function ZapModal({ event, to = event.pubkey, onClose }: { event: NDKEven
       setState('error');
     }, Math.min(Math.max(left, 0) + LATE_MS, LONGEST_MS));
     return () => { clearTimeout(timer); stop(); };
-  }, [ndk, bill, state]);
+  }, [ndk, bill, state, key]);
 
   const displayName = profile?.displayName ?? profile?.name ?? truncateNpub(encodePubkey(to));
   const lud16 = profile?.lud16 ?? (profile as Record<string, unknown>)?.['lud06'] as string | undefined;
@@ -85,21 +101,25 @@ export function ZapModal({ event, to = event.pubkey, onClose }: { event: NDKEven
   const pay = useCallback(async (asked: Bill, again = false) => {
     setErrorMsg('');
     setState('loading');
+    open.set(key, { bill: asked, sats: amountSats });
     try {
       await payInvoice(asked.code, amountSats * 1000);
+      open.delete(key);
       setState('paid');
     } catch (err) {
       const silent = err instanceof NoAnswerError;
-      if (!silent) setErrorMsg(err instanceof Error ? err.message : 'Zap failed');
+      if (!silent && !again) open.delete(key);
+      if (!silent || err.words) setErrorMsg(err instanceof Error ? err.message : 'Zap failed');
       // A no to the second try may mean that the first one was paid, so there is no way to a new invoice from here
       if (silent || again) setBill(asked);
       setState(silent || again ? 'unsure' : 'error');
     }
-  }, [amountSats, payInvoice]);
+  }, [amountSats, payInvoice, key]);
 
   const handleZap = useCallback(async () => {
     if (!lud16) { setErrorMsg('Recipient has no Lightning address'); setState('error'); return; }
-    if (isConnected && amountSats >= LARGE && !sure) { setSure(true); return; }
+    if (isConnected && amountSats >= LARGE && !sure) { askedAt.current = Date.now(); setSure(true); return; }
+    if (sure && Date.now() - askedAt.current < DOUBLE_CLICK_MS) return; // the second click of the first one
     setState('loading');
     try {
       const lnurlParams = await resolveLud16(lud16, true);
@@ -169,7 +189,7 @@ export function ZapModal({ event, to = event.pubkey, onClose }: { event: NDKEven
 
         {state === 'unsure' && bill ? (
           <div className="space-y-3 px-4 pb-5 pt-2 text-sm">
-            <p role="alert" className="font-medium">{errorMsg ? `Your wallet says: ${errorMsg}` : 'Your wallet did not answer in time.'}</p>
+            <p role="alert" className="font-medium">{errorMsg ? `Your wallet says: ${errorMsg}.` : before && bill === before.bill ? 'You zapped this a moment ago, and your wallet did not say how it went.' : 'Your wallet did not answer in time.'}</p>
             <p className="text-xs leading-relaxed text-zinc-500">The {amountSats.toLocaleString()} sats may have gone out. Look in your wallet first. <strong>Try again</strong> uses the same invoice, which can be paid only once.</p>
             <button type="button" onClick={() => void pay(bill, true)} className="w-full rounded-lg bg-zap py-2.5 text-sm font-medium text-white transition-colors hover:bg-zap/90">Try again</button>
             <button type="button" onClick={onClose} className="w-full rounded-lg bg-zinc-100 py-2 text-sm transition-colors hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700">Close</button>

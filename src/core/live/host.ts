@@ -4,7 +4,7 @@ import { listenAll } from './relays';
 import { readReaction } from './boost';
 import { NOTHING_HIDDEN, type Hidden } from './hidden';
 import { newConnection, readyCall, videoBits } from './rtc';
-import { isCall, readJoin, sealSignal, type Answer, type Join, type Refusal } from './signals';
+import { isCall, isOneCall, readJoin, sealSignal, type Answer, type Join, type Refusal } from './signals';
 
 export const MOST_VIEWERS = 8;
 const CONNECT_MS = 40_000;
@@ -170,6 +170,7 @@ export class LiveHost {
       greet();
     });
     try {
+      if (!isOneCall(join.offer)) throw new Error('More lines than one picture and one sound.');
       await pc.setRemoteDescription({ type: 'offer', sdp: join.offer });
       for (const line of pc.getTransceivers()) {
         const { kind } = line.receiver.track;
@@ -256,7 +257,7 @@ export class LiveHost {
 
   // Over the connection that is there: no relay is asked, and nobody signs anything
   private async comeOn(who: string, peer: Peer, call: unknown): Promise<void> {
-    if (!isCall(call) || !(peer.invited || peer.guest) || (!peer.guest && this.guests() >= MOST_GUESTS)) { this.offStage(who); return; }
+    if (!isCall(call) || !isOneCall(call) || !(peer.invited || peer.guest) || (!peer.guest && this.guests() >= MOST_GUESTS)) { this.offStage(who); return; }
     const { pc } = peer;
     await pc.setRemoteDescription({ type: 'offer', sdp: call });
     const lines = pc.getTransceivers();

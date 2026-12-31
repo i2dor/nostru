@@ -1,6 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
 import { IconAlertTriangle } from '@tabler/icons-react';
-import { marked } from 'marked';
 import type { NDKEvent } from '@nostr-dev-kit/ndk';
 import { warningOf } from '../../core/events/media';
 import { Lightbox, type Shown } from '../components/Lightbox';
@@ -8,13 +7,11 @@ import { useProfile } from '../feed/hooks';
 import { useFeedRules } from '../feed/rules';
 import { encodePubkey, truncateNpub } from '../../core/keys';
 import { exactTime } from '../../core/time';
-import { sanitizeHtml } from '../../core/sanitize';
+import { articleHtml, plainArticle } from '../../core/events/article';
 
 function getTag(event: NDKEvent, name: string): string {
   return event.tags.find(t => t[0] === name)?.[1] ?? '';
 }
-
-marked.setOptions({ breaks: true });
 
 export function ArticleView({ event }: { event: NDKEvent }) {
   const profile = useProfile(event.pubkey);
@@ -29,11 +26,7 @@ export function ArticleView({ event }: { event: NDKEvent }) {
   const publishedAt = getTag(event, 'published_at');
   const ts = publishedAt ? parseInt(publishedAt, 10) : (event.created_at ?? 0);
 
-  const html = useMemo(() => {
-    const result = marked.parse(event.content ?? '');
-    const raw = typeof result === 'string' ? result : '';
-    return sanitizeHtml(raw);
-  }, [event.content]);
+  const html = useMemo(() => articleHtml(event.content ?? ''), [event.content]);
 
   const [lightbox, setLightbox] = useState<{ pictures: Shown[]; at: number } | null>(null);
   const closePicture = useCallback(() => setLightbox(null), []);
@@ -76,6 +69,11 @@ export function ArticleView({ event }: { event: NDKEvent }) {
             <IconAlertTriangle size={13} /> Content warning{warning.reason ? `: ${warning.reason}` : ''}
           </p>
           <button type="button" onClick={() => setRevealed(true)} className="text-xs text-accent hover:underline">Show anyway</button>
+        </div>
+      ) : html === null ? (
+        <div className="space-y-3 px-4 py-4">
+          <p className="text-xs text-zinc-400">This article is written in a way that Nostru cannot lay out. Here is its text.</p>
+          <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-zinc-700 dark:text-zinc-300">{plainArticle(event.content)}</p>
         </div>
       ) : <div
         className="px-4 py-4 prose prose-sm prose-zinc dark:prose-invert max-w-none

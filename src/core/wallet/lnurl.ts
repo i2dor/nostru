@@ -27,6 +27,7 @@ export function lightningCode(lud16: string): string | null {
 
 export function buildCallbackUrl(callback: string, amountMsats: number, zapRequest?: string): string {
   const url = new URL(callback);
+  if (url.protocol !== 'https:') throw new Error('This Lightning address does not use a safe connection.'); // others could swap the invoice on the way
   url.searchParams.set('amount', String(amountMsats));
   if (zapRequest) url.searchParams.set('nostr', zapRequest);
   // A space as %20 and not as a plus: a service that keeps the plus finds the signature wrong, and sends no receipt

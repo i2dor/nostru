@@ -25,6 +25,12 @@ function open(event: NostrEvent, key: Uint8Array): Record<string, unknown> | nul
 
 export const isCall = (sdp: unknown): sdp is string => typeof sdp === 'string' && sdp.startsWith('v=0') && sdp.length <= LONGEST;
 
+// One picture, one sound, one line for messages. Every other line would cost the host one more picture to send.
+export const isOneCall = (sdp: string): boolean => {
+  const lines = sdp.match(/^m=\w+/gm) ?? [];
+  return lines.length <= 3 && new Set(lines).size === lines.length;
+};
+
 // What the viewer signs with the key of their account: that whoever writes under `reply` in this room is them
 export const pass = (address: string, room: string, reply: string): Post =>
   ({ kind: SIGNAL_KIND, content: '', tags: [['a', address], ['p', room], ['reply', reply]] });

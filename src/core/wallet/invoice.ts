@@ -1,4 +1,6 @@
 import { decode } from 'light-bolt11-decoder';
+import { sha256 } from '@noble/hashes/sha2.js';
+import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js';
 
 // A Lightning invoice (BOLT11) that somebody wrote in a post or a message
 export interface Invoice {
@@ -32,6 +34,16 @@ export function readInvoice(written: string): Invoice | null {
     };
   } catch {
     return null;
+  }
+}
+
+// Whoever got the money gives out the number behind the hash that stands in the invoice
+export function isPaidBy(code: string, preimage: string): boolean {
+  try {
+    const hash = decode(code).sections.find(s => s.name === 'payment_hash');
+    return hash?.name === 'payment_hash' && bytesToHex(sha256(hexToBytes(preimage))) === hash.value;
+  } catch {
+    return false;
   }
 }
 

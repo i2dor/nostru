@@ -1,5 +1,6 @@
 import { profileFromEvent, type NDKEvent, type NDKUserProfile } from '@nostr-dev-kit/ndk';
 import { onPublished } from '../events/fetch';
+import { cleanProfile } from './cleanProfile';
 
 const MAX_KEPT = 5000;
 
@@ -18,7 +19,7 @@ export function takeProfile(event: NDKEvent): boolean {
   if (before && (at < before.at || (at === before.at && event.id >= before.id))) return false;
   let profile: NDKUserProfile;
   try {
-    profile = profileFromEvent(event);
+    profile = cleanProfile(profileFromEvent(event));
   } catch {
     return false; // not a profile that can be read
   }

@@ -70,6 +70,8 @@ import { LivesScreen } from './live/Lives';
 import { DraftsScreen } from './drafts/DraftsScreen';
 import type { Draft } from '../core/store/drafts';
 import { useAskForNotes, useDueReminders } from './messages/reminders';
+import { endLive, useStudio } from './live/studio';
+import { Guard } from './components/Guard';
 import { PageBar } from './pages/PageBar';
 import { PageView } from './pages/PageView';
 
@@ -535,6 +537,7 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
       {/* Overlay screens (settings / wallet / etc.) - unmount/remount is fine */}
       {isOverlay && (
         <div className="order-1 min-w-0 flex-1 basis-0 overflow-hidden">
+          <Guard what="This screen" again={`${mainView} ${settingsPage}`}>
           {mainView === 'permissions' ? (
             <PermissionsScreen />
           ) : mainView === 'settings' ? (
@@ -558,6 +561,7 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
           ) : mainView === 'suggestions' ? (
             <FollowSuggestions key={pubkey} pubkey={pubkey} isNew={isNew} onDone={closeOverlay} />
           ) : null}
+          </Guard>
         </div>
       )}
 
@@ -569,7 +573,7 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
               onBack={pop} onGoTo={goTo} onKeep={entry === kept ? release : keep} onClose={() => { if (entry === kept) close(entry.id); else home(); }} />
           )}
           <div className="min-h-0 flex-1 overflow-hidden">
-            <ColumnNav entry={entry}><Opened state={entry.state} pubkey={pubkey} narrow={narrow} /></ColumnNav>
+            <ColumnNav entry={entry}><Guard what="This screen"><Opened state={entry.state} pubkey={pubkey} narrow={narrow} /></Guard></ColumnNav>
           </div>
           {entry === left && !isOverlay && !HAS_ITS_OWN_BOX.includes(entry.state.view) && corner}
         </section>
@@ -585,16 +589,16 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
           {view && <ViewCards view={view} />}
           <div className="flex-1 min-h-0">
             {/* With other relays the feed starts again, or it would go on asking those it opened with */}
-            {relayUrls && <FeedView key={relayUrls.join(' ')} pubkey={pubkey} level={view?.level ?? 'genius'} onFindPeople={() => openMain('suggestions')} posted={posted} />}
+            {relayUrls && <Guard what="The feed"><FeedView key={relayUrls.join(' ')} pubkey={pubkey} level={view?.level ?? 'genius'} onFindPeople={() => openMain('suggestions')} posted={posted} /></Guard>}
           </div>
         </div>
-        <div className={`h-full ${activeTab !== 'notifications' ? 'hidden' : ''}`}><NotificationsScreen seen={seesNotes} /></div>
-        <div className={`h-full ${activeTab !== 'messages' ? 'hidden' : ''}`}><MessagesScreen /></div>
-        <div className={`h-full ${activeTab !== 'saved' ? 'hidden' : ''}`}><BookmarksScreen /></div>
-        <div className={`h-full ${activeTab !== 'wallet' ? 'hidden' : ''}`}><WalletScreen /></div>
-        {visited.includes('search') && <div className={`h-full ${activeTab !== 'search' ? 'hidden' : ''}`}><SearchScreen /></div>}
-        {visited.includes('live') && <div className={`h-full ${activeTab !== 'live' ? 'hidden' : ''}`}><LivesScreen pubkey={pubkey} /></div>}
-        {activeTab === 'drafts' && <DraftsScreen />}
+        <div className={`h-full ${activeTab !== 'notifications' ? 'hidden' : ''}`}><Guard what="This screen"><NotificationsScreen seen={seesNotes} /></Guard></div>
+        <div className={`h-full ${activeTab !== 'messages' ? 'hidden' : ''}`}><Guard what="This screen"><MessagesScreen /></Guard></div>
+        <div className={`h-full ${activeTab !== 'saved' ? 'hidden' : ''}`}><Guard what="This screen"><BookmarksScreen /></Guard></div>
+        <div className={`h-full ${activeTab !== 'wallet' ? 'hidden' : ''}`}><Guard what="This screen"><WalletScreen /></Guard></div>
+        {visited.includes('search') && <div className={`h-full ${activeTab !== 'search' ? 'hidden' : ''}`}><Guard what="This screen"><SearchScreen /></Guard></div>}
+        {visited.includes('live') && <div className={`h-full ${activeTab !== 'live' ? 'hidden' : ''}`}><Guard what="This screen"><LivesScreen pubkey={pubkey} /></Guard></div>}
+        {activeTab === 'drafts' && <Guard what="This screen"><DraftsScreen /></Guard>}
         </ColumnNav>
         {onList && corner}
       </main>
@@ -665,6 +669,26 @@ function Router({ narrow }: { narrow: boolean }) {
   );
 }
 
+// The last net: Nostru itself could not be drawn. A live of the user goes on meanwhile, so it can be ended here too.
+function Broken({ onAgain }: { onAgain: () => void }) {
+  const { onAir } = useStudio();
+  return (
+    <div role="alert" className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center text-sm">
+      <p>Something that Nostru received cannot be shown. Your keys and your lists are safe.</p>
+      {onAir && !onAir.ending && (
+        <>
+          <p className="text-xs text-zinc-500">Your live is still on, with your camera and your microphone as you left them.</p>
+          <button type="button" onClick={() => void endLive()} className="rounded-lg bg-red-600 px-3 py-1.5 text-xs text-white">End the live</button>
+        </>
+      )}
+      <div className="flex gap-3">
+        <button type="button" onClick={onAgain} className="rounded-lg bg-accent px-3 py-1.5 text-xs text-white hover:bg-accent/90">Try again</button>
+        <button type="button" onClick={() => location.reload()} className="text-xs text-accent hover:underline">Load Nostru again</button>
+      </div>
+    </div>
+  );
+}
+
 export function Shell({ narrow = false }: { narrow?: boolean }) {
   useEffect(() => followLooks(), []);
 
@@ -673,7 +697,7 @@ export function Shell({ narrow = false }: { narrow?: boolean }) {
       <div className="flex flex-col h-screen bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100">
         <UpdateBanner />
         <AccessBanner />
-        <div className="min-h-0 flex-1"><NDKBridge narrow={narrow} /></div>
+        <div className="min-h-0 flex-1"><Guard instead={tryAgain => <Broken onAgain={tryAgain} />}><NDKBridge narrow={narrow} /></Guard></div>
         <PhoneBubble />
       </div>
     </AccountProvider>

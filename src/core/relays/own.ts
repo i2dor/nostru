@@ -53,6 +53,7 @@ export function switchRelays(ndk: NDK, urls: string[]): void {
   for (const url of [...ndk.pool.relays.keys()]) {
     if (!wanted.has(plain(url))) ndk.pool.removeRelay(url);
   }
+  ndk.explicitRelayUrls = ndk.explicitRelayUrls.filter(url => wanted.has(plain(url))); // or NDK goes on asking the others
   for (const url of urls) addOwnRelay(ndk, url);
 }
 

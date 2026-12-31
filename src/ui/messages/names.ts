@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { nearProfile } from '../../core/feed/near';
 import { useNDK } from '../../core/ndk';
 import { encodePubkey, truncateNpub } from '../../core/keys';
 
@@ -11,8 +12,8 @@ export function useNames(people: string[]): (pubkey: string) => string {
     if (!ndk || !id) return;
     let gone = false;
     for (const pubkey of id.split(',')) {
-      void ndk.getUser({ pubkey }).fetchProfile().then(profile => {
-        const name = (profile?.displayName ?? profile?.name)?.trim();
+      void nearProfile(ndk, pubkey).then(profile => {
+        const name = profile?.displayName || profile?.name;
         if (name && !gone) setNames(before => new Map(before).set(pubkey, name));
       }).catch(() => { /* the npub stays */ });
     }

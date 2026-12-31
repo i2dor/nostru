@@ -1,4 +1,4 @@
-import { createContext, useState, useCallback, useContext, useEffect, useRef, type ReactNode } from 'react';
+import { createContext, useState, useCallback, useContext, useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { NDKEvent } from '@nostr-dev-kit/ndk';
 import { nip19 } from 'nostr-tools';
 import {
@@ -37,6 +37,9 @@ import { InvoiceCard } from './InvoiceCard';
 import { ZapModal } from './ZapModal';
 import { Lightbox, type OpenPictures, type Shown } from './Lightbox';
 import { MakerMark, MakerRing } from './MakerBadge';
+import { fileKind } from '../../core/events/files';
+import { isId } from '../../core/events/tree';
+import { Guard } from './Guard';
 import { BadgeMark } from '../badges/Badges';
 import { MediaFiles, Pictures, Video } from './MediaFiles';
 import { RepostButton } from './RepostButton';
@@ -46,10 +49,8 @@ import { commentOf, HIGHLIGHT_KIND } from '../../core/pages/highlights';
 import { shortAddress } from '../../core/pages/address';
 import { clock, startOf, youtubeId } from '../../core/clip/video';
 
-const IMAGE_EXT = /\.(jpg|jpeg|png|gif|webp|avif|bmp|svg)(\?[^)\s]*)?$/i;
-const VIDEO_EXT = /\.(mp4|webm|mov|m4v|ogv|avi)(\?[^)\s]*)?$/i;
 // Nostr media hosts that serve images at extension-less paths
-const IMAGE_HOSTS = /^https?:\/\/(void\.cat\/d\/|nostr\.build\/i\/|image\.nostr\.build\/|cdn\.nostr\.build\/i\/|nostrimg\.com\/[^/]+\/|files\.sovbit\.host\/|cdn\.satellite\.earth\/|i\.imgur\.com\/|i\.ibb\.co\/[^/]+\/)/i;
+const IMAGE_HOSTS = /^https:\/\/(void\.cat\/d\/|nostr\.build\/i\/|image\.nostr\.build\/|cdn\.nostr\.build\/i\/|nostrimg\.com\/[^/]+\/|files\.sovbit\.host\/|cdn\.satellite\.earth\/|i\.imgur\.com\/|i\.ibb\.co\/[^/]+\/)/i;
 
 type NaddrData = { identifier: string; pubkey: string; ndkKind: number; relays?: string[] };
 
@@ -63,6 +64,13 @@ type Segment =
   | { kind: 'nostr-profile'; pubkey: string; raw: string }
   | { kind: 'nostr-event'; eventId: string; author?: string; raw: string }
   | { kind: 'nostr-address' } & NaddrData;
+
+const LONGEST_ADDRESS = 2000;
+
+// How much of a post is drawn at once. The rest is one click away, so that nobody can fill the page with one post.
+const FIRST_LETTERS = 6000;
+const MOST = { quotes: 5, inQuote: 1, tries: 6, videos: 4, invoices: 4, pictures: 40 };
+const MOST_LINKS = 10; // to quotes that are not drawn
 
 const TOKEN_RE = /(https?:\/\/\S+)|(#[\w-￿]+)|(nostr:[a-z0-9]+)|((?:lightning:)?\blnbc[a-z0-9]{100,})/gi;
 
@@ -102,10 +110,10 @@ function parseSegments(content: string, files?: Map<string, MediaFile>): Segment
     } else if (files?.has(token)) {
       const file = files.get(token)!;
       segments.push({ kind: file.type, url: token, file });
-    } else if (VIDEO_EXT.test(token)) {
-      segments.push({ kind: 'video', url: token });
-    } else if (IMAGE_EXT.test(token) || IMAGE_HOSTS.test(token)) {
-      segments.push({ kind: 'image', url: token });
+    } else if (token.length > LONGEST_ADDRESS) {
+      segments.push({ kind: 'text', value: token });
+    } else if (fileKind(token) || IMAGE_HOSTS.test(token)) {
+      segments.push({ kind: fileKind(token) ?? 'image', url: token });
     } else {
       segments.push({ kind: 'url', url: token });
     }
@@ -182,7 +190,7 @@ function PostBody({ event, onImageClick }: { event: NDKEvent; onImageClick?: Ope
       <MediaFiles event={event} onImageClick={onImageClick} />
       <ContentRenderer
         content={media ? captionOf(event, media) : event.content}
-        files={media ? undefined : linkedFiles(event.tags)}
+        tags={media ? undefined : event.tags}
         onImageClick={onImageClick}
       />
       {event.kind === POLL_KIND && <PollBox event={event} />}
@@ -267,7 +275,7 @@ export function EmbeddedNote({ eventId, author }: { eventId: string; author?: st
   }
   if (ev === undefined) return <span className="inline-block text-xs text-zinc-400 italic">loading note...</span>;
   if (!ev) return <p className="text-xs italic text-zinc-400">The quoted post was not found on your relays.</p>;
-  return <QuotedCard event={ev} />;
+  return <Guard small what="The quoted post"><QuotedCard event={ev} /></Guard>;
 }
 
 export function EmbeddedAddress({ identifier, pubkey, ndkKind }: NaddrData) {
@@ -283,7 +291,7 @@ export function EmbeddedAddress({ identifier, pubkey, ndkKind }: NaddrData) {
   if (deep) return null; // the quote that holds it is one click away
   if (ev === undefined) return <span className="inline-block text-xs text-zinc-400 italic">loading...</span>;
   if (!ev) return <p className="text-xs italic text-zinc-400">The quoted post was not found on your relays.</p>;
-  return <QuotedCard event={ev} />;
+  return <Guard small what="The quoted post"><QuotedCard event={ev} /></Guard>;
 }
 
 // The small picture of a YouTube video. The video itself plays on YouTube.
@@ -329,9 +337,18 @@ function TryImage({ url, onImageClick }: { url: string; onImageClick?: OpenPictu
   );
 }
 
-function ContentRenderer({ content, files, onImageClick }: { content: string; files?: Map<string, MediaFile>; onImageClick?: OpenPictures }) {
+// Each once, and only the first few
+function firstOf<T>(list: T[], keyOf: (one: T) => string, most: number): { shown: T[]; more: T[] } {
+  const all = [...new Map(list.map(one => [keyOf(one), one])).values()];
+  return { shown: all.slice(0, most), more: all.slice(most) };
+}
+
+function ContentRenderer({ content, tags, onImageClick }: { content: string; tags?: string[][]; onImageClick?: OpenPictures }) {
   const { push } = useNav();
-  const segments = parseSegments(withoutInvitation(content), files);
+  const depth = useContext(QuoteDepth);
+  const [whole, setWhole] = useState(false);
+  const long = !whole && content.length > FIRST_LETTERS;
+  const segments = useMemo(() => parseSegments(withoutInvitation(long ? `${content.slice(0, FIRST_LETTERS)}...` : content), tags && linkedFiles(tags)), [content, tags, long]);
   const inlineSegs = wordsOf(segments, s => s.kind === 'image' || s.kind === 'video' || s.kind === 'nostr-event' || s.kind === 'nostr-address' || s.kind === 'invoice');
   const invoiceSegs = segments.filter(s => s.kind === 'invoice') as Extract<Segment, { kind: 'invoice' }>[];
   const imageSegs = segments.filter(s => s.kind === 'image') as Extract<Segment, { kind: 'image' }>[];
@@ -339,6 +356,9 @@ function ContentRenderer({ content, files, onImageClick }: { content: string; fi
   const videoSegs = segments.filter(s => s.kind === 'video') as Extract<Segment, { kind: 'video' }>[];
   const eventSegs = segments.filter(s => s.kind === 'nostr-event') as Extract<Segment, { kind: 'nostr-event' }>[];
   const addressSegs = segments.filter(s => s.kind === 'nostr-address') as (NaddrData & { kind: 'nostr-address' })[];
+  const mostQuotes = depth > 0 ? MOST.inQuote : MOST.quotes;
+  const quotes = firstOf(eventSegs, seg => seg.eventId, mostQuotes);
+  const addresses = firstOf(addressSegs, seg => `${seg.ndkKind}:${seg.pubkey}:${seg.identifier}`, Math.max(0, mostQuotes - quotes.shown.length));
   const hasText = inlineSegs.some(s => s.kind !== 'text' || s.value.trim().length > 0);
   return (
     <div className="space-y-2">
@@ -357,27 +377,41 @@ function ContentRenderer({ content, files, onImageClick }: { content: string; fi
           })}
         </p>
       )}
-      {imageSegs.length > 0 && <Pictures files={imageSegs.map(seg => seg.file ?? { type: 'image', urls: [seg.url] })} onOpen={onImageClick} />}
+      {imageSegs.length > 0 && <Pictures files={firstOf(imageSegs, seg => seg.url, MOST.pictures).shown.map(seg => seg.file ?? { type: 'image', urls: [seg.url] })} onOpen={onImageClick} />}
       {/* Try every unrecognised URL as a hidden image - shows only when it loads successfully */}
-      {urlSegs.map((seg, i) => (youtubeId(seg.url)
+      {long && <button type="button" onClick={e => { e.stopPropagation(); setWhole(true); }} className="text-xs text-accent hover:underline">Show the whole text</button>}
+      {firstOf(urlSegs.filter(seg => seg.url.startsWith('https:')), seg => seg.url, MOST.tries).shown.map((seg, i) => (youtubeId(seg.url)
         ? <YouTubeCard key={`try-${i}`} url={seg.url} />
         : <TryImage key={`try-${i}`} url={seg.url} onImageClick={onImageClick} />
       ))}
-      {invoiceSegs.map((seg, i) => <InvoiceCard key={i} code={seg.code} />)}
-      {videoSegs.map((seg, i) => (
+      {firstOf(invoiceSegs, seg => seg.code, MOST.invoices).shown.map((seg, i) => <InvoiceCard key={i} code={seg.code} />)}
+      {firstOf(videoSegs, seg => seg.url, MOST.videos).shown.map((seg, i) => (
         <Video key={i} file={seg.file ?? { type: 'video', urls: [seg.url] }} />
       ))}
-      {eventSegs.map((seg, i) => <EmbeddedNote key={i} eventId={seg.eventId} author={seg.author} />)}
-      {addressSegs.map((seg, i) => <EmbeddedAddress key={i} identifier={seg.identifier} pubkey={seg.pubkey} ndkKind={seg.ndkKind} relays={seg.relays} />)}
+      {quotes.shown.map(seg => <EmbeddedNote key={seg.eventId} eventId={seg.eventId} author={seg.author} />)}
+      {addresses.shown.map((seg, i) => <EmbeddedAddress key={i} identifier={seg.identifier} pubkey={seg.pubkey} ndkKind={seg.ndkKind} relays={seg.relays} />)}
+      {quotes.more.length + addresses.more.length > 0 && (
+        <p className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-zinc-400">
+          {quotes.more.slice(0, MOST_LINKS).map((seg, i) => (
+            <button key={seg.eventId} type="button" onClick={e => { e.stopPropagation(); push({ view: 'event-ref', eventId: seg.eventId }); }} className="text-accent hover:underline">Quoted post {quotes.shown.length + i + 1}</button>
+          ))}
+          {addresses.more.slice(0, MOST_LINKS).map((seg, i) => (
+            <button key={`a${i}`} type="button" onClick={e => { e.stopPropagation(); push({ view: 'address-ref', kind: seg.ndkKind, pubkey: seg.pubkey, identifier: seg.identifier }); }} className="text-accent hover:underline">Another quote</button>
+          ))}
+        </p>
+      )}
     </div>
   );
 }
 
 // The words of a chat, in one piece. Many strangers write there at once, so their pictures wait for a click.
-export function ChatText({ content, showPictures }: { content: string; showPictures: boolean }) {
+const LONGEST_CHAT = 5000;
+
+export function ChatText({ content: written, showPictures }: { content: string; showPictures: boolean }) {
+  const content = written.length > LONGEST_CHAT ? `${written.slice(0, LONGEST_CHAT)}...` : written;
   const { push } = useNav();
   const [opened, setOpened] = useState<string[]>([]);
-  const segments = parseSegments(content);
+  const segments = useMemo(() => parseSegments(content), [content]);
   return (
     <>
       {segments.map((seg, i) => {
@@ -398,14 +432,14 @@ export function ChatText({ content, showPictures }: { content: string; showPictu
 // Words that someone marked, on a web page or in a post, with what they say about them
 function Highlight({ event, onImageClick }: { event: NDKEvent; onImageClick?: OpenPictures }) {
   const comment = commentOf(event);
-  const post = event.tags.find(t => t[0] === 'e' && t[3] !== 'mention')?.[1];
+  const post = event.tags.find(t => t[0] === 'e' && t[3] !== 'mention' && isId(t[1]))?.[1];
   const [kind, author, ...d] = (event.tags.find(t => t[0] === 'a' && t[3] !== 'mention')?.[1] ?? '').split(':');
   return (
     <div className="space-y-2">
-      {comment && <ContentRenderer content={comment} files={linkedFiles(event.tags)} onImageClick={onImageClick} />}
+      {comment && <ContentRenderer content={comment} tags={event.tags} onImageClick={onImageClick} />}
       {event.content.trim() && (
         <blockquote className="border-l-4 border-accent/60 bg-accent/10 rounded-r-lg px-3 py-2 text-sm text-zinc-700 dark:text-zinc-300 whitespace-pre-wrap break-words leading-relaxed">
-          {event.content}
+          {event.content.slice(0, FIRST_LETTERS)}
         </blockquote>
       )}
       {author ? <EmbeddedAddress identifier={d.join(':')} pubkey={author} ndkKind={Number(kind)} /> : post ? <EmbeddedNote eventId={post} /> : null}
@@ -418,7 +452,12 @@ function StatCount({ n }: { n: number }) {
   return <span className="text-xs tabular-nums">{n}</span>;
 }
 
-export function NoteCard({ event, pinned = false, showDeleted = false, hidePage = false, opened = false }: {
+// Whatever a post holds, it can only take itself away
+export function NoteCard(props: Parameters<typeof WholeNoteCard>[0]) {
+  return <Guard small what="This post" again={props.event.id}><WholeNoteCard {...props} /></Guard>;
+}
+
+function WholeNoteCard({ event, pinned = false, showDeleted = false, hidePage = false, opened = false }: {
   event: NDKEvent;
   pinned?: boolean;
   showDeleted?: boolean; // says that the post is gone, where a gap would puzzle the reader

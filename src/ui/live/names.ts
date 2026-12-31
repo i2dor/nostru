@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type NDK from '@nostr-dev-kit/ndk';
 import type { NDKUserProfile } from '@nostr-dev-kit/ndk';
 import { encodePubkey, truncateNpub } from '../../core/keys';
+import { nearProfile } from '../../core/feed/near';
 import { useNDK } from '../../core/ndk';
 
 // A chat has many lines by the same few people: each profile is asked for once
@@ -11,7 +12,7 @@ function profileOf(ndk: NDK, pubkey: string): Promise<NDKUserProfile | null> {
   if (!asked.has(ndk)) asked.set(ndk, new Map());
   const profiles = asked.get(ndk)!;
   if (!profiles.has(pubkey)) {
-    profiles.set(pubkey, ndk.getUser({ pubkey }).fetchProfile().catch(() => null).then(found => {
+    profiles.set(pubkey, nearProfile(ndk, pubkey).then(found => {
       if (!found) profiles.delete(pubkey); // perhaps the next time
       return found;
     }));

@@ -169,5 +169,9 @@ export function zapRequestFor(receipt: { tags: string[][] }, address: string, is
 // A page that shows the live where Nostru cannot
 export function liveLink(live: Live): string {
   const [kind, pubkey, ...rest] = live.address.split(':');
-  return `https://zap.stream/${nip19.naddrEncode({ kind: Number(kind), pubkey, identifier: rest.join(':'), relays: live.relays.slice(0, 2) })}`;
+  try {
+    return `https://zap.stream/${nip19.naddrEncode({ kind: Number(kind), pubkey, identifier: rest.join(':'), relays: live.relays.slice(0, 2) })}`;
+  } catch {
+    return 'https://zap.stream'; // a name or a relay that is too long for an address
+  }
 }

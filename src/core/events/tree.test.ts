@@ -5,22 +5,33 @@ import { answeredId, answeredIds, countAnswers, treeOf, type Branch } from './tr
 type Post = { id: string; kind: number; created_at: number; tags: string[][] };
 const note = (id: string, at: number, ...tags: string[][]): Post => ({ id, kind: 1, created_at: at, tags });
 const comment = (id: string, at: number, to?: string): Post => ({ id, kind: 1111, created_at: at, tags: [['I', 'https://a.test/'], ['K', 'web'], ...(to ? [['e', to], ['k', '1111']] : [['i', 'https://a.test/'], ['k', 'web']])] });
-const drawn = (branches: Branch<Post>[], depth = 0): string[] => branches.flatMap(b => [`${b.event.id}:${depth}`, ...drawn(b.answers, depth + 1)]);
+const drawn = (branches: Branch<Post>[], depth = 0): string[] => branches.flatMap(b => [`${b.event.id.replace(/^(?:00)+/, '')}:${depth}`, ...drawn(b.answers, depth + 1)]);
+
+// The number of a post, from a word: only real ones count
+const id = (word: string) => Array.from(word, letter => letter.charCodeAt(0).toString(16)).join('').padStart(64, '0');
+const words = (branches: Branch<Post>[]) => drawn(branches).map(line => { const [hex, depth] = line.split(':'); return `${(hex.match(/../g) ?? []).map(h => String.fromCharCode(parseInt(h, 16))).join('')}:${depth}`; });
 
 describe('answers', () => {
   it('stand under the comment they answer, the newest talk first', () => {
-    const tree = treeOf([comment('old', 1), comment('a2', 9, 'old'), comment('a1', 5, 'old'), comment('a11', 6, 'a1'), comment('new', 4), comment('lost', 2, 'gone')]);
-    expect(drawn(tree)).toEqual(['new:0', 'lost:0', 'old:0', 'a1:1', 'a11:2', 'a2:1']);
+    const one = (word: string, at: number, to?: string) => comment(id(word), at, to && id(to));
+    const tree = treeOf([one('old', 1), one('a2', 9, 'old'), one('a1', 5, 'old'), one('a11', 6, 'a1'), one('new', 4), one('lost', 2, 'gone')]);
+    expect(words(tree)).toEqual(['new:0', 'lost:0', 'old:0', 'a1:1', 'a11:2', 'a2:1']);
     expect(tree.map(countAnswers)).toEqual([0, 0, 3]);
   });
 
   it('are found for notes too, with markers and without', () => {
-    expect(answeredId(note('x', 1, ['e', 'root', '', 'root'], ['e', 'above', '', 'reply']))).toBe('above');
-    expect(answeredId(note('x', 1, ['e', 'root', '', 'root']))).toBe('root');
-    expect(answeredId(note('x', 1, ['e', 'root'], ['e', 'above']))).toBe('above');
+    const [root, above] = [id('root'), id('above')];
+    expect(answeredId(note('x', 1, ['e', root, '', 'root'], ['e', above, '', 'reply']))).toBe(above);
+    expect(answeredId(note('x', 1, ['e', root, '', 'root']))).toBe(root);
+    expect(answeredId(note('x', 1, ['e', root], ['e', above]))).toBe(above);
     expect(answeredId(note('x', 1))).toBeUndefined();
-    const tree = treeOf([note('b', 3, ['e', 'open', '', 'root'], ['e', 'a', '', 'reply']), note('a', 2, ['e', 'open', '', 'root'])]);
-    expect(drawn(tree)).toEqual(['a:0', 'b:1']);
+    const tree = treeOf([note(id('b'), 3, ['e', id('open'), '', 'root'], ['e', id('a'), '', 'reply']), note(id('a'), 2, ['e', id('open'), '', 'root'])]);
+    expect(words(tree)).toEqual(['a:0', 'b:1']);
+  });
+
+  it('never name something that is not the number of a post', () => {
+    expect(answeredId(note('x', 1, ['e', 'root', '', 'root'], ['e'], ['e', '', '', 'reply']))).toBeUndefined();
+    expect(answeredId(comment('x', 1, 'F'.repeat(64)))).toBeUndefined();
   });
 });
 

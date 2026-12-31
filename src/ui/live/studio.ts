@@ -53,6 +53,7 @@ let circle = new Set<string>();
 let account: { ndk: NDK; pubkey: string } | null = null;
 let timer: ReturnType<typeof setInterval> | undefined;
 let stopCircle = () => {};
+let visit = 0; // grows when the user leaves: a camera that Chrome allows after that is not theirs any more
 const watchers = new Set<() => void>();
 
 function set(change: Partial<Studio>): void {
@@ -175,17 +176,24 @@ async function putVideo(track: MediaStreamTrack | null, picture: Picture): Promi
   before?.stop();
 }
 
+const stop = (stream: MediaStream) => { for (const track of stream.getTracks()) track.stop(); };
+
 export async function takePicture(picture: Picture): Promise<void> {
   if (picture === 'none') { await putVideo(null, picture); return; }
+  const during = visit;
   const stream = picture === 'camera'
     ? await navigator.mediaDevices.getUserMedia({ video: SIZE })
     : await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 15, max: 30 } }, audio: false });
+  if (during !== visit) { stop(stream); return; }
   await putVideo(stream.getVideoTracks()[0] ?? null, picture);
 }
 
 export async function switchMicrophone(on: boolean): Promise<void> {
   if (on && (!sound || sound.readyState === 'ended')) {
-    sound = (await navigator.mediaDevices.getUserMedia({ audio: true })).getAudioTracks()[0] ?? null;
+    const during = visit;
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    if (during !== visit) { stop(stream); return; }
+    sound = stream.getAudioTracks()[0] ?? null;
     const track = sound;
     track?.addEventListener('ended', () => { if (sound === track) set({ microphone: false }); });
     putMyself();
@@ -196,6 +204,7 @@ export async function switchMicrophone(on: boolean): Promise<void> {
 }
 
 function dark(): void {
+  visit++;
   stage?.close();
   stage = null;
   video?.stop();

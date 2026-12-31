@@ -74,8 +74,10 @@ describe('switchRelays', () => {
     const relays = new Map([['wss://a.test/', {}], ['wss://b.test/', {}]]);
     const removeRelay = vi.fn((url: string) => relays.delete(url));
     const addExplicitRelay = vi.fn();
-    switchRelays({ pool: { relays, removeRelay }, addExplicitRelay } as unknown as NDK, ['wss://b.test', 'wss://c.test']);
+    const ndk = { pool: { relays, removeRelay }, addExplicitRelay, explicitRelayUrls: ['wss://a.test/', 'wss://b.test/'] } as unknown as NDK;
+    switchRelays(ndk, ['wss://b.test', 'wss://c.test']);
     expect(removeRelay.mock.calls).toEqual([['wss://a.test/']]);
     expect(addExplicitRelay.mock.calls.map(c => c[0])).toEqual(['wss://b.test', 'wss://c.test']);
+    expect(ndk.explicitRelayUrls).toEqual(['wss://b.test/']); // NDK connects again to all that stand here
   });
 });
