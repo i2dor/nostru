@@ -3,7 +3,7 @@ import { schnorr } from '@noble/curves/secp256k1.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { nip19 } from 'nostr-tools';
-import { answeredIn, chatMessage, liveLink, openLives, ownLive, readLive, sortLives, zapRequestFor } from './live';
+import { answeredIn, chatMessage, liveLink, matchesLive, openLives, ownLive, readLive, sortLives, zapRequestFor } from './live';
 import { quoteOf } from './quote';
 
 const NOW = 1_800_000_000;
@@ -137,5 +137,16 @@ describe('the chat of a live', () => {
   it('is quoted with word to the host', () => {
     const quote = quoteOf(event([...ON, ['p', HOST, '', 'host']]));
     expect(quote.tags).toEqual([['q', `30311:${SERVICE}:one`], ['p', HOST]]);
+  });
+});
+
+describe('searching the lives', () => {
+  const tags = [['d', 'one'], ...ON, ['title', 'Întâlnire Bitcoin'], ['summary', 'Lightning for shops'], ['t', 'Nostr']];
+  const live = readLive(event(tags), NOW)!;
+  it('looks in the title, the summary, the hashtags and the name of the host, whatever the accents', () => {
+    for (const asked of ['bitcoin', 'INTALNIRE', '#nostr', 'nostr', 'light shop', 'arthur bit', '  ']) expect(matchesLive(asked, live, tags, 'Arthur')).toBe(true);
+  });
+  it('wants every word', () => {
+    for (const asked of ['bitcoin music', '#bitcoin', 'arthur']) expect(matchesLive(asked, live, tags)).toBe(false);
   });
 });

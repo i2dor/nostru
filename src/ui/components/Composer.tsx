@@ -1,5 +1,5 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
-import { IconCalendarTime, IconChartBar, IconDeviceFloppy, IconFiles, IconNotes, IconSend, IconX } from '@tabler/icons-react';
+import { IconCalendarTime, IconChartBar, IconDeviceFloppy, IconFiles, IconMinus, IconNotes, IconSend, IconX } from '@tabler/icons-react';
 import { NDKEvent } from '@nostr-dev-kit/ndk';
 import type { NostrEvent } from 'nostr-tools';
 import { useNDK } from '../../core/ndk';
@@ -27,7 +27,12 @@ import { PollEditor } from '../polls/PollEditor';
 import { QuotedPost } from './QuotedPost';
 import { TimePicker } from './TimePicker';
 
+// What waits behind the button for a new post: something begun, or a post whose hour went by
+export type WritingState = 'nothing' | 'begun' | 'missed';
+
 interface ComposerProps {
+  asked: number;                  // one more each time the user wants to write
+  onState: (state: WritingState) => void;
   onPublished: (event: NDKEvent) => void;
   quoted?: NDKEvent | null; // another post, which this one is about
   onQuoteDone?: () => void;
@@ -39,12 +44,16 @@ interface ComposerProps {
   onClipDone?: () => void;
 }
 
-export function Composer({ onPublished, quoted, onQuoteDone, words, onWordsDone, draft, onDraftDone, clip, onClipDone }: ComposerProps) {
+// The box for a new post. It opens over whatever is on the screen, so that the user does not lose their place, and goes out of the
+// way without losing a word: a click next to it, or on something in it that leads elsewhere, puts it aside as it is.
+export function Composer({ asked, onState, onPublished, quoted, onQuoteDone, words, onWordsDone, draft, onDraftDone, clip, onClipDone }: ComposerProps) {
   const { ndk } = useNDK();
   const { session } = useAccount();
-  const { push } = useNav();
+  const { push, current } = useNav();
   const selfPubkey = (session.status === 'unlocked' || session.status === 'locked') ? session.account.pubkey : null;
   const [open, setOpen] = useState(false);
+  const [aside, setAside] = useState(false); // open, but out of the way
+  const [posted, setPosted] = useState<NDKEvent | null>(null); // the last one, to go and see it
   const [content, setContent] = useState('');
   const [hasDraft, setHasDraft] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -67,6 +76,7 @@ export function Composer({ onPublished, quoted, onQuoteDone, words, onWordsDone,
   const { save: keepDraft, remove: dropDraft, picturesOf } = drafts;
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const show = useCallback(() => { setOpen(true); setAside(false); setPosted(null); }, []);
 
   useEffect(() => {
     if (!selfPubkey) return;
@@ -82,7 +92,7 @@ export function Composer({ onPublished, quoted, onQuoteDone, words, onWordsDone,
       setMarked(null);
       setError('');
       setNotice('');
-      setOpen(true);
+      show();
       setTimeout(() => textareaRef.current?.focus(), 0);
     })();
     // Only a new quote counts, not what is written meanwhile
@@ -97,7 +107,7 @@ export function Composer({ onPublished, quoted, onQuoteDone, words, onWordsDone,
       handleContentChange(before ? `${before}\n\n${words}` : words);
       setError('');
       setNotice('');
-      setOpen(true);
+      show();
       setTimeout(() => textareaRef.current?.focus(), 0);
     })();
     // Only new words count, not what is written meanwhile
@@ -121,7 +131,7 @@ export function Composer({ onPublished, quoted, onQuoteDone, words, onWordsDone,
       setPosterId(null);
       setError('');
       setNotice('');
-      setOpen(true);
+      show();
       setTimeout(() => {
         textareaRef.current?.focus();
         textareaRef.current?.setSelectionRange(before.length, before.length);
@@ -146,11 +156,33 @@ export function Composer({ onPublished, quoted, onQuoteDone, words, onWordsDone,
   }, [selfPubkey]);
 
   const handleOpen = useCallback(async () => {
+    setNotice('');
     const draft = selfPubkey ? await getDraft(selfPubkey) : '';
     setContent(draft);
-    setOpen(true);
+    show();
     setTimeout(() => textareaRef.current?.focus(), 0);
-  }, [selfPubkey]);
+  }, [selfPubkey, show]);
+
+  useEffect(() => {
+    if (!asked) return;
+    if (!open) { void handleOpen(); return; }
+    show();
+    setTimeout(() => textareaRef.current?.focus(), 0);
+    // Only a new wish to write counts
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [asked]);
+
+  useEffect(() => { setAside(true); setPosted(null); }, [current]); // the user went somewhere from here
+
+  const missed = drafts.scheduled.some(p => p.missed);
+  const state: WritingState = missed ? 'missed' : hasDraft || open ? 'begun' : 'nothing';
+  useEffect(() => { onState(state); }, [state, onState]);
+
+  useEffect(() => {
+    if (!posted) return;
+    const timer = setTimeout(() => setPosted(null), 8000);
+    return () => clearTimeout(timer);
+  }, [posted]);
 
   const reset = () => {
     setContent('');
@@ -241,7 +273,7 @@ export function Composer({ onPublished, quoted, onQuoteDone, words, onWordsDone,
         restorePictures(saved);
         setDraftId(draft.id);
         setHasDraft(true);
-        setOpen(true);
+        show();
         if (saved.length < draft.pictures.length) setError('Not all pictures of this draft are still there.');
         setTimeout(() => textareaRef.current?.focus(), 0);
       } catch {
@@ -338,10 +370,12 @@ export function Composer({ onPublished, quoted, onQuoteDone, words, onWordsDone,
       if (passage && selfPubkey && await getPageComments()) await keepOnPages(selfPubkey, [event.rawEvent() as NostrEvent]).catch(() => { /* found at the next look */ });
       if (failed.length) setNotice(`Posted. Not every server has the pictures: ${failed.join(', ')}.`);
       onPublished(event);
+      setPosted(event);
       await forgetAutoSaved();
       if (draftId) await dropDraft(draftId).catch(() => { /* it stays in the list, where one sees it */ });
       reset();
     } catch (e) {
+      setAside(false);
       setError(e instanceof Error ? e.message : 'Failed to publish');
     } finally {
       setBusy(false);
@@ -365,50 +399,36 @@ export function Composer({ onPublished, quoted, onQuoteDone, words, onWordsDone,
       reset();
       setNotice(`This post goes out on ${exactTime(at)}. You find it under Drafts.${failed.length ? ` Not every server has the pictures: ${failed.join(', ')}.` : ''}`);
     } catch (e) {
+      setAside(false);
       setError(e instanceof Error ? e.message : 'Nostru could not keep this post for later.');
     } finally {
       setBusy(false);
     }
   };
 
-  if (!open) {
-    return (
-      <>
-      {notice && (
-        <p role="status" className="flex items-start gap-2 px-4 py-2 text-xs text-amber-600 dark:text-amber-400 border-b border-zinc-100 dark:border-zinc-800">
-          <span className="flex-1">{notice}</span>
-          <button onClick={() => setNotice('')} aria-label="Close" className="shrink-0"><IconX size={13} /></button>
-        </p>
-      )}
-      <div className="flex items-stretch border-b border-zinc-100 dark:border-zinc-800">
-        <button
-          onClick={() => void handleOpen()}
-          disabled={!ndk}
-          className="flex-1 min-w-0 text-left px-4 py-2.5 text-sm hover:bg-zinc-50 dark:hover:bg-zinc-900/50 transition-colors disabled:cursor-not-allowed flex items-center gap-2"
-        >
-          <span className="text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-300 flex-1">
-            What&apos;s on your mind?
-          </span>
-          {hasDraft && (
-            <span className="text-[10px] text-accent font-medium shrink-0">Draft saved</span>
-          )}
-        </button>
-        {(drafts.drafts.length > 0 || drafts.scheduled.length > 0) && (
-          <button
-            onClick={() => push({ view: 'drafts' })}
-            title="Drafts and posts that wait for their time"
-            className={`shrink-0 flex items-center gap-1 px-3 text-xs hover:text-accent transition-colors ${drafts.scheduled.some(p => p.missed) ? 'text-amber-600 dark:text-amber-400' : 'text-zinc-400'}`}
-          >
-            <IconFiles size={14} /> Drafts {drafts.drafts.filter(d => !d.scheduled).length + drafts.scheduled.length}
-          </button>
-        )}
-      </div>
-      </>
-    );
-  }
+  const waiting = drafts.drafts.filter(d => !d.scheduled).length + drafts.scheduled.length;
+  const word = (notice || posted) && (
+    <div role="status" data-find-ignore className="fixed inset-x-4 bottom-5 z-[45] mx-auto flex max-w-sm items-start gap-2 rounded-xl border border-zinc-200 bg-white px-3 py-2.5 text-xs shadow-lg dark:border-zinc-700 dark:bg-zinc-900">
+      <span className="flex-1">{notice || 'Posted.'}</span>
+      {posted && <button type="button" onClick={() => push({ view: 'thread', event: posted })} className="shrink-0 font-medium text-accent hover:underline">See it</button>}
+      <button type="button" onClick={() => { setNotice(''); setPosted(null); }} aria-label="Close" className="shrink-0 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"><IconX size={14} /></button>
+    </div>
+  );
+  if (!open || aside) return word || null;
 
   return (
-    <div className="border-b border-zinc-100 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-3 space-y-2 max-h-[70vh] overflow-y-auto shrink-0">
+    <div data-find-ignore className="fixed inset-0 z-[45] flex items-start justify-center bg-black/50 px-3 pb-3 pt-12" onMouseDown={e => { if (e.target === e.currentTarget) setAside(true); }}>
+    <div role="dialog" aria-label="New post" className="max-h-full w-full max-w-2xl space-y-2 overflow-y-auto rounded-2xl bg-white p-4 shadow-2xl dark:bg-zinc-950 dark:ring-1 dark:ring-zinc-800">
+      <div className="flex items-center gap-3">
+        <h2 className="flex-1 text-sm font-semibold">{draftId ? 'Draft' : 'New post'}</h2>
+        {waiting > 0 && (
+          <button type="button" onClick={() => { setAside(true); push({ view: 'drafts' }); }} title="Drafts and posts that wait for their time"
+            className={`flex items-center gap-1 text-xs transition-colors hover:text-accent ${missed ? 'text-amber-600 dark:text-amber-400' : 'text-zinc-500'}`}>
+            <IconFiles size={14} /> Drafts {waiting}
+          </button>
+        )}
+        <button type="button" onClick={() => setAside(true)} aria-label="Put it aside" title="Put it aside. What you wrote stays." className="text-zinc-400 transition-colors hover:text-zinc-700 dark:hover:text-zinc-200"><IconMinus size={17} /></button>
+      </div>
       <textarea
         ref={textareaRef}
         value={content}
@@ -419,7 +439,7 @@ export function Composer({ onPublished, quoted, onQuoteDone, words, onWordsDone,
         }}
         {...takesPictures(pictures.add)}
         placeholder={asMark && marked ? 'Say something about it, or leave this empty' : asPoll ? 'Ask your question' : about ? 'Say something about this post' : "What's on your mind?"}
-        rows={4}
+        rows={6}
         className="w-full text-sm bg-transparent outline-none resize-none placeholder:text-zinc-400 leading-relaxed"
       />
       {about && <QuotedPost event={about} onRemove={() => setAbout(null)} />}
@@ -572,6 +592,7 @@ export function Composer({ onPublished, quoted, onQuoteDone, words, onWordsDone,
           </div>
         )}
       </WithExtras>
+    </div>
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { lud16ToUrl, buildCallbackUrl, resolveLud16, fetchInvoice } from './lnurl';
+import { bech32 } from '@scure/base';
+import { lightningCode, lud16ToUrl, buildCallbackUrl, resolveLud16, fetchInvoice } from './lnurl';
 
 const mockFetch = vi.fn();
 vi.stubGlobal('fetch', mockFetch);
@@ -84,5 +85,18 @@ describe('fetchInvoice', () => {
   it('throws when pr is missing', async () => {
     mockFetch.mockResolvedValueOnce({ ok: true, json: async () => ({}) });
     await expect(fetchInvoice('https://cb.example.com', 1000)).rejects.toThrow('No invoice');
+  });
+});
+
+describe('lightningCode', () => {
+  it('holds the address of the payment page, in the form that wallets scan', () => {
+    const code = lightningCode('Alice@Example.com')!;
+    expect(code).toMatch(/^LIGHTNING:LNURL1[0-9A-Z]+$/);
+    const { words } = bech32.decode(code.slice(10).toLowerCase() as `lnurl1${string}`, 1000);
+    expect(new TextDecoder().decode(bech32.fromWords(words))).toBe('https://example.com/.well-known/lnurlp/alice');
+  });
+
+  it('makes nothing out of what is not an address', () => {
+    for (const text of ['', 'alice', 'alice@', '@example.com', 'a b@example.com', 'alice@example.com/x?y', 'lnurl1abc']) expect(lightningCode(text)).toBeNull();
   });
 });

@@ -92,6 +92,20 @@ function StartSection({ onNavigate }: SectionProps) {
         A key that you once typed into a browser stays as exposed as it was. For the full benefit, make a new key in the signer app.
       </P>
 
+      <H2>Writing a post</H2>
+      <P>
+        The round button with the feather opens the box for a new post on nearly every screen, over what you are looking at. With the menu at
+        the side, it stands in the menu, as <strong>New post</strong>. A click next to the box puts it aside with everything in it, so that you can look something
+        up; the feather then has a yellow dot, and brings it back. A red dot means that a post did not go out at its hour.
+      </P>
+
+      <H2>Profiles</H2>
+      <P>
+        The <strong>QR</strong> button on a profile shows codes to scan: one opens the profile in another Nostr app, one pays its Lightning address, and one its
+        Silent Payments address, where the owner published them. A click on the npub or on an address copies it whole. The button with three dots has the
+        link for people without Nostr, the nprofile, <strong>Mute</strong> and <strong>Block</strong>.
+      </P>
+
       <H2>Repost, quote or send a post</H2>
       <P>
         The button with the two arrows under a post offers both. <strong>Repost</strong> passes the post on as it is. <strong>Quote</strong>{' '}
@@ -157,8 +171,8 @@ function StartSection({ onNavigate }: SectionProps) {
 
       <H2>Drafts, and posting later</H2>
       <P>
-        In a new post, the disk keeps what you wrote, with its pictures, under <strong>Drafts</strong>, next to{' '}
-        <strong>What&apos;s on your mind?</strong> You can have as many drafts as you like. They stay on this computer, encrypted.
+        In a new post, the disk keeps what you wrote, with its pictures, under <strong>Drafts</strong>, at the top of the
+        box. You can have as many drafts as you like. They stay on this computer, encrypted.
       </P>
       <P>
         The calendar next to it sends the post on the day and at the hour that you choose. Nostru signs it at once, so it goes out with the account
@@ -206,7 +220,8 @@ function StartSection({ onNavigate }: SectionProps) {
 
       <H2>Lives</H2>
       <P>
-        <strong>Explore</strong>, <strong>Live</strong> shows who is live now and what was announced, first from your network. You can also
+        <strong>Explore</strong>, <strong>Live</strong> shows who is live now and what was announced, first from your network.
+        The box above them searches titles, hosts and topics. You can also
         paste the link or the code of a live into <strong>Search</strong>. Press <strong>Watch</strong> to start the video. Until then its
         server learns nothing about you; after that it sees your internet address, like every site with video. The video needs a recent
         Chrome. Where it does not play, <strong>Open it on zap.stream</strong> shows it in a tab. Drag the line above the chat to

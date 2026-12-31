@@ -1,21 +1,11 @@
 import { useEffect, useState, useCallback, useMemo } from 'react';
 import {
-  IconRosetteDiscountCheckFilled,
-  IconPencil,
   IconCheck,
   IconX,
-  IconMail,
   IconBolt,
   IconHeart,
-  IconBan,
-  IconEyeOff,
   IconPin,
-  IconCurrencyBitcoin,
-  IconCopy,
-  IconQrcode,
 } from '@tabler/icons-react';
-import QRCode from 'qrcode';
-import { isSpAddress } from '../../core/nsp';
 import { fetchNip352Address } from '../../core/events/nip352';
 import { zapInvoiceFromEvent, type NDKEvent } from '@nostr-dev-kit/ndk';
 import { useNDK } from '../../core/ndk';
@@ -36,11 +26,10 @@ import { UncertainRelaysNotice } from '../components/ListNotFoundConfirm';
 import { useListActionConfirm } from '../context/ListActionContext';
 import { NoteCard } from '../components/NoteCard';
 import { ZapModal } from '../components/ZapModal';
-import { Lightbox } from '../components/Lightbox';
-import { nip19 } from 'nostr-tools';
 import { encodePubkey, truncateNpub } from '../../core/keys';
 import { useAccount } from '../context/AccountContext';
 import { useNav } from '../context/NavContext';
+import { ProfileTop } from './ProfileTop';
 import { checkName, claimName, releaseName, PubkeyTakenError } from '../../core/names/nostruNet';
 
 const FILE_RE = /https?:\/\/\S+\.(?:jpg|jpeg|png|gif|webp|avif|mp4|webm|mov|m4v)(?:[?#]\S*)?/i;
@@ -54,48 +43,6 @@ function Spinner() {
   return (
     <div className="flex justify-center py-8">
       <div className="w-5 h-5 rounded-full border-2 border-accent border-t-transparent animate-spin" />
-    </div>
-  );
-}
-
-// The picture at the top. Three times as wide as high, the shape that people cut it to, however wide the window is:
-// where that would take half of the screen, it keeps its shape in the middle and its own colors fill the sides.
-function Banner({ url, onOpen }: { url: string; onOpen: () => void }) {
-  const [gone, setGone] = useState(false);
-  if (gone) return null;
-  return (
-    <button type="button" onClick={onOpen} aria-label="Show the banner larger" className="relative block aspect-[3/1] max-h-[50vh] w-full cursor-zoom-in overflow-hidden bg-zinc-200 dark:bg-zinc-800">
-      <img src={url} alt="" aria-hidden className="absolute inset-0 h-full w-full scale-110 object-cover opacity-50 blur-xl" />
-      <img src={url} alt="" onError={() => setGone(true)} className="absolute left-1/2 top-0 aspect-[3/1] h-full max-w-none -translate-x-1/2 object-cover" />
-    </button>
-  );
-}
-
-function ProfileAvatar({ pubkey, name, picture, onOpen }: { pubkey: string; name?: string; picture?: string; onOpen: (url: string) => void }) {
-  const [imgFailed, setImgFailed] = useState(false);
-  const initials = (name ?? pubkey).slice(0, 2).toUpperCase();
-  const hue = parseInt(pubkey.slice(0, 4), 16) % 360;
-
-  if (picture && !imgFailed) {
-    return (
-      <button type="button" onClick={() => onOpen(picture)} aria-label="Show the picture larger" className="w-16 h-16 cursor-zoom-in rounded-full overflow-hidden shrink-0 border-2 border-white dark:border-zinc-900">
-        <img
-          src={picture}
-          alt=""
-          className="w-full h-full object-cover"
-          onError={() => setImgFailed(true)}
-          loading="lazy"
-        />
-      </button>
-    );
-  }
-
-  return (
-    <div
-      className="w-16 h-16 rounded-full flex items-center justify-center text-lg font-medium text-white shrink-0 border-2 border-white dark:border-zinc-900"
-      style={{ backgroundColor: `hsl(${hue} 60% 45%)` }}
-    >
-      {initials}
     </div>
   );
 }
@@ -148,118 +95,6 @@ function ZapCard({ event }: { event: NDKEvent }) {
         </p>
       </div>
     </article>
-  );
-}
-
-function QrModal({ value, onClose }: { value: string; onClose: () => void }) {
-  const [dataUrl, setDataUrl] = useState<string | null>(null);
-
-  useEffect(() => {
-    QRCode.toDataURL(value, { width: 256, margin: 2, color: { dark: '#18181b', light: '#ffffff' } })
-      .then(setDataUrl)
-      .catch(() => {});
-  }, [value]);
-
-  return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60"
-      onClick={onClose}
-    >
-      <div
-        className="bg-white dark:bg-zinc-900 rounded-xl p-5 flex flex-col items-center gap-3 shadow-xl w-64"
-        onClick={e => e.stopPropagation()}
-      >
-        {dataUrl
-          ? <img src={dataUrl} alt="QR code" className="w-48 h-48 rounded" />
-          : <div className="w-48 h-48 flex items-center justify-center">
-              <div className="w-6 h-6 rounded-full border-2 border-accent border-t-transparent animate-spin" />
-            </div>
-        }
-        <p className="text-[10px] text-zinc-400 font-mono break-all text-center leading-relaxed">
-          {value.slice(0, 20)}...{value.slice(-8)}
-        </p>
-        <button
-          onClick={onClose}
-          className="text-xs text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-300 transition-colors"
-        >
-          Close
-        </button>
-      </div>
-    </div>
-  );
-}
-
-// Only an address that the profile's owner published. One worked out from the npub may never be looked at.
-function SpAddressRow({ address }: { address: string | null }) {
-  const [copied, setCopied] = useState(false);
-  const [qrOpen, setQrOpen] = useState(false);
-  if (!address || !isSpAddress(address)) return null;
-
-  const handleCopy = () => {
-    navigator.clipboard.writeText(address).then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    });
-  };
-
-  return (
-    <>
-      <div className="flex items-center gap-1.5 mt-2">
-        <IconCurrencyBitcoin size={13} className="text-amber-500 shrink-0" />
-        <span className="text-xs font-mono text-zinc-400 truncate flex-1" title={address}>
-          {address.slice(0, 24)}...
-        </span>
-        <button
-          onClick={() => setQrOpen(true)}
-          title="Show QR code"
-          className="text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-300 transition-colors shrink-0"
-        >
-          <IconQrcode size={12} />
-        </button>
-        <button
-          onClick={handleCopy}
-          title="Copy Silent Payment address"
-          className="text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-300 transition-colors shrink-0"
-        >
-          {copied ? <IconCheck size={12} className="text-green-500" /> : <IconCopy size={12} />}
-        </button>
-      </div>
-      {qrOpen && <QrModal value={address} onClose={() => setQrOpen(false)} />}
-    </>
-  );
-}
-
-function CopyNpubRow({ pubkey }: { pubkey: string }) {
-  const [copied, setCopied] = useState<'npub' | 'nprofile' | null>(null);
-
-  if (!pubkey || pubkey.length !== 64) return null;
-
-  let fullNpub: string;
-  try { fullNpub = encodePubkey(pubkey); } catch { return null; }
-
-  const copy = (type: 'npub' | 'nprofile') => {
-    let text: string;
-    try {
-      text = type === 'npub'
-        ? fullNpub
-        : nip19.nprofileEncode({ pubkey, relays: ['wss://relay.damus.io', 'wss://nos.lol'] });
-    } catch { return; }
-    navigator.clipboard.writeText(text).then(() => {
-      setCopied(type);
-      setTimeout(() => setCopied(null), 1500);
-    }).catch(() => {});
-  };
-
-  return (
-    <div className="flex items-center gap-1.5 mt-0.5">
-      <p className="text-xs text-zinc-400 font-mono">{truncateNpub(fullNpub)}</p>
-      <button onClick={() => copy('npub')} title="Copy npub" className="text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-300 transition-colors shrink-0">
-        {copied === 'npub' ? <IconCheck size={11} className="text-green-500" /> : <IconCopy size={11} />}
-      </button>
-      <button onClick={() => copy('nprofile')} title="Copy as nprofile" className="text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-300 transition-colors shrink-0 text-[10px] font-mono leading-none">
-        {copied === 'nprofile' ? <IconCheck size={11} className="text-green-500" /> : 'nprofile'}
-      </button>
-    </div>
   );
 }
 
@@ -419,6 +254,7 @@ function Nip05ClaimWidget({ pubkey, onClaim }: { pubkey: string; onClaim: (ident
   );
 }
 
+const FIELD = 'w-full px-2 py-1.5 text-sm rounded border border-zinc-200 dark:border-zinc-700 bg-transparent focus:outline-none focus:ring-1 focus:ring-accent';
 const EDIT_FIELDS = [
   { key: 'displayName', label: 'Display name', placeholder: 'Your display name' },
   { key: 'name', label: 'Username', placeholder: 'username' },
@@ -455,8 +291,6 @@ export function ProfileView({ pubkey }: { pubkey: string }) {
   const [saveError, setSaveError] = useState('');
   const [profileError, setProfileError] = useState('');
   const [zapOpen, setZapOpen] = useState(false);
-  const [large, setLarge] = useState<string | null>(null); // the banner or the picture, on the whole screen
-  const closeLarge = useCallback(() => setLarge(null), []);
   const [nip352Address, setNip352Address] = useState<string | null>(null);
 
   useEffect(() => {
@@ -613,8 +447,8 @@ export function ProfileView({ pubkey }: { pubkey: string }) {
 
   const { list: profileFollows } = useFollows(pubkey);
   const followerFeed = useFeed({ kinds: [3], '#p': [pubkey], limit: 1000 }, !!ndk);
-  const followerCount = useMemo(
-    () => new Set(followerFeed.events.map(e => e.pubkey)).size,
+  const followers = useMemo(
+    () => [...new Set(followerFeed.events.map(e => e.pubkey))],
     [followerFeed.events],
   );
 
@@ -653,124 +487,45 @@ export function ProfileView({ pubkey }: { pubkey: string }) {
 
   const { events, eose, component } = tabContent();
 
-  const npub = pubkey.length === 64 ? truncateNpub(encodePubkey(pubkey)) : pubkey.slice(0, 12);
-  const displayName = profile?.displayName ?? profile?.name ?? npub;
-
   return (
     <div className="flex flex-col h-full overflow-hidden">
       <div className="overflow-y-auto flex-1">
-        {profile?.banner && <Banner key={profile.banner} url={profile.banner} onOpen={() => setLarge(profile.banner!)} />}
-        {large && <Lightbox pictures={[{ urls: [large] }]} at={0} onClose={closeLarge} />}
-
-        <div className="px-4 pt-3 pb-4 border-b border-zinc-100 dark:border-zinc-800 space-y-3">
-          <div className="flex items-end justify-between gap-3">
-            <ProfileAvatar
-              pubkey={pubkey}
-              name={profile?.displayName ?? profile?.name}
-              picture={profile?.picture ?? undefined}
-              onOpen={setLarge}
-            />
-            <div className="flex items-center gap-2 pb-1">
-              {!isSelf && (
-                <>
-                  <button
-                    onClick={() => push({ view: 'conversation', people: [pubkey] })}
-                    title="Direct message"
-                    className="flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-full border border-zinc-300 dark:border-zinc-600 text-zinc-600 dark:text-zinc-400 hover:border-accent hover:text-accent transition-colors"
-                  >
-                    <IconMail size={12} /> DM
-                  </button>
-                  {profile?.lud16 && (
-                    <button
-                      onClick={() => setZapOpen(true)}
-                      title="Zap"
-                      className="flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-full border border-zinc-300 dark:border-zinc-600 text-zinc-600 dark:text-zinc-400 hover:border-zap hover:text-zap transition-colors"
-                    >
-                      <IconBolt size={12} /> Zap
-                    </button>
-                  )}
-                  <button
-                    onClick={() => void following.toggle()}
-                    disabled={following.busy || following.isFollowing === null}
-                    className={`px-4 py-1.5 text-xs font-medium rounded-full border transition-colors disabled:opacity-50 ${
-                      following.isFollowing
-                        ? 'border-zinc-300 dark:border-zinc-600 text-zinc-600 dark:text-zinc-400 hover:border-red-400 hover:text-red-500'
-                        : 'bg-accent border-accent text-white hover:bg-accent/90'
-                    }`}
-                  >
-                    {following.isFollowing ? 'Following' : 'Follow'}
-                  </button>
-                  {following.uncertain && (
-                    <button
-                      onClick={following.retry}
-                      title="Retry loading follow list"
-                      className="px-3 py-1.5 text-xs font-medium rounded-full border border-zinc-300 dark:border-zinc-600 text-zinc-500 hover:text-accent hover:border-accent transition-colors"
-                    >
-                      Retry
-                    </button>
-                  )}
-                  <button
-                    onClick={() => void handleMuteToggle()}
-                    disabled={muteBusy}
-                    title={isMuted ? 'Unmute' : 'Mute'}
-                    className={`flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-full border transition-colors disabled:opacity-50 ${
-                      isMuted
-                        ? 'border-amber-400 text-amber-500 hover:border-zinc-300 hover:text-zinc-500'
-                        : 'border-zinc-300 dark:border-zinc-600 text-zinc-400 hover:border-amber-400 hover:text-amber-500'
-                    }`}
-                  >
-                    <IconEyeOff size={12} />
-                    {isMuted ? 'Muted' : 'Mute'}
-                  </button>
-                  <button
-                    onClick={() => void handleBlockToggle()}
-                    disabled={blockBusy}
-                    title={isBlocked ? 'Unblock' : 'Block'}
-                    className={`flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-full border transition-colors disabled:opacity-50 ${
-                      isBlocked
-                        ? 'border-red-400 text-red-500 hover:border-zinc-300 hover:text-zinc-500'
-                        : 'border-zinc-300 dark:border-zinc-600 text-zinc-400 hover:border-red-400 hover:text-red-500'
-                    }`}
-                  >
-                    <IconBan size={12} />
-                    {isBlocked ? 'Blocked' : 'Block'}
-                  </button>
-                </>
+        <ProfileTop
+          pubkey={pubkey}
+          profile={profile}
+          verified={!!verified}
+          isSelf={isSelf}
+          me={selfPubkey}
+          following={following}
+          follows={profileFollows}
+          followers={followers}
+          spAddress={nip352Address}
+          muted={isMuted}
+          blocked={isBlocked}
+          busy={{ mute: muteBusy, block: blockBusy, edit: editLoading }}
+          onMute={() => void handleMuteToggle()}
+          onBlock={() => void handleBlockToggle()}
+          onZap={() => setZapOpen(true)}
+          onEdit={() => void startEdit()}
+          notice={(
+            <>
+              {editUncertain && !editing && (
+                <div className="mt-2 flex items-center gap-2">
+                  <UncertainRelaysNotice responded={editUncertain.responded} total={editUncertain.total} />
+                  <button type="button" onClick={() => void startEdit()} className="text-xs text-accent underline">Retry</button>
+                </div>
               )}
-              {isSelf && !editing && (
-                <button
-                  onClick={() => void startEdit()}
-                  disabled={editLoading}
-                  className="flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-full border border-zinc-300 dark:border-zinc-600 text-zinc-600 dark:text-zinc-400 hover:border-accent hover:text-accent transition-colors disabled:opacity-50"
-                >
-                  {editLoading
-                    ? <span className="w-3 h-3 border-2 border-zinc-400/30 border-t-zinc-400 rounded-full animate-spin" />
-                    : <IconPencil size={12} />
-                  }
-                  Edit
-                </button>
-              )}
-            </div>
-            {editUncertain && !editing && (
-              <div className="mt-2 flex items-center gap-2">
-                <UncertainRelaysNotice responded={editUncertain.responded} total={editUncertain.total} />
-                <button type="button" onClick={() => void startEdit()} className="text-xs text-purple-600 underline dark:text-purple-400">Retry</button>
-              </div>
-            )}
-            {(profileError || following.error) && <p className="text-xs text-red-500 mt-1">{profileError || following.error}</p>}
-          </div>
-
-          {editing ? (
+              {(profileError || following.error) && <p className="mt-2 text-xs text-red-500">{profileError || following.error}</p>}
+            </>
+          )}
+          editor={editing && (
             <div className="space-y-2">
               {EDIT_FIELDS.map(({ key, label, placeholder }) => (
                 <div key={key}>
                   <label className="text-xs text-zinc-400 block mb-0.5">{label}</label>
-                  <input
-                    value={editState[key]}
-                    onChange={e => setEditState(prev => ({ ...prev, [key]: e.target.value }))}
-                    placeholder={placeholder}
-                    className="w-full px-2 py-1.5 text-sm rounded border border-zinc-200 dark:border-zinc-700 bg-transparent focus:outline-none focus:ring-1 focus:ring-accent"
-                  />
+                  {key === 'about'
+                    ? <textarea value={editState.about} rows={4} onChange={e => setEditState(prev => ({ ...prev, about: e.target.value }))} placeholder={placeholder} className={`${FIELD} resize-y leading-relaxed`} />
+                    : <input value={editState[key]} onChange={e => setEditState(prev => ({ ...prev, [key]: e.target.value }))} placeholder={placeholder} className={FIELD} />}
                 </div>
               ))}
               <div>
@@ -807,53 +562,8 @@ export function ProfileView({ pubkey }: { pubkey: string }) {
               </div>
               {saveError && <p className="text-xs text-red-500 mt-1">{saveError}</p>}
             </div>
-          ) : (
-            <div>
-              <div className="flex items-center gap-1.5">
-                <p className="font-semibold text-sm">{displayName}</p>
-                {verified && (
-                  <IconRosetteDiscountCheckFilled size={14} className="text-accent shrink-0" aria-label="NIP-05 verified" />
-                )}
-              </div>
-              <CopyNpubRow pubkey={pubkey} />
-              {profile?.nip05 && (
-                <p className="text-xs text-zinc-400 mt-0.5">{profile.nip05}</p>
-              )}
-              {profile?.about && (
-                <p className="text-sm text-zinc-600 dark:text-zinc-400 mt-2 leading-relaxed">{profile.about}</p>
-              )}
-              {profile?.website && (
-                <a
-                  href={profile.website}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-xs text-accent mt-1 truncate block hover:underline"
-                >
-                  {profile.website}
-                </a>
-              )}
-              <div className="flex gap-4 mt-2 text-sm">
-                <button
-                  onClick={() => profileFollows?.length && push({ view: 'follow-list', pubkeys: profileFollows, title: 'Following' })}
-                  className="hover:underline text-left disabled:cursor-default"
-                  disabled={!profileFollows?.length}
-                >
-                  <span className="font-semibold">{profileFollows !== null ? profileFollows.length : '-'}</span>
-                  <span className="text-zinc-400 ml-1">following</span>
-                </button>
-                <button
-                  onClick={() => followerCount > 0 && push({ view: 'follow-list', pubkeys: [...new Set(followerFeed.events.map(e => e.pubkey))], title: 'Followers' })}
-                  className="hover:underline text-left disabled:cursor-default"
-                  disabled={followerCount === 0}
-                >
-                  <span className="font-semibold">{followerCount > 0 ? followerCount : '-'}</span>
-                  <span className="text-zinc-400 ml-1">followers</span>
-                </button>
-              </div>
-              <SpAddressRow address={nip352Address} />
-            </div>
           )}
-        </div>
+        />
 
         <nav className="flex border-b border-zinc-100 dark:border-zinc-800 overflow-x-auto shrink-0">
           {TABS.map(({ id, label }) => (

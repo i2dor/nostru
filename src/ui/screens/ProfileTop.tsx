@@ -1,0 +1,279 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  IconAt, IconBan, IconBolt, IconCheck, IconCopy, IconCurrencyBitcoin, IconDots, IconEyeOff, IconLink, IconMail, IconPencil, IconQrcode,
+  IconRosetteDiscountCheckFilled, IconWorld, IconX,
+} from '@tabler/icons-react';
+import QRCode from 'qrcode';
+import { nip19 } from 'nostr-tools';
+import type { NDKUserProfile } from '@nostr-dev-kit/ndk';
+import { encodePubkey, truncateNpub } from '../../core/keys';
+import { isSpAddress } from '../../core/nsp';
+import { lightningCode } from '../../core/wallet/lnurl';
+import { useNav } from '../context/NavContext';
+import { useProfile } from '../feed/hooks';
+import type { Following } from '../feed/useFollowing';
+import { Lightbox } from '../components/Lightbox';
+import { ChatText } from '../components/NoteCard';
+
+const FACES = 5;
+const PILL = 'flex h-9 items-center justify-center gap-1.5 rounded-full text-xs font-medium transition-colors disabled:opacity-50';
+const ROUND = `${PILL} w-9 shrink-0 bg-zinc-100 text-zinc-600 hover:bg-zinc-200 hover:text-zinc-900 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700 dark:hover:text-white`;
+
+// The picture at the top. Three times as wide as high, the shape that people cut it to, however wide the window is:
+// where that would take too much of the screen, it keeps its shape in the middle and its own colors fill the sides.
+function Banner({ url, onOpen }: { url?: string; onOpen: (url: string) => void }) {
+  const [gone, setGone] = useState(false);
+  if (!url || gone) return <div className="h-24 w-full bg-gradient-to-br from-accent/60 via-accent/25 to-accent/5" />;
+  return (
+    <button type="button" onClick={() => onOpen(url)} aria-label="Show the banner larger" className="relative block aspect-[3/1] max-h-[40vh] w-full cursor-zoom-in overflow-hidden bg-zinc-200 dark:bg-zinc-800">
+      <img src={url} alt="" aria-hidden className="absolute inset-0 h-full w-full scale-110 object-cover opacity-50 blur-xl" />
+      <img src={url} alt="" onError={() => setGone(true)} className="absolute left-1/2 top-0 aspect-[3/1] h-full max-w-none -translate-x-1/2 object-cover" />
+    </button>
+  );
+}
+
+function Face({ pubkey, name, picture, className, onOpen }: { pubkey: string; name?: string; picture?: string; className: string; onOpen: () => void }) {
+  const [gone, setGone] = useState(false);
+  const shown = !!picture && !gone;
+  return (
+    <button type="button" onClick={onOpen} title={name} aria-label={name ?? 'Profile picture'}
+      className={`flex shrink-0 items-center justify-center overflow-hidden rounded-full border-white bg-white font-medium text-white dark:border-zinc-950 dark:bg-zinc-950 ${className}`}
+      style={shown ? undefined : { backgroundColor: `hsl(${parseInt(pubkey.slice(0, 4), 16) % 360} 60% 45%)` }}>
+      {shown ? <img src={picture} alt="" loading="lazy" className="h-full w-full object-cover" onError={() => setGone(true)} /> : (name ?? pubkey).slice(0, 2).toUpperCase()}
+    </button>
+  );
+}
+
+function SmallFace({ pubkey }: { pubkey: string }) {
+  const { push } = useNav();
+  const profile = useProfile(pubkey);
+  return (
+    <Face pubkey={pubkey} name={profile?.displayName ?? profile?.name} picture={profile?.picture} className="-ml-1.5 h-6 w-6 border-2 text-[9px] first:ml-0"
+      onOpen={() => push({ view: 'profile', pubkey })} />
+  );
+}
+
+// People also write their page without https://
+function pageOf(text: string | undefined): string | null {
+  const trimmed = text?.trim();
+  if (!trimmed) return null;
+  try {
+    const url = new URL(/^[a-z][a-z0-9+.-]*:/i.test(trimmed) ? trimmed : `https://${trimmed}`);
+    return /^https?:$/.test(url.protocol) ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
+function useCopied(): [string | null, (what: string, text: string) => void] {
+  const [copied, setCopied] = useState<string | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout>>();
+  useEffect(() => () => clearTimeout(timer.current), []);
+  return [copied, (what, text) => {
+    navigator.clipboard.writeText(text).then(() => {
+      setCopied(what);
+      clearTimeout(timer.current);
+      timer.current = setTimeout(() => setCopied(null), 1500);
+    }).catch(() => { /* the browser did not allow it */ });
+  }];
+}
+
+interface Code { id: string; label: string; icon: ReactNode; text: string; code: string; about: string }
+
+// What others can scan: where to find this person, and where to pay them
+function QrCard({ codes, first, onClose }: { codes: Code[]; first: string; onClose: () => void }) {
+  const [id, setId] = useState(first);
+  const [picture, setPicture] = useState('');
+  const [copied, copy] = useCopied();
+  const now = codes.find(c => c.id === id) ?? codes[0];
+  useEffect(() => {
+    let gone = false;
+    setPicture('');
+    QRCode.toDataURL(now.code, { width: 560, margin: 2, color: { dark: '#18181b', light: '#ffffff' } }).then(url => { if (!gone) setPicture(url); }).catch(() => {});
+    return () => { gone = true; };
+  }, [now.code]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={onClose}>
+      <div role="dialog" aria-label="QR codes" className="w-full max-w-xs space-y-4 rounded-2xl bg-white p-5 shadow-xl dark:bg-zinc-900" onClick={e => e.stopPropagation()}>
+        <div className="flex items-center gap-1">
+          {codes.map(c => (
+            <button key={c.id} type="button" onClick={() => setId(c.id)} aria-pressed={c.id === now.id}
+              className={`flex flex-1 items-center justify-center gap-1 rounded-full px-2 py-1.5 text-xs font-medium transition-colors ${c.id === now.id ? 'bg-accent text-white' : 'text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800'}`}>
+              {c.icon} {c.label}
+            </button>
+          ))}
+          <button type="button" onClick={onClose} aria-label="Close" className="ml-1 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"><IconX size={16} /></button>
+        </div>
+        <div className="mx-auto aspect-square w-full max-w-[15rem] overflow-hidden rounded-xl bg-white">
+          {picture && <img src={picture} alt={`QR code: ${now.label}`} className="h-full w-full" />}
+        </div>
+        <button type="button" onClick={() => copy(now.id, now.text)} title="Copy" className="flex w-full items-center justify-center gap-1.5 text-xs text-zinc-600 hover:text-accent dark:text-zinc-300">
+          <span className="min-w-0 break-all text-center font-mono">{now.text}</span>
+          {copied === now.id ? <IconCheck size={14} className="shrink-0 text-green-500" /> : <IconCopy size={14} className="shrink-0" />}
+        </button>
+        <p className="text-center text-[11px] leading-snug text-zinc-400">{now.about}</p>
+      </div>
+    </div>
+  );
+}
+
+// One line of what is known about someone. A click copies it.
+function CopyLine({ icon, text, shown, title, onQr, copied, onCopy }: { icon: ReactNode; text: string; shown?: string; title: string; onQr?: () => void; copied: boolean; onCopy: () => void }) {
+  return (
+    <div className="flex items-center gap-2 text-xs text-zinc-500">
+      <button type="button" onClick={onCopy} title={title} aria-label={`${title}: ${text}`} className="flex min-w-0 items-center gap-1.5 hover:text-accent">
+        <span className="shrink-0">{icon}</span>
+        <span className="truncate">{shown ?? text}</span>
+        {copied ? <IconCheck size={12} className="shrink-0 text-green-500" /> : <IconCopy size={12} className="shrink-0 opacity-60" />}
+      </button>
+      {onQr && <button type="button" onClick={onQr} title="Show the QR code" aria-label="Show the QR code" className="shrink-0 hover:text-accent"><IconQrcode size={14} /></button>}
+    </div>
+  );
+}
+
+export interface ProfileTopProps {
+  pubkey: string;
+  profile: NDKUserProfile | null | undefined;
+  verified: boolean;
+  isSelf: boolean;
+  me: string;
+  following: Following;
+  follows: string[] | null;      // whom this person follows
+  followers: string[];
+  spAddress: string | null;
+  muted: boolean;
+  blocked: boolean;
+  busy: { mute: boolean; block: boolean; edit: boolean };
+  onMute: () => void;
+  onBlock: () => void;
+  onZap: () => void;
+  onEdit: () => void;
+  editor?: ReactNode;            // in place of what the profile says, while it is edited
+  notice?: ReactNode;
+}
+
+// The top of a profile: the banner with the picture on it, who it is, and what one can do
+export function ProfileTop({ pubkey, profile, verified, isSelf, me, following, follows, followers, spAddress, muted, blocked, busy, onMute, onBlock, onZap, onEdit, editor, notice }: ProfileTopProps) {
+  const { push } = useNav();
+  const [large, setLarge] = useState<string | null>(null); // the banner or the picture, on the whole screen
+  const [qr, setQr] = useState<string | null>(null);
+  const [menu, setMenu] = useState(false);
+  const [copied, copy] = useCopied();
+
+  const valid = pubkey.length === 64;
+  const npub = valid ? encodePubkey(pubkey) : pubkey;
+  const name = profile?.displayName ?? profile?.name ?? (valid ? truncateNpub(npub) : pubkey.slice(0, 12));
+  const website = pageOf(profile?.website);
+  const lightning = profile?.lud16?.trim() || null;
+  const code = lightning && lightningCode(lightning);
+  const sp = spAddress && isSpAddress(spAddress) ? spAddress : null; // only one that its owner published
+  const codes: Code[] = [
+    { id: 'nostr', label: 'Nostr', icon: <IconAt size={13} />, text: npub, code: `nostr:${npub}`, about: 'Scan it with a Nostr app to open this profile.' },
+    ...(lightning && code ? [{ id: 'lightning', label: 'Lightning', icon: <IconBolt size={13} />, text: lightning, code, about: 'Scan it with a Lightning wallet to send sats.' }] : []),
+    ...(sp ? [{ id: 'sp', label: 'Silent', icon: <IconCurrencyBitcoin size={13} />, text: sp, code: sp, about: 'A Silent Payments address, for a Bitcoin wallet that can send to one.' }] : []),
+  ];
+  const known = isSelf ? [] : followers.filter(p => p !== pubkey && p !== me && following.follows?.includes(p));
+  const followsMe = !isSelf && !!me && !!follows?.includes(me);
+
+  const inMenu = (icon: ReactNode, label: string, act: () => void, off = false) => (
+    <button type="button" role="menuitem" disabled={off} onClick={() => { act(); setMenu(false); }}
+      className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs text-zinc-600 hover:bg-zinc-50 disabled:opacity-50 dark:text-zinc-300 dark:hover:bg-zinc-800">{icon} {label}</button>
+  );
+  const count = (n: number | null, label: string, title: string, hint?: string) => (
+    <button type="button" disabled={!n} title={hint} onClick={() => push({ view: 'follow-list', pubkeys: title === 'Following' ? follows ?? [] : followers, title })} className="hover:underline disabled:no-underline">
+      <span className="font-semibold text-zinc-900 dark:text-zinc-100">{n === null ? '-' : n.toLocaleString()}</span> <span className="text-zinc-500">{label}</span>
+    </button>
+  );
+
+  return (
+    <div className="border-b border-zinc-100 dark:border-zinc-800">
+      <Banner key={profile?.banner} url={profile?.banner} onOpen={setLarge} />
+      {large && <Lightbox pictures={[{ urls: [large] }]} at={0} onClose={() => setLarge(null)} />}
+      {qr && <QrCard codes={codes} first={qr} onClose={() => setQr(null)} />}
+
+      <div className="px-4 pb-4">
+        <div className="flex items-start justify-between gap-2">
+          <Face key={profile?.picture} pubkey={pubkey} name={profile?.displayName ?? profile?.name} picture={profile?.picture} className={`relative -mt-12 h-24 w-24 border-4 text-2xl ${profile?.picture ? 'cursor-zoom-in' : 'cursor-default'}`}
+            onOpen={() => { if (profile?.picture) setLarge(profile.picture); }} />
+          <div className="relative flex min-w-0 flex-1 flex-wrap items-center justify-end gap-1.5 pt-3">
+            <>
+              <button type="button" onClick={() => setMenu(m => !m)} aria-label="More" title="More" aria-expanded={menu} className={ROUND}><IconDots size={18} /></button>
+              {menu && (
+                <>
+                  <div className="fixed inset-0 z-40" onClick={() => setMenu(false)} />
+                  <div role="menu" className="absolute right-0 top-full z-50 mt-1 w-52 rounded-lg border border-zinc-200 bg-white py-1 shadow-lg dark:border-zinc-700 dark:bg-zinc-900">
+                    {inMenu(<IconCopy size={14} />, 'Copy npub', () => copy('npub', npub))}
+                    {valid && inMenu(<IconCopy size={14} />, 'Copy nprofile (with relays)', () => copy('npub', nip19.nprofileEncode({ pubkey, relays: ['wss://relay.damus.io', 'wss://nos.lol'] })))}
+                    {valid && inMenu(<IconLink size={14} />, 'Copy a link for everyone', () => copy('npub', `https://njump.me/${npub}`))}
+                    {!isSelf && inMenu(<IconEyeOff size={14} />, muted ? 'Unmute' : 'Mute', onMute, busy.mute)}
+                    {!isSelf && inMenu(<IconBan size={14} />, blocked ? 'Unblock' : 'Block', onBlock, busy.block)}
+                  </div>
+                </>
+              )}
+            </>
+            <button type="button" onClick={() => setQr('nostr')} aria-label="QR codes" title="QR codes" className={ROUND}><IconQrcode size={18} /></button>
+            {!isSelf && (
+              <>
+                {profile?.lud16 && <button type="button" onClick={onZap} aria-label="Zap" title="Zap" className={`${ROUND} hover:!text-zap`}><IconBolt size={18} /></button>}
+                <button type="button" onClick={() => push({ view: 'conversation', people: [pubkey] })} aria-label="Private message" title="Private message" className={ROUND}><IconMail size={18} /></button>
+                {following.uncertain
+                  ? <button type="button" onClick={following.retry} title="Too few relays answered to know whether you follow them" className={`${PILL} bg-zinc-100 px-4 text-zinc-500 dark:bg-zinc-800`}>Retry</button>
+                  : (
+                    <button type="button" onClick={() => void following.toggle()} disabled={following.busy || following.isFollowing === null}
+                      className={`${PILL} px-5 ${following.isFollowing
+                        ? 'border border-zinc-300 text-zinc-600 hover:border-red-400 hover:text-red-500 dark:border-zinc-600 dark:text-zinc-300'
+                        : 'bg-accent text-white hover:bg-accent/90'}`}>
+                      {following.isFollowing ? 'Following' : 'Follow'}
+                    </button>
+                  )}
+              </>
+            )}
+            {isSelf && !editor && <button type="button" onClick={onEdit} disabled={busy.edit} className={`${PILL} bg-zinc-100 px-4 text-zinc-600 hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700`}><IconPencil size={14} /> {busy.edit ? 'One moment...' : 'Edit profile'}</button>}
+          </div>
+        </div>
+        {notice}
+
+        {editor ? <div className="pt-3">{editor}</div> : (
+          <div className="space-y-2.5 pt-2">
+            <div>
+              <h1 className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-lg font-bold leading-tight">
+                <span className="min-w-0 break-words">{name}</span>
+                {verified && <IconRosetteDiscountCheckFilled size={18} className="shrink-0 text-accent" aria-label="NIP-05 verified" />}
+                {followsMe && <span className="rounded bg-zinc-100 px-1.5 py-0.5 text-[10px] font-medium text-zinc-500 dark:bg-zinc-800">Follows you</span>}
+                {muted && <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 dark:bg-amber-900/40 dark:text-amber-300">Muted</span>}
+                {blocked && <span className="rounded bg-red-100 px-1.5 py-0.5 text-[10px] font-medium text-red-700 dark:bg-red-900/40 dark:text-red-300">Blocked</span>}
+              </h1>
+              {profile?.nip05 && <p className="break-all text-xs text-zinc-500">{profile.nip05.replace(/^_@/, '')}</p>}
+            </div>
+            {profile?.about && <div className="whitespace-pre-line break-words text-sm leading-relaxed text-zinc-700 dark:text-zinc-300"><ChatText content={profile.about.trim()} showPictures={false} /></div>}
+            <div className="space-y-1">
+              {website && (
+                <a href={website} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5 text-xs text-accent hover:underline"><IconWorld size={13} className="shrink-0" /> <span className="truncate">{website.replace(/^https?:\/\//, '').replace(/\/$/, '')}</span></a>
+              )}
+              {valid && <CopyLine icon={<IconAt size={13} />} text={npub} shown={`${npub.slice(0, 14)}...${npub.slice(-8)}`} title="Copy npub" onQr={() => setQr('nostr')} copied={copied === 'npub'} onCopy={() => copy('npub', npub)} />}
+              {lightning && <CopyLine icon={<IconBolt size={13} className="text-zap" />} text={lightning} title="Copy the Lightning address" onQr={code ? () => setQr('lightning') : undefined} copied={copied === 'lightning'} onCopy={() => copy('lightning', lightning)} />}
+              {sp && <CopyLine icon={<IconCurrencyBitcoin size={13} className="text-amber-500" />} text={sp} shown={`${sp.slice(0, 14)}...${sp.slice(-8)}`} title="Copy the Silent Payments address" onQr={() => setQr('sp')} copied={copied === 'sp'} onCopy={() => copy('sp', sp)} />}
+            </div>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+              {count(follows?.length ?? null, 'following', 'Following')}
+              {count(followers.length || null, 'followers', 'Followers', 'As many as your relays know')}
+              {known.length > 0 && (
+                <span className="flex items-center gap-2 text-xs text-zinc-500">
+                  <span className="flex">{known.slice(0, FACES).map(p => <SmallFace key={p} pubkey={p} />)}</span>
+                  <button type="button" onClick={() => push({ view: 'follow-list', pubkeys: known, title: 'People you follow' })} className="hover:underline">
+                    {known.length === 1 ? 'followed by 1 person you follow' : `followed by ${known.length.toLocaleString()} people you follow`}
+                  </button>
+                </span>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

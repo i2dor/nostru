@@ -21,7 +21,7 @@ import {
   IconNotes,
   IconArrowAutofitWidth,
 } from '@tabler/icons-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { NDKEvent } from '@nostr-dev-kit/ndk';
 import { isFindShortcut } from '../core/find/findText';
 import { FindBar } from './components/FindBar';
@@ -71,6 +71,8 @@ import { isNewAccount, clearNewAccount } from '../core/store/newAccount';
 import { RelayListBox } from './components/RelayListBox';
 import { openInTab } from '../core/openPages';
 import { useClip } from './clip/useClip';
+import { Composer, type WritingState } from './components/Composer';
+import { WriteButton } from './components/WriteButton';
 import { DraftsScreen } from './drafts/DraftsScreen';
 import type { Draft } from '../core/store/drafts';
 import { useAskForNotes, useDueReminders } from './messages/reminders';
@@ -187,6 +189,10 @@ function AccountSwitcher({ onNavigate, menu, narrow }: { onNavigate: (view: Main
 
 const MENU_AT: Record<Menu, string> = { top: 'right-0 top-full mt-1', left: 'left-full bottom-0 ml-2', right: 'right-full bottom-0 mr-2' };
 
+const NOTHING = () => {};
+// Where the user already writes something, or is live, no button lies over it
+const HAS_ITS_OWN_BOX: string[] = ['conversation', 'write-to', 'live', 'go-live', 'page'];
+
 const NAV_ITEMS = [
   { icon: IconLayoutGrid, label: 'Feed' },
   { icon: IconBell, label: 'Notifications' },
@@ -206,21 +212,21 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
   const rootRef = useRef<HTMLDivElement>(null);
   const [findKey, setFindKey] = useState(0);
   const relayUrls = useConfiguredRelays();
-  const toFeed = useCallback(() => {
-    home();
-    setMainView('app');
-    setActiveTab(0);
-  }, [home]);
-  const { clip, done: clipDone } = useClip(narrow, toFeed);
+  const { clip, done: clipDone } = useClip(narrow, NOTHING);
   const [quoted, setQuoted] = useState<NDKEvent | null>(null);
   const quoteDone = useCallback(() => setQuoted(null), []);
-  const quote = useCallback((event: NDKEvent) => { toFeed(); setQuoted(event); }, [toFeed]);
+  const quote = useCallback((event: NDKEvent) => setQuoted(event), []);
   const [words, setWords] = useState<string | null>(null); // for a new post
   const wordsDone = useCallback(() => setWords(null), []);
-  const write = useCallback((text: string) => { toFeed(); setWords(text); }, [toFeed]);
+  const write = useCallback((text: string) => setWords(text), []);
   const [draft, setDraft] = useState<Draft | null>(null);
   const draftDone = useCallback(() => setDraft(null), []);
-  const openDraft = useCallback((saved: Draft) => { toFeed(); setDraft(saved); }, [toFeed]);
+  const openDraft = useCallback((saved: Draft) => setDraft(saved), []);
+  const [asked, setAsked] = useState(0); // how often the user wanted to write
+  const [writing, setWriting] = useState<WritingState>('nothing');
+  const [posts, setPosts] = useState<NDKEvent[]>([]);
+  const onPublished = useCallback((event: NDKEvent) => setPosts(before => [event, ...before]), []);
+  const posted = useMemo(() => posts.filter(p => p.pubkey === pubkey), [posts, pubkey]);
   const inNotes = mainView === 'app' && current.view === 'conversation' && roomId(current.people) === pubkey;
   const toNotes = useCallback(() => {
     setMainView('app');
@@ -299,6 +305,13 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
     setWideLayoutState(value);
     await setWideLayout(value);
   }, []);
+
+  const lastPlace = useRef(current);
+  useEffect(() => { // from a new post one can go to a profile or a draft, also over the settings
+    if (lastPlace.current === current) return;
+    lastPlace.current = current;
+    setMainView('app');
+  }, [current]);
 
   const isOverlay = mainView !== 'app';
   const looks = useLooks()?.looks;
@@ -445,10 +458,11 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
         <aside data-find-ignore className={`flex shrink-0 flex-col border-zinc-100 py-3 dark:border-zinc-800 ${menu === 'left' ? 'border-r' : 'border-l'} ${narrow ? 'w-12 px-1.5' : 'w-40 px-2'}`}>
           {!narrow && <span className="px-3 pb-3 text-sm font-medium text-accent">Nostru</span>}
           <nav className="flex flex-col gap-0.5">{tabs}</nav>
+          <WriteButton state={writing} place={narrow ? 'icon' : 'menu'} onPress={() => setAsked(n => n + 1)} />
           <div className={`mt-auto flex items-center gap-2.5 pt-3 ${narrow ? 'flex-col' : 'flex-wrap px-3'}`}>{tools}</div>
         </aside>
       )}
-      <div key="main" className="flex h-full min-w-0 flex-1 flex-col">
+      <div key="main" className="relative flex h-full min-w-0 flex-1 flex-col">
       <header data-find-ignore className={`items-center justify-between px-4 py-3 border-b border-zinc-100 dark:border-zinc-800 shrink-0 ${beside && !showBack ? 'hidden' : 'flex'}`}>
         {headerLeft}
         {isOverlay
@@ -543,7 +557,7 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
           <RelayListBox pubkey={pubkey} />
           <div className="flex-1 min-h-0">
             {/* With other relays the feed starts again, or it would go on asking those it opened with */}
-            {relayUrls && <FeedView key={relayUrls.join(' ')} pubkey={pubkey} onFindPeople={() => openMain('suggestions')} clip={clip} onClipDone={clipDone} quoted={quoted} onQuoteDone={quoteDone} words={words} onWordsDone={wordsDone} draft={draft} onDraftDone={draftDone} />}
+            {relayUrls && <FeedView key={relayUrls.join(' ')} pubkey={pubkey} onFindPeople={() => openMain('suggestions')} posted={posted} />}
           </div>
         </div>
         <div className={`h-full ${activeTab !== 1 ? 'hidden' : ''}`}><NotificationsScreen /></div>
@@ -552,7 +566,10 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
         <div className={`h-full ${activeTab !== 4 ? 'hidden' : ''}`}><BookmarksScreen /></div>
         <div className={`h-full ${activeTab !== 5 ? 'hidden' : ''}`}><WalletScreen /></div>
       </main>
+      {!beside && !isOverlay && !HAS_ITS_OWN_BOX.includes(current.view) && <WriteButton state={writing} place="corner" onPress={() => setAsked(n => n + 1)} />}
       </div>
+      <Composer asked={asked} onState={setWriting} onPublished={onPublished} quoted={quoted} onQuoteDone={quoteDone} words={words} onWordsDone={wordsDone}
+        draft={draft} onDraftDone={draftDone} clip={clip} onClipDone={clipDone} />
     </div>
     </DraftContext.Provider>
     </WriteContext.Provider>

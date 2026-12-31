@@ -33,3 +33,22 @@ export function useName(pubkey: string): string {
   }, [ndk, pubkey]);
   return found?.pubkey === pubkey ? found.name : truncateNpub(encodePubkey(pubkey));
 }
+
+// The names of many people at once, by key: those that are known so far
+export function useNames(pubkeys: string[]): Map<string, string> {
+  const { ndk } = useNDK();
+  const [names, setNames] = useState(new Map<string, string>());
+  const key = [...new Set(pubkeys)].sort().join(',');
+  useEffect(() => {
+    if (!ndk || !key) return;
+    let gone = false;
+    for (const pubkey of key.split(',')) {
+      void profileOf(ndk, pubkey).then(profile => {
+        const name = [profile?.displayName, profile?.name].filter(Boolean).join(' ');
+        if (!gone && name) setNames(before => (before.get(pubkey) === name ? before : new Map(before).set(pubkey, name)));
+      });
+    }
+    return () => { gone = true; };
+  }, [ndk, key]);
+  return names;
+}

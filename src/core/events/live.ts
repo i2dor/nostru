@@ -104,6 +104,13 @@ export function sortLives<T>(lives: FoundLive<T>[]): FoundLive<T>[] {
     || (a.status === 'live' ? (b.viewers ?? 0) - (a.viewers ?? 0) : (a.starts ?? Infinity) - (b.starts ?? Infinity)) || 0);
 }
 
+// Every word has to be somewhere: in the title, what it is about, its hashtags, or the name of the host where it is known
+export function matchesLive(asked: string, live: Live, tags: string[][], name = ''): boolean {
+  const plain = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+  const all = plain([live.title, live.summary, name, ...tags.filter(t => t[0] === 't').map(t => `#${t[1] ?? ''}`)].join(' '));
+  return plain(asked).split(/\s+/).filter(Boolean).every(word => all.includes(word));
+}
+
 export interface OwnLive { id: string; title: string; room: string; starts: number; relays: string[]; host: string }
 
 // The user's own live, straight from their computer. Other apps show its title and who it is for.

@@ -1,9 +1,6 @@
-import { useState, useMemo, useCallback, useRef } from 'react';
+import { useState, useMemo, useRef } from 'react';
 import type { NDKEvent } from '@nostr-dev-kit/ndk';
 import { IconFilter, IconFilterFilled } from '@tabler/icons-react';
-import { Composer } from '../components/Composer';
-import type { Clip } from '../../core/clip/clip';
-import type { Draft } from '../../core/store/drafts';
 import { FeedFilters, filtersOn } from '../components/FeedFilters';
 import { ExploreTab } from '../explore/ExploreTab';
 import { EmptyState, EventCard, Spinner } from './EventCard';
@@ -223,43 +220,19 @@ function GlobalFeed({ show, pubkey, follows, followsUncertain, retryFollows, opt
 type Tab = 'following' | Show | 'explore';
 const TABS: Tab[] = ['following', 'global', 'reads', 'media', 'explore'];
 
-export function FeedView({ pubkey, onFindPeople, clip, onClipDone, quoted, onQuoteDone, words, onWordsDone, draft, onDraftDone }: {
+export function FeedView({ pubkey, onFindPeople, posted }: {
   pubkey: string;
   onFindPeople: () => void;
-  clip?: Clip | null;
-  onClipDone?: () => void;
-  quoted?: NDKEvent | null;
-  onQuoteDone?: () => void;
-  words?: string | null;
-  onWordsDone?: () => void;
-  draft?: Draft | null;
-  onDraftDone?: () => void;
+  posted: NDKEvent[]; // what the user just posted, before a relay sends it back
 }) {
   const [tab, setTab] = useState<Tab>('following');
-  const [optimistic, setOptimistic] = useState<NDKEvent[]>([]);
   const [filtering, setFiltering] = useState(false);
   const filtered = filtersOn(useFeedRules());
   const hidesReposted = useHides();
   const { list: follows, uncertain: followsUncertain, retry: retryFollows } = useFollows(pubkey);
 
-  const handlePublished = useCallback((event: NDKEvent) => {
-    setOptimistic(prev => [event, ...prev]);
-  }, []);
-
   return (
     <div className="flex flex-col h-full">
-      <Composer
-        onPublished={handlePublished}
-        quoted={quoted}
-        onQuoteDone={onQuoteDone}
-        words={words}
-        onWordsDone={onWordsDone}
-        draft={draft}
-        onDraftDone={onDraftDone}
-        clip={clip}
-        onClipDone={onClipDone}
-      />
-
       <div className="flex border-b border-zinc-100 dark:border-zinc-800 shrink-0">
         {TABS.map(t => (
           <button
@@ -301,7 +274,7 @@ export function FeedView({ pubkey, onFindPeople, clip, onClipDone, quoted, onQuo
                 follows={follows}
                 followsUncertain={followsUncertain}
                 retryFollows={retryFollows}
-                optimistic={optimistic}
+                optimistic={posted}
               />
             : tab === 'explore'
             ? <ExploreTab key={pubkey} pubkey={pubkey} follows={followsUncertain ? NOBODY : follows} />
@@ -312,7 +285,7 @@ export function FeedView({ pubkey, onFindPeople, clip, onClipDone, quoted, onQuo
                 follows={follows}
                 followsUncertain={followsUncertain}
                 retryFollows={retryFollows}
-                optimistic={tab === 'global' ? optimistic : NONE}
+                optimistic={tab === 'global' ? posted : NONE}
               />}
         </div>
       </HidesContext.Provider>

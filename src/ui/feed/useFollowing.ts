@@ -8,6 +8,7 @@ import { useFollows } from './hooks';
 
 export interface Following {
   isFollowing: boolean | null; // null: not known yet
+  follows: string[] | null;    // everyone the user follows
   busy: boolean;
   uncertain: boolean;          // too few relays answered to know
   error: string;
@@ -59,5 +60,5 @@ export function useFollowing(me: string | null, pubkey: string): Following {
     }
   }, [ndk, isFollowing, busy, me, pubkey, confirm]);
 
-  return { isFollowing, busy, uncertain, error, toggle, retry };
+  return { isFollowing, follows: list, busy, uncertain, error, toggle, retry };
 }
