@@ -1,6 +1,6 @@
 import { addGifs, getGifs, gifAddress } from './gifs';
 import { getLooks, getTheme, readLooks, setLooks, setTheme, THEMES, type Looks, type Theme } from './theme';
-import { getOpenIn, setOpenIn, getWideLayout, setWideLayout, getWotEnabled, setWotEnabled, getSwitches, readSwitches, setSwitches, type OpenIn, type Switches } from './settings';
+import { getOpenIn, setOpenIn, getWideLayout, setWideLayout, getTwoColumns, setTwoColumns, getWotEnabled, setWotEnabled, getSwitches, readSwitches, setSwitches, type OpenIn, type Switches } from './settings';
 import { readRules, type FeedRules } from '../feed/rules';
 import { getFeedRules, setFeedRules } from './feedRules';
 import { chooseLevel, getView, LEVELS, type Level } from './level';
@@ -18,7 +18,7 @@ export interface SettingsFile {
   app: 'nostru';
   type: 'settings';
   version: 1;
-  settings: { theme?: Theme; openIn?: OpenIn; wideLayout?: boolean; webOfTrust?: boolean; spamFilter?: boolean; looks?: Partial<Looks>; switches?: Partial<Switches>; feedRules?: Partial<FeedRules>; level?: Level };
+  settings: { theme?: Theme; openIn?: OpenIn; wideLayout?: boolean; twoColumns?: boolean; webOfTrust?: boolean; spamFilter?: boolean; looks?: Partial<Looks>; switches?: Partial<Switches>; feedRules?: Partial<FeedRules>; level?: Level };
   gifs?: string[];
   relays: RelayConfig[];
   account?: { pubkey: string; lists: Partial<Record<ListName, string[]>> };
@@ -40,6 +40,7 @@ export async function exportSettings(pubkey: string | null): Promise<SettingsFil
       theme: await getTheme(),
       openIn: await getOpenIn(),
       wideLayout: await getWideLayout(),
+      twoColumns: await getTwoColumns(),
       webOfTrust: await getWotEnabled(),
       spamFilter: await getSpamFilterEnabled(),
       looks: await getLooks(),
@@ -88,6 +89,7 @@ export function parseSettingsFile(text: string): SettingsFile {
       theme: oneOf(s.theme, THEMES),
       openIn: oneOf(s.openIn, ['panel', 'tab'] as const),
       wideLayout: oneOf(s.wideLayout, [true, false]),
+      twoColumns: oneOf(s.twoColumns, [true, false]),
       webOfTrust: oneOf(s.webOfTrust, [true, false]),
       spamFilter: oneOf(s.spamFilter, [true, false]),
       looks: readLooks(s.looks),
@@ -124,10 +126,11 @@ export async function countNew(file: SettingsFile, pubkey: string | null): Promi
 
 // Switches and relays are replaced. Lists only gain entries, and only in the account they came from.
 export async function importSettings(file: SettingsFile, pubkey: string | null): Promise<void> {
-  const { theme, openIn, wideLayout, webOfTrust, spamFilter, looks, switches, feedRules, level } = file.settings;
+  const { theme, openIn, wideLayout, twoColumns, webOfTrust, spamFilter, looks, switches, feedRules, level } = file.settings;
   if (theme !== undefined) await setTheme(theme);
   if (openIn !== undefined) await setOpenIn(openIn);
   if (wideLayout !== undefined) await setWideLayout(wideLayout);
+  if (twoColumns !== undefined) await setTwoColumns(twoColumns);
   if (webOfTrust !== undefined) await setWotEnabled(webOfTrust);
   if (spamFilter !== undefined) await setSpamFilterEnabled(spamFilter);
   if (looks && Object.keys(looks).length > 0) await setLooks(looks);

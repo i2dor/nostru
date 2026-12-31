@@ -12,7 +12,9 @@ import { useConfiguredRelays, useOwnLists, useProfile, useUnread } from './feed/
 import { clearUnread, countText } from '../core/store/unread';
 import { saveAccountName, normalizeAccountName } from '../core/store';
 import { NDKProvider } from '../core/ndk';
-import { NavProvider, useNav } from './context/NavContext';
+import { ColumnNav, NavProvider, useNav, useWay, type Pushed } from './context/NavContext';
+import { columns, fitsTwo } from './context/way';
+import { ColumnHead } from './components/ColumnHead';
 import { DraftContext, QuoteContext, WriteContext } from './context/QuoteContext';
 import { OnboardingScreen } from './screens/OnboardingScreen';
 import { UnlockScreen } from './screens/UnlockScreen';
@@ -51,9 +53,9 @@ import { LuckyView } from './explore/LuckyView';
 import { PackView } from './explore/PackView';
 import { PopularView, ServiceFeedView } from './explore/FeedViews';
 import { truncateNpub, encodePubkey } from '../core/keys';
-import { followLooks, setLooks, type Menu } from '../core/store/theme';
+import { followLooks, setLooks, TEXT_SIZES, type Menu } from '../core/store/theme';
 import { useLooks } from './components/LooksSettings';
-import { getWideLayout, setWideLayout } from '../core/store/settings';
+import { getTwoColumns, getWideLayout, setTwoColumns, setWideLayout } from '../core/store/settings';
 import { isNewAccount, clearNewAccount } from '../core/store/newAccount';
 import { RelayListBox } from './components/RelayListBox';
 import { openInTab } from '../core/openPages';
@@ -173,6 +175,55 @@ function AccountSwitcher({ onNavigate, menu, narrow }: { onNavigate: (view: Main
   );
 }
 
+// One thing that was opened: a thread, a profile, and so on
+function Opened({ state, pubkey, narrow }: { state: Pushed; pubkey: string; narrow: boolean }) {
+  return (
+    state.view === 'thread' ? (
+      <ThreadView event={state.event} />
+    ) : state.view === 'profile' ? (
+      <ProfileView pubkey={state.pubkey} />
+    ) : state.view === 'follow-list' ? (
+      <FollowListView pubkeys={state.pubkeys} title={state.title} />
+    ) : state.view === 'followers' ? (
+      <FollowersView pubkey={state.pubkey} relays={state.relays} among={state.among} total={state.total} />
+    ) : state.view === 'conversation' ? (
+      <ConversationView people={state.people} post={state.post} subject={state.subject} keep={state.keep} />
+    ) : state.view === 'write-to' ? (
+      <WriteToScreen post={state.post} />
+    ) : state.view === 'search' ? (
+      <SearchScreen initialQuery={state.query} />
+    ) : state.view === 'event-ref' ? (
+      <EventRefView eventId={state.eventId} />
+    ) : state.view === 'address-ref' ? (
+      <EventRefView address={state} />
+    ) : state.view === 'live' ? (
+      <LiveView event={state.event} />
+    ) : state.view === 'go-live' ? (
+      <GoLive pubkey={pubkey} narrow={narrow} />
+    ) : state.view === 'give-badges' ? (
+      isMaker(pubkey) ? <GiveBadges /> : null
+    ) : state.view === 'tell-release' ? (
+      isMaker(pubkey) ? <TellRelease /> : null
+    ) : state.view === 'bookmarks' ? (
+      <BookmarksScreen />
+    ) : state.view === 'article' ? (
+      <ArticleView event={state.event} />
+    ) : state.view === 'pack' ? (
+      <PackView pack={state.pack} pubkey={pubkey} />
+    ) : state.view === 'service-feed' ? (
+      <ServiceFeedView service={state.service} pubkey={pubkey} />
+    ) : state.view === 'popular' ? (
+      <PopularView pubkey={pubkey} />
+    ) : state.view === 'lucky' ? (
+      <LuckyView pubkey={pubkey} />
+    ) : state.view === 'drafts' ? (
+      <DraftsScreen />
+    ) : state.view === 'page' ? (
+      <PageView pubkey={pubkey} />
+    ) : null
+  );
+}
+
 const MENU_AT: Record<Menu, string> = { top: 'right-0 top-full mt-1', left: 'left-full bottom-0 ml-2', right: 'right-full bottom-0 mr-2' };
 
 const NOTHING = () => {};
@@ -183,7 +234,8 @@ const HAS_ITS_OWN_BOX: string[] = ['conversation', 'write-to', 'live', 'go-live'
 const ROOM = { side: 9, narrow: 7, wide: 6 };
 
 function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
-  const { current, push, pop, home, canPop } = useNav();
+  const { current, push, pop, home } = useNav();
+  const { way, close, goTo, keep, release } = useWay();
   const [activeTab, setActiveTab] = useState<Place>('feed');
   const [visited, setVisited] = useState<Place[]>([]); // what asks the relays only once it is opened
   const [settingsPage, setSettingsPage] = useState<SettingsPage | null>(null);
@@ -191,6 +243,8 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
   const [mainView, setMainView] = useState<MainView>('app');
   const [fromSettings, setFromSettings] = useState(false); // then Back goes there
   const [wideLayout, setWideLayoutState] = useState(false);
+  const [twoWanted, setTwoWanted] = useState(false);
+  const [width, setWidth] = useState(window.innerWidth);
   const prevPubkeyRef = useRef(pubkey);
   const rootRef = useRef<HTMLDivElement>(null);
   const [findKey, setFindKey] = useState(0);
@@ -211,7 +265,15 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
   const [posts, setPosts] = useState<NDKEvent[]>([]);
   const onPublished = useCallback((event: NDKEvent) => setPosts(before => [event, ...before]), []);
   const posted = useMemo(() => posts.filter(p => p.pubkey === pubkey), [posts, pubkey]);
-  const inNotes = mainView === 'app' && current.view === 'conversation' && roomId(current.people) === pubkey;
+  const looks = useLooks()?.looks;
+  const menu = looks?.menu ?? 'top';
+  const beside = menu !== 'top';
+  const two = !narrow && twoWanted && !!looks && fitsTwo(width, TEXT_SIZES[looks.text], beside);
+  const { left, right } = columns(way, two);
+  const isOverlay = mainView !== 'app';
+  const showing = [isOverlay ? null : left, right].filter(e => e !== null).sort((a, b) => a.id - b.id); // in this order React moves nothing, and a video goes on
+  const onList = !isOverlay && !left; // the feed, the notifications and so on are on the screen
+  const inNotes = showing.some(({ state }) => state.view === 'conversation' && roomId(state.people) === pubkey);
   const toNotes = useCallback(() => {
     setMainView('app');
     if (!inNotes) push({ view: 'conversation', people: [pubkey] });
@@ -225,7 +287,14 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
 
   useEffect(() => {
     getWideLayout().then(setWideLayoutState);
+    getTwoColumns().then(setTwoWanted);
+    const onResize = () => setWidth(window.innerWidth);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
   }, []);
+
+  const { kept } = way;
+  useEffect(() => { if (kept && looks && !two) release(); }, [kept, looks, two, release]); // no place for it any more
 
   useEffect(() => {
     if (prevPubkeyRef.current !== pubkey) {
@@ -285,11 +354,16 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
 
   useEffect(() => {
     pauseHidden(document.querySelectorAll<HTMLMediaElement>('video, audio'), document.pictureInPictureElement);
-  }, [current, activeTab, mainView]);
+  }, [left, right, activeTab, mainView]);
 
   const handleWideLayoutChange = useCallback(async (value: boolean) => {
     setWideLayoutState(value);
     await setWideLayout(value);
+  }, []);
+
+  const handleTwoColumnsChange = useCallback(async (value: boolean) => {
+    setTwoWanted(value);
+    await setTwoColumns(value);
   }, []);
 
   const lastPlace = useRef(current);
@@ -299,11 +373,7 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
     setMainView('app');
   }, [current]);
 
-  const isOverlay = mainView !== 'app';
-  const looks = useLooks()?.looks;
   const discreet = looks?.discreet ?? false;
-  const menu = looks?.menu ?? 'top';
-  const beside = menu !== 'top';
 
   // What is on the screen counts as seen. A tab of Chrome behind others is not.
   useOwnLists(pubkey);
@@ -314,15 +384,15 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
     document.addEventListener('visibilitychange', onChange);
     return () => document.removeEventListener('visibilitychange', onChange);
   }, []);
-  const seesNotes = visible && !isOverlay && current.view === 'feed' && activeTab === 'notifications';
-  const seesMessages = visible && !isOverlay && (current.view === 'conversation' || (current.view === 'feed' && activeTab === 'messages'));
+  const seesNotes = visible && onList && activeTab === 'notifications';
+  const seesMessages = visible && (showing.some(e => e.state.view === 'conversation') || (onList && activeTab === 'messages'));
   useEffect(() => {
     if (seesNotes && notes.length > 0) void clearUnread(pubkey, 'notes');
     if (seesMessages && messages > 0) void clearUnread(pubkey, 'messages');
   }, [pubkey, seesNotes, seesMessages, notes, messages]);
   const news: Partial<Record<Place, number>> = { notifications: notes.length, messages };
   useEffect(() => { if (visible) void countDay(today()); }, [visible]);
-  const showBack = canPop || isOverlay;
+  const showBack = !onList;
 
   const headerTitles: Partial<Record<MainView, string>> = {
     permissions: 'Connected sites',
@@ -347,7 +417,7 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
     <span className="text-accent font-medium text-sm">Nostru</span>
   );
 
-  const widthCls = narrow || wideLayout ? 'w-full' : `w-full mx-auto ${beside ? 'max-w-[52rem]' : 'max-w-2xl'}`;
+  const widthCls = narrow || wideLayout ? 'w-full' : `w-full mx-auto ${right ? (beside ? 'max-w-[94rem]' : 'max-w-[84rem]') : beside ? 'max-w-[52rem]' : 'max-w-2xl'}`;
 
   const toPlace = (place: Place) => {
     void opened(place);
@@ -370,7 +440,7 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
   const redDot = <span className="h-2 w-2 shrink-0 rounded-full bg-red-600" />;
   const tabs = shown.menu.map(id => {
     const { icon: Icon, label } = PLACE_LOOKS[id];
-    const here = id === 'notes' ? inNotes : activeTab === id && !isOverlay && current.view === 'feed';
+    const here = id === 'notes' ? inNotes && !onList : activeTab === id && onList;
     const count = news[id] ?? 0;
     const waits = id === 'notes' && due > 0;
     const place = !beside
@@ -429,6 +499,7 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
       onKeep={place => void keepInMenu(place, true)}
     />
   );
+  const corner = !beside && <WriteButton state={writing} place="corner" onPress={() => askToWrite()} />;
   const account = <AccountSwitcher onNavigate={screen => { if (screen !== 'app') openMain(screen); else if (isOverlay) closeOverlay(); }} menu={menu} narrow={narrow} />;
 
   return (
@@ -453,13 +524,17 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
           : !beside && <div className="flex min-w-0 items-center gap-3">{more}{account}</div>
         }
       </header>
-      <StudioBar on={isOverlay ? undefined : current} onShow={event => { setMainView('app'); push({ view: 'live', event }); }} />
+      <StudioBar on={showing.map(e => e.state)} onShow={event => { setMainView('app'); push({ view: 'live', event }); }} />
       <TellReleaseLine pubkey={pubkey} />
       {findKey > 0 && <FindBar rootRef={rootRef} focusKey={findKey} onClose={() => setFindKey(0)} />}
 
+      <nav data-find-ignore className={`flex border-b border-zinc-100 dark:border-zinc-800 shrink-0 ${narrow ? 'justify-around' : 'gap-1 px-2'} ${beside || !onList ? 'hidden' : ''}`}>
+        {!beside && tabs}
+      </nav>
+      <div className="flex min-h-0 flex-1">
       {/* Overlay screens (settings / wallet / etc.) - unmount/remount is fine */}
       {isOverlay && (
-        <div className="flex-1 overflow-hidden">
+        <div className="order-1 min-w-0 flex-1 basis-0 overflow-hidden">
           {mainView === 'permissions' ? (
             <PermissionsScreen />
           ) : mainView === 'settings' ? (
@@ -469,6 +544,8 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
               narrow={narrow}
               wideLayout={wideLayout}
               onWideLayoutChange={handleWideLayoutChange}
+              twoColumns={twoWanted}
+              onTwoColumnsChange={handleTwoColumnsChange}
             />
           ) : mainView === 'blocked' || mainView === 'muted' ? (
             <PeopleListScreen key={`${mainView}:${pubkey}`} pubkey={pubkey} list={mainView} onProfile={closeOverlay} />
@@ -484,61 +561,24 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
         </div>
       )}
 
-      {/* Nav-stack views (thread / profile / etc.) */}
-      {!isOverlay && current.view !== 'feed' && (
-        <div className="flex-1 overflow-hidden">
-          {current.view === 'thread' ? (
-            <ThreadView key={current.event.id} event={current.event} />
-          ) : current.view === 'profile' ? (
-            <ProfileView key={current.pubkey} pubkey={current.pubkey} />
-          ) : current.view === 'follow-list' ? (
-            <FollowListView pubkeys={current.pubkeys} title={current.title} />
-          ) : current.view === 'followers' ? (
-            <FollowersView key={`${current.pubkey} ${!!current.among}`} pubkey={current.pubkey} relays={current.relays} among={current.among} total={current.total} />
-          ) : current.view === 'conversation' ? (
-            <ConversationView key={roomId(current.people)} people={current.people} post={current.post} subject={current.subject} keep={current.keep} />
-          ) : current.view === 'write-to' ? (
-            <WriteToScreen key={current.post?.id} post={current.post} />
-          ) : current.view === 'search' ? (
-            <SearchScreen initialQuery={current.query} />
-          ) : current.view === 'event-ref' ? (
-            <EventRefView key={current.eventId} eventId={current.eventId} />
-          ) : current.view === 'address-ref' ? (
-            <EventRefView key={`${current.kind}:${current.pubkey}:${current.identifier}`} address={current} />
-          ) : current.view === 'live' ? (
-            <LiveView key={current.event.id} event={current.event} />
-          ) : current.view === 'go-live' ? (
-            <GoLive pubkey={pubkey} narrow={narrow} />
-          ) : current.view === 'give-badges' ? (
-            isMaker(pubkey) ? <GiveBadges /> : null
-          ) : current.view === 'tell-release' ? (
-            isMaker(pubkey) ? <TellRelease /> : null
-          ) : current.view === 'bookmarks' ? (
-            <BookmarksScreen />
-          ) : current.view === 'article' ? (
-            <ArticleView event={current.event} />
-          ) : current.view === 'pack' ? (
-            <PackView key={current.pack.address} pack={current.pack} pubkey={pubkey} />
-          ) : current.view === 'service-feed' ? (
-            <ServiceFeedView key={current.service.address} service={current.service} pubkey={pubkey} />
-          ) : current.view === 'popular' ? (
-            <PopularView pubkey={pubkey} />
-          ) : current.view === 'lucky' ? (
-            <LuckyView pubkey={pubkey} />
-          ) : current.view === 'drafts' ? (
-            <DraftsScreen />
-          ) : current.view === 'page' ? (
-            <PageView pubkey={pubkey} />
-          ) : null}
-        </div>
-      )}
+      {/* What was opened: over the list, or next to it when there is room for two columns */}
+      {showing.map(entry => (
+        <section key={entry.id} className={`flex min-w-0 flex-1 basis-0 flex-col ${entry === right ? 'order-2 border-l border-zinc-100 dark:border-zinc-800' : 'relative order-1'}`}>
+          {entry === right && (
+            <ColumnHead entry={entry} opened={way.opened} kept={entry === kept} me={pubkey}
+              onBack={pop} onGoTo={goTo} onKeep={entry === kept ? release : keep} onClose={() => { if (entry === kept) close(entry.id); else home(); }} />
+          )}
+          <div className="min-h-0 flex-1 overflow-hidden">
+            <ColumnNav entry={entry}><Opened state={entry.state} pubkey={pubkey} narrow={narrow} /></ColumnNav>
+          </div>
+          {entry === left && !isOverlay && !HAS_ITS_OWN_BOX.includes(entry.state.view) && corner}
+        </section>
+      ))}
 
-      {/* Always-mounted feed - hidden while any overlay or nav-stack view is shown.
+      {/* Always-mounted feed - hidden while something else stands in its column.
           Keeping it mounted preserves tab selection and scroll position. */}
-      <nav data-find-ignore className={`flex border-b border-zinc-100 dark:border-zinc-800 shrink-0 ${narrow ? 'justify-around' : 'gap-1 px-2'} ${beside || isOverlay || current.view !== 'feed' ? 'hidden' : ''}`}>
-        {!beside && tabs}
-      </nav>
-      <main className={`flex-1 overflow-hidden ${isOverlay || current.view !== 'feed' ? 'hidden' : ''}`}>
+      <main className={`relative order-1 min-w-0 flex-1 basis-0 overflow-hidden ${onList ? '' : 'hidden'}`}>
+        <ColumnNav entry={null}>
         <div className={`h-full flex flex-col ${activeTab !== 'feed' ? 'hidden' : ''}`}>
           {narrow && <PageBar pubkey={pubkey} />}
           <RelayListBox pubkey={pubkey} />
@@ -555,8 +595,10 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
         {visited.includes('search') && <div className={`h-full ${activeTab !== 'search' ? 'hidden' : ''}`}><SearchScreen /></div>}
         {visited.includes('live') && <div className={`h-full ${activeTab !== 'live' ? 'hidden' : ''}`}><LivesScreen pubkey={pubkey} /></div>}
         {activeTab === 'drafts' && <DraftsScreen />}
+        </ColumnNav>
+        {onList && corner}
       </main>
-      {!beside && !isOverlay && !HAS_ITS_OWN_BOX.includes(current.view) && <WriteButton state={writing} place="corner" onPress={() => askToWrite()} />}
+      </div>
       </div>
       <Composer asked={asked.times} wish={asked.wish} more={!view || atLeast(view.level, 'standard')} onState={setWriting} onPublished={onPublished} quoted={quoted} onQuoteDone={quoteDone} words={words} onWordsDone={wordsDone}
         draft={draft} onDraftDone={draftDone} clip={clip} onClipDone={clipDone} />

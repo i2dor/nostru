@@ -32,9 +32,9 @@ export function TellButton({ className = '' }: { className?: string }) {
 }
 
 // On every screen of the tab that is live, but not where the live itself is open
-export function StudioBar({ on, onShow }: { on?: { view: string; event?: NDKEvent }; onShow?: (event: NDKEvent) => void }) {
+export function StudioBar({ on, onShow }: { on?: { view: string; event?: NDKEvent }[]; onShow?: (event: NDKEvent) => void }) {
   const { onAir, viewers, knocks } = useStudio();
-  if (!onAir || (on?.view === 'live' && on.event && addressOf(on.event) === onAir.address)) return null;
+  if (!onAir || on?.some(o => o.view === 'live' && o.event && addressOf(o.event) === onAir.address)) return null;
   const watching = viewers.filter(v => v.watching).length;
   const hands = viewers.filter(v => v.hand).length;
   return (

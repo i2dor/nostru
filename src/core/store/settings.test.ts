@@ -11,7 +11,7 @@ vi.stubGlobal('chrome', {
   },
 });
 
-import { getOpenIn, setOpenIn, getRightClick, setRightClick, getClipSource, setClipSource, getShowAlt, setShowAlt, getPageComments, setPageComments, getShowMovedPayments, setShowMovedPayments, getWideLayout, setWideLayout } from './settings';
+import { getOpenIn, setOpenIn, getRightClick, setRightClick, getClipSource, setClipSource, getShowAlt, setShowAlt, getPageComments, setPageComments, getShowMovedPayments, setShowMovedPayments, getWideLayout, setWideLayout, getTwoColumns, setTwoColumns } from './settings';
 
 beforeEach(() => {
   delete memStore['settings'];
@@ -32,6 +32,16 @@ describe('openIn', () => {
     expect(await getOpenIn()).toBe('tab');
     await setOpenIn('panel');
     expect(await getOpenIn()).toBe('panel');
+  });
+});
+
+describe('twoColumns', () => {
+  it('is on until turned off, also for settings saved by an older version', async () => {
+    memStore['settings'] = { wideLayout: true };
+    expect(await getTwoColumns()).toBe(true);
+    await setTwoColumns(false);
+    expect(await getTwoColumns()).toBe(false);
+    expect(await getWideLayout()).toBe(true);
   });
 });
 

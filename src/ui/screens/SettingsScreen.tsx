@@ -18,7 +18,7 @@ import { useFeedRules } from '../feed/rules';
 import { NotificationSettings } from '../components/NotificationSettings';
 import { RelayListBox } from '../components/RelayListBox';
 import { MediaServersSection } from '../media/MediaServersSection';
-import { getWideLayout } from '../../core/store/settings';
+import { getTwoColumns, getWideLayout } from '../../core/store/settings';
 import type { SettingsFile } from '../../core/store/transfer';
 import { useBlocks, useMutes, useStoredFlag } from '../feed/hooks';
 import { Switch } from '../components/Switch';
@@ -226,12 +226,14 @@ function SettingRow({ icon: Icon, name, now, onOpen }: { icon: typeof IconBell; 
 }
 
 // Every row says what is chosen now. page: null is the list of them
-export function SettingsScreen({ page, onPage, narrow, wideLayout, onWideLayoutChange }: {
+export function SettingsScreen({ page, onPage, narrow, wideLayout, onWideLayoutChange, twoColumns, onTwoColumnsChange }: {
   page: SettingsPage | null;
   onPage: (page: SettingsPage) => void;
   narrow: boolean;
   wideLayout: boolean;
   onWideLayoutChange: (v: boolean) => Promise<void>;
+  twoColumns: boolean;
+  onTwoColumnsChange: (v: boolean) => Promise<void>;
 }) {
   const { ndk } = useNDK();
   const { session: settingsSession } = useAccount();
@@ -394,10 +396,11 @@ export function SettingsScreen({ page, onPage, narrow, wideLayout, onWideLayoutC
   const handleImported = useCallback(async (file: SettingsFile) => {
     loadSaved();
     await onWideLayoutChange(await getWideLayout());
+    await onTwoColumnsChange(await getTwoColumns());
     if (!ndk || file.relays.length === 0) return;
     switchRelays(ndk, file.relays.map(r => r.url));
     setRelayError('Saved on this device, not published');
-  }, [loadSaved, ndk, onWideLayoutChange]);
+  }, [loadSaved, ndk, onWideLayoutChange, onTwoColumnsChange]);
 
   const handleKeyDown = useCallback((e: React.KeyboardEvent) => {
     if (e.key === 'Enter') void handleAdd();
@@ -486,6 +489,11 @@ export function SettingsScreen({ page, onPage, narrow, wideLayout, onWideLayoutC
       {page === 'account' && <AccountSecuritySection />}
       {page === 'looks' && <section className="px-4 py-4">
         <LooksSettings />
+        {!narrow && (
+          <Switch on={twoColumns} label="Two columns (in a tab)" onChange={v => void onTwoColumnsChange(v)}>
+            What you open stands next to the list that you came from, when the window is wide enough
+          </Switch>
+        )}
         {!narrow && (
           <Switch on={wideLayout} label="Wide layout (in a tab)" onChange={v => void onWideLayoutChange(v)}>
             Nostru takes the whole width of the window. <strong>More</strong> in the menu does the same

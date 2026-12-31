@@ -5,6 +5,7 @@ export type LockAfter = 5 | 15 | 60 | 0; // minutes without use, 0 is never
 
 interface AppSettings {
   wideLayout: boolean;
+  twoColumns: boolean; // in a tab, what is opened stands next to the list
   openIn: OpenIn;
   wotEnabled: boolean;
   sitesOn: boolean; // web pages may ask Nostru to sign in and to sign
@@ -20,7 +21,7 @@ interface AppSettings {
   showMovedPayments: boolean; // the payment search lists those already moved too, which takes longer
 }
 
-const DEFAULTS: AppSettings = { wideLayout: false, openIn: 'panel', wotEnabled: true, sitesOn: false, lockAfter: 15, rightClick: true, clipSource: true, showAlt: true, pageComments: false, markPages: false, clipMark: false, notifyNumber: true, notifyPopups: true, showMovedPayments: false };
+const DEFAULTS: AppSettings = { wideLayout: false, twoColumns: true, openIn: 'panel', wotEnabled: true, sitesOn: false, lockAfter: 15, rightClick: true, clipSource: true, showAlt: true, pageComments: false, markPages: false, clipMark: false, notifyNumber: true, notifyPopups: true, showMovedPayments: false };
 
 async function load(): Promise<AppSettings> {
   const result = await chrome.storage.local.get(KEY);
@@ -40,6 +41,14 @@ export async function getWideLayout(): Promise<boolean> {
 
 export async function setWideLayout(value: boolean): Promise<void> {
   await save({ wideLayout: value });
+}
+
+export async function getTwoColumns(): Promise<boolean> {
+  return (await load()).twoColumns;
+}
+
+export async function setTwoColumns(value: boolean): Promise<void> {
+  await save({ twoColumns: value });
 }
 
 export async function getOpenIn(): Promise<OpenIn> {

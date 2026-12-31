@@ -369,6 +369,14 @@ function StartSection({ onNavigate }: SectionProps) {
         There, <strong>Menu</strong> moves the menu to the left or to the right. In a tab, <strong>More</strong>, <strong>Use the full width</strong> fills the window.
       </P>
 
+      <H2>Two columns</H2>
+      <P>
+        In a tab with enough room, what you open stands at the right, and the list that you came from stays at the left. On top of the
+        right column you see how you came there, and a click goes back to an earlier step. The pin, <strong>Keep open</strong>, holds
+        the column, for example your notes or a live, and the rest then opens at the left. The cross closes it.
+        <strong>Settings</strong>, <strong>Appearance</strong>, <strong>Two columns</strong> goes back to one.
+      </P>
+
       <H2>Side panel or tab</H2>
       <P>
         The Nostru icon opens the side panel. To open a tab instead, go to <strong>Settings</strong>,{' '}

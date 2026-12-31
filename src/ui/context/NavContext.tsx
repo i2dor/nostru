@@ -1,7 +1,11 @@
-import { createContext, useCallback, useContext, useState, type ReactNode } from 'react';
+import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
 import type { NDKEvent } from '@nostr-dev-kit/ndk';
 import type { FeedService, Pack } from '../../core/feed/explore';
 import type { SentFile } from '../../core/dm/types';
+import { roomId } from '../../core/dm/rooms';
+import { addressOf } from '../../core/events/deletion';
+import * as steps from './way';
+import { START, type Entry, type From, type Way } from './way';
 
 // What someone wants to keep in the notes to oneself, before it goes there
 export interface ToKeep {
@@ -32,8 +36,8 @@ type PopularNav = { view: 'popular' };
 type LuckyNav = { view: 'lucky' };
 type DraftsNav = { view: 'drafts' };
 type PageNav = { view: 'page' }; // the web page next to the side panel
-type Pushed = ThreadNav | ProfileNav | ConversationNav | WriteToNav | SearchNav | EventRefNav | BookmarksNav | FollowListNav | FollowersNav | ArticleNav | PackNav | ServiceFeedNav | PopularNav | PageNav | DraftsNav | LuckyNav | AddressRefNav | LiveNav | GoLiveNav | GiveBadgesNav | TellReleaseNav;
-type NavState = { view: 'feed' } | Pushed;
+export type Pushed = ThreadNav | ProfileNav | ConversationNav | WriteToNav | SearchNav | EventRefNav | BookmarksNav | FollowListNav | FollowersNav | ArticleNav | PackNav | ServiceFeedNav | PopularNav | PageNav | DraftsNav | LuckyNav | AddressRefNav | LiveNav | GoLiveNav | GiveBadgesNav | TellReleaseNav;
+export type NavState = { view: 'feed' } | Pushed;
 
 interface NavContextValue {
   current: NavState;
@@ -43,33 +47,84 @@ interface NavContextValue {
   canPop: boolean;
 }
 
+// Only for the frame around the columns
+interface WayContextValue {
+  way: Way<Pushed>;
+  open: (state: Pushed, from: From) => void;
+  close: (id: number) => void;
+  goTo: (id: number) => void;
+  keep: () => void;
+  release: () => void;
+}
+
 const NavContext = createContext<NavContextValue | null>(null);
+const WayContext = createContext<WayContextValue | null>(null);
+const FEED: NavState = { view: 'feed' };
+
+// What brings something along, like a post to send, is never the same as before
+export function sameState(a: Pushed, b: Pushed): boolean {
+  if (a.view === 'thread' && b.view === 'thread') return a.event.id === b.event.id;
+  if (a.view === 'profile' && b.view === 'profile') return a.pubkey === b.pubkey;
+  if (a.view === 'live' && b.view === 'live') return addressOf(a.event) === addressOf(b.event);
+  if (a.view === 'event-ref' && b.view === 'event-ref') return a.eventId === b.eventId;
+  if (a.view === 'article' && b.view === 'article') return a.event.id === b.event.id;
+  if (a.view === 'conversation' && b.view === 'conversation') {
+    return !b.post && !b.keep && b.subject === undefined && roomId(a.people) === roomId(b.people);
+  }
+  return false;
+}
 
 export function NavProvider({ children }: { children: ReactNode }) {
-  const [stack, setStack] = useState<NavState[]>([{ view: 'feed' }]);
+  const [way, setWay] = useState<Way<Pushed>>(START);
 
-  const push = useCallback((state: Pushed) => {
-    setStack(prev => [...prev, state]);
-  }, []);
+  const actions = useMemo(() => ({
+    open: (state: Pushed, from: From) => setWay(w => steps.open(w, state, from, sameState)),
+    close: (id: number) => setWay(w => steps.close(w, id)),
+    goTo: (id: number) => setWay(w => steps.goTo(w, id)),
+    keep: () => setWay(steps.keep),
+    release: () => setWay(steps.release),
+    push: (state: Pushed) => setWay(w => steps.open(w, state, 'menu', sameState)),
+    pop: () => setWay(steps.back),
+    home: () => setWay(steps.home),
+  }), []);
 
-  const pop = useCallback(() => {
-    setStack(prev => prev.length > 1 ? prev.slice(0, -1) : prev);
-  }, []);
-
-  const home = useCallback(() => setStack([{ view: 'feed' }]), []);
-
-  const current = stack[stack.length - 1];
-  const canPop = stack.length > 1;
+  const current = way.opened[way.opened.length - 1]?.state ?? FEED;
+  const canPop = way.opened.length > 0;
+  const { push, pop, home } = actions;
 
   return (
-    <NavContext.Provider value={{ current, push, pop, home, canPop }}>
-      {children}
-    </NavContext.Provider>
+    <WayContext.Provider value={{ way, ...actions }}>
+      <NavContext.Provider value={{ current, push, pop, home, canPop }}>
+        {children}
+      </NavContext.Provider>
+    </WayContext.Provider>
   );
+}
+
+// What is opened from inside a column knows which one it comes from
+export function ColumnNav({ entry, children }: { entry: Entry<Pushed> | null; children: ReactNode }) {
+  const { open, close } = useWay();
+  const { home, pop } = useNav();
+  const id = entry?.id;
+  const state = entry?.state;
+  const value = useMemo(() => ({
+    current: state ?? FEED,
+    push: (to: Pushed) => open(to, id ?? 'list'),
+    pop: id === undefined ? pop : () => close(id),
+    home,
+    canPop: id !== undefined,
+  }), [id, state, open, close, home, pop]);
+  return <NavContext.Provider value={value}>{children}</NavContext.Provider>;
 }
 
 export function useNav(): NavContextValue {
   const ctx = useContext(NavContext);
   if (!ctx) throw new Error('useNav must be used within NavProvider');
+  return ctx;
+}
+
+export function useWay(): WayContextValue {
+  const ctx = useContext(WayContext);
+  if (!ctx) throw new Error('useWay must be used within NavProvider');
   return ctx;
 }

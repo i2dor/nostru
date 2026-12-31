@@ -11,6 +11,7 @@ export const SETTINGS: NostruFunction[] = [
   { label: 'Text size', about: 'Appearance', words: 'font larger smaller letters big read', target: settings('looks') },
   { label: 'Where the menu stands', about: 'Appearance', words: 'menu left right top side', target: settings('looks') },
   { label: 'Compact', about: 'Appearance', words: 'space dense smaller', target: settings('looks') },
+  { label: 'Two columns', about: 'Appearance', words: 'column side by side split pane next beside', target: settings('looks') },
   { label: 'Full width', about: 'Appearance', words: 'wide layout column', target: settings('looks') },
   { label: 'Discreet mode', about: 'Appearance', words: 'blur hide amounts privacy eye', target: settings('looks') },
   { label: 'Open Nostru in the side panel or in a tab', about: 'Appearance', words: 'panel tab icon click', target: settings('looks') },
