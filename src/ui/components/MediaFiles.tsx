@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { IconPhotoOff } from '@tabler/icons-react';
 import type { NDKEvent } from '@nostr-dev-kit/ndk';
-import { mediaOf, rowsOf, shape, type MediaFile } from '../../core/events/media';
+import { heightOfRows, mediaOf, rowsOf, shape, wide, type MediaFile, type Placed } from '../../core/events/media';
 import type { Size } from '../../core/media/zoom';
 import type { OpenPictures } from './Lightbox';
 
@@ -20,6 +20,9 @@ function Missing({ url, what }: { url?: string; what: string }) {
 }
 
 type Real = Record<string, Size>;
+
+// All rows end at the same edge, and all together are at most half as high again as one picture may be
+const widthOf = (rows: Placed[][]) => `min(100%, 44rem, max(20rem, calc(min(var(--tall) * 1.5, 80vh) / ${heightOfRows(rows).toFixed(3)})))`;
 
 // A picture in the place that its parent gives it
 function Tile({ file, loaded, onLoad, onGone, className }: { file: MediaFile; loaded: boolean; onLoad: (size: Size) => void; onGone: () => void; className: string }) {
@@ -62,15 +65,16 @@ export function Pictures({ files, onOpen }: { files: MediaFile[]; onOpen?: OpenP
     : <div key={here[i].urls[0]} style={style} className={className}>{inside}</div>);
 
   const more = here.length - MOST;
+  const rows = rowsOf(sized.slice(0, MOST));
   return (
     <>
       {here.length === 1 ? (() => {
         const place = shape(sized[0]);
         return frame(0, 'relative block max-w-full overflow-hidden rounded-xl', place, tile(0, place ? 'absolute inset-0 h-full w-full object-cover' : 'max-h-[var(--tall)] max-w-full'));
       })() : here.length > 1 && (
-        <div className="max-w-[44rem] space-y-1 overflow-hidden rounded-xl">
-          {rowsOf(sized.slice(0, MOST)).map(row => (
-            <div key={row[0].at} className="flex max-h-[var(--tall)] gap-1" style={{ aspectRatio: String(row.reduce((sum, { ratio }) => sum + ratio, 0)) }}>
+        <div className="space-y-1 overflow-hidden rounded-xl" style={{ width: widthOf(rows) }}>
+          {rows.map(row => (
+            <div key={row[0].at} className="flex gap-1" style={{ aspectRatio: String(wide(row)) }}>
               {row.map(({ at, ratio }) => frame(at, 'relative min-w-0 overflow-hidden', { flex: `${ratio} 1 0` }, (
                 <>
                   {tile(at, 'absolute inset-0 h-full w-full object-cover')}

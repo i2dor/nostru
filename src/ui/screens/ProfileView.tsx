@@ -36,6 +36,7 @@ import { UncertainRelaysNotice } from '../components/ListNotFoundConfirm';
 import { useListActionConfirm } from '../context/ListActionContext';
 import { NoteCard } from '../components/NoteCard';
 import { ZapModal } from '../components/ZapModal';
+import { Lightbox } from '../components/Lightbox';
 import { nip19 } from 'nostr-tools';
 import { encodePubkey, truncateNpub } from '../../core/keys';
 import { useAccount } from '../context/AccountContext';
@@ -57,14 +58,27 @@ function Spinner() {
   );
 }
 
-function ProfileAvatar({ pubkey, name, picture }: { pubkey: string; name?: string; picture?: string }) {
+// The picture at the top. Three times as wide as high, the shape that people cut it to, however wide the window is:
+// where that would take half of the screen, it keeps its shape in the middle and its own colors fill the sides.
+function Banner({ url, onOpen }: { url: string; onOpen: () => void }) {
+  const [gone, setGone] = useState(false);
+  if (gone) return null;
+  return (
+    <button type="button" onClick={onOpen} aria-label="Show the banner larger" className="relative block aspect-[3/1] max-h-[50vh] w-full cursor-zoom-in overflow-hidden bg-zinc-200 dark:bg-zinc-800">
+      <img src={url} alt="" aria-hidden className="absolute inset-0 h-full w-full scale-110 object-cover opacity-50 blur-xl" />
+      <img src={url} alt="" onError={() => setGone(true)} className="absolute left-1/2 top-0 aspect-[3/1] h-full max-w-none -translate-x-1/2 object-cover" />
+    </button>
+  );
+}
+
+function ProfileAvatar({ pubkey, name, picture, onOpen }: { pubkey: string; name?: string; picture?: string; onOpen: (url: string) => void }) {
   const [imgFailed, setImgFailed] = useState(false);
   const initials = (name ?? pubkey).slice(0, 2).toUpperCase();
   const hue = parseInt(pubkey.slice(0, 4), 16) % 360;
 
   if (picture && !imgFailed) {
     return (
-      <div className="w-16 h-16 rounded-full overflow-hidden shrink-0 border-2 border-white dark:border-zinc-900">
+      <button type="button" onClick={() => onOpen(picture)} aria-label="Show the picture larger" className="w-16 h-16 cursor-zoom-in rounded-full overflow-hidden shrink-0 border-2 border-white dark:border-zinc-900">
         <img
           src={picture}
           alt=""
@@ -72,7 +86,7 @@ function ProfileAvatar({ pubkey, name, picture }: { pubkey: string; name?: strin
           onError={() => setImgFailed(true)}
           loading="lazy"
         />
-      </div>
+      </button>
     );
   }
 
@@ -441,6 +455,8 @@ export function ProfileView({ pubkey }: { pubkey: string }) {
   const [saveError, setSaveError] = useState('');
   const [profileError, setProfileError] = useState('');
   const [zapOpen, setZapOpen] = useState(false);
+  const [large, setLarge] = useState<string | null>(null); // the banner or the picture, on the whole screen
+  const closeLarge = useCallback(() => setLarge(null), []);
   const [nip352Address, setNip352Address] = useState<string | null>(null);
 
   useEffect(() => {
@@ -643,12 +659,8 @@ export function ProfileView({ pubkey }: { pubkey: string }) {
   return (
     <div className="flex flex-col h-full overflow-hidden">
       <div className="overflow-y-auto flex-1">
-        {profile?.banner && (
-          <div className="h-24 w-full overflow-hidden bg-zinc-200 dark:bg-zinc-800">
-            <img src={profile.banner} alt="" className="w-full h-full object-cover" loading="lazy"
-              onError={e => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }} />
-          </div>
-        )}
+        {profile?.banner && <Banner key={profile.banner} url={profile.banner} onOpen={() => setLarge(profile.banner!)} />}
+        {large && <Lightbox pictures={[{ urls: [large] }]} at={0} onClose={closeLarge} />}
 
         <div className="px-4 pt-3 pb-4 border-b border-zinc-100 dark:border-zinc-800 space-y-3">
           <div className="flex items-end justify-between gap-3">
@@ -656,6 +668,7 @@ export function ProfileView({ pubkey }: { pubkey: string }) {
               pubkey={pubkey}
               name={profile?.displayName ?? profile?.name}
               picture={profile?.picture ?? undefined}
+              onOpen={setLarge}
             />
             <div className="flex items-center gap-2 pb-1">
               {!isSelf && (

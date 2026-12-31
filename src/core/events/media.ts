@@ -180,23 +180,32 @@ export function shape({ width: w, height: h }: Pick<MediaFile, 'width' | 'height
 }
 
 const NARROWEST = 0.5;
-const WIDEST = 3;
-const FULL = 1.8;    // a row as wide as this, next to its height, is full
 const IN_A_ROW = 3;
+const LOW = 4;       // a row this many times as wide as high begins to be too low
+const THREE = 3.6;   // three share a row only up to here
+const HEIGHT = 0.5;  // how high all rows together look best, next to their width
 
-// How several pictures share the place: rows of up to three, each as high as its neighbours and in its own proportions.
-// Only very long or very tall ones lose their edges.
-export function rowsOf(files: Pick<MediaFile, 'width' | 'height'>[]): { at: number; ratio: number }[][] {
-  const rows: { at: number; ratio: number }[][] = [];
-  const wide = (row: { ratio: number }[]) => row.reduce((sum, { ratio }) => sum + ratio, 0);
-  files.forEach(({ width, height }, at) => {
-    const one = { at, ratio: Math.min(WIDEST, Math.max(NARROWEST, width && height ? width / height : 1)) };
-    const last = rows[rows.length - 1];
-    if (last && last.length < IN_A_ROW && wide(last) < FULL) last.push(one);
-    else rows.push([one]);
-  });
-  // A single tall picture at the end would be higher than all the others together
-  const [before, end] = rows.slice(-2);
-  if (end?.length === 1 && end[0].ratio < 1.2 && before.length <= IN_A_ROW) { before.push(end[0]); rows.pop(); }
-  return rows;
+export interface Placed { at: number; ratio: number }
+export const wide = (row: Placed[]) => row.reduce((sum, { ratio }) => sum + ratio, 0);
+export const heightOfRows = (rows: Placed[][]) => rows.reduce((sum, row) => sum + 1 / wide(row), 0);
+
+function ways(pictures: Placed[]): Placed[][][] {
+  if (pictures.length === 0) return [[]];
+  return [1, 2, 3].slice(0, Math.min(IN_A_ROW, pictures.length)).flatMap(n => ways(pictures.slice(n)).map(rest => [pictures.slice(0, n), ...rest]));
+}
+
+// Lower is better: neither a tower nor a strip, no row too low, and no picture much larger than the others
+function faults(rows: Placed[][]): number {
+  const areas = rows.flatMap(row => row.map(({ ratio }) => ratio / wide(row) ** 2));
+  const low = rows.filter(row => row.length > 1).reduce((sum, row) => sum + Math.max(0, Math.log(wide(row) / LOW)), 0);
+  const crowded = rows.some(row => row.length === IN_A_ROW && wide(row) > THREE) ? 100 : 0;
+  return Math.abs(Math.log(heightOfRows(rows) / HEIGHT)) + 0.4 * Math.log(Math.max(...areas) / Math.min(...areas)) + low + crowded;
+}
+
+// How several pictures of a post share the place: in rows of equal width, side by side, each as high as its neighbours
+// and in its own proportions. Only very tall ones lose their edges.
+export function rowsOf(files: Pick<MediaFile, 'width' | 'height'>[]): Placed[][] {
+  const pictures = files.map(({ width, height }, at) => ({ at, ratio: Math.max(NARROWEST, width && height ? width / height : 1) }));
+  const [first, ...others] = ways(pictures).map(rows => ({ rows, bad: faults(rows) })).sort((a, b) => a.rows.length - b.rows.length);
+  return others.reduce((best, one) => (one.bad < best.bad - 0.001 ? one : best), first).rows;
 }

@@ -104,17 +104,25 @@ describe('shape', () => {
 describe('rowsOf', () => {
   const rows = (...ratios: number[]) => rowsOf(ratios.map(r => (r ? { width: r * 100, height: 100 } : {}))).map(row => row.map(({ at }) => at));
 
-  it('puts tall pictures next to each other and gives a wide one a row of its own', () => {
+  it('puts pictures side by side', () => {
     expect(rows(1.5, 1.5)).toEqual([[0, 1]]);
+    expect(rows(1.78, 1.78)).toEqual([[0, 1]]);
     expect(rows(0.7, 0.7, 0.7)).toEqual([[0, 1, 2]]);
-    expect(rows(2, 1, 1)).toEqual([[0], [1, 2]]);
+    expect(rows(1.5, 1.5, 1.5)).toEqual([[0], [1, 2]]);
     expect(rows(1, 1, 1, 1)).toEqual([[0, 1], [2, 3]]);
-    expect(rows(1, 1, 1, 1, 1)).toEqual([[0, 1], [2, 3, 4]]);
+    expect(rows(1.5, 1.5, 1.5, 1.5)).toEqual([[0, 1], [2, 3]]);
+    expect(rows(0.7, 0.7, 0.7, 0.7)).toEqual([[0, 1], [2, 3]]);
+    expect(rows(4, 2.26, 2.12, 1.73)).toEqual([[0, 1], [2, 3]]); // four pieces of code, as people post them
+    expect(rows(1.5, 1.5, 1.5, 1.5, 1.5, 1.5)).toEqual([[0, 1], [2, 3], [4, 5]]);
   });
 
-  it('counts a picture of unknown size as square, and keeps extreme ones in bounds', () => {
+  it('puts very wide ones under each other, whole', () => {
+    expect(rows(5, 5)).toEqual([[0], [1]]);
+    expect(rowsOf([{ width: 800, height: 100 }, { width: 10, height: 1000 }]).flat().map(({ ratio }) => ratio)).toEqual([8, 0.5]);
+  });
+
+  it('counts a picture of unknown size as square', () => {
     expect(rows(0, 0)).toEqual([[0, 1]]);
-    expect(rowsOf([{ width: 5000, height: 100 }, { width: 10, height: 1000 }])).toEqual([[{ at: 0, ratio: 3 }, { at: 1, ratio: 0.5 }]]);
   });
 });
 
