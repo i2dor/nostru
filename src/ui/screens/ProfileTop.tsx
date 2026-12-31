@@ -13,12 +13,12 @@ import { lightningCode } from '../../core/wallet/lnurl';
 import { useNav } from '../context/NavContext';
 import { useProfile } from '../feed/hooks';
 import type { Following } from '../feed/useFollowing';
+import type { FollowerCount } from '../feed/useFollowers';
 import { Lightbox } from '../components/Lightbox';
 import { BadgeRow } from '../badges/Badges';
 import { MakerMark, MakerPill, MakerRing } from '../components/MakerBadge';
 import { ChatText } from '../components/NoteCard';
 
-const FACES = 5;
 const PILL = 'flex h-9 items-center justify-center gap-1.5 rounded-full text-xs font-medium transition-colors disabled:opacity-50';
 const ROUND = `${PILL} w-9 shrink-0 bg-zinc-100 text-zinc-600 hover:bg-zinc-200 hover:text-zinc-900 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700 dark:hover:text-white`;
 
@@ -147,7 +147,7 @@ export interface ProfileTopProps {
   me: string;
   following: Following;
   follows: string[] | null;      // whom this person follows
-  followers: string[];
+  followers: FollowerCount;
   spAddress: string | null;
   muted: boolean;
   blocked: boolean;
@@ -180,18 +180,20 @@ export function ProfileTop({ pubkey, profile, verified, isSelf, me, following, f
     ...(lightning && code ? [{ id: 'lightning', label: 'Lightning', icon: <IconBolt size={13} />, text: lightning, code, about: 'Scan it with a Lightning wallet to send sats.' }] : []),
     ...(sp ? [{ id: 'sp', label: 'Silent', icon: <IconCurrencyBitcoin size={13} />, text: sp, code: sp, about: 'A Silent Payments address, for a Bitcoin wallet that can send to one.' }] : []),
   ];
-  const known = isSelf ? [] : followers.filter(p => p !== pubkey && p !== me && following.follows?.includes(p));
   const followsMe = !isSelf && !!me && !!follows?.includes(me);
 
   const inMenu = (icon: ReactNode, label: string, act: () => void, off = false) => (
     <button type="button" role="menuitem" disabled={off} onClick={() => { act(); setMenu(false); }}
       className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs text-zinc-600 hover:bg-zinc-50 disabled:opacity-50 dark:text-zinc-300 dark:hover:bg-zinc-800">{icon} {label}</button>
   );
-  const count = (n: number | null, label: string, title: string, hint?: string) => (
-    <button type="button" disabled={!n} title={hint} onClick={() => push({ view: 'follow-list', pubkeys: title === 'Following' ? follows ?? [] : followers, title })} className="hover:underline disabled:no-underline">
+  const count = (n: number | null, label: string, open: (() => void) | null, hint?: string) => (
+    <button type="button" disabled={!open} title={hint} onClick={open ?? undefined} className="hover:underline disabled:no-underline">
       <span className="font-semibold text-zinc-900 dark:text-zinc-100">{n === null ? '-' : n.toLocaleString()}</span> <span className="text-zinc-500">{label}</span>
     </button>
   );
+  const { total, known, faces, relays } = followers;
+  const openFollowers = () => push({ view: 'followers', pubkey, relays, total });
+  const openKnown = () => push({ view: 'followers', pubkey, relays, total: known, among: following.follows?.filter(p => p !== pubkey && p !== me) ?? [] });
 
   return (
     <div className="border-b border-zinc-100 dark:border-zinc-800">
@@ -270,13 +272,13 @@ export function ProfileTop({ pubkey, profile, verified, isSelf, me, following, f
               {sp && <CopyLine icon={<IconCurrencyBitcoin size={13} className="text-amber-500" />} text={sp} shown={`${sp.slice(0, 14)}...${sp.slice(-8)}`} title="Copy the Silent Payments address" onQr={() => setQr('sp')} copied={copied === 'sp'} onCopy={() => copy('sp', sp)} />}
             </div>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
-              {count(follows?.length ?? null, 'following', 'Following')}
-              {count(followers.length || null, 'followers', 'Followers', 'As many as your relays know')}
-              {known.length > 0 && (
+              {count(follows?.length ?? null, 'following', follows?.length ? () => push({ view: 'follow-list', pubkeys: follows, title: 'Following' }) : null)}
+              {count(total, 'followers', total || (followers.done && total === null) ? openFollowers : null, total === null && followers.done ? 'Your relays do not count them. Click to see some.' : 'As many as your relays know')}
+              {known > 0 && (
                 <span className="flex items-center gap-2 text-xs text-zinc-500">
-                  <span className="flex">{known.slice(0, FACES).map(p => <SmallFace key={p} pubkey={p} />)}</span>
-                  <button type="button" onClick={() => push({ view: 'follow-list', pubkeys: known, title: 'People you follow' })} className="hover:underline">
-                    {known.length === 1 ? 'followed by 1 person you follow' : `followed by ${known.length.toLocaleString()} people you follow`}
+                  <span className="flex">{faces.map(p => <SmallFace key={p} pubkey={p} />)}</span>
+                  <button type="button" onClick={openKnown} className="hover:underline">
+                    {known === 1 ? 'followed by 1 person you follow' : `followed by ${known.toLocaleString()} people you follow`}
                   </button>
                 </span>
               )}

@@ -17,7 +17,7 @@ import { DraftContext, QuoteContext, WriteContext } from './context/QuoteContext
 import { OnboardingScreen } from './screens/OnboardingScreen';
 import { UnlockScreen } from './screens/UnlockScreen';
 import { ThreadView } from './screens/ThreadView';
-import { ProfileView, FollowListView } from './screens/ProfileView';
+import { ProfileView, FollowListView, FollowersView } from './screens/ProfileView';
 import { PermissionsScreen } from './screens/PermissionsScreen';
 import { WalletScreen } from './screens/WalletScreen';
 import { MessagesScreen } from './screens/MessagesScreen';
@@ -489,6 +489,8 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
             <ProfileView key={current.pubkey} pubkey={current.pubkey} />
           ) : current.view === 'follow-list' ? (
             <FollowListView pubkeys={current.pubkeys} title={current.title} />
+          ) : current.view === 'followers' ? (
+            <FollowersView key={`${current.pubkey} ${!!current.among}`} pubkey={current.pubkey} relays={current.relays} among={current.among} total={current.total} />
           ) : current.view === 'conversation' ? (
             <ConversationView key={roomId(current.people)} people={current.people} post={current.post} subject={current.subject} keep={current.keep} />
           ) : current.view === 'write-to' ? (

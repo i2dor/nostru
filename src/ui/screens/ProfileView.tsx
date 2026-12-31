@@ -14,6 +14,8 @@ import { satsText } from '../../core/wallet/invoice';
 import { useReceiptKey } from '../live/useLive';
 import { useNDK } from '../../core/ndk';
 import { useFollowing } from '../feed/useFollowing';
+import { FollowerPages, followerFilters } from '../../core/feed/followers';
+import { useFollowers } from '../feed/useFollowers';
 import { LAST_BLOCK_ENDS, pictureOf } from '../../core/badges/badges';
 import { useProfile, useFollows, useFeed, useAllPosts, useNip05, useBlocks, useMutes } from '../feed/hooks';
 import { EventCard } from '../feed/EventCard';
@@ -38,6 +40,8 @@ import { ProfileTop } from './ProfileTop';
 import { checkName, claimName, releaseName, PubkeyTakenError } from '../../core/names/nostruNet';
 
 const FILE_RE = /https?:\/\/\S+\.(?:jpg|jpeg|png|gif|webp|avif|mp4|webm|mov|m4v)(?:[?#]\S*)?/i;
+
+const NOBODY: string[] = [];
 
 type ProfileTab = 'posts' | 'replies' | 'media' | 'likes' | 'zaps' | 'you';
 
@@ -288,7 +292,7 @@ export function ProfileView({ pubkey }: { pubkey: string }) {
 
   const { ndk } = useNDK();
   const { push } = useNav();
-  const profile = useProfile(pubkey);
+  const profile = useProfile(pubkey, true);
   const verified = useNip05(profile?.nip05 ?? undefined, pubkey);
   const following = useFollowing(selfPubkey, pubkey);
   const blocks = useBlocks();
@@ -462,11 +466,7 @@ export function ProfileView({ pubkey }: { pubkey: string }) {
   };
 
   const { list: profileFollows } = useFollows(pubkey);
-  const followerFeed = useFeed({ kinds: [3], '#p': [pubkey], limit: 1000 }, !!ndk);
-  const followers = useMemo(
-    () => [...new Set(followerFeed.events.map(e => e.pubkey))],
-    [followerFeed.events],
-  );
+  const followers = useFollowers(pubkey, selfPubkey, isSelf ? NOBODY : following.follows);
 
   const author = useMemo(() => [pubkey], [pubkey]);
   const all = useAllPosts(author, NETWORK_KINDS);
@@ -668,13 +668,52 @@ function FollowListRow({ pubkey }: { pubkey: string }) {
   );
 }
 
+const ROWS = 100; // each row asks for a name and a picture
+
 export function FollowListView({ pubkeys, title }: { pubkeys: string[]; title: string }) {
+  const [shown, setShown] = useState(ROWS);
   return (
     <div className="flex flex-col h-full overflow-y-auto">
       <p className="text-xs text-zinc-400 px-4 py-2 border-b border-zinc-100 dark:border-zinc-800">
-        {pubkeys.length} {title.toLowerCase()}
+        {pubkeys.length.toLocaleString()} {title.toLowerCase()}
       </p>
-      {pubkeys.map(pk => <FollowListRow key={pk} pubkey={pk} />)}
+      {pubkeys.slice(0, shown).map(pk => <FollowListRow key={pk} pubkey={pk} />)}
+      {shown < pubkeys.length && <ShowMore onClick={() => setShown(n => n + ROWS)} />}
+    </div>
+  );
+}
+
+function ShowMore({ onClick }: { onClick: () => void }) {
+  return <button type="button" onClick={onClick} className="mx-auto my-6 shrink-0 text-sm text-accent hover:underline">Show more</button>;
+}
+
+const REDRAW_MS = 200;
+
+// Followers come a page at a time, since the relays send each one's whole list
+export function FollowersView({ pubkey, relays, among, total }: { pubkey: string; relays: string[]; among?: string[]; total: number | null }) {
+  const pages = useMemo(() => new FollowerPages(relays, followerFilters(pubkey, among)), [pubkey, relays, among]);
+  const [round, setRound] = useState(0);
+  const [found, setFound] = useState<string[]>([]);
+  const [busy, setBusy] = useState(true);
+
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const show = () => { clearTimeout(timer); timer = undefined; setFound([...pages.found]); };
+    setBusy(true);
+    const stop = pages.more(() => { timer ??= setTimeout(show, REDRAW_MS); }, () => { show(); setBusy(false); });
+    return () => { clearTimeout(timer); stop(); };
+  }, [pages, round]);
+
+  const what = among ? 'people you follow' : 'followers';
+  return (
+    <div className="flex flex-col h-full overflow-y-auto">
+      <p className="text-xs text-zinc-400 px-4 py-2 border-b border-zinc-100 dark:border-zinc-800">
+        {total === null || total <= found.length ? `${found.length.toLocaleString()} ${what}` : `${found.length.toLocaleString()} of ${total.toLocaleString()} ${what}, the latest first`}
+      </p>
+      {found.map(pk => <FollowListRow key={pk} pubkey={pk} />)}
+      {busy ? <Spinner /> : pages.over
+        ? <p className="text-center text-zinc-400 text-sm py-8">{found.length ? 'Your relays know no more.' : 'Your relays sent none. Try again later.'}</p>
+        : <ShowMore onClick={() => setRound(n => n + 1)} />}
     </div>
   );
 }

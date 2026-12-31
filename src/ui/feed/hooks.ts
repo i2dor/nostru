@@ -1,5 +1,5 @@
 import { NDKSubscriptionCacheUsage, type NDKEvent, type NDKFilter, type NDKUserProfile } from '@nostr-dev-kit/ndk';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { COMMENT_KIND } from '../../core/events/nip22';
 import { useNDK } from '../../core/ndk';
 import { verifyNip05 } from '../../core/events/nip05';
@@ -13,6 +13,7 @@ import {
   thirdCircleSources,
 } from '../../core/feed/wot';
 import { loadPopular } from '../../core/feed/popular';
+import { knownProfile, takeProfile, watchProfile } from '../../core/feed/profiles';
 import { History } from '../../core/events/history';
 import { newestVersions } from '../../core/feed/explore';
 import { relaysOf } from '../../core/relays/zap';
@@ -27,6 +28,8 @@ import { getSavedRelays, relaysKey } from '../../core/store/relays';
 import { getSeenList, ownListKey, type OwnList, type SeenList } from '../../core/store/ownLists';
 import { getUnread, unreadKey, type Unread } from '../../core/store/unread';
 import { useAccount } from '../context/AccountContext';
+
+const SHOW_AFTER_MS = 50;
 
 export function useFeed(
   filter: NDKFilter,
@@ -43,23 +46,28 @@ export function useFeed(
     if (!ndk || !enabled) return;
     setMap(new Map());
     setEose(false);
+    const found = new Map<string, NDKEvent>();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const show = () => {
+      clearTimeout(timer);
+      timer = undefined;
+      setMap(new Map(found));
+    };
 
     const sub = ndk.subscribe(filter, {
       closeOnEose: false,
       cacheUsage: opts?.cacheUsage,
     });
 
+    // Drawn together: a popular post gets thousands of likes at once
     sub.on('event', (ev: NDKEvent) => {
-      setMap(prev => {
-        const next = new Map(prev);
-        next.set(ev.id, ev);
-        return next;
-      });
+      found.set(ev.id, ev);
+      timer ??= setTimeout(show, SHOW_AFTER_MS);
     });
 
-    sub.on('eose', () => setEose(true));
+    sub.on('eose', () => { show(); setEose(true); });
 
-    return () => sub.stop();
+    return () => { clearTimeout(timer); sub.stop(); };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ndk, enabled, filterKey]);
 
@@ -167,19 +175,29 @@ export function useFollows(pubkey: string | null): UseFollowsResult {
   return { list, uncertain, retry };
 }
 
-export function useProfile(pubkey: string): NDKUserProfile | null {
+const PROFILE_WAIT_MS = 3000;
+
+// The first version that a relay sends is shown at once, and a newer one takes its place. With `sure`, on the profile
+// itself, relays that say nothing are asked again directly.
+export function useProfile(pubkey: string, sure = false): NDKUserProfile | null {
   const { ndk } = useNDK();
-  const [profile, setProfile] = useState<NDKUserProfile | null>(null);
+  const watch = useCallback((tell: () => void) => watchProfile(pubkey, tell), [pubkey]);
+  const profile = useSyncExternalStore(watch, () => knownProfile(pubkey));
 
   useEffect(() => {
     if (!ndk || !pubkey) return;
-    let cancelled = false;
-    const user = ndk.getUser({ pubkey });
-    user.fetchProfile().then(p => {
-      if (!cancelled) setProfile(p ?? null);
-    }).catch(() => { /* the short key stands in for the name */ });
-    return () => { cancelled = true; };
-  }, [ndk, pubkey]);
+    const sub = ndk.subscribe({ kinds: [0], authors: [pubkey] }, {
+      closeOnEose: true, groupable: true, groupableDelay: 25, cacheUsage: NDKSubscriptionCacheUsage.ONLY_RELAY,
+    });
+    sub.on('event', (event: NDKEvent) => { takeProfile(event); });
+    const timer = sure ? setTimeout(() => {
+      if (knownProfile(pubkey)) return;
+      void fetchLatestEvent(ndk, { kinds: [0], authors: [pubkey] }).then(result => {
+        if (result.status === 'found') takeProfile(result.event);
+      }).catch(() => { /* the short key stands in for the name */ });
+    }, PROFILE_WAIT_MS) : undefined;
+    return () => { clearTimeout(timer); sub.stop(); };
+  }, [ndk, pubkey, sure]);
 
   return profile;
 }
