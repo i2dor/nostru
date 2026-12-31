@@ -37,6 +37,7 @@ import { InvoiceCard } from './InvoiceCard';
 import { ZapModal } from './ZapModal';
 import { Lightbox, type OpenPictures, type Shown } from './Lightbox';
 import { MakerMark, MakerRing } from './MakerBadge';
+import { BadgeMark } from '../badges/Badges';
 import { MediaFiles, Pictures, Video } from './MediaFiles';
 import { RepostButton } from './RepostButton';
 import { RewriteNote } from './RewriteNote';
@@ -232,6 +233,7 @@ function QuotedCard({ event }: { event: NDKEvent }) {
       <div className="flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400 font-medium">
         <span className="truncate">{profile?.displayName ?? profile?.name ?? truncateNpub(encodePubkey(event.pubkey))}</span>
         <MakerMark pubkey={event.pubkey} size={12} />
+        <BadgeMark pubkey={event.pubkey} size={14} />
         {event.created_at && <span title={exactTime(event.created_at)} className="shrink-0 text-zinc-400">{relativeTime(event.created_at)}</span>}
         <button
           className="ml-auto shrink-0 text-zinc-400 hover:text-accent transition-colors"
@@ -629,6 +631,7 @@ export function NoteCard({ event, pinned = false, showDeleted = false, hidePage 
               className="text-sm font-medium truncate hover:underline text-left focus:outline-none">{display}</button>
             <MakerMark pubkey={event.pubkey} />
             {verified && !isMaker(event.pubkey) && <IconRosetteDiscountCheckFilled size={14} className="text-accent shrink-0" aria-label="NIP-05 verified" />}
+            <BadgeMark pubkey={event.pubkey} />
             <span title={exactTime(ts)} className="text-xs text-zinc-400 shrink-0 ml-auto">{relativeTime(ts)}</span>
           </div>
 

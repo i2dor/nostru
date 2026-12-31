@@ -95,6 +95,17 @@ export async function publishPinList(ndk: NDK, op: 'add' | 'remove', eventId: st
   });
 }
 
+// The badges that the user wears, for every app that shows badges (NIP-58, kind 10008)
+export async function publishWornList(ndk: NDK, change: (tags: string[][]) => string[][], options?: UpdateOptions): Promise<NDKEvent | null> {
+  let made: NDKEvent | null = null;
+  await serial(10008, async () => {
+    const pubkey = await myPubkey(ndk);
+    const old = await myList(ndk, pubkey, 10008, options?.force);
+    made = await publishList(ndk, pubkey, 10008, change(old?.tags ?? []), old?.content ?? '', old);
+  });
+  return made;
+}
+
 // --- the lists that are nobody else's business: whom the user muted, and what they saved ---
 
 const OWN: Record<OwnList, { kind: number; name: string; all: string[] }> = {

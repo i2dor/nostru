@@ -14,6 +14,7 @@ import { satsText } from '../../core/wallet/invoice';
 import { useReceiptKey } from '../live/useLive';
 import { useNDK } from '../../core/ndk';
 import { useFollowing } from '../feed/useFollowing';
+import { LAST_BLOCK_ENDS, pictureOf } from '../../core/badges/badges';
 import { useProfile, useFollows, useFeed, useAllPosts, useNip05, useBlocks, useMutes } from '../feed/hooks';
 import { EventCard } from '../feed/EventCard';
 import { OlderPosts, useShown } from '../feed/OlderPosts';
@@ -186,7 +187,7 @@ function Nip05ClaimWidget({ pubkey, onClaim }: { pubkey: string; onClaim: (ident
 
   if (claimed) return (
     <p className="text-xs text-green-500 mt-1.5 flex items-center gap-1">
-      <IconCheck size={11} /> {name}@nostru.net claimed - save profile to publish
+      <IconCheck size={11} /> {name}@nostru.net claimed - save profile to publish{Date.now() < LAST_BLOCK_ENDS && '. You are in for the badge Last Block 2026: it comes in January'}
     </p>
   );
 
@@ -238,6 +239,11 @@ function Nip05ClaimWidget({ pubkey, onClaim }: { pubkey: string; onClaim: (ident
   return (
     <div className="mt-2 pt-2 border-t border-zinc-100 dark:border-zinc-800">
       <p className="text-xs text-zinc-400 mb-1.5">Claim a free name@nostru.net</p>
+      {Date.now() < LAST_BLOCK_ENDS && (
+        <p className="mb-1.5 flex items-center gap-2 text-xs text-zinc-500">
+          <img src={pictureOf('last-block-2026')} width={28} height={28} alt="" className="shrink-0" /> A name claimed before January 1, 12:00 UTC brings the badge Last Block 2026.
+        </p>
+      )}
       <div className="flex gap-1.5 items-center">
         <input
           value={name}

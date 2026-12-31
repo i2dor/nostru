@@ -26,6 +26,7 @@ function kindLabel(kind: number): string {
     case 10001: return 'pin list';
     case 10002: return 'relay list';
     case 10003: return 'bookmark list';
+    case 10008: return 'badge list';
     default: return 'list';
   }
 }

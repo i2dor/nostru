@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
-  IconAt, IconBan, IconBolt, IconCheck, IconCopy, IconCurrencyBitcoin, IconDots, IconEyeOff, IconLink, IconMail, IconPencil, IconQrcode,
+  IconAt, IconAward, IconBan, IconBolt, IconCheck, IconCopy, IconCurrencyBitcoin, IconDots, IconEyeOff, IconLink, IconMail, IconPencil, IconQrcode,
   IconRosetteDiscountCheckFilled, IconWorld, IconX,
 } from '@tabler/icons-react';
 import QRCode from 'qrcode';
@@ -14,6 +14,7 @@ import { useNav } from '../context/NavContext';
 import { useProfile } from '../feed/hooks';
 import type { Following } from '../feed/useFollowing';
 import { Lightbox } from '../components/Lightbox';
+import { BadgeRow } from '../badges/Badges';
 import { MakerMark, MakerPill, MakerRing } from '../components/MakerBadge';
 import { ChatText } from '../components/NoteCard';
 
@@ -215,6 +216,7 @@ export function ProfileTop({ pubkey, profile, verified, isSelf, me, following, f
                     {inMenu(<IconCopy size={14} />, 'Copy npub', () => copy('npub', npub))}
                     {valid && inMenu(<IconCopy size={14} />, 'Copy nprofile (with relays)', () => copy('npub', nip19.nprofileEncode({ pubkey, relays: ['wss://relay.damus.io', 'wss://nos.lol'] })))}
                     {valid && inMenu(<IconLink size={14} />, 'Copy a link for everyone', () => copy('npub', `https://njump.me/${npub}`))}
+                    {isSelf && isMaker(pubkey) && inMenu(<IconAward size={14} />, 'Give badges', () => push({ view: 'give-badges' }))}
                     {!isSelf && inMenu(<IconEyeOff size={14} />, muted ? 'Unmute' : 'Mute', onMute, busy.mute)}
                     {!isSelf && inMenu(<IconBan size={14} />, blocked ? 'Unblock' : 'Block', onBlock, busy.block)}
                   </div>
@@ -256,6 +258,7 @@ export function ProfileTop({ pubkey, profile, verified, isSelf, me, following, f
                 {blocked && <span className="rounded bg-red-100 px-1.5 py-0.5 text-[10px] font-medium text-red-700 dark:bg-red-900/40 dark:text-red-300">Blocked</span>}
               </h1>
               {profile?.nip05 && <p className="break-all text-xs text-zinc-500">{profile.nip05.replace(/^_@/, '')}</p>}
+              <BadgeRow pubkey={pubkey} isSelf={isSelf} />
             </div>
             {profile?.about && <div className="whitespace-pre-line break-words text-sm leading-relaxed text-zinc-700 dark:text-zinc-300"><ChatText content={profile.about.trim()} showPictures={false} /></div>}
             <div className="space-y-1">

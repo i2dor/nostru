@@ -37,6 +37,9 @@ import { WalletProvider } from './context/WalletContext';
 import { ListActionProvider } from './context/ListActionContext';
 import { FeedView } from './feed/FeedView';
 import { GoLive } from './live/GoLive';
+import { GiveBadges } from './badges/GiveBadges';
+import { useBadgeUpdates } from './badges/hooks';
+import { isMaker } from '../core/feed/maker';
 import { LiveView } from './live/LiveView';
 import { PhoneBubble } from './components/PhoneBubble';
 import { StudioBar } from './live/StudioBar';
@@ -215,6 +218,7 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
   const toGoLive = useCallback(() => { setMainView('app'); push({ view: 'go-live' }); }, [push]);
   useAskToGoLive(!narrow, toGoLive);
   useLentAccount(pubkey);
+  useBadgeUpdates();
 
   useEffect(() => {
     getWideLayout().then(setWideLayoutState);
@@ -499,6 +503,8 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
             <LiveView key={current.event.id} event={current.event} />
           ) : current.view === 'go-live' ? (
             <GoLive pubkey={pubkey} narrow={narrow} />
+          ) : current.view === 'give-badges' ? (
+            isMaker(pubkey) ? <GiveBadges /> : null
           ) : current.view === 'bookmarks' ? (
             <BookmarksScreen />
           ) : current.view === 'article' ? (

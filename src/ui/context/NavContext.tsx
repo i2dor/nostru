@@ -20,6 +20,7 @@ type EventRefNav = { view: 'event-ref'; eventId: string };
 type AddressRefNav = { view: 'address-ref'; kind: number; pubkey: string; identifier: string };
 type LiveNav = { view: 'live'; event: NDKEvent };
 type GoLiveNav = { view: 'go-live' };
+type GiveBadgesNav = { view: 'give-badges' };
 type BookmarksNav = { view: 'bookmarks' };
 type FollowListNav = { view: 'follow-list'; pubkeys: string[]; title: string };
 type ArticleNav = { view: 'article'; event: NDKEvent };
@@ -29,7 +30,7 @@ type PopularNav = { view: 'popular' };
 type LuckyNav = { view: 'lucky' };
 type DraftsNav = { view: 'drafts' };
 type PageNav = { view: 'page' }; // the web page next to the side panel
-type Pushed = ThreadNav | ProfileNav | ConversationNav | WriteToNav | SearchNav | EventRefNav | BookmarksNav | FollowListNav | ArticleNav | PackNav | ServiceFeedNav | PopularNav | PageNav | DraftsNav | LuckyNav | AddressRefNav | LiveNav | GoLiveNav;
+type Pushed = ThreadNav | ProfileNav | ConversationNav | WriteToNav | SearchNav | EventRefNav | BookmarksNav | FollowListNav | ArticleNav | PackNav | ServiceFeedNav | PopularNav | PageNav | DraftsNav | LuckyNav | AddressRefNav | LiveNav | GoLiveNav | GiveBadgesNav;
 type NavState = { view: 'feed' } | Pushed;
 
 interface NavContextValue {

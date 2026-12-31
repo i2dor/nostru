@@ -6,6 +6,7 @@ import { shortAddress } from '../../core/pages/address';
 import { authorOfSite, authorsOnPage, namesSite, type PageAuthor as Found } from '../../core/pages/author';
 import { FollowButton } from '../components/FollowButton';
 import { MakerMark } from '../components/MakerBadge';
+import { BadgeMark } from '../badges/Badges';
 import { useNav } from '../context/NavContext';
 import { useNip05, useProfile } from '../feed/hooks';
 import { useFollowing } from '../feed/useFollowing';
@@ -42,6 +43,7 @@ function Person({ me, found, address }: { me: string; found: Found; address: str
           <span className="truncate">{name}</span>
           <MakerMark pubkey={pubkey} />
           {checked && !isMaker(pubkey) && <IconRosetteDiscountCheckFilled size={14} className="text-accent shrink-0" aria-label="NIP-05 verified" />}
+          <BadgeMark pubkey={pubkey} />
         </button>
         <p className="text-xs text-zinc-400 leading-relaxed">
           {whereFound(found, address)}
