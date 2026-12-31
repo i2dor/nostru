@@ -1,18 +1,18 @@
 import { useState, useCallback, useMemo } from 'react';
 import { IconSearch, IconX, IconAdjustments, IconUser, IconArticle, IconNote, IconPhoto, IconRefresh, IconPin, IconArrowUpRight } from '@tabler/icons-react';
 import type { NDKFilter } from '@nostr-dev-kit/ndk';
-import { useBlocks, useCollect, useConfiguredRelays, useFollows, useMutes, useProfile, useWot } from '../feed/hooks';
+import { useBlocks, useCollect, useConfiguredRelays, useFollows, useMutes, useWot } from '../feed/hooks';
 import { useAccount } from '../context/AccountContext';
 import { NoteCard } from '../components/NoteCard';
 import { ArticleCard } from '../components/ArticleCard';
-import { MakerMark } from '../components/MakerBadge';
-import { BadgeMark } from '../badges/Badges';
 import { useNav } from '../context/NavContext';
 import { useGo, useView } from '../context/GoContext';
 import { ExploreTab } from '../explore/ExploreTab';
+import { FoundPeople, PersonRow } from '../search/FoundPeople';
+import { usePeopleSearch } from '../search/usePeopleSearch';
 import { findFunctions, type NostruFunction } from '../functions';
 import { atLeast, isInLevel, keepInMenu, type View } from '../../core/store/level';
-import { encodePubkey, truncateNpub } from '../../core/keys';
+import { whatIs } from '../../core/search/people';
 import { parseQuery } from '../../core/search/parseQuery';
 import { POLL_KIND } from '../../core/events/poll';
 import { MEDIA_KINDS } from '../../core/events/media';
@@ -23,8 +23,8 @@ import { inScope, without, type Scope } from '../../core/search/narrow';
 type SearchKind = 'notes' | 'profiles' | 'articles' | 'media';
 
 const KIND_OPTIONS: { value: SearchKind; label: string; icon: React.ElementType }[] = [
-  { value: 'notes', label: 'Notes', icon: IconNote },
-  { value: 'profiles', label: 'Profiles', icon: IconUser },
+  { value: 'notes', label: 'Posts', icon: IconNote },
+  { value: 'profiles', label: 'People', icon: IconUser },
   { value: 'articles', label: 'Articles', icon: IconArticle },
   { value: 'media', label: 'Pictures and videos', icon: IconPhoto },
 ];
@@ -34,6 +34,8 @@ function dateToUnix(dateStr: string): number | undefined {
   const ms = new Date(dateStr).getTime();
   return isNaN(ms) ? undefined : Math.floor(ms / 1000);
 }
+
+const WHAT: Record<SearchKind, string> = { notes: 'posts', profiles: 'people', articles: 'articles', media: 'pictures and videos' };
 
 const SCOPES: { value: Scope; label: string }[] = [
   { value: 'everyone', label: 'Everyone' },
@@ -60,32 +62,6 @@ export function buildFilter(query: string, kind: SearchKind = 'notes', author = 
   if (kind !== 'profiles' && text.length > 1 && text.startsWith('#')) f['#t'] = [text.slice(1).toLowerCase()];
   else if (text) f.search = text;
   return f;
-}
-
-function ProfileCard({ pubkey }: { pubkey: string }) {
-  const profile = useProfile(pubkey);
-  const { push } = useNav();
-  const npub = encodePubkey(pubkey);
-  const display = profile?.displayName ?? profile?.name ?? truncateNpub(npub);
-
-  return (
-    <button
-      onClick={() => push({ view: 'profile', pubkey })}
-      className="w-full flex items-center gap-3 px-4 py-3 border-b border-zinc-100 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-900 transition-colors text-left"
-    >
-      {profile?.image
-        ? <img src={profile.image} alt="" className="w-10 h-10 rounded-full object-cover shrink-0" />
-        : <span className="w-10 h-10 rounded-full bg-zinc-200 dark:bg-zinc-700 shrink-0" />
-      }
-      <div className="flex-1 min-w-0">
-        <p className="flex items-center gap-1 text-sm font-medium"><span className="truncate">{display}</span> <MakerMark pubkey={pubkey} /> <BadgeMark pubkey={pubkey} /></p>
-        {profile?.about && (
-          <p className="text-xs text-zinc-500 truncate mt-0.5">{profile.about}</p>
-        )}
-        <p className="text-xs font-mono text-zinc-400 truncate mt-0.5">{truncateNpub(npub)}</p>
-      </div>
-    </button>
-  );
 }
 
 // Nostru's own functions, above what the relays have
@@ -130,7 +106,9 @@ export function SearchScreen({ initialQuery = '' }: { initialQuery?: string }) {
   const [showFilters, setShowFilters] = useState(false);
   const [retryKey, setRetryKey] = useState(0);
 
-  const hasFilters = author.trim() !== '' || since !== '' || until !== '' || kind !== 'notes'
+  const typed = input.trim();
+  const settled = typed === query; // what stands below belongs to what is typed
+  const hasFilters = author.trim() !== '' || since !== '' || until !== ''
     || excluded.trim() !== '' || replyingTo.trim() !== '' || scope !== 'everyone';
   const { pubkey: authorPubkey, invalid: badAuthor } = authorState(author);
   const { pubkey: answeredPubkey, invalid: badAnswered } = authorState(replyingTo);
@@ -141,17 +119,23 @@ export function SearchScreen({ initialQuery = '' }: { initialQuery?: string }) {
     [query, kind, author, since, until, replyingTo],
   );
 
-  // The list of people is needed only for a search among them
+  // The list of people is needed once something is typed, or for a search among them
   const { session } = useAccount();
   const me = session.status === 'unlocked' ? session.account.pubkey : '';
-  const { list: follows, uncertain, retry: retryFollows } = useFollows(scope === 'everyone' ? null : me);
+  const [begun, setBegun] = useState(false);
+  if (typed && !begun) setBegun(true);
+  const { list: follows, uncertain, retry: retryFollows } = useFollows(scope === 'everyone' && !begun ? null : me || null);
   const { entries: network } = useWot(me, follows, scope === 'network');
   const people = scope === 'follows' ? follows : network;
   const blocks = useBlocks();
   const mutes = useMutes();
 
+  const search = usePeopleSearch(input, me, follows);
+  // Names are for the search of people. With a filter on, the relays look through the profiles as through posts.
+  const byName = kind === 'profiles' && !hasFilters;
+
   const hasSearch = query.trim().length > 0 || !!authorPubkey || (!!answeredPubkey && kind === 'notes');
-  const filters = hasSearch && !invalid ? inScope(filter, scope, people) : null;
+  const filters = hasSearch && !invalid && !byName ? inScope(filter, scope, people) : null;
   const nobody = scope !== 'everyone' && follows?.length === 0;
 
   const configured = useConfiguredRelays();
@@ -161,7 +145,7 @@ export function SearchScreen({ initialQuery = '' }: { initialQuery?: string }) {
 
   const update = useCollect(filters, relays as string[] | null, 5000, retryKey);
   const found = searchState(update);
-  const enabled = hasSearch && !invalid;
+  const enabled = hasSearch && !invalid && !byName && settled;
 
   const events = useMemo(
     () => without(update?.events ?? [], excluded)
@@ -179,6 +163,7 @@ export function SearchScreen({ initialQuery = '' }: { initialQuery?: string }) {
 
   const handleSearch = useCallback(() => {
     const trimmed = input.trim();
+    if (whatIs(trimmed).is === 'secret') return; // a private key goes nowhere
     const parsed = parseQuery(trimmed);
     if (parsed) {
       if (parsed.action === 'open-profile') {
@@ -222,9 +207,9 @@ export function SearchScreen({ initialQuery = '' }: { initialQuery?: string }) {
             <input
               type="text"
               value={input}
-              onChange={e => setInput(e.target.value)}
+              onChange={e => { setInput(e.target.value); if (!e.target.value.trim()) setQuery(''); }}
               onKeyDown={handleKeyDown}
-              placeholder={kind === 'profiles' ? 'Search profiles...' : kind === 'articles' ? 'Search articles...' : kind === 'media' ? 'Search pictures and videos...' : 'Search posts, #hashtags or functions...'}
+              placeholder={kind === 'profiles' ? 'Search people...' : kind === 'articles' ? 'Search articles...' : kind === 'media' ? 'Search pictures and videos...' : 'Search people, posts, #hashtags or functions...'}
               className="flex-1 text-sm bg-transparent focus:outline-none placeholder:text-zinc-400"
             />
             {input && (
@@ -242,24 +227,27 @@ export function SearchScreen({ initialQuery = '' }: { initialQuery?: string }) {
           </button>
         </div>
 
+        {(typed || showFilters || kind !== 'notes') && (
+          <div className="flex flex-wrap gap-1">
+            {KIND_OPTIONS.map(({ value, label, icon: Icon }) => (
+              <button
+                key={value}
+                aria-pressed={kind === value}
+                onClick={() => { setKind(value); if (search.what.is === 'words' || search.what.is === 'topic' || search.what.is === 'address') setQuery(typed); }}
+                className={`flex items-center gap-1 px-2 py-1 rounded text-xs transition-colors ${
+                  kind === value
+                    ? 'bg-accent text-white'
+                    : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300'
+                }`}
+              >
+                <Icon size={11} /> {label}
+              </button>
+            ))}
+          </div>
+        )}
+
         {showFilters && (
           <div className="space-y-2 pt-1">
-            <div className="flex flex-wrap gap-1">
-              {KIND_OPTIONS.map(({ value, label, icon: Icon }) => (
-                <button
-                  key={value}
-                  onClick={() => setKind(value)}
-                  className={`flex items-center gap-1 px-2 py-1 rounded text-xs transition-colors ${
-                    kind === value
-                      ? 'bg-accent text-white'
-                      : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300'
-                  }`}
-                >
-                  <Icon size={11} /> {label}
-                </button>
-              ))}
-            </div>
-
             <div>
               <input
                 type="text"
@@ -336,7 +324,7 @@ export function SearchScreen({ initialQuery = '' }: { initialQuery?: string }) {
 
             {hasFilters && (
               <button
-                onClick={() => { setKind('notes'); setAuthor(''); setSince(''); setUntil(''); setExcluded(''); setReplyingTo(''); setScope('everyone'); }}
+                onClick={() => { setAuthor(''); setSince(''); setUntil(''); setExcluded(''); setReplyingTo(''); setScope('everyone'); }}
                 className="text-xs text-zinc-400 hover:text-red-500 transition-colors"
               >
                 Clear filters
@@ -348,7 +336,15 @@ export function SearchScreen({ initialQuery = '' }: { initialQuery?: string }) {
 
       <div className="flex-1 overflow-y-auto">
         <Functions found={findFunctions(input).slice(0, MOST_FUNCTIONS)} view={view} />
-        {!enabled && !invalid && (me && view ? <ExploreTab key={me} pubkey={me} all={atLeast(view.level, 'genius')} /> : (
+        {(!hasFilters || !settled) && <FoundPeople search={search} me={me} all={byName} onAll={() => setKind('profiles')} />}
+        {typed && !byName && !settled && (search.what.is === 'words' || search.what.is === 'topic' || search.what.is === 'address') && (
+          <button type="button" onClick={handleSearch} className="flex w-full items-center gap-2 px-4 py-3 text-left text-sm transition-colors hover:text-accent">
+            <IconSearch size={15} className="shrink-0 text-accent" />
+            <span className="truncate">Search {WHAT[kind]} for <strong>{typed}</strong></span>
+            <span className="shrink-0 text-xs text-zinc-400">Enter</span>
+          </button>
+        )}
+        {!hasSearch && !typed && !invalid && (me && view ? <ExploreTab key={me} pubkey={me} all={atLeast(view.level, 'genius')} /> : (
           <div className="flex flex-col items-center justify-center h-full gap-1 text-zinc-400">
             <IconSearch size={28} strokeWidth={1.5} />
             <p className="text-sm">Search Nostr</p>
@@ -359,12 +355,12 @@ export function SearchScreen({ initialQuery = '' }: { initialQuery?: string }) {
           <p className="py-12 text-center text-sm text-zinc-400">You are not following anyone yet.</p>
         )}
         {enabled && !nobody && !(uncertain && !filters) && state === 'loading' && (
-          <div className="flex items-center justify-center h-full">
+          <div className="flex items-center justify-center py-12">
             <div className="w-5 h-5 rounded-full border-2 border-accent border-t-transparent animate-spin" />
           </div>
         )}
         {enabled && (state === 'no-answer' || (uncertain && !filters)) && (
-          <div className="flex flex-col items-center justify-center h-full gap-3 text-zinc-400">
+          <div className="flex flex-col items-center justify-center gap-3 py-12 text-zinc-400">
             <p className="text-sm">{uncertain && !filters ? 'Not enough relays answered to load your follow list.' : 'Search relays did not answer'}</p>
             <button
               onClick={handleRetry}
@@ -376,17 +372,17 @@ export function SearchScreen({ initialQuery = '' }: { initialQuery?: string }) {
           </div>
         )}
         {enabled && state === 'empty' && (
-          <div className="flex items-center justify-center h-full text-zinc-400 text-sm">
+          <div className="flex items-center justify-center py-12 text-zinc-400 text-sm">
             No results{query ? ` for "${query}"` : ''}
           </div>
         )}
-        {state === 'results' && kind === 'profiles' && uniqueProfileEvents.map(ev => (
-          <ProfileCard key={ev.pubkey} pubkey={ev.pubkey} />
+        {enabled && state === 'results' && kind === 'profiles' && uniqueProfileEvents.map(ev => (
+          <PersonRow key={ev.pubkey} pubkey={ev.pubkey} />
         ))}
-        {state === 'results' && kind === 'articles' && events.map(ev => (
+        {enabled && state === 'results' && kind === 'articles' && events.map(ev => (
           <ArticleCard key={ev.id} event={ev} />
         ))}
-        {state === 'results' && (kind === 'notes' || kind === 'media') && events.map(ev => <NoteCard key={ev.id} event={ev} />)}
+        {enabled && state === 'results' && (kind === 'notes' || kind === 'media') && events.map(ev => <NoteCard key={ev.id} event={ev} />)}
       </div>
     </div>
   );

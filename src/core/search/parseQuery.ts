@@ -1,7 +1,7 @@
 import { decode } from 'nostr-tools/nip19';
 
 export type ParseResult =
-  | { action: 'open-profile'; pubkey: string }
+  | { action: 'open-profile'; pubkey: string; relays?: string[] }
   | { action: 'open-note'; id: string }
   | { action: 'open-address'; kind: number; pubkey: string; identifier: string }
   | null;
@@ -21,7 +21,11 @@ export function parseQuery(input: string): ParseResult {
   if (trimmed.startsWith('nprofile1')) {
     try {
       const { type, data } = decode(trimmed);
-      if (type === 'nprofile') return { action: 'open-profile', pubkey: (data as { pubkey: string }).pubkey };
+      if (type === 'nprofile') {
+        const { pubkey, relays } = data as { pubkey: string; relays?: string[] };
+        const secure = (relays ?? []).filter(url => url.startsWith('wss://')).slice(0, 3); // where this person can be found
+        return { action: 'open-profile', pubkey, ...(secure.length ? { relays: secure } : {}) };
+      }
     } catch { /* invalid */ }
   }
 

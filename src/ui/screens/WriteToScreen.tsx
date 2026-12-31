@@ -12,8 +12,8 @@ import { MAX_SUBJECT } from '../../core/dm/nip17';
 import { MAX_GROUP, withoutBlocked } from '../../core/dm/rooms';
 import type { Conversation } from '../../core/dm/types';
 import { namesOf, peopleCalled } from '../../core/people/names';
-import { SEARCH_RELAYS } from '../../core/search/searchRelays';
-import { authorState, searchState } from '../../core/search/searchState';
+import { whatIs } from '../../core/search/people';
+import { usePeopleSearch } from '../search/usePeopleSearch';
 
 const AUTHORS_AT_ONCE = 500; // many relays drop a longer request
 const SHOWN = 50; // each row asks for a profile
@@ -94,16 +94,15 @@ export function WriteToScreen({ post }: { post?: NDKEvent }) {
   const names = useMemo(() => namesOf(profiles?.events ?? []), [profiles]);
 
   const typed = text.trim();
-  const { pubkey: exact } = authorState(typed);
+  const what = whatIs(typed);
+  const exact = what.is === 'code' && what.opens.action === 'open-profile' ? what.opens.pubkey : null;
   const near = exact ? [] : peopleCalled(typed, known, names);
   const groups = typed ? [] : rooms.filter(r => r.people.length > 1 && !isHidden(r.id) && !isStranger(r));
 
+  // The servers learn a name only when the user asks for it
   const searching = !!asked && asked === typed && !exact;
-  const update = useCollect(searching ? [{ kinds: [0], search: asked, limit: 30 }] : null, searching ? [...SEARCH_RELAYS] : null, 5000);
-  const found = searchState(update);
-  const others = searching
-    ? [...new Set((update?.events ?? []).map(e => e.pubkey))].filter(p => p !== me && !near.includes(p) && !blocks.has(p))
-    : [];
+  const search = usePeopleSearch(searching || exact ? typed : '', me, follows);
+  const others = searching ? search.people.filter(p => p !== me && !near.includes(p)) : [];
 
   // The way back from the conversation leads to where one came from, not to this list
   const open = (people: string[], name?: string) => { pop(); push({ view: 'conversation', people, post, subject: name }); };
@@ -119,7 +118,7 @@ export function WriteToScreen({ post }: { post?: NDKEvent }) {
       <div className="px-4 py-3 border-b border-zinc-100 dark:border-zinc-800 shrink-0 space-y-2">
         <p className="text-sm font-medium">{post ? 'Send this post to' : 'New message'}</p>
         {picked.length > 0 && <Picked people={picked} onDrop={pick} />}
-        <form onSubmit={e => { e.preventDefault(); if (typed && !exact) setAsked(typed); }}
+        <form onSubmit={e => { e.preventDefault(); if (typed && !exact && what.is !== 'secret') setAsked(typed); }}
           className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-zinc-100 dark:bg-zinc-800">
           <IconSearch size={15} className="text-zinc-400 shrink-0" />
           <input autoFocus type="text" value={text} onChange={e => setText(e.target.value)} placeholder="Name or npub..." aria-label="Name or npub"
@@ -152,7 +151,8 @@ export function WriteToScreen({ post }: { post?: NDKEvent }) {
         )}
         {!exact && !typed && !uncertain && follows === null && <p className="px-4 py-3 text-xs text-zinc-400">Loading the people you follow...</p>}
         {!exact && !typed && follows !== null && known.length === 0 && <p className="px-4 py-3 text-xs text-zinc-400">Type a name, or paste an npub.</p>}
-        {!exact && typed && !searching && (
+        {what.is === 'secret' && <p role="alert" className="px-4 py-3 text-xs text-red-500">This is a private key. Nostru did not send it anywhere. Clear the field.</p>}
+        {!exact && typed && !searching && what.is !== 'secret' && (
           <button type="button" onClick={() => setAsked(typed)} className="w-full px-4 py-3 text-left text-xs text-accent hover:underline">
             Look for "{typed}" on all of Nostr
           </button>
@@ -160,7 +160,7 @@ export function WriteToScreen({ post }: { post?: NDKEvent }) {
         {searching && others.map(row)}
         {searching && others.length === 0 && (
           <p className="px-4 py-3 text-xs text-zinc-400">
-            {found === 'loading' ? 'Looking on all of Nostr...' : found === 'no-answer' ? 'The search relays did not answer.' : 'Nobody else found.'}
+            {search.looking ? 'Looking on all of Nostr...' : search.silent ? 'The search relays did not answer.' : 'Nobody else found.'}
           </p>
         )}
       </div>

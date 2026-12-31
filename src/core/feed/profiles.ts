@@ -9,6 +9,7 @@ const kept = new Map<string, Kept>(); // as long as Nostru is open, so a face th
 const watchers = new Map<string, Set<() => void>>();
 
 export const knownProfile = (pubkey: string): NDKUserProfile | null => kept.get(pubkey)?.profile ?? null;
+export const seenPeople = (): string[] => [...kept.keys()];
 
 // Keeps the newest version of a profile, whatever order the relays send them in. False when there is nothing new in it.
 export function takeProfile(event: NDKEvent): boolean {

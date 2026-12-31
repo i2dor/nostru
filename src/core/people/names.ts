@@ -19,7 +19,7 @@ export function namesOf(profiles: Profile[]): Map<string, string[]> {
   return new Map([...newest].map(([pubkey, { content }]) => [pubkey, namesIn(content)]));
 }
 
-const plain = (text: string) => text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().trim();
+export const plain = (text: string) => text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().trim();
 
 // Everyone when nothing is typed. Capitals and accents make no difference.
 export function peopleCalled(text: string, people: string[], names: Map<string, string[]>): string[] {

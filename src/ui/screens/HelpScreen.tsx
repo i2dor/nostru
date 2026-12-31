@@ -227,6 +227,11 @@ function StartSection({ onNavigate }: SectionProps) {
         on this computer, and stand in <strong>Settings</strong>, <strong>Feed and filters</strong> too.
       </P>
       <P>
+        <strong>Search</strong> finds people while you type: by name, by address, such as name@nostru.net, or by npub and nprofile. Those you
+        follow come first, then your network, then those whom many follow. Many people share a name, so look at the address under it too. Press Enter to
+        search posts, or choose <strong>People</strong>, <strong>Articles</strong> or <strong>Pictures and videos</strong>.
+      </P>
+      <P>
         Before you type anything, <strong>Search</strong> shows more to discover. <strong>I am lucky</strong> picks a post, an article or a person at random, from the people around those
         you follow, whom you do not follow yet. Press the button again for another one. Posts come from any day of the last year. What you
         muted, blocked or filtered does not come up, and sensitive posts only if you chose <strong>Show</strong> for them.
