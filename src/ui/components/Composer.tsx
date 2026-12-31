@@ -145,7 +145,7 @@ export function Composer({ asked, wish, more, onState, onPublished, quoted, onQu
       try {
         addPictures([await fetchPicture(clip.picture)], clip.alt);
       } catch {
-        setError('The page did not give this picture to Nostru. Copy the picture there and paste it here.');
+        setError('The page did not give this picture to Nostru. Allow its server at the top and pick the picture again, or copy it there and paste it here.');
       }
     })();
     // Only a new clip counts, not what is written meanwhile
@@ -337,8 +337,7 @@ export function Composer({ asked, wish, more, onState, onPublished, quoted, onQu
       const [id] = addPictures([await fetchPicture(poster.address)], poster.title);
       setPosterId(id ?? null);
     } catch {
-      setPoster(null);
-      setError('The page did not give this picture to Nostru.');
+      setError('The page did not give this picture to Nostru. If you allow its server at the top, try again.');
     } finally {
       setFetching(false);
     }

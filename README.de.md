@@ -44,7 +44,7 @@ Ein Nostr-Social-Client als Browser-Erweiterung (Chrome MV3). Ermoeglicht das Le
 | **Emojis** | Ein Knopf neben den GIFs, in Beitraegen, Antworten, Kommentaren zu Seiten und Nachrichten, mit Suche und den zuletzt benutzten |
 | **Wie viel du siehst** | Drei Stufen: **Simple** mit Feed, Benachrichtigungen, Nachrichten und Suche; **Standard** auch mit Livestreams, Notizen, Wallet und Umfragen; **Nostr genius** mit allem im Blick. Eine neue Installation beginnt einfach und bietet nach einigen Tagen mehr an; die Tage werden nur auf deinem Computer gezaehlt. Keine Stufe versteckt etwas ganz: Der Rest steht unter **More**, und **Search** findet jede Funktion nach ihrem Namen |
 | **Dein Aussehen** | Hell, dunkel, schwarz oder wie dein Computer; sechs Farben, vier Textgroessen und eine kompakte Ansicht. Das Menue oben, links oder rechts, und die volle Breite eines Tabs. **Discreet mode** macht Nachrichten und Betraege unscharf, bis die Maus darauf ist |
-| **Benachrichtigungen** | Sieht alle 5 Minuten nach Antworten, Erwaehungen, Reaktionen, Zaps und privaten Nachrichten. Zeigt ihre Zahl auf dem Nostru-Symbol und ein Pop-up; beides laesst sich unter **Settings**, **Notifications** ausschalten |
+| **Benachrichtigungen** | Sieht alle 5 Minuten, und sofort solange Nostru offen ist, nach Antworten, Erwaehungen, Reaktionen, Zaps und privaten Nachrichten. Zeigt ihre Zahl auf dem Nostru-Symbol und ein Pop-up; beides laesst sich unter **Settings**, **Notifications** ausschalten |
 
 ---
 
@@ -374,7 +374,8 @@ Standard-Relays sind in `src/core/ndk/config.ts` aufgelistet. Jedes Konto hat se
 | `scripting` | Setzt den Anmeldecode in Webseiten ein, nur solange **Sign in to websites with Nostru** an ist. Liest die Beschreibung eines Bildes oder die Stelle eines Videos, das du mit **Post on Nostr with Nostru** waehlst. Sucht das Nostr-Konto der Seite, deren Kommentare du oeffnest |
 | `contextMenus` | Der Eintrag **Post on Nostr with Nostru** im Rechtsklickmenue. Gibt keinen Zugriff auf Seiten |
 | `idle` | Sperrt Nostru, wenn niemand den Computer benutzt |
-| `host_permissions: https://*/*` | Bilder und Videos, `name@domain`-Adressen, Server von Lightning-Adressen, nostru.net, der Block-Explorer und die Anmeldung auf den Webseiten, die du erlaubst |
+| `activeTab` | Liest die Beschreibung des Bildes, auf das du rechts klickst, nur auf dieser Seite und erst nach dem Klick |
+| `https://*/*`, `http://*/*` (optional) | **Bei der Installation nicht vorhanden.** Chrome fragt dich, wenn du **Sign in to websites with Nostru** oder **Comments on web pages** einschaltest, und der Zugriff wird zurueckgegeben, wenn beide aus sind. Nur fuer GitHub, wenn du **Update** drueckst, und fuer einen einzelnen Server, der sonst auf einen Zap nicht antwortet oder ein Bild nicht hergibt |
 
 ---
 

@@ -18,9 +18,9 @@ export default defineConfig({
   manifest: {
     name: 'Nostru',
     description: 'Nostr identity. Bitcoin Silent Payments. Separate keys.',
-    permissions: ['storage', 'sidePanel', 'notifications', 'alarms', 'nativeMessaging', 'scripting', 'idle', 'contextMenus'],
-    host_permissions: ['https://*/*'],
-    optional_host_permissions: ['http://*/*'],
+    permissions: ['storage', 'sidePanel', 'notifications', 'alarms', 'nativeMessaging', 'scripting', 'idle', 'contextMenus', 'activeTab'],
+    // None from the start: see src/core/access.ts
+    optional_host_permissions: ['https://*/*', 'http://*/*'],
     content_security_policy: {
       extension_pages: "script-src 'self'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'",
     },

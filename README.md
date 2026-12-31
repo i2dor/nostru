@@ -28,7 +28,7 @@ npm run build   # output → dist/chrome-mv3/
 
 Load `dist/chrome-mv3/` as an unpacked extension.
 
-**Updating.** When there is a new version, Nostru says so at the top and offers **Update**. The first time you choose the folder that you loaded; Chrome asks whether Nostru may write there. Then Nostru gets the archive from GitHub, installs it only if its SHA-256 is the one that the maker signed with their Nostr key, and starts again. The word about the version comes from the relays, so no other server learns that you use Nostru. **Settings** has **Look for a new version** too.
+**Updating.** When there is a new version, Nostru says so at the top and offers **Update**. The first time you allow access to GitHub and choose the folder that you loaded; Chrome asks whether Nostru may write there. Then Nostru gets the archive from GitHub, installs it only if its SHA-256 is the one that the maker signed with their Nostr key, and starts again. The word about the version comes from the relays, so no other server learns that you use Nostru. **Settings** has **Look for a new version** too.
 
 By hand, or from 0.1.39 and older: put the new files in the folder that you loaded, over the old ones, then press the reload arrow on the Nostru card at `chrome://extensions`. Never press **Remove** there: Chrome then deletes your accounts and payment keys. If you load the new version from another folder, Chrome treats it as a separate extension, without your accounts.
 
@@ -71,7 +71,7 @@ By hand, or from 0.1.39 and older: put the new files in the folder that you load
 | **Emojis** | A button next to the GIFs, in posts, answers, comments on pages and messages, with a search and the ones you used last |
 | **How much you see** | Three levels: **Simple**, with the feed, notifications, messages and search; **Standard**, also with lives, notes, the wallet and polls; and **Nostr genius**, with everything in sight. A new installation starts simple and offers more after some days of use, counted on your computer only. A level hides nothing for good: the rest is under **More**, and **Search** finds every function by its name |
 | **Your look** | Light, dark, black or like your computer; six colors, four text sizes and a compact view. The menu on top, on the left or on the right, and the full width of a tab. **Discreet mode** blurs messages and amounts until the mouse is on them |
-| **Notifications** | Looks every 5 minutes for answers, mentions, reactions, zaps and private messages. Shows their number on the Nostru icon and a pop-up; both can be turned off in **Settings**, **Notifications** |
+| **Notifications** | Looks every 5 minutes, and at once while Nostru is open, for answers, mentions, reactions, zaps and private messages. Shows their number on the Nostru icon and a pop-up; both can be turned off in **Settings**, **Notifications** |
 
 ---
 
@@ -405,7 +405,8 @@ Default relays are listed in `src/core/ndk/config.ts`. Each account has its own 
 | `scripting` | Put the sign-in code in web pages, only while **Sign in to websites with Nostru** is on. Read the description of a picture, or the moment of a video, that you pick with **Post on Nostr with Nostru**, and the words around those that you mark. Color highlights on a page when you ask for it. Look for the Nostr account of the page whose comments you open |
 | `contextMenus` | The **Post on Nostr with Nostru** entry in the right-click menu. It gives no access to pages |
 | `idle` | Lock Nostru when nobody uses the computer |
-| `host_permissions: https://*/*` | Pictures and videos, `name@domain` addresses, Lightning address servers, nostru.net, the block explorer, and signing in on the websites you allow |
+| `activeTab` | Read the description of the picture that you right-click, on that page only and only after the click |
+| `https://*/*`, `http://*/*` (optional) | **Not there when you install Nostru.** Chrome asks you when you turn on **Sign in to websites with Nostru** or **Comments on web pages**, and the access goes back when both are off. For GitHub alone when you press **Update**, and for a single server that answers a zap or gives a picture only with it |
 
 ---
 

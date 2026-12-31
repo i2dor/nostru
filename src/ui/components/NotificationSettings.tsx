@@ -21,7 +21,7 @@ export function NotificationSettings() {
   return (
     <section className="px-4 py-4">
       <Switch on={number} label="Number on the Nostru icon" onChange={on => void setNotifyNumber(on)}>
-        How many answers, mentions, reactions, zaps and private messages are new. It goes away when you open them. Nostru looks every 5 minutes. A sign says what kind they are: an envelope, a zap, an @, a heart, a repost, or a bell for several. Comments on the web page you are on have a green number, or a green dot next to other news
+        How many answers, mentions, reactions, zaps and private messages are new. It goes away when you open them. Nostru looks every 5 minutes, and at once while it is open. A sign says what kind they are: an envelope, a zap, an @, a heart, a repost, or a bell for several. Comments on the web page you are on have a green number, or a green dot next to other news
       </Switch>
       <Switch on={popups} label="Pop-ups on the screen" onChange={on => void setNotifyPopups(on)}>
         The same news in a corner of the screen. More than three at once come as one

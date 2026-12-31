@@ -86,7 +86,7 @@ function StartSection({ onNavigate }: SectionProps) {
       <H2>Signing in to websites</H2>
       <P>
         Off at first, so that websites cannot see Nostru. To sign in to a site with your Nostr account, go to{' '}
-        <strong>Settings</strong>, <strong>Web pages</strong>, <strong>Connected sites</strong> and turn on <strong>Sign in to websites with Nostru</strong>.
+        <strong>Settings</strong>, <strong>Web pages</strong>, <strong>Connected sites</strong> and turn on <strong>Sign in to websites with Nostru</strong>. Chrome then asks whether Nostru may read and change data on websites: until now it had no access to any.
         Then reload the page. You can let Nostru remember your answer for each kind of action. For your profile, your lists, deletions,
         signing in elsewhere and files on a server it asks every time.
       </P>

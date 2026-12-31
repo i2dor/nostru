@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { IconCheck, IconFolder, IconRefresh } from '@tabler/icons-react';
+import { askAccess, GITHUB, hasAccess, onAccess } from '../../core/access';
 import { DEFAULT_RELAYS } from '../../core/ndk/config';
 import { versionLabel } from '../../core/build';
 import { isOnAir } from '../../core/store/onAir';
@@ -31,11 +32,17 @@ export function UpdateScreen() {
   const after = location.hash === '#done' ? 'done' : location.hash === '#again' ? 'again' : null;
   const [release, setRelease] = useState<Release | null | undefined>(undefined); // undefined: still asking
   const [folder, setFolder] = useState<Folder | null>(null);
+  const [github, setGithub] = useState(false);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [wait, setWait] = useState<{ files: Map<string, Uint8Array<ArrayBuffer>>; more: string[]; folder: Folder } | null>(null);
 
   useEffect(() => followLooks(), []);
+  useEffect(() => {
+    const look = () => void hasAccess(GITHUB).then(setGithub);
+    look();
+    return onAccess(look);
+  }, []);
   useEffect(() => {
     void keptFolder().then(setFolder);
     void (async () => {
@@ -109,13 +116,18 @@ export function UpdateScreen() {
               <>
                 <p className="text-sm">You have {now}. <strong>{release.version}</strong> is out.{release.news && ` ${release.news}`} <a href={pageOf(release.version)} target="_blank" rel="noopener noreferrer" className="text-accent hover:underline">All that is new</a></p>
                 <p className={small}>Nostru closes for a moment and you unlock it again with your password. Send or save what you are writing first.</p>
-                {!folder && !wait && (
+                {github && !folder && !wait && (
                   <div className="space-y-2 rounded-xl border border-zinc-200 p-4 text-sm dark:border-zinc-800">
                     <p>The first time, show Nostru its own folder: the one that you chose with <strong>Load unpacked</strong>.</p>
                     <p className={small}>Not sure where it is? <button type="button" onClick={openExtensions} className="text-accent hover:underline">Open the details of Nostru</button> and look next to <strong>Loaded from</strong>. When Chrome asks, press <strong>Allow</strong>.</p>
                   </div>
                 )}
-                {wait ? (
+                {!github ? (
+                  <div className="space-y-3 rounded-xl border border-zinc-200 p-4 text-sm dark:border-zinc-800">
+                    <p>The new version comes from GitHub, and Nostru has no access to any website by itself. Chrome asks you once.</p>
+                    <button type="button" onClick={() => void askAccess(GITHUB).then(setGithub)} className={MAIN}>Allow GitHub</button>
+                  </div>
+                ) : wait ? (
                   <div role="alert" className="space-y-3 rounded-xl border border-amber-500/50 p-4 text-sm">
                     <p>The new version asks for something that this one does not have: <strong>{wait.more.join(', ')}</strong></p>
                     <button type="button" disabled={!!busy} onClick={() => void run(() => put(wait.folder, wait.files, release.version))} className={MAIN}>Install it</button>

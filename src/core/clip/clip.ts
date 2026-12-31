@@ -1,3 +1,4 @@
+import { reach } from '../access';
 import { startOf, startingAt, tidySeen, titleInList, videoFile, videoOnPage, videoTitle, youtubeId, youtubeVideo, type Seen } from './video';
 import { tidyContext, wordsAround } from '../pages/highlights';
 
@@ -318,7 +319,7 @@ export function onClip(listener: () => void): () => void {
 export async function fetchPicture(address: string): Promise<File> {
   const inside = address.startsWith('data:image/');
   if (!inside && !address.startsWith('https://')) throw new Error('not reachable');
-  const answer = await fetch(address, { credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(PICTURE_MS) });
+  const answer = await reach(address, { credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(PICTURE_MS) });
   if (!answer.ok) throw new Error(`status ${answer.status}`);
   const blob = await answer.blob();
   const name = inside ? '' : new URL(address).pathname.split('/').pop();

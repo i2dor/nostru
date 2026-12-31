@@ -16,6 +16,7 @@ import type { RemoteInfo } from '../src/core/store/accounts';
 import { getNotifyNumber, getNotifyPopups, getOpenIn, getPageComments, getSitesOn } from '../src/core/store/settings';
 import { applySites } from '../src/core/sites';
 import { lockIfIdle, watchIdle } from '../src/core/autoLock';
+import { giveBack, onAccess } from '../src/core/access';
 import { howItWent } from '../src/core/update/install';
 import { openInTab, openUpdate, openWelcome } from '../src/core/openPages';
 import { startSimple } from '../src/core/store/level';
@@ -34,6 +35,8 @@ import { askForNotes } from '../src/core/clip/goNotes';
 import { scheduledKey, SCHEDULED_ALARM, sendScheduled, setScheduledAlarm } from '../src/core/store/scheduled';
 import { deliver } from '../src/core/dm/socket';
 import { popupsFor } from '../src/core/notify/popups';
+import { addKnown, askFrom, getKnown, getShown } from '../src/core/notify/known';
+import { LOOK, oneAtATime } from '../src/core/notify/look';
 import { addUnread, getUnread } from '../src/core/store/unread';
 import { getReceiptKey, readReceipt } from '../src/core/events/receipt';
 import { getMutes } from '../src/core/store/mutes';
@@ -54,7 +57,7 @@ interface SpRequest {
   paymentIndex?: number;
 }
 
-type IncomingMessage = BridgeNip07Request | ApprovalResult | SpRequest;
+type IncomingMessage = BridgeNip07Request | ApprovalResult | SpRequest | { type: typeof LOOK };
 
 // --- notification system ---
 
@@ -160,7 +163,9 @@ function fetchEventsFromRelay(
   });
 }
 
-async function checkNotifications(): Promise<void> {
+const MAX_NEWS_RELAYS = 8;
+
+const checkNotifications = oneAtATime(async () => {
   const pubkey = await getActivePubkey();
   if (!pubkey) return;
 
@@ -173,13 +178,16 @@ async function checkNotifications(): Promise<void> {
     // Run migration before reading per-account keys so they exist for this session.
     await runMigrationIfNeeded(pubkey);
 
-    let since = await getLastSeen(pubkey);
-    if (since === 0) {
+    let lastSeen = await getLastSeen(pubkey);
+    if (lastSeen === 0) {
       // First run: only surface the past hour to avoid a notification flood
-      since = Math.floor(Date.now() / 1000) - 3600;
-      await setLastSeen(pubkey, since);
-      // Don't return - still fetch from `since` so first-run notifications work
+      lastSeen = Math.floor(Date.now() / 1000) - 3600;
+      await setLastSeen(pubkey, lastSeen);
+      // Don't return - still fetch from there so first-run notifications work
     }
+    const [told, shown] = await Promise.all([getKnown(pubkey), getShown(pubkey)]);
+    const known = told ?? { from: lastSeen, ids: [] };
+    const since = askFrom(known, lastSeen);
 
     const [relays, blocked, muted, receiptKey] = await Promise.all([getReadRelays(pubkey), getBlockedPubkeys(pubkey), getMutes(pubkey), getReceiptKey(pubkey)]);
     const collected: NostrEvent[] = [];
@@ -190,13 +198,13 @@ async function checkNotifications(): Promise<void> {
 
     const [newMessages] = await Promise.all([
       countNewMessages(pubkey, await getActivePrivHex(), relays, blocked, message => welcome(roomId(message.people), message.from)),
-      ...relays.slice(0, 3).map(url => fetchEventsFromRelay(url, pubkey, since + 1, collected)),
+      ...relays.slice(0, MAX_NEWS_RELAYS).map(url => fetchEventsFromRelay(url, pubkey, since, collected)),
     ]);
 
     // Deduplicate by id; skip own events, blocked and muted people, what is not signed by its author, and false dates:
     // one in the future would hide everything that comes before it
     const now = Math.floor(Date.now() / 1000);
-    const seen = new Set<string>();
+    const seen = new Set<string>([...known.ids, ...shown]);
     // Anyone can write a receipt, so a zap is news only when the user's own wallet service signed it, where that is known
     const isZap = (ev: NostrEvent) => {
       const zap = readReceipt(ev, pubkey, receiptKey, verifyEvent);
@@ -204,8 +212,9 @@ async function checkNotifications(): Promise<void> {
     };
     const fresh = collected.filter(ev => {
       if (seen.has(ev.id)) return false;
-      seen.add(ev.id);
-      return (ev.kind !== 9735 || isZap(ev)) && ev.pubkey !== pubkey && !blocked.has(ev.pubkey) && !muted.includes(ev.pubkey) && ev.created_at < now + 600 && verifyEvent(ev);
+      const isNews = (ev.kind !== 9735 || isZap(ev)) && ev.pubkey !== pubkey && !blocked.has(ev.pubkey) && !muted.includes(ev.pubkey) && ev.created_at >= since && ev.created_at < now + 600 && verifyEvent(ev);
+      if (isNews) seen.add(ev.id); // only then: a false copy from one relay must not hide the true one
+      return isNews;
     });
     fresh.sort((a, b) => a.created_at - b.created_at);
 
@@ -218,13 +227,14 @@ async function checkNotifications(): Promise<void> {
       }
     }
 
+    if (fresh.length > 0 || !told) await addKnown(pubkey, known, fresh.map(ev => ev.id));
     if (fresh.length > 0) {
-      await setLastSeen(pubkey, Math.max(...fresh.map(ev => ev.created_at)));
+      await setLastSeen(pubkey, Math.max(lastSeen, ...fresh.map(ev => ev.created_at)));
     }
   } finally {
     clearInterval(keepalive);
   }
-}
+});
 
 // Reminders on notes to oneself. The user set each one, so they come also with the other pop-ups turned off.
 async function lookAtReminders(): Promise<void> {
@@ -313,6 +323,10 @@ export default defineBackground(() => {
   // Code that runs in web pages cannot read what Nostru saves
   chrome.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' }).catch(() => { /* tried again at the next start */ });
   applySites().catch(() => { /* tried again at the next start */ });
+  onAccess(() => {
+    applySites().catch(() => { /* tried again at the next start */ });
+    lookForPageComments(60_000).catch(() => { /* tried again at the next alarm */ });
+  });
   watchIdle().catch(() => { /* Chrome keeps the last interval */ });
   chrome.idle.onStateChanged.addListener(state => {
     if (state !== 'active') lockWhenIdle().catch(() => { /* tried again when the state changes */ });
@@ -364,6 +378,11 @@ export default defineBackground(() => {
       }
 
       if (!isOwnPage(sender)) return;
+
+      if (msg.type === LOOK) {
+        checkNotifications().catch(() => { /* tried again at the next alarm */ });
+        return;
+      }
 
       if (msg.type === 'nip07-approval-result') {
         const { requestId, approved, remember } = msg as ApprovalResult;
@@ -430,6 +449,8 @@ export default defineBackground(() => {
   // Trigger first check immediately after install/update
   chrome.runtime.onInstalled.addListener(({ reason }) => {
     if (reason === chrome.runtime.OnInstalledReason.INSTALL) void startSimple().catch(() => { /* then all is in sight */ }).then(openWelcome);
+    // Before 0.1.41 Nostru had access to all websites from the start
+    if (reason === chrome.runtime.OnInstalledReason.UPDATE) giveBack().catch(() => { /* Chrome shows it in the details of Nostru */ });
     chrome.alarms.create(ALARM_NAME, {
       delayInMinutes: 1,
       periodInMinutes: POLL_INTERVAL_MINUTES,

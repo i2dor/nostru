@@ -44,7 +44,7 @@ Um cliente social Nostr construido como extensao de navegador (Chrome MV3). Perm
 | **Emojis** | Um botao ao lado dos GIFs, em publicacoes, respostas, comentarios em paginas e mensagens, com busca e os ultimos que voce usou |
 | **Quanto voce ve** | Tres niveis: **Simple**, com o feed, as notificacoes, as mensagens e a busca; **Standard**, tambem com lives, notas, carteira e enquetes; **Nostr genius**, com tudo a vista. Uma instalacao nova comeca simples e oferece mais depois de alguns dias de uso, contados so no seu computador. Nenhum nivel esconde nada de vez: o resto fica em **More**, e **Search** encontra cada funcao pelo nome |
 | **Sua aparencia** | Claro, escuro, preto ou como o seu computador; seis cores, quatro tamanhos de texto e uma visao compacta. O menu em cima, a esquerda ou a direita, e toda a largura de uma aba. **Discreet mode** desfoca mensagens e valores ate o mouse passar por cima |
-| **Notificacoes** | Procura a cada 5 minutos respostas, mencoes, reacoes, zaps e mensagens privadas. Mostra o numero no icone do Nostru e um aviso pop-up; ambos podem ser desligados em **Settings**, **Notifications** |
+| **Notificacoes** | Procura a cada 5 minutos, e na hora enquanto o Nostru esta aberto, respostas, mencoes, reacoes, zaps e mensagens privadas. Mostra o numero no icone do Nostru e um aviso pop-up; ambos podem ser desligados em **Settings**, **Notifications** |
 
 ---
 
@@ -374,7 +374,8 @@ Os relays padrao estao listados em `src/core/ndk/config.ts`. Cada conta tem os s
 | `scripting` | Colocar o codigo de login nas paginas, apenas enquanto **Sign in to websites with Nostru** esta ligado. Ler a descricao de uma foto ou o momento de um video que voce escolhe com **Post on Nostr with Nostru**. Procurar a conta Nostr da pagina cujos comentarios voce abre |
 | `contextMenus` | A entrada **Post on Nostr with Nostru** no menu do botao direito. Nao da acesso as paginas |
 | `idle` | Bloquear o Nostru quando ninguem usa o computador |
-| `host_permissions: https://*/*` | Imagens e videos, enderecos `name@domain`, servidores de enderecos Lightning, nostru.net, o explorador de blocos e o login nos sites que voce permitir |
+| `activeTab` | Ler a descricao da foto em que voce clica com o botao direito, so nessa pagina e so depois do clique |
+| `https://*/*`, `http://*/*` (opcional) | **Nao existe quando voce instala o Nostru.** O Chrome pergunta quando voce liga **Sign in to websites with Nostru** ou **Comments on web pages**, e o acesso e devolvido quando os dois estao desligados. So para o GitHub quando voce aperta **Update**, e para um unico servidor que sem ele nao responde a um zap ou nao entrega uma foto |
 
 ---
 

@@ -4,6 +4,7 @@ import type { NostrEvent } from 'nostr-tools';
 import { IconSpeakerphone } from '@tabler/icons-react';
 import { useNDK } from '../../core/ndk';
 import { badgeRelays } from '../../core/badges/store';
+import { askAccess, GITHUB } from '../../core/access';
 import { isMaker } from '../../core/feed/maker';
 import { checkPublished } from '../../core/update/install';
 import { pageOf, releaseEvent, spreadRelease, tellRelease } from '../../core/update/release';
@@ -41,6 +42,7 @@ export function TellRelease() {
     if (!ndk || !relays || busy) return;
     setError('');
     setDone('');
+    if (!await askAccess(GITHUB)) { setError('Nostru compares the archive on GitHub first, and needs access to it.'); return; }
     try {
       setBusy('Comparing the archive on GitHub with this Nostru...');
       const hash = await checkPublished(version, share => setBusy(`Getting the archive from GitHub: ${Math.round(share * 100)}%`));

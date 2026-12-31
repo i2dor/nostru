@@ -44,7 +44,7 @@ Un client social Nostr construit ca extensie de browser (Chrome MV3). Permite ci
 | **Emoji** | Un buton langa GIF-uri, in postari, raspunsuri, comentarii pe pagini si mesaje, cu cautare si cu cele folosite ultima data |
 | **Cat vezi** | Trei niveluri: **Simple**, cu feedul, notificarile, mesajele si cautarea; **Standard**, si cu live-uri, notite, portofel si sondaje; **Nostr genius**, cu totul la vedere. O instalare noua incepe simplu si iti propune mai mult dupa cateva zile de folosire, numarate numai pe calculatorul tau. Un nivel nu ascunde nimic de tot: restul sta sub **More**, iar **Search** gaseste orice functie dupa nume |
 | **Aspectul tau** | Deschis, inchis, negru sau ca pe calculator; sase culori, patru marimi de text si o afisare compacta. Meniul sus, in stanga sau in dreapta, si toata latimea unui tab. **Discreet mode** estompeaza mesajele si sumele pana pui mouse-ul pe ele |
-| **Notificari** | Cauta la fiecare 5 minute raspunsuri, mentiuni, reactii, zaps si mesaje private. Arata numarul lor pe iconita Nostru si un pop-up; amandoua se pot opri din **Settings**, **Notifications** |
+| **Notificari** | Cauta la fiecare 5 minute, si imediat cat timp Nostru e deschis, raspunsuri, mentiuni, reactii, zaps si mesaje private. Arata numarul lor pe iconita Nostru si un pop-up; amandoua se pot opri din **Settings**, **Notifications** |
 
 ---
 
@@ -374,7 +374,8 @@ Relay-urile implicite sunt listate in `src/core/ndk/config.ts`. Fiecare cont are
 | `scripting` | Pune codul de autentificare in pagini, numai cat timp **Sign in to websites with Nostru** este pornit. Citeste descrierea unei poze sau momentul unui video ales cu **Post on Nostr with Nostru**. Cauta contul Nostr al paginii la care deschizi comentariile |
 | `contextMenus` | Intrarea **Post on Nostr with Nostru** din meniul de click dreapta. Nu da acces la pagini |
 | `idle` | Blocheaza Nostru cand nimeni nu foloseste calculatorul |
-| `host_permissions: https://*/*` | Imagini si videoclipuri, adrese `name@domain`, serverele adreselor Lightning, nostru.net, exploratorul de blocuri si autentificarea pe site-urile pe care le permiti |
+| `activeTab` | Citeste descrierea pozei pe care dai click dreapta, numai in pagina aceea si numai dupa click |
+| `https://*/*`, `http://*/*` (optional) | **Nu exista la instalare.** Chrome te intreaba cand pornesti **Sign in to websites with Nostru** sau **Comments on web pages**, iar accesul se da inapoi cand amandoua sunt oprite. Numai pentru GitHub cand apesi **Update** si pentru un singur server care altfel nu raspunde la un zap sau nu da o poza |
 
 ---
 

@@ -1,4 +1,5 @@
 import { bech32 } from '@scure/base';
+import { reach } from '../access';
 
 export interface LnurlPayParams {
   callback: string;
@@ -33,9 +34,10 @@ export function buildCallbackUrl(callback: string, amountMsats: number, zapReque
   return url.toString();
 }
 
-export async function resolveLud16(lud16: string): Promise<LnurlPayParams> {
+// `ask`: the user is waiting for it, so Nostru may ask for access to a server that does not answer
+export async function resolveLud16(lud16: string, ask = false): Promise<LnurlPayParams> {
   const url = lud16ToUrl(lud16);
-  const resp = await fetch(url);
+  const resp = await (ask ? reach : fetch)(url);
   if (!resp.ok) throw new Error(`LNURL fetch failed: ${resp.status}`);
   const data = await resp.json() as Record<string, unknown>;
   if (data['status'] === 'ERROR') throw new Error(String(data['reason'] ?? 'LNURL error'));
@@ -55,7 +57,7 @@ export interface AskedInvoice {
 
 export async function fetchInvoice(callback: string, amountMsats: number, zapRequest?: string): Promise<AskedInvoice> {
   const url = buildCallbackUrl(callback, amountMsats, zapRequest);
-  const resp = await fetch(url);
+  const resp = await reach(url);
   if (!resp.ok) throw new Error(`Invoice fetch failed: ${resp.status}`);
   const data = await resp.json() as Record<string, unknown>;
   if (data['status'] === 'ERROR') throw new Error(String(data['reason'] ?? 'Invoice error'));

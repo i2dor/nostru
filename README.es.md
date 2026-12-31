@@ -44,7 +44,7 @@ Un cliente social Nostr construido como extension de navegador (Chrome MV3). Per
 | **Emojis** | Un boton junto a los GIFs, en publicaciones, respuestas, comentarios en paginas y mensajes, con busqueda y los ultimos que usaste |
 | **Cuanto ves** | Tres niveles: **Simple**, con el feed, las notificaciones, los mensajes y la busqueda; **Standard**, tambien con directos, notas, billetera y encuestas; **Nostr genius**, con todo a la vista. Una instalacion nueva empieza simple y ofrece mas tras unos dias de uso, contados solo en tu ordenador. Ningun nivel esconde nada del todo: el resto esta en **More**, y **Search** encuentra cada funcion por su nombre |
 | **Tu aspecto** | Claro, oscuro, negro o como tu ordenador; seis colores, cuatro tamanos de texto y una vista compacta. El menu arriba, a la izquierda o a la derecha, y todo el ancho de una pestana. **Discreet mode** difumina mensajes e importes hasta que pasas el raton |
-| **Notificaciones** | Mira cada 5 minutos si hay respuestas, menciones, reacciones, zaps y mensajes privados. Muestra su numero en el icono de Nostru y un aviso emergente; ambos se pueden apagar en **Settings**, **Notifications** |
+| **Notificaciones** | Mira cada 5 minutos, y enseguida mientras Nostru esta abierto, si hay respuestas, menciones, reacciones, zaps y mensajes privados. Muestra su numero en el icono de Nostru y un aviso emergente; ambos se pueden apagar en **Settings**, **Notifications** |
 
 ---
 
@@ -374,7 +374,8 @@ Los relays predeterminados estan listados en `src/core/ndk/config.ts`. Cada cuen
 | `scripting` | Poner el codigo de inicio de sesion en las paginas, solo mientras **Sign in to websites with Nostru** esta activado. Leer la descripcion de una foto o el momento de un video que eliges con **Post on Nostr with Nostru**. Buscar la cuenta de Nostr de la pagina cuyos comentarios abres |
 | `contextMenus` | La entrada **Post on Nostr with Nostru** en el menu del clic derecho. No da acceso a las paginas |
 | `idle` | Bloquear Nostru cuando nadie usa el ordenador |
-| `host_permissions: https://*/*` | Imagenes y videos, direcciones `name@domain`, servidores de direcciones Lightning, nostru.net, el explorador de bloques y el inicio de sesion en los sitios que permitas |
+| `activeTab` | Leer la descripcion de la foto en la que haces clic derecho, solo en esa pagina y solo despues del clic |
+| `https://*/*`, `http://*/*` (opcional) | **No existe al instalar Nostru.** Chrome te pregunta cuando activas **Sign in to websites with Nostru** o **Comments on web pages**, y el acceso se devuelve cuando los dos estan apagados. Solo para GitHub cuando pulsas **Update**, y para un solo servidor que sin el no responde a un zap o no da una foto |
 
 ---
 

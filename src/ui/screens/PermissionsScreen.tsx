@@ -3,6 +3,7 @@ import { IconShieldX, IconWorldWww, IconX } from '@tabler/icons-react';
 import { forgetDecision, forgetSite, getAllPermissions, type Decision, type PermissionsMap } from '../../core/store/permissions';
 import { actionLabel, type SignerAction } from '../../core/nip07/policy';
 import { getSitesOn, setSitesOn } from '../../core/store/settings';
+import { askForSignIn, giveBack } from '../../core/access';
 import { useAccount } from '../context/AccountContext';
 import { Switch } from '../components/Switch';
 
@@ -11,15 +12,17 @@ export function PermissionsScreen() {
   const pubkey = session.status === 'unlocked' ? session.account.pubkey : null;
   const [perms, setPerms] = useState<PermissionsMap>({});
   const [sitesOn, setSitesOnState] = useState(false);
+  const [refused, setRefused] = useState(false);
 
   useEffect(() => { void getSitesOn().then(setSitesOnState); }, []);
 
   const toggleSites = async () => {
     const on = !sitesOn;
-    // Chrome asks about http:// pages. They are left out if the user says no.
-    if (on) await chrome.permissions.request({ origins: ['http://*/*'] }).catch(() => false);
+    setRefused(false);
+    if (on && !await askForSignIn()) { setRefused(true); return; }
     await setSitesOn(on);
     setSitesOnState(on);
+    if (!on) await giveBack();
   };
 
   const load = useCallback(async () => {
@@ -43,8 +46,9 @@ export function PermissionsScreen() {
     <div className="flex flex-col h-full">
       <div className="border-b border-zinc-100 px-4 py-1 dark:border-zinc-800">
         <Switch on={sitesOn} label="Sign in to websites with Nostru" onChange={() => void toggleSites()}>
-          {sitesOn ? 'Sites can ask, and you answer each time. Reload pages that are already open.' : 'Off: websites cannot see Nostru or ask it for anything.'}
+          {sitesOn ? 'Sites can ask, and you answer each time. Reload pages that are already open.' : 'Off: websites cannot see Nostru or ask it for anything. Chrome asks you for access to websites when you turn this on.'}
         </Switch>
+        {refused && <p role="alert" className="pb-2 text-xs text-amber-600 dark:text-amber-400">Without access to websites this stays off.</p>}
       </div>
       <div className="px-4 py-3 border-b border-zinc-100 dark:border-zinc-800">
         <p className="text-xs text-zinc-500 dark:text-zinc-400">

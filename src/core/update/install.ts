@@ -39,7 +39,8 @@ function manifestIn(files: Files, version: string): Manifest {
 export function asksMore(next: Manifest, now: Manifest): string[] {
   const list = (value: unknown) => (Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : []);
   const have = new Set([...list(now.permissions), ...list(now.host_permissions)]);
-  return [...list(next.permissions), ...list(next.host_permissions)].filter(permission => !have.has(permission));
+  const covered = (permission: string) => have.has(permission) || (permission.startsWith('https://') && have.has('https://*/*'));
+  return [...list(next.permissions), ...list(next.host_permissions)].filter(permission => !covered(permission));
 }
 
 // The new version, only if it is exactly what the maker signed for

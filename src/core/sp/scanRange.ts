@@ -1,3 +1,5 @@
+import { reach } from '../access';
+
 // Small enough to show progress often and to stop soon
 export const BLOCKS_PER_SCAN = 250;
 
@@ -32,7 +34,7 @@ export async function blockBefore(seconds: number): Promise<number> {
 }
 
 export async function newestBlock(explorer: string): Promise<number> {
-  const res = await fetch(`${explorer.replace(/\/+$/, '')}/api/blocks/tip/height`);
+  const res = await reach(`${explorer.replace(/\/+$/, '')}/api/blocks/tip/height`);
   const height = res.ok ? Number(await res.text()) : NaN;
   if (!Number.isInteger(height) || height <= 0) throw new Error('Could not find out the newest block. Fill in the tip height.');
   return height;

@@ -81,6 +81,18 @@ Scanning for payments and moving them is done by a small Python program, `nostru
 
 ---
 
+## Access to websites
+
+Nostru has no access to websites when you install it. Relays, pictures and most servers answer without it. Chrome asks you, and you can say no, when:
+
+- you turn on **Sign in to websites with Nostru** or **Comments on web pages**. These need access to the pages that you open. When both are off, Nostru gives the access back
+- you press **Allow GitHub** in the update page, for GitHub alone
+- one server does not answer a zap or give a picture without it, and you press **Allow** with its name
+
+When you right-click a page and choose **Post on Nostr with Nostru**, Chrome lets Nostru read that page alone, after that click. You see and take back any access at `chrome://extensions`, **Details** on the Nostru card, **Site access**.
+
+---
+
 ## Signing in to websites
 
 Websites cannot see Nostru until you turn on **Settings**, **Web pages**, **Connected sites**, **Sign in to websites with Nostru**. After that, Nostru gives the pages you open a `window.nostr` object, with which they can ask for your public key, a signature, or the encryption of a message. Nostru asks you for each website, account and type of action, and you can take a permission back in **Connected sites**. A website never gets your private key.

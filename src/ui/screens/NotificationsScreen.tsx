@@ -10,6 +10,8 @@ import { getReceiptKey, readReceipt, saveReceiptKey, type Receipt } from '../../
 import { satsText } from '../../core/wallet/invoice';
 import { useReceiptKeyState } from '../live/useLive';
 import { quotes } from '../../core/events/quote';
+import { setShown } from '../../core/notify/known';
+import { lookForNews } from '../../core/notify/look';
 import { exactTime, isAhead, relativeTime } from '../../core/time';
 import { useNav } from '../context/NavContext';
 import { MAKER } from '../../core/feed/maker';
@@ -45,7 +47,7 @@ function useOwnReceiptKey(me: string): string | null {
   return key ?? kept;
 }
 
-function NotificationRow({ event, myPubkey, zap }: { event: NDKEvent; myPubkey: string; zap?: Receipt }) {
+function NotificationRow({ event, myPubkey, zap, canCheck }: { event: NDKEvent; myPubkey: string; zap?: Receipt; canCheck: boolean }) {
   const { push } = useNav();
   const from = zap?.by ?? event.pubkey; // a wallet service writes the receipt of a zap, not whoever sent it
   const profile = useProfile(from);
@@ -75,7 +77,7 @@ function NotificationRow({ event, myPubkey, zap }: { event: NDKEvent; myPubkey: 
           <button type="button" onClick={e => { e.stopPropagation(); push({ view: 'profile', pubkey: from }); }} className="font-medium hover:underline">{display}</button>{' '}
           <button type="button" onClick={e => { e.stopPropagation(); handleClick(); }} className="text-zinc-500">{zap ? `zapped you ${satsText(zap.msats)}` : kind === 1 && quotes(event, myPubkey) ? 'quoted you' : notificationLabel(event)}</button>
         </p>
-        {zap && !zap.sure && <p className="text-xs text-amber-600 dark:text-amber-400">Your Lightning address did not confirm it. Look in your wallet.</p>}
+        {zap && !zap.sure && <p className="text-xs text-amber-600 dark:text-amber-400">{canCheck ? 'Your Lightning address did not confirm it.' : 'Nostru could not ask your Lightning address about it.'} Look in your wallet.</p>}
         {zap?.words && <p className="truncate text-xs text-zinc-400">{zap.words}</p>}
         {event.content && !zap && kind !== 6 && kind !== 16 && ( // a repost carries the whole post as code
           <p className="text-xs text-zinc-400 truncate">{event.content}</p>
@@ -86,7 +88,7 @@ function NotificationRow({ event, myPubkey, zap }: { event: NDKEvent; myPubkey: 
   );
 }
 
-export function NotificationsScreen() {
+export function NotificationsScreen({ seen }: { seen: boolean }) {
   const { session } = useAccount();
   const myPubkey = session.status === 'unlocked' || session.status === 'locked'
     ? session.account.pubkey
@@ -107,6 +109,11 @@ export function NotificationsScreen() {
   })), [raw, myPubkey, receiptKey]);
   const events = [...raw, ...awards.filter(readAward)].filter(ev => (ev.kind !== 9735 || zaps.has(ev.id)) && !blocks.has(zaps.get(ev.id)?.by ?? ev.pubkey) && !isAhead(ev.created_at))
     .sort((a, b) => (b.created_at ?? 0) - (a.created_at ?? 0));
+
+  // This screen hears everything also while another one is open, so the number on the bell need not wait
+  useEffect(() => { if (myPubkey) lookForNews(); }, [myPubkey, raw.length]);
+  const ids = raw.map(ev => ev.id).join();
+  useEffect(() => { if (seen && myPubkey && ids) void setShown(myPubkey, ids.split(',')); }, [seen, myPubkey, ids]);
 
   if (!myPubkey) return null;
 
@@ -129,7 +136,7 @@ export function NotificationsScreen() {
 
   return (
     <div className="flex flex-col h-full overflow-y-auto">
-      {events.map(ev => <NotificationRow key={ev.id} event={ev} myPubkey={myPubkey} zap={zaps.get(ev.id)} />)}
+      {events.map(ev => <NotificationRow key={ev.id} event={ev} myPubkey={myPubkey} zap={zaps.get(ev.id)} canCheck={receiptKey !== null} />)}
     </div>
   );
 }

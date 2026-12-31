@@ -24,6 +24,7 @@ import { useBlocks, useMutes, useStoredFlag } from '../feed/hooks';
 import { Switch } from '../components/Switch';
 import { publishRelayList, resetRelayList } from '../../core/events/lists';
 import { versionLabel } from '../../core/build';
+import { ALL_SITES, askAccess, giveBack } from '../../core/access';
 import { openUpdate } from '../../core/openPages';
 import { fromStore } from '../../core/update/release';
 import { getNotifyNumber, getNotifyPopups, getLockAfter, setLockAfter, type LockAfter, getOpenIn, setOpenIn, getRightClick, setRightClick, getPageComments, setPageComments, getMarkPages, setMarkPages, getWotEnabled, setWotEnabled, type OpenIn } from '../../core/store/settings';
@@ -244,6 +245,7 @@ export function SettingsScreen({ page, onPage, narrow, wideLayout, onWideLayoutC
   const [openIn, setOpenInState] = useState<OpenIn>('panel');
   const [rightClick, setRightClickState] = useState(true);
   const [pageComments, setPageCommentsState] = useState(false);
+  const [noAccess, setNoAccess] = useState(false);
   const [markPages, setMarkPagesState] = useState(false);
   const [spamFilterState, setSpamFilterState] = useState(true);
   const [wotEnabledState, setWotEnabledState] = useState(true);
@@ -412,8 +414,11 @@ export function SettingsScreen({ page, onPage, narrow, wideLayout, onWideLayoutC
   }, []);
 
   const handlePageCommentsChange = useCallback(async (v: boolean) => {
+    setNoAccess(false);
+    if (v && !await askAccess(ALL_SITES)) { setNoAccess(true); return; }
     setPageCommentsState(v);
     await setPageComments(v);
+    if (!v) await giveBack();
   }, []);
 
   const handleMarkPagesChange = useCallback(async (v: boolean) => {
@@ -512,8 +517,9 @@ export function SettingsScreen({ page, onPage, narrow, wideLayout, onWideLayoutC
           On web pages, the right-click menu has <strong>Post on Nostr with Nostru</strong>
         </Switch>
         <Switch on={pageComments} label="Comments on web pages" onChange={v => void handlePageCommentsChange(v)}>
-          The Nostru icon, in green, and the side panel show what your network says about the page you are on, and what it highlighted there. Relays do not learn which pages you visit, only those whose comments you open
+          The Nostru icon, in green, and the side panel show what your network says about the page you are on, and what it highlighted there. Relays do not learn which pages you visit, only those whose comments you open. Chrome asks you for access to websites when you turn this on
         </Switch>
+        {noAccess && <p role="alert" className="pb-2 text-xs text-amber-600 dark:text-amber-400">Without access to websites this stays off.</p>}
         {pageComments && (
           <div className="pl-4">
             <Switch on={markPages} label="Show highlights on the page" onChange={v => void handleMarkPagesChange(v)}>

@@ -12,6 +12,7 @@ import { inboxOf, type Inbox, type InboxState } from '../../core/dm/inbox';
 import { localDmSigner } from '../../core/dm/signer';
 import { openLine, remoteDmSigner } from '../../core/remote/signer';
 import { onPublished } from '../../core/events/fetch';
+import { lookForNews } from '../../core/notify/look';
 import { addSeenMessages, getMessageRelays, saveMessageRelays } from '../../core/store/messages';
 import { getSavedRelays } from '../../core/store/relays';
 import { getKeptNotes, keepNotes, keptNotesKey, mergeNotes } from '../../core/store/keptNotes';
@@ -82,9 +83,10 @@ export function useConversations(): Conversation[] {
       onWrap: wrap => {
         if (opened.has(wrap.id)) return;
         opened.add(wrap.id);
+        lookForNews();
         void decryptNip17GiftWrap(wrap, signer).then(addMessage);
       },
-      onOld: event => { void decryptNip04(event, signer).then(addMessage); },
+      onOld: event => { lookForNews(); void decryptNip04(event, signer).then(addMessage); },
     });
 
     return () => {

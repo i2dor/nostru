@@ -39,6 +39,7 @@ import { FeedView } from './feed/FeedView';
 import { GoLive } from './live/GoLive';
 import { GiveBadges } from './badges/GiveBadges';
 import { TellRelease, TellReleaseLine } from './update/TellRelease';
+import { AccessBanner } from './components/AccessBanner';
 import { UpdateBanner } from './update/UpdateBanner';
 import { useBadgeUpdates } from './badges/hooks';
 import { isMaker } from '../core/feed/maker';
@@ -547,7 +548,7 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
             {relayUrls && <FeedView key={relayUrls.join(' ')} pubkey={pubkey} level={view?.level ?? 'genius'} onFindPeople={() => openMain('suggestions')} posted={posted} />}
           </div>
         </div>
-        <div className={`h-full ${activeTab !== 'notifications' ? 'hidden' : ''}`}><NotificationsScreen /></div>
+        <div className={`h-full ${activeTab !== 'notifications' ? 'hidden' : ''}`}><NotificationsScreen seen={seesNotes} /></div>
         <div className={`h-full ${activeTab !== 'messages' ? 'hidden' : ''}`}><MessagesScreen /></div>
         <div className={`h-full ${activeTab !== 'saved' ? 'hidden' : ''}`}><BookmarksScreen /></div>
         <div className={`h-full ${activeTab !== 'wallet' ? 'hidden' : ''}`}><WalletScreen /></div>
@@ -629,6 +630,7 @@ export function Shell({ narrow = false }: { narrow?: boolean }) {
     <AccountProvider>
       <div className="flex flex-col h-screen bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100">
         <UpdateBanner />
+        <AccessBanner />
         <div className="min-h-0 flex-1"><NDKBridge narrow={narrow} /></div>
         <PhoneBubble />
       </div>

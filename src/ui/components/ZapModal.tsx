@@ -102,7 +102,7 @@ export function ZapModal({ event, to = event.pubkey, onClose }: { event: NDKEven
     if (isConnected && amountSats >= LARGE && !sure) { setSure(true); return; }
     setState('loading');
     try {
-      const lnurlParams = await resolveLud16(lud16);
+      const lnurlParams = await resolveLud16(lud16, true);
       const amountMsats = amountSats * 1000;
 
       // Validate amount against LNURL limits before fetching invoice

@@ -41,7 +41,7 @@ describe('newestBlock', () => {
     const fetchMock = vi.fn(async () => ({ ok: true, text: async () => '930123' }));
     vi.stubGlobal('fetch', fetchMock);
     expect(await newestBlock('https://mempool.space/')).toBe(930123);
-    expect(fetchMock).toHaveBeenCalledWith('https://mempool.space/api/blocks/tip/height');
+    expect(fetchMock).toHaveBeenCalledWith('https://mempool.space/api/blocks/tip/height', undefined);
     vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, text: async () => 'busy' })));
     await expect(newestBlock('https://mempool.space')).rejects.toThrow('tip height');
   });

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { NDKEvent } from '@nostr-dev-kit/ndk';
 import type { NostrEvent } from 'nostr-tools';
+import { onAccess } from '../../core/access';
 import { useNDK } from '../../core/ndk';
 import { collect } from '../../core/events/collect';
 import { pageAddress, pageKey, writtenForms } from '../../core/pages/address';
@@ -37,8 +38,10 @@ export function useOpenPage(active: boolean): OpenPage | null {
     look();
     chrome.tabs.onActivated.addListener(look);
     chrome.tabs.onUpdated.addListener(changed);
+    const stop = onAccess(look);
     return () => {
       gone = true;
+      stop();
       chrome.tabs.onActivated.removeListener(look);
       chrome.tabs.onUpdated.removeListener(changed);
     };
