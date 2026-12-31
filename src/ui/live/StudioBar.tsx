@@ -36,10 +36,11 @@ export function StudioBar({ on, onShow }: { on?: { view: string; event?: NDKEven
   const { onAir, viewers, knocks } = useStudio();
   if (!onAir || (on?.view === 'live' && on.event && addressOf(on.event) === onAir.address)) return null;
   const watching = viewers.filter(v => v.watching).length;
+  const hands = viewers.filter(v => v.hand).length;
   return (
     <div role="status" className="flex shrink-0 items-center gap-3 border-b border-red-200 bg-red-50 px-4 py-2 text-xs dark:border-red-900 dark:bg-red-950/40">
       <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-red-600" />
-      <span className="min-w-0 flex-1 truncate">You are live, {watching} watching{knocks && knocks.length > 0 && <strong className="text-red-600 dark:text-red-400">, {knocks.length} {knocks.length === 1 ? 'asks' : 'ask'} to come in</strong>}</span>
+      <span className="min-w-0 flex-1 truncate">You are live, {watching} watching{knocks && knocks.length > 0 && <strong className="text-red-600 dark:text-red-400">, {knocks.length} {knocks.length === 1 ? 'asks' : 'ask'} to come in</strong>}{hands > 0 && <strong className="text-red-600 dark:text-red-400">, {hands} {hands === 1 ? 'asks' : 'ask'} to come on the screen</strong>}</span>
       {onShow && <button type="button" onClick={() => onShow(onAir.event)} className="text-accent hover:underline">Show it</button>}
       <TellButton />
       <EndButton />

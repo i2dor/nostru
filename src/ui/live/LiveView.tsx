@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { zapInvoiceFromEvent, type NDKEvent } from '@nostr-dev-kit/ndk';
 import { verifyEvent } from 'nostr-tools';
-import { IconAlertTriangle, IconArrowBackUp, IconBolt, IconExternalLink, IconQuote, IconSend, IconTrash, IconX } from '@tabler/icons-react';
+import { IconAlertTriangle, IconArrowBackUp, IconBolt, IconExternalLink, IconEyeOff, IconQuote, IconSend, IconTrash, IconX } from '@tabler/icons-react';
 import { useNDK } from '../../core/ndk';
 import { answeredIn, chatMessage, liveLink, LONGEST_MESSAGE, type Live } from '../../core/events/live';
 import { warningOf } from '../../core/events/media';
 import { publishDeletion, relaysHolding, sendTo, signPost } from '../../core/events/publish';
 import { readZap, type LiveZap } from '../../core/live/boost';
+import { hides as hidesInLive } from '../../core/live/hidden';
 import { plain } from '../../core/relays/others';
 import { addDeletedNote } from '../../core/store/deletedNotes';
 import { getLiveScreen, readShare, saveLiveScreen } from '../../core/store/liveScreen';
@@ -27,7 +28,9 @@ import { Announced, LiveState } from './LiveCard';
 import { Divider } from './Divider';
 import { DirectPlayer } from './DirectPlayer';
 import { LivePlayer } from './LivePlayer';
+import { useHidden } from './moderation';
 import { useName } from './names';
+import { hideFromChat, useStudio } from './studio';
 import { useLive, useLiveChat, useReceiptKey } from './useLive';
 
 const PAGE = 100;
@@ -68,8 +71,8 @@ function Answered({ event }: { event: NDKEvent }) {
   );
 }
 
-function Message({ event, me, host, answered, onAnswer, onDelete }: {
-  event: NDKEvent; me: string; host: string; answered?: NDKEvent; onAnswer: () => void; onDelete: () => void;
+function Message({ event, me, host, answered, onAnswer, onDelete, onHide }: {
+  event: NDKEvent; me: string; host: string; answered?: NDKEvent; onAnswer: () => void; onDelete: () => void; onHide?: (all: boolean) => void;
 }) {
   const [sure, setSure] = useState(false);
   const mine = event.pubkey === me;
@@ -85,13 +88,19 @@ function Message({ event, me, host, answered, onAnswer, onDelete }: {
         <span title={exactTime(event.created_at ?? 0)} className="shrink-0 pt-0.5 text-[11px] text-zinc-400">{relativeTime(event.created_at ?? 0)}</span>
         {me && (sure ? (
           <span className="flex shrink-0 gap-2 pt-0.5 text-xs">
-            <button type="button" onClick={() => { setSure(false); onDelete(); }} className="font-medium text-red-500">Delete</button>
+            {mine ? <button type="button" onClick={() => { setSure(false); onDelete(); }} className="font-medium text-red-500">Delete</button> : (
+              <>
+                <button type="button" onClick={() => onHide?.(false)} title="Nobody in this live sees this message any more" className="font-medium text-red-500">Hide</button>
+                <button type="button" onClick={() => onHide?.(true)} title="Nobody in this live sees what they write any more" className="font-medium text-red-500">Hide all of theirs</button>
+              </>
+            )}
             <button type="button" onClick={() => setSure(false)} className="text-zinc-400">Keep</button>
           </span>
         ) : (
           <span className="flex shrink-0 gap-1.5 pt-1 opacity-40 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
             <button type="button" onClick={onAnswer} aria-label="Answer" title="Answer" className={`${small} hover:text-accent`}><IconArrowBackUp size={13} /></button>
             {mine && <button type="button" onClick={() => setSure(true)} aria-label="Delete your message" title="Delete your message" className={`${small} hover:text-red-500`}><IconTrash size={13} /></button>}
+            {!mine && onHide && <button type="button" onClick={() => setSure(true)} aria-label="Hide it from everyone in the live" title="Hide it from everyone in the live" className={`${small} hover:text-red-500`}><IconEyeOff size={13} /></button>}
           </span>
         ))}
       </div>
@@ -137,6 +146,8 @@ export function LiveView({ event: opened }: { event: NDKEvent }) {
   const [joined, setJoined] = useState(false);
   const relayKey = live && configured ? JSON.stringify(Array.from(new Map([...(joined ? live.relays : []), ...configured].map(url => [plain(url), url])).values())) : '';
   const relays = useMemo(() => (relayKey ? JSON.parse(relayKey) as string[] : null), [relayKey]);
+  const hidden = useHidden(live?.address);
+  const { onAir } = useStudio();
   const chat = useLiveChat(live?.address, live?.host, relays);
   const receiptKey = useReceiptKey(live?.host, joined || (me !== '' && me === live?.host));
 
@@ -167,18 +178,18 @@ export function LiveView({ event: opened }: { event: NDKEvent }) {
     const found = new Map<string, LiveZap>();
     for (const ev of live ? chat.events : []) {
       const zap = ev.kind === 9735 && readZap(ev, { address: live!.address, posts: chat.posts, key: receiptKey, isSigned: verifyEvent, satsOf });
-      if (zap && !hides({ pubkey: zap.by, content: zap.words, tags: [] })) found.set(ev.id, zap);
+      if (zap && !hides({ pubkey: zap.by, content: zap.words, tags: [] }) && !hidden.people.includes(zap.by)) found.set(ev.id, zap);
     }
     return found;
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chat.events, chat.posts, receiptKey, live?.address, hides]);
+  }, [chat.events, chat.posts, receiptKey, live?.address, hides, hidden]);
   const real = useMemo(() => (receiptKey ? Array.from(zaps.values()) : []), [zaps, receiptKey]);
   const lines = useMemo(() => {
     const all = new Map([...chat.events, ...sent].map(ev => [ev.id, ev]));
     return Array.from(all.values())
-      .filter(ev => !deleted.has(ev.id) && (ev.kind === 9735 ? zaps.has(ev.id) : (ev.content.trim() !== '' && !hides(ev))))
+      .filter(ev => !deleted.has(ev.id) && (ev.kind === 9735 ? zaps.has(ev.id) : (ev.content.trim() !== '' && !hides(ev) && !hidesInLive(hidden, ev))))
       .sort((a, b) => (a.created_at ?? 0) - (b.created_at ?? 0));
-  }, [chat.events, sent, deleted, hides, zaps]);
+  }, [chat.events, sent, deleted, hides, hidden, zaps]);
   const byId = useMemo(() => new Map(lines.map(ev => [ev.id, ev])), [lines]);
   const shown = lines.slice(-length);
 
@@ -276,7 +287,8 @@ export function LiveView({ event: opened }: { event: NDKEvent }) {
           ? <ZapLine key={ev.id} zap={zaps.get(ev.id)!} host={live.host} />
           : (
             <Message key={ev.id} event={ev} me={me} host={live.host} answered={byId.get(answeredIn(ev) ?? '')}
-              onAnswer={() => { setAnswerTo(ev); box.current?.focus(); }} onDelete={() => void remove(ev)} />
+              onAnswer={() => { setAnswerTo(ev); box.current?.focus(); }} onDelete={() => void remove(ev)}
+              onHide={onAir && onAir.address === live.address ? all => hideFromChat(all ? { person: ev.pubkey } : { message: ev.id }) : undefined} />
           )))}
         {lines.length === 0 && (chat.asked ? <p className="py-6 text-center text-sm text-zinc-400">No messages yet.</p> : <Spinner />)}
       </div>

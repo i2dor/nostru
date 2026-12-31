@@ -244,6 +244,15 @@ function StartSection({ onNavigate }: SectionProps) {
       </P>
 
       <P>
+        Up to 5 guests can come on the screen of your live, with their camera or only their voice. Someone who watches presses{' '}
+        <strong>Ask to come on the screen</strong> and you press <strong>Bring in</strong>, or you invite them with the sign next to their name.
+        Their camera goes on only when they press it themselves. The picture is shared out among all; click a name to show that person
+        large, or <strong>Everyone</strong>. When you show your screen, it is large by itself. You can mute a guest, take them off the
+        screen or remove them from the live, and hide a chat message, or all that someone writes, from everyone in the live. Other people
+        on Nostr may still find it, since the chat lies on public relays. Your computer puts the pictures together, so guests and viewers do not
+        learn each other&apos;s internet address, only you do. Headphones keep echo away.
+      </P>
+      <P>
         A zap in a live shows as a bubble over the picture, for everyone in it, with its comment. From 1,000 sats it also stays above the
         chat: 2 minutes, from 5,000 sats 5 minutes, from 21,000 sats 20 minutes and from 100,000 sats an hour. Zaps on the posts of the host
         about the live count too, also from other apps. Nostru shows a bubble only when the wallet service of the host signed the zap; to

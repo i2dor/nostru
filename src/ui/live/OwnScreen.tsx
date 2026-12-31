@@ -1,25 +1,27 @@
 import { useEffect, useRef, useState } from 'react';
-import { IconCamera, IconCameraOff, IconMicrophone, IconMicrophoneOff, IconPencil, IconScreenShare, IconUserX } from '@tabler/icons-react';
-import { MOST_VIEWERS } from '../../core/live/host';
+import { IconCamera, IconCameraOff, IconMicrophone, IconMicrophoneOff, IconLayoutGrid, IconPencil, IconScreenShare, IconUserPlus, IconUserX, IconX } from '@tabler/icons-react';
+import { MOST_GUESTS, MOST_VIEWERS, type Viewer } from '../../core/live/host';
 import { useNav } from '../context/NavContext';
 import { heightOf, SCREEN } from './LivePlayer';
 import { useName } from './names';
 import { FloatingReactions, ReactionBar } from './Reactions';
 import { EndButton, TellButton } from './StudioBar';
-import { changeTitle, closeDoor, decline, letIn, react, sendAway, switchMicrophone, takePicture, useStudio, type Picture } from './studio';
+import {
+  changeTitle, closeDoor, decline, invite, letIn, nameOnStage, offStage, quieten, react, sendAway, showLarge, switchMicrophone, takePicture, useStudio, type Picture,
+} from './studio';
 
 export const LONGEST_TITLE = 100;
 
 // What the user sends, without its sound, or they would hear themselves
 export function Preview() {
-  const { stream, picture } = useStudio();
+  const { stream, picture, guests } = useStudio();
   const video = useRef<HTMLVideoElement>(null);
   useEffect(() => { if (video.current && video.current.srcObject !== stream) video.current.srcObject = stream; }, [stream]);
   if (!stream) return <p className="flex h-full items-center justify-center text-sm text-zinc-400">Your camera is off</p>;
   return (
     // Another video that starts pauses this one, see Shell. What the viewers get is not touched by that.
     <video ref={video} autoPlay muted playsInline onPause={e => { void e.currentTarget.play().catch(() => { /* it is closing */ }); }}
-      aria-label="What you show" className={`h-full w-full object-contain ${picture === 'camera' ? '-scale-x-100' : ''}`} />
+      aria-label="What you show" className={`h-full w-full object-contain ${picture === 'camera' && guests.length === 0 ? '-scale-x-100' : ''}`} />
   );
 }
 
@@ -69,11 +71,14 @@ export function Switches({ dark }: { dark?: boolean }) {
   );
 }
 
-function ViewerRow({ pubkey, watching }: { pubkey: string; watching: boolean }) {
+function ViewerRow({ pubkey, watching, can, invited, guest, full }: Viewer & { full: boolean }) {
   const name = useName(pubkey);
   return (
     <span className="flex items-center gap-1 rounded-full bg-zinc-100 py-0.5 pl-2.5 pr-1 text-xs dark:bg-zinc-800">
-      <span className="max-w-[10rem] truncate">{name}{!watching && ' (connecting)'}</span>
+      <span className="max-w-[10rem] truncate">{name}{!watching ? ' (connecting)' : invited ? ' (invited)' : ''}</span>
+      {can && watching && !guest && !invited && (
+        <button type="button" onClick={() => invite(pubkey)} disabled={full} aria-label={`Invite ${name} on the screen`} title={full ? 'No more room on the screen' : 'Invite on the screen'} className="p-0.5 text-zinc-400 hover:text-accent disabled:opacity-40"><IconUserPlus size={13} /></button>
+      )}
       <button type="button" onClick={() => sendAway(pubkey)} aria-label={`Remove ${name} from this live`} title="Remove from this live" className="p-0.5 text-zinc-400 hover:text-red-500"><IconUserX size={13} /></button>
     </span>
   );
@@ -124,9 +129,53 @@ function Knock({ pubkey, full }: { pubkey: string; full: boolean }) {
   );
 }
 
+function Hand({ pubkey, full }: { pubkey: string; full: boolean }) {
+  const name = useName(pubkey);
+  return (
+    <div role="status" className="flex items-center gap-2 rounded-lg border border-accent/40 bg-accent/5 px-3 py-2 text-sm">
+      <span className="min-w-0 flex-1 truncate"><strong className="font-medium">{name}</strong> asks to come on the screen</span>
+      <button type="button" onClick={() => invite(pubkey)} disabled={full} title={full ? 'No more room on the screen' : undefined} className="shrink-0 rounded-full bg-accent px-3 py-1 text-xs font-medium text-white transition-colors hover:bg-accent/90 disabled:opacity-40">Bring in</button>
+      <button type="button" onClick={() => offStage(pubkey)} className="shrink-0 rounded-full border border-zinc-300 px-3 py-1 text-xs text-zinc-600 transition-colors hover:border-red-400 hover:text-red-500 dark:border-zinc-600 dark:text-zinc-300">No</button>
+    </div>
+  );
+}
+
+const LOOK = (on: boolean) => `flex items-center gap-1 rounded-full px-3 py-1 text-xs font-medium transition-colors ${on ? 'bg-accent text-white' : 'bg-zinc-100 text-zinc-600 hover:text-zinc-900 dark:bg-zinc-800 dark:text-zinc-300'}`;
+
+function PersonOnScreen({ id, mine, large }: { id: string; mine: boolean; large: boolean }) {
+  const silent = useStudio().quiet.includes(id);
+  const name = useName(id);
+  useEffect(() => { nameOnStage(id, name); }, [id, name]);
+  const small = 'p-1 text-zinc-400 transition-colors';
+  return (
+    <span className="flex items-center">
+      <button type="button" aria-pressed={large} onClick={() => showLarge(id)} title={`Show ${mine ? 'yourself' : name} large`} className={LOOK(large)}><span className="max-w-[9rem] truncate">{mine ? 'You' : name}</span></button>
+      {!mine && (
+        <>
+          <button type="button" aria-pressed={silent} onClick={() => quieten(id, !silent)} aria-label={silent ? `Let ${name} be heard` : `Mute ${name}`} title={silent ? 'Let them be heard' : 'Mute them for everyone'} className={`${small} ${silent ? 'text-red-500' : 'hover:text-accent'}`}>{silent ? <IconMicrophoneOff size={14} /> : <IconMicrophone size={14} />}</button>
+          <button type="button" onClick={() => offStage(id)} aria-label={`Take ${name} off the screen`} title="Take off the screen. They can go on watching." className={`${small} hover:text-red-500`}><IconX size={14} /></button>
+        </>
+      )}
+    </span>
+  );
+}
+
+// Who is on the screen. A click on a name shows that person large, for everyone.
+function OnScreen({ me }: { me: string }) {
+  const { guests, large, picture } = useStudio();
+  const chosen = large ?? (picture === 'screen' ? me : null);
+  return (
+    <div className="flex flex-wrap items-center gap-2" role="group" aria-label="On the screen">
+      {picture !== 'screen' && <button type="button" aria-pressed={!chosen} onClick={() => showLarge(null)} className={LOOK(!chosen)}><IconLayoutGrid size={13} /> Everyone</button>}
+      {[me, ...guests].map(id => <PersonOnScreen key={id} id={id} mine={id === me} large={chosen === id} />)}
+    </div>
+  );
+}
+
 // The user's own live, in the tab that sends it
 export function OwnScreen({ share, screenRef }: { share: number | null; screenRef: (screen: HTMLDivElement | null) => void }) {
-  const { viewers, knocks, onAir } = useStudio();
+  const { viewers, knocks, onAir, guests } = useStudio();
+  const full = guests.length >= MOST_GUESTS;
   const watching = viewers.filter(v => v.watching).length;
   return (
     <>
@@ -142,6 +191,8 @@ export function OwnScreen({ share, screenRef }: { share: number | null; screenRe
           <ReactionBar onSend={react} />
           {onAir && !onAir.ending && <TitleEditor title={onAir.event.tags.find(t => t[0] === 'title')?.[1] ?? ''} />}
         </div>
+        {onAir && guests.length > 0 && <OnScreen me={onAir.pubkey} />}
+        {viewers.filter(v => v.hand).map(v => <Hand key={v.pubkey} pubkey={v.pubkey} full={full} />)}
         {knocks && knocks.length > 0 && (
           <div role="status" className="space-y-2 rounded-lg border border-accent/40 bg-accent/5 px-3 py-2">
             <div className="flex items-center justify-between gap-2 text-xs text-zinc-500">
@@ -153,7 +204,7 @@ export function OwnScreen({ share, screenRef }: { share: number | null; screenRe
         )}
         <div className="flex flex-wrap items-center gap-1.5 text-xs text-zinc-500">
           <span>{watching} of at most {MOST_VIEWERS} watching</span>
-          {viewers.map(v => <ViewerRow key={v.pubkey} {...v} />)}
+          {viewers.map(v => <ViewerRow key={v.pubkey} {...v} full={full} />)}
         </div>
       </div>
     </>

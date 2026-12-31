@@ -23,7 +23,7 @@ function open(event: NostrEvent, key: Uint8Array): Record<string, unknown> | nul
   }
 }
 
-const isCall = (sdp: unknown): sdp is string => typeof sdp === 'string' && sdp.startsWith('v=0') && sdp.length <= LONGEST;
+export const isCall = (sdp: unknown): sdp is string => typeof sdp === 'string' && sdp.startsWith('v=0') && sdp.length <= LONGEST;
 
 // What the viewer signs with the key of their account: that whoever writes under `reply` in this room is them
 export const pass = (address: string, room: string, reply: string): Post =>

@@ -20,10 +20,26 @@ vi.mock('../dm/socket', () => ({
   }),
 }));
 
-import { LiveHost, MOST_KNOCKS, MOST_VIEWERS, type Viewer } from './host';
+import { LiveHost, MOST_GUESTS, MOST_KNOCKS, MOST_VIEWERS, type Viewer } from './host';
 import { videoBits } from './rtc';
 import { pass, readJoin, sealJoin } from './signals';
-import { watchDirect, type Watching } from './watch';
+import type { Hidden } from './hidden';
+import { watchDirect, type Place, type Watching } from './watch';
+
+// The two ends of a channel. What one says, the other hears at once.
+interface End { hear: Map<string, ((e: { data: string }) => void)[]>; said: unknown[]; addEventListener: (name: string, act: (e: { data: string }) => void) => void; send: (data: string) => void; fire: (name: string, data?: string) => void }
+function pair(): [End, End] {
+  const end = (): End => ({
+    hear: new Map(), said: [],
+    addEventListener(name, act) { this.hear.set(name, [...this.hear.get(name) ?? [], act]); },
+    send() {},
+    fire(name, data = '') { for (const act of this.hear.get(name) ?? []) act({ data }); },
+  });
+  const [a, b] = [end(), end()];
+  a.send = data => { a.said.push(JSON.parse(data)); b.fire('message', data); };
+  b.send = data => { b.said.push(JSON.parse(data)); a.fire('message', data); };
+  return [a, b];
+}
 
 class FakeConnection {
   connectionState = 'new';
@@ -36,7 +52,8 @@ class FakeConnection {
   removeEventListener() {}
   fire(name: string, detail: object = {}) { for (const act of this.hear.get(name) ?? []) act(detail); }
   addTransceiver(kind: string) { this.lines.push({ kind, sent: null }); }
-  createDataChannel() { return { addEventListener() {} }; }
+  ends = pair();
+  createDataChannel() { return this.ends[0]; }
   getTransceivers() {
     if (this.lines.length === 0) this.lines = [{ kind: 'video', sent: null }, { kind: 'audio', sent: null }];
     return this.lines.map(line => ({ receiver: { track: { kind: line.kind } }, direction: '', sender: { replaceTrack: async (t: unknown) => { line.sent = t; } } }));
@@ -68,18 +85,24 @@ function goLive(circle: Uint8Array[], others = false) {
   const seen: Viewer[][] = [];
   const knocks: string[][] = [];
   const reactions: string[] = [];
+  const guests: [string, boolean][] = [];
   const allowed = new Set(circle.map(key => getPublicKey(key)));
   const host = new LiveHost({
     address: ADDRESS, relays: live.relays, key: ROOM, mayWatch: async who => allowed.has(who) || (others && 'ask'), onKnocks: list => { knocks.push(list); }, onReaction: emoji => { reactions.push(emoji); },
+    onGuest: (who, tracks) => { guests.push([who, tracks !== null]); },
     track: kind => ({ kind }) as MediaStreamTrack, onViewers: viewers => { seen.push(viewers); },
   });
   hosts.push(host);
-  return { host, seen, knocks, reactions };
+  return { host, seen, knocks, reactions, guests };
 }
 function watch(key: Uint8Array, sign = signAs(key)) {
   const states: Watching[] = [];
-  const leave = watchDirect({ live, sign, onStream: () => {}, onChange: state => { states.push(state); } });
-  return { states, leave };
+  const places: Place[] = [];
+  const hidden: Hidden[] = [];
+  const leave = watchDirect({
+    live, sign, onStream: () => {}, onChange: state => { states.push(state); }, onScreen: place => { places.push(place); }, onHidden: h => { hidden.push(h); },
+  });
+  return { states, places, hidden, leave };
 }
 const settle = async () => { for (let i = 0; i < 30; i++) await vi.advanceTimersByTimeAsync(1); };
 
@@ -171,6 +194,101 @@ describe('a live from one computer to another', () => {
     await vi.advanceTimersByTimeAsync(41_000);
     expect(states.at(-1)).toBe('blocked');
     expect(seen.at(-1)).toEqual([]);
+  });
+});
+
+// Someone who watches, with the channel between the two sides open
+async function seated(key: Uint8Array) {
+  const at = made.length;
+  const one = watch(key);
+  await settle();
+  const [mine, hosts] = [made[at], made[at + 1]];
+  hosts.fire('datachannel', { channel: mine.ends[1] });
+  mine.become('connected');
+  hosts.become('connected');
+  mine.ends[0].fire('open');
+  return { ...one, mine, hosts, pubkey: getPublicKey(key), says: (what: unknown) => mine.ends[0].send(JSON.stringify(what)) };
+}
+const camera = { kind: 'video' } as MediaStreamTrack;
+const microphone = { kind: 'audio' } as MediaStreamTrack;
+
+describe('on the screen of a live', () => {
+  it('asks, is brought in, sends a camera, and is taken off again', async () => {
+    const key = generateSecretKey();
+    const { host, seen, guests } = goLive([key]);
+    const guest = await seated(key);
+    expect(seen.at(-1)).toEqual([{ pubkey: guest.pubkey, watching: true, can: true }]);
+    guest.leave.raiseHand(true);
+    expect(seen.at(-1)![0].hand).toBe(true);
+    host.invite(guest.pubkey);
+    expect(guest.places).toEqual(['asked', 'invited']);
+    expect(guest.mine.lines.every(line => !line.sent)).toBe(true); // nothing goes out before the guest says so
+    await guest.leave.comeOn({ video: camera, audio: microphone });
+    await settle();
+    expect(guest.places).toEqual(['asked', 'invited', 'coming', 'on']);
+    expect(guest.mine.lines).toMatchObject([{ sent: camera }, { sent: microphone }]);
+    expect(guests).toEqual([[guest.pubkey, true]]);
+    expect(seen.at(-1)![0]).toMatchObject({ guest: true });
+    host.offStage(guest.pubkey);
+    await settle();
+    expect(guest.places.at(-1)).toBe('away');
+    expect(guest.mine.lines.every(line => line.sent === null)).toBe(true);
+    expect(guests.at(-1)).toEqual([guest.pubkey, false]);
+    expect(guest.states.at(-1)).toBe('on'); // and goes on watching
+  });
+
+  it('is only for those who were invited', async () => {
+    const key = generateSecretKey();
+    const { guests } = goLive([key]);
+    const guest = await seated(key);
+    await expect(guest.leave.comeOn({ video: camera, audio: null })).rejects.toThrow();
+    guest.says({ stage: 'v=0 mine' });
+    await settle();
+    expect(guests).toEqual([]);
+    expect(guest.hosts.remote).toBe('v=0 offer');
+  });
+
+  it('can be refused or taken back, and ends when the guest leaves', async () => {
+    const key = generateSecretKey();
+    const { host, seen, guests } = goLive([key]);
+    const guest = await seated(key);
+    guest.leave.raiseHand(true);
+    guest.leave.raiseHand(false);
+    expect(seen.at(-1)![0].hand).toBeUndefined();
+    guest.leave.raiseHand(true);
+    host.offStage(guest.pubkey);
+    expect(guest.places).toEqual(['asked', 'away', 'asked', 'away']);
+    host.invite(guest.pubkey);
+    await guest.leave.comeOn({ video: null, audio: microphone });
+    await settle();
+    guest.hosts.become('closed');
+    expect(guests).toEqual([[guest.pubkey, true], [guest.pubkey, false]]);
+    expect(seen.at(-1)).toEqual([]);
+  });
+
+  it('has room for a few', async () => {
+    const all = Array.from({ length: MOST_GUESTS + 1 }, () => generateSecretKey());
+    const { host, guests } = goLive(all);
+    const seats = [];
+    for (const key of all) {
+      const guest = await seated(key);
+      seats.push(guest);
+      host.invite(guest.pubkey);
+      await guest.leave.comeOn({ video: camera, audio: null }).catch(() => {});
+      await settle();
+    }
+    expect(guests).toHaveLength(MOST_GUESTS);
+    expect(seats.at(-1)!.places).toEqual([]);
+  });
+
+  it('hides from the chat what the host wants, also for those who come later', async () => {
+    const [one, two] = [generateSecretKey(), generateSecretKey()];
+    const { host } = goLive([one, two]);
+    const first = await seated(one);
+    const hidden = { messages: ['ab'.repeat(32)], people: ['cd'.repeat(32)] };
+    host.hide(hidden);
+    const second = await seated(two);
+    expect([first.hidden.at(-1), second.hidden.at(-1)]).toEqual([hidden, hidden]);
   });
 });
 

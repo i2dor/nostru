@@ -2,8 +2,9 @@ import { getPublicKey, type NostrEvent } from 'nostr-tools';
 import { deliver } from '../dm/socket';
 import { listenAll } from './relays';
 import { readReaction } from './boost';
+import { NOTHING_HIDDEN, type Hidden } from './hidden';
 import { newConnection, readyCall, videoBits } from './rtc';
-import { readJoin, sealSignal, type Answer, type Join, type Refusal } from './signals';
+import { isCall, readJoin, sealSignal, type Answer, type Join, type Refusal } from './signals';
 
 export const MOST_VIEWERS = 8;
 const CONNECT_MS = 40_000;
@@ -14,16 +15,29 @@ const GONE_MS = 50_000;       // whoever waits at the door says so more often th
 const REACT_MS = 150;         // between two reactions of one viewer
 const TOLD = 3;               // times that one who waits is told so
 
-export interface Viewer { pubkey: string; watching: boolean }
+export const MOST_GUESTS = 5;    // on the screen, next to the host
+const MOST_SAID = 60;          // messages of one viewer in a minute, reactions aside
 
-interface Peer { reply: string; pc: RTCPeerConnection; channel?: RTCDataChannel; answer?: Answer; watching: boolean; reacted?: number; timer?: ReturnType<typeof setTimeout> }
+export interface Viewer {
+  pubkey: string;
+  watching: boolean;
+  can?: true;       // their Nostru knows how to come on the screen
+  hand?: true;      // they ask to
+  invited?: true;
+  guest?: true;     // they are on it
+}
+
+export interface GuestTracks { video: MediaStreamTrack | null; audio: MediaStreamTrack | null }
+
+interface Peer { reply: string; pc: RTCPeerConnection; channel?: RTCDataChannel; answer?: Answer; watching: boolean; can?: boolean; hand?: boolean; invited?: boolean; guest?: boolean; said?: { since: number; count: number }; reacted?: number; timer?: ReturnType<typeof setTimeout> }
 
 export interface HostOptions {
   address: string;
   relays: string[];
   key: Uint8Array;                                 // of this live, not of the account
   mayWatch: (pubkey: string) => Promise<boolean | 'ask'>;
-  track: (kind: string) => MediaStreamTrack | null;
+  track: (kind: string, who: string) => MediaStreamTrack | null;
+  onGuest?: (pubkey: string, tracks: GuestTracks | null) => void; // null: they are off the screen
   onViewers: (viewers: Viewer[]) => void;
   onReaction?: (emoji: string) => void;
   onKnocks?: (pubkeys: string[]) => void;          // who asks to come in
@@ -38,6 +52,7 @@ export class LiveHost {
   private letInByHand = new Set<string>();
   private declined = new Set<string>();
   private doorOpen = true;
+  private hidden = NOTHING_HIDDEN;
   private stopListening: () => void;
   private over = false;
 
@@ -147,23 +162,19 @@ export class LiveHost {
       peer.channel = channel;
       channel.addEventListener('close', leave);
       channel.addEventListener('message', ({ data }) => {
-        if (this.peers.get(who) !== peer || Date.now() - (peer.reacted ?? 0) < REACT_MS) return;
-        peer.reacted = Date.now();
-        let emoji: string | null = null;
-        try { emoji = readReaction((JSON.parse(String(data)) as { react?: unknown } | null)?.react); } catch { /* not for this version */ }
-        if (!emoji) return;
-        this.react(emoji, peer);
-        this.options.onReaction?.(emoji);
+        if (this.peers.get(who) !== peer) return;
+        try { this.heard(who, peer, JSON.parse(String(data))); } catch { /* not for this version */ }
       });
-      channel.addEventListener('open', () => this.tell(peer));
-      this.tell(peer);
+      const greet = () => { this.tell(peer); if (this.hidden !== NOTHING_HIDDEN) this.say(peer, { hidden: this.hidden }); };
+      channel.addEventListener('open', greet);
+      greet();
     });
     try {
       await pc.setRemoteDescription({ type: 'offer', sdp: join.offer });
       for (const line of pc.getTransceivers()) {
         const { kind } = line.receiver.track;
         line.direction = 'sendonly';
-        await line.sender.replaceTrack(this.options.track(kind));
+        await line.sender.replaceTrack(this.options.track(kind, who));
       }
       await pc.setLocalDescription(await pc.createAnswer());
       const answer = { answer: await readyCall(pc) };
@@ -179,10 +190,85 @@ export class LiveHost {
 
   // Another camera, the screen, or nothing
   async retrack(kind: 'video' | 'audio'): Promise<void> {
-    const track = this.options.track(kind);
-    await Promise.all(Array.from(this.peers.values()).flatMap(({ pc }) => pc.getTransceivers()
+    await Promise.all(Array.from(this.peers).flatMap(([who, { pc }]) => pc.getTransceivers()
       .filter(line => line.receiver.track.kind === kind)
-      .map(line => line.sender.replaceTrack(track).catch(() => { /* it is closing */ }))));
+      .map(line => line.sender.replaceTrack(this.options.track(kind, who)).catch(() => { /* it is closing */ }))));
+  }
+
+  // From the chat, for everyone in the live, also those who come later
+  hide(hidden: Hidden): void {
+    this.hidden = hidden;
+    for (const peer of this.peers.values()) this.say(peer, { hidden });
+  }
+
+  private say(peer: Peer, what: object): void {
+    try { peer.channel?.send(JSON.stringify(what)); } catch { /* not open */ }
+  }
+
+  private heard(who: string, peer: Peer, what: unknown): void {
+    if (typeof what !== 'object' || what === null) return;
+    const now = Date.now();
+    const said = what as { react?: unknown; can?: unknown; hand?: unknown; stage?: unknown; off?: unknown };
+    if ('react' in said) {
+      const emoji = readReaction(said.react);
+      if (!emoji || now - (peer.reacted ?? 0) < REACT_MS) return;
+      peer.reacted = now;
+      this.react(emoji, peer);
+      this.options.onReaction?.(emoji);
+      return;
+    }
+    if (!peer.said || now - peer.said.since > 60_000) peer.said = { since: now, count: 0 };
+    if (++peer.said.count > MOST_SAID) return;
+    if (said.can === 'stage') peer.can = true;
+    else if (typeof said.hand === 'boolean') peer.hand = said.hand && !peer.guest;
+    else if (said.stage !== undefined) { void this.comeOn(who, peer, said.stage).catch(() => { this.offStage(who); }); return; }
+    else if (said.off === true) this.stepDown(who, peer);
+    else return;
+    this.changed();
+  }
+
+  private guests = () => Array.from(this.peers.values()).filter(p => p.guest).length;
+
+  // They see it and turn on their camera themselves
+  invite(who: string): void {
+    const peer = this.peers.get(who);
+    if (!peer?.can || peer.guest || this.guests() >= MOST_GUESTS) return;
+    peer.invited = true;
+    peer.hand = false;
+    this.say(peer, { invite: true });
+    this.changed();
+  }
+
+  // Also for a hand that is up, or an invitation
+  offStage(who: string): void {
+    const peer = this.peers.get(who);
+    if (!peer) return;
+    this.say(peer, { off: true });
+    this.stepDown(who, peer);
+    this.changed();
+  }
+
+  private stepDown(who: string, peer: Peer): void {
+    const was = peer.guest;
+    peer.hand = peer.invited = peer.guest = false;
+    if (was) this.options.onGuest?.(who, null);
+  }
+
+  // Over the connection that is there: no relay is asked, and nobody signs anything
+  private async comeOn(who: string, peer: Peer, call: unknown): Promise<void> {
+    if (!isCall(call) || !(peer.invited || peer.guest) || (!peer.guest && this.guests() >= MOST_GUESTS)) { this.offStage(who); return; }
+    const { pc } = peer;
+    await pc.setRemoteDescription({ type: 'offer', sdp: call });
+    const lines = pc.getTransceivers();
+    for (const line of lines) line.direction = 'sendrecv';
+    await pc.setLocalDescription(await pc.createAnswer());
+    if (this.peers.get(who) !== peer || !(peer.invited || peer.guest)) return; // sent off meanwhile
+    this.say(peer, { answer: pc.localDescription?.sdp });
+    peer.invited = false;
+    peer.guest = true;
+    const from = (kind: string) => lines.find(line => line.receiver.track.kind === kind)?.receiver.track ?? null;
+    this.options.onGuest?.(who, { video: from('video'), audio: from('audio') });
+    this.changed();
   }
 
   // To everyone but the one it came from
@@ -200,7 +286,9 @@ export class LiveHost {
   }
 
   viewers(): Viewer[] {
-    return Array.from(this.peers, ([pubkey, { watching }]) => ({ pubkey, watching }));
+    return Array.from(this.peers, ([pubkey, { watching, can, hand, invited, guest }]) => ({
+      pubkey, watching, ...(can && { can }), ...(hand && { hand }), ...(invited && { invited }), ...(guest && { guest }),
+    }));
   }
 
   close(): void {
@@ -245,6 +333,7 @@ export class LiveHost {
     clearTimeout(peer.timer);
     if (this.peers.get(who) !== peer) return;
     this.peers.delete(who);
+    this.stepDown(who, peer);
     peer.pc.close();
     this.changed();
   }

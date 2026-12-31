@@ -4,13 +4,15 @@ import type { NostrEvent } from 'nostr-tools';
 import { useNDK } from '../../core/ndk';
 import type { Live } from '../../core/events/live';
 import { signPost } from '../../core/events/publish';
-import { watchDirect, type Seat, type Watching } from '../../core/live/watch';
+import { watchDirect, type Place, type Seat, type Watching } from '../../core/live/watch';
 import { openInTab } from '../../core/openPages';
 import { useRemoteSession } from '../context/AccountContext';
 import { useFollows } from '../feed/hooks';
 import { heightOf, Line, SCREEN } from './LivePlayer';
+import { setHidden } from './moderation';
 import { useName } from './names';
 import { floatReaction, FloatingReactions, forgetReactions, ReactionBar } from './Reactions';
+import { OnTheScreen } from './OnTheScreen';
 import { OwnScreen } from './OwnScreen';
 import { useStudio } from './studio';
 
@@ -40,6 +42,7 @@ function Watch({ live, me, onPlay, share, screenRef }: Props) {
   const [stream, setStream] = useState<MediaStream | null>(null);
   const video = useRef<HTMLVideoElement>(null);
   const seat = useRef<Seat | null>(null);
+  const [place, setPlace] = useState<Place>('away');
   const { address, direct } = live;
 
   useEffect(() => {
@@ -56,9 +59,11 @@ function Watch({ live, me, onPlay, share, screenRef }: Props) {
       onStream: setStream,
       onChange: (next, count) => { setState(next); setViewers(count); },
       onReaction: floatReaction,
+      onScreen: setPlace,
+      onHidden: hidden => setHidden(address, hidden),
     });
     seat.current = mine;
-    return () => { mine(); seat.current = null; };
+    return () => { mine(); seat.current = null; setPlace('away'); };
   // A newer version of the same live is no reason to connect again
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [asked, ndk, address, direct]);
@@ -107,7 +112,12 @@ function Watch({ live, me, onPlay, share, screenRef }: Props) {
         </div>
       )}
     </div>
-    {state === 'on' && <div className="shrink-0 px-3 pt-2"><ReactionBar onSend={emoji => seat.current?.react(emoji)} /></div>}
+    {state === 'on' && (
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 px-3 pt-2">
+        <ReactionBar onSend={emoji => seat.current?.react(emoji)} />
+        <OnTheScreen place={place} seat={seat} host={name} />
+      </div>
+    )}
     </>
   );
 }

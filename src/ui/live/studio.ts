@@ -7,13 +7,16 @@ import { onPublished } from '../../core/events/fetch';
 import { ownLive, type OwnLive } from '../../core/events/live';
 import { sendTo, signPost } from '../../core/events/publish';
 import { cleanPubkeys } from '../../core/feed/wot';
-import { LiveHost, type Viewer } from '../../core/live/host';
+import { LiveHost, type GuestTracks, type Viewer } from '../../core/live/host';
+import { canStage, Stage } from '../../core/live/stage';
 import { DEFAULT_RELAYS } from '../../core/ndk/config';
 import { plain } from '../../core/relays/others';
 import { getBlocks } from '../../core/store/blocks';
 import { getMutes } from '../../core/store/mutes';
 import { beat, clearOnAir, saveOnAir, stopBeat } from '../../core/store/onAir';
 import { getSavedRelays } from '../../core/store/relays';
+import { NOTHING_HIDDEN, type Hidden } from '../../core/live/hidden';
+import { setHidden } from './moderation';
 import { floatReaction, forgetReactions } from './Reactions';
 
 const AGAIN_MS = 20 * 60_000;  // others count a live as over an hour after its last word
@@ -30,9 +33,12 @@ export interface Studio {
   onAir: { pubkey: string; address: string; event: NDKEvent; ending: boolean } | null;
   viewers: Viewer[];
   knocks: string[] | null;     // who asks to come in; null: nobody can ask
+  guests: string[];            // on the screen, next to the user
+  large: string | null;        // the one that is shown large; null: Nostru chooses
+  quiet: string[];             // guests that nobody hears
 }
 
-const OFF: Studio = { picture: 'none', stream: null, microphone: false, onAir: null, viewers: [], knocks: null };
+const OFF: Studio = { picture: 'none', stream: null, microphone: false, onAir: null, viewers: [], knocks: null, guests: [], large: null, quiet: [] };
 
 // One for the whole tab: the live goes on while the user looks at something else in Nostru, or while Nostru is locked.
 // It never holds the account's key: it borrows the open account to announce the live, and only while one is open.
@@ -40,6 +46,8 @@ let studio = OFF;
 let video: MediaStreamTrack | null = null;
 let sound: MediaStreamTrack | null = null;
 let host: LiveHost | null = null;
+let hidden: Hidden = NOTHING_HIDDEN;
+let stage: Stage | null = null; // only while there is a guest
 let announced: { live: OwnLive; at: number } | null = null;
 let circle = new Set<string>();
 let account: { ndk: NDK; pubkey: string } | null = null;
@@ -98,8 +106,61 @@ export function lendAccount(ndk: NDK | null, pubkey: string): () => void {
 }
 
 function show(): void {
-  const tracks = [video].filter(t => t !== null);
+  const tracks = [stage ? stage.picture : video].filter(t => t !== null);
   set({ stream: tracks.length ? new MediaStream(tracks) : null });
+}
+
+function putMyself(): void {
+  const id = studio.onAir?.pubkey;
+  if (!stage || !id) return;
+  stage.put({ id, video, audio: sound, whole: studio.picture === 'screen', heardHere: false });
+  // A screen is there to be read
+  stage.show(studio.large ?? (studio.picture === 'screen' ? id : null));
+}
+
+// With the first guest, the viewers get the picture and the sound of all; without one, those of the user as before
+async function onGuest(who: string, tracks: GuestTracks | null): Promise<void> {
+  if (tracks) {
+    stage ??= new Stage();
+    putMyself();
+    stage.put({ id: who, ...tracks, whole: false, heardHere: true });
+    stage.quiet(who, false);
+  } else {
+    stage?.remove(who);
+  }
+  const guests = tracks ? [...studio.guests.filter(g => g !== who), who] : studio.guests.filter(g => g !== who);
+  set({ guests, large: studio.large === who && !tracks ? null : studio.large, quiet: studio.quiet.filter(g => g !== who) });
+  let before: Stage | null = null;
+  if (guests.length === 0) { before = stage; stage = null; set({ large: null }); }
+  putMyself();
+  show();
+  await Promise.all([host?.retrack('video'), host?.retrack('audio')]);
+  before?.close();
+}
+
+// A message of the chat, or all that someone writes there
+export function hideFromChat(what: { message?: string; person?: string }): void {
+  if (!host || !studio.onAir) return;
+  hidden = {
+    messages: what.message ? [...hidden.messages, what.message] : hidden.messages,
+    people: what.person && what.person !== studio.onAir.pubkey ? [...hidden.people, what.person] : hidden.people,
+  };
+  setHidden(studio.onAir.address, hidden);
+  host.hide(hidden);
+}
+
+export const invite = (pubkey: string) => { if (canStage()) host?.invite(pubkey); };
+export const offStage = (pubkey: string) => host?.offStage(pubkey);
+export const nameOnStage = (pubkey: string, name: string) => stage?.name(pubkey, name);
+
+export function showLarge(pubkey: string | null): void {
+  set({ large: pubkey });
+  putMyself();
+}
+
+export function quieten(pubkey: string, on: boolean): void {
+  stage?.quiet(pubkey, on);
+  set({ quiet: on ? [...studio.quiet, pubkey] : studio.quiet.filter(g => g !== pubkey) });
 }
 
 async function putVideo(track: MediaStreamTrack | null, picture: Picture): Promise<void> {
@@ -108,8 +169,9 @@ async function putVideo(track: MediaStreamTrack | null, picture: Picture): Promi
   // "Stop sharing" of Chrome, or a camera that was unplugged
   track?.addEventListener('ended', () => { if (video === track) void putVideo(null, 'none'); });
   set({ picture });
+  putMyself();
   show();
-  await host?.retrack('video');
+  if (!stage) await host?.retrack('video');
   before?.stop();
 }
 
@@ -126,13 +188,16 @@ export async function switchMicrophone(on: boolean): Promise<void> {
     sound = (await navigator.mediaDevices.getUserMedia({ audio: true })).getAudioTracks()[0] ?? null;
     const track = sound;
     track?.addEventListener('ended', () => { if (sound === track) set({ microphone: false }); });
-    await host?.retrack('audio');
+    putMyself();
+    if (!stage) await host?.retrack('audio');
   }
   if (sound) sound.enabled = on;
   set({ microphone: on && sound !== null });
 }
 
 function dark(): void {
+  stage?.close();
+  stage = null;
   video?.stop();
   sound?.stop();
   video = null;
@@ -164,6 +229,8 @@ export async function goLive(title: string, follows: string[], onStep?: (step: S
   const event = await announce('live', onStep).catch(e => { announced = null; throw e; });
   if (!event || announced?.live !== live) throw new Error('The live was not started.');
   const address = addressOf(event)!;
+  hidden = NOTHING_HIDDEN;
+  setHidden(address, hidden);
   forgetReactions();
   circle = new Set(follows);
   stopCircle = onPublished((who, kind, list) => {
@@ -179,7 +246,8 @@ export async function goLive(title: string, follows: string[], onStep?: (step: S
       if ([...await getBlocks(pubkey), ...await getMutes(pubkey)].includes(who)) return false;
       return circle.has(who) || 'ask';
     },
-    track: kind => (kind === 'video' ? video : sound),
+    track: (kind, who) => (kind === 'video' ? (stage ? stage.picture : video) : stage ? stage.soundFor(who) : sound),
+    onGuest: (who, tracks) => { void onGuest(who, tracks).catch(() => { host?.offStage(who); }); },
     onViewers: viewers => set({ viewers }),
     onReaction: floatReaction,
     onKnocks: knocks => { if (studio.knocks) set({ knocks }); },
@@ -231,7 +299,7 @@ export async function endLive(): Promise<void> {
   clearInterval(timer);
   stopCircle();
   window.removeEventListener('beforeunload', stay);
-  set({ onAir: { ...onAir, ending: true }, knocks: null, stream: null, picture: 'none', microphone: false });
+  set({ onAir: { ...onAir, ending: true }, knocks: null, guests: [], large: null, quiet: [], stream: null, picture: 'none', microphone: false });
   void stopBeat();
   try {
     if (await announce('ended')) await clearOnAir(onAir.pubkey);
