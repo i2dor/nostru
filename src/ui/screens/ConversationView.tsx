@@ -117,7 +117,9 @@ export function ConversationView({ people, post, subject: firstSubject = '', kee
     const sent = await sendDM(people, out, path, relays ?? new Map(), only);
     const { missed: whom, rumor } = sent;
     if (whom.length && rumor) setMissed(list => [...list, { people: whom, rumor }]);
-    if (!sent.copySaved) setNotice('Sent. None of your relays kept your own copy, so it disappears here when you close Nostru.');
+    if (sent.copy !== 'kept') {
+      setNotice(`Sent. But the relays where you receive messages did not take your own copy, so an answer may not reach you.${sent.copy === 'lost' ? ' The copy disappears here when you close Nostru.' : ''} In Messages, press Check them.`);
+    }
     return sent;
   };
 

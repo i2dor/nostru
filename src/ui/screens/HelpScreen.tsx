@@ -311,7 +311,8 @@ function StartSection({ onNavigate }: SectionProps) {
       </P>
       <P>
         To receive such messages, you need a public list of relays too. In <strong>Messages</strong>, choose up to three and press{' '}
-        <strong>Publish the list</strong>. If you already made one in another app, Nostru uses it.
+        <strong>Publish the list</strong>. If you already made one in another app, Nostru uses it. <strong>Check them</strong> gives each relay an empty
+        message as a stranger would. Many paid relays refuse it, and then nobody can write to you there.
       </P>
       <P>
         Some apps know only the old kind (NIP-04), where relays see who writes to whom, and when. Nostru tells you before you start

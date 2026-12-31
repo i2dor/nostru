@@ -2,6 +2,7 @@ import type NDK from '@nostr-dev-kit/ndk';
 import type { NostrEvent } from 'nostr-tools';
 import { askRelay } from '../events/askRelay';
 import { fetchLatestEvent, onPublished } from '../events/fetch';
+import { DEFAULT_RELAYS } from '../ndk/config';
 import { safeRelay } from '../relays/safe';
 import type { DmProtocol, Reaction, TalkMessage } from './types';
 
@@ -27,6 +28,14 @@ function pick(urls: (string | undefined)[], max: number): string[] {
 
 export function relaysIn(tags: string[][]): string[] {
   return pick(tags.filter(t => t[0] === 'relay').map(t => t[1]), MAX_RELAYS);
+}
+
+// What to tick for someone who has no list yet: the free relays that Nostru starts with come before the user's other
+// ones, since many paid relays are connected and still refuse messages. `up`: those connected now.
+export function firstPicks(mine: string[], up: Set<string | null>): string[] {
+  const free = pick([...DEFAULT_RELAYS], DEFAULT_RELAYS.length);
+  const ready = mine.filter(url => up.has(url));
+  return [...ready.filter(url => free.includes(url)), ...ready.filter(url => !free.includes(url))].slice(0, MAX_OWN_RELAYS);
 }
 
 type TaggedEvent = Pick<NostrEvent, 'tags'> & { created_at?: number };

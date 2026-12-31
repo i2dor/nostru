@@ -16,21 +16,23 @@ function signIn(url: string, challenge: string, key: SignInKey, use: (answer: No
   else use(finalizeEvent(event, key));
 }
 
-function handOver(url: string, event: NostrEvent, key: SignInKey): Promise<boolean> {
+export type Answer = 'taken' | 'refused' | 'silent';
+
+export function handOver(url: string, event: NostrEvent, key: SignInKey): Promise<Answer> {
   return new Promise(resolve => {
     let ws: WebSocket;
     try {
       ws = new WebSocket(url);
     } catch {
-      resolve(false);
+      resolve('silent');
       return;
     }
-    const finish = (taken: boolean) => {
+    const finish = (answer: Answer) => {
       clearTimeout(timer);
-      resolve(taken);
+      resolve(answer);
       try { ws.close(); } catch { /* already closed */ }
     };
-    let timer = setTimeout(() => finish(false), DELIVER_MS);
+    let timer = setTimeout(() => finish('silent'), DELIVER_MS);
     let challenge = '';
     let signInId = '';
     let asked = false;
@@ -38,14 +40,14 @@ function handOver(url: string, event: NostrEvent, key: SignInKey): Promise<boole
       asked = true;
       if (typeof key === 'function') {
         clearTimeout(timer);
-        timer = setTimeout(() => finish(false), PHONE_MS);
+        timer = setTimeout(() => finish('silent'), PHONE_MS);
       }
       signIn(url, challenge, key, answer => {
         clearTimeout(timer);
-        timer = setTimeout(() => finish(false), DELIVER_MS);
+        timer = setTimeout(() => finish('silent'), DELIVER_MS);
         signInId = answer.id;
         ws.send(JSON.stringify(['AUTH', answer]));
-      }, () => finish(false));
+      }, () => finish('silent'));
     };
     let refused = false;
     ws.onopen = () => ws.send(JSON.stringify(['EVENT', event]));
@@ -57,18 +59,18 @@ function handOver(url: string, event: NostrEvent, key: SignInKey): Promise<boole
           if (refused && !asked) answerChallenge();
         } else if (type === 'OK' && signInId && id === signInId) {
           if (ok) ws.send(JSON.stringify(['EVENT', event]));
-          else finish(false);
+          else finish('refused');
         } else if (type === 'OK' && id === event.id) {
-          if (ok || /^duplicate:/.test(reason ?? '')) finish(true);
+          if (ok || /^duplicate:/.test(reason ?? '')) finish('taken');
           else if (/^auth-required:/.test(reason ?? '') && !asked) {
             refused = true;
             if (challenge) answerChallenge();
-          } else finish(false);
+          } else finish('refused');
         }
       } catch { /* ignore malformed */ }
     };
-    ws.onerror = () => finish(false);
-    ws.onclose = () => finish(false);
+    ws.onerror = () => finish('silent');
+    ws.onclose = () => finish('silent');
   });
 }
 
@@ -80,7 +82,8 @@ export function deliver(urls: string[], event: NostrEvent, key: SignInKey = gene
     let waiting = urls.length;
     if (waiting === 0) resolve(0);
     for (const url of urls) {
-      void handOver(url, event, key).then(ok => {
+      void handOver(url, event, key).then(answer => {
+        const ok = answer === 'taken';
         waiting--;
         if (ok) taken++;
         if (waiting === 0) resolve(taken);
@@ -89,6 +92,10 @@ export function deliver(urls: string[], event: NostrEvent, key: SignInKey = gene
     }
   });
 }
+
+// Nostru asks relays with an empty envelope whether they take messages for the user (check.ts). It is no message.
+export const CHECK_MARK = 'relay-check';
+export const isRelayCheck = (event: Pick<NostrEvent, 'tags'>) => event.tags.some(t => t[0] === 't' && t[1] === CHECK_MARK);
 
 interface Listener {
   onEvent: (event: NostrEvent) => void;
@@ -101,7 +108,7 @@ interface Listener {
 export function listenForWraps(url: string, pubkey: string, key: SignInKey | null, since: number | undefined, on: Listener): () => void {
   return listen(url, { kinds: [1059], '#p': [pubkey], ...(since === undefined ? {} : { since }) }, key, {
     ...on,
-    onEvent: event => { if (event.kind === 1059 && event.tags.some(t => t[0] === 'p' && t[1] === pubkey)) on.onEvent(event); },
+    onEvent: event => { if (event.kind === 1059 && event.tags.some(t => t[0] === 'p' && t[1] === pubkey) && !isRelayCheck(event)) on.onEvent(event); },
   });
 }
 

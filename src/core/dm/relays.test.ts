@@ -7,10 +7,19 @@ const { fetchLatestEvent, askRelay } = vi.hoisted(() => ({ fetchLatestEvent: vi.
 vi.mock('../events/fetch', () => ({ fetchLatestEvent, onPublished: vi.fn() }));
 vi.mock('../events/askRelay', () => ({ askRelay }));
 
-import { choosePath, findMessageRelays, forgetMessageRelays, relaysIn, safeRelay } from './relays';
+import { choosePath, findMessageRelays, firstPicks, forgetMessageRelays, relaysIn, safeRelay } from './relays';
 
 const PEER = 'b'.repeat(64);
 const ME = 'a'.repeat(64);
+
+describe('firstPicks', () => {
+  it('ticks the free relays first, then others, and only connected ones', () => {
+    const mine = ['wss://paid.example.com', 'wss://more.example.com', 'wss://relay.damus.io', 'wss://nos.lol', 'wss://relay.primal.net'];
+    const up = new Set<string | null>(mine.filter(url => url !== 'wss://nos.lol'));
+    expect(firstPicks(mine, up)).toEqual(['wss://relay.damus.io', 'wss://relay.primal.net', 'wss://paid.example.com']);
+    expect(firstPicks(mine, new Set())).toEqual([]);
+  });
+});
 
 describe('safeRelay', () => {
   it('takes only secure addresses on the internet', () => {

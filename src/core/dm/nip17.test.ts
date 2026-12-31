@@ -25,6 +25,18 @@ const mine = ['wss://mine.test'];
 // -------------------- sendNip17 --------------------
 
 describe('sendNip17', () => {
+  it('puts the own copy on the other relays of the user when those for messages refuse it, but never a note to oneself', async () => {
+    deliver.mockImplementation(async (relays: string[]) => (relays === mine ? 0 : 1));
+    const other = ['wss://other.test'];
+    const rumor = writeRumor({ content: 'hello' }, [recipientPubkey], senderPubkey);
+    expect((await sendNip17(sender, rumor, [{ pubkey: recipientPubkey, relays: theirs }], mine, other)).copy).toBe('elsewhere');
+    expect(deliver.mock.calls.map(c => c[0])).toEqual([theirs, mine, other]);
+    expect((deliver.mock.calls[2][1] as NostrEvent).id).toBe((deliver.mock.calls[1][1] as NostrEvent).id);
+    deliver.mockClear();
+    await expect(sendNip17(sender, writeRumor({ content: 'milk' }, [senderPubkey], senderPubkey), [], mine, other)).rejects.toThrow('your message relays');
+    expect(deliver.mock.calls.map(c => c[0])).toEqual([mine]);
+  });
+
   type Delivery = [string[], NostrEvent, DmSigner['sign'] | undefined];
   const deliveries = () => deliver.mock.calls as unknown as Delivery[];
   const say = () => sendNip17(sender, writeRumor({ content: 'hello' }, [recipientPubkey], senderPubkey), [{ pubkey: recipientPubkey, relays: theirs }], mine);
@@ -40,7 +52,7 @@ describe('sendNip17', () => {
     const read = await decryptNip17GiftWrap(forThem, recipient);
     expect(read).toEqual({ ...sent.message, people: [senderPubkey] });
     expect(await decryptNip17GiftWrap(forMe, sender)).toEqual(sent.message);
-    expect(sent).toMatchObject({ copyId: forMe.id, copySaved: true, missed: [] });
+    expect(sent).toMatchObject({ copyId: forMe.id, copy: 'kept', missed: [] });
   });
 
   it('never shows the key of the sender to the relays of the recipient', async () => {
@@ -69,7 +81,7 @@ describe('sendNip17', () => {
 
   it('says so when only the own copy was not saved', async () => {
     deliver.mockResolvedValueOnce(1).mockResolvedValueOnce(0);
-    expect((await say()).copySaved).toBe(false);
+    expect((await say()).copy).toBe('lost');
   });
 });
 

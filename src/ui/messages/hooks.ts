@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useMemo, useSyncExternalStore } from 
 import { useNDK } from '../../core/ndk';
 import { useAccount, useRemoteSession } from '../context/AccountContext';
 import { bytesToHex } from '../../core/keys';
-import { decryptNip17GiftWrap, sendNip17, writeRumor, type Outgoing, type Rumor } from '../../core/dm/nip17';
+import { decryptNip17GiftWrap, sendNip17, writeRumor, type Outgoing, type OwnCopy, type Rumor } from '../../core/dm/nip17';
 import { roomsOf } from '../../core/dm/rooms';
 import { talkOf } from '../../core/dm/talk';
 import { decryptNip04, sendNip04 } from '../../core/dm/nip04';
@@ -168,7 +168,7 @@ export function useOwnMessageRelays(): { list: MessageRelays | null; retry: () =
 }
 
 export interface Sent {
-  copySaved: boolean;   // the user's own copy is on a relay
+  copy: OwnCopy;
   missed: string[];     // who did not get it, though they have message relays
   rumor: Rumor | null;  // to send the very same message again
 }
@@ -195,7 +195,7 @@ export function useSendDM() {
         const urls = [...new Set([...saved, ...relays.get(people[0])?.reads ?? []].map(url => url.replace(/\/$/, '')))];
         const message = await sendNip04(signer, people[0], out.content, urls);
         await show(message, message.id);
-        return { copySaved: true, missed: [], rumor: null };
+        return { copy: 'kept', missed: [], rumor: null };
       }
       const to = only.flatMap(pubkey => {
         const list = relays.get(pubkey)?.list;
@@ -204,10 +204,10 @@ export function useSendDM() {
       if (to.length === 0) throw new Error(people.length > 1 ? 'Nobody in this group has message relays' : 'This person has no message relays');
       const own = (await getMessageRelays(myPubkey)).map(safeRelay).filter(url => url !== null);
       const rumor = 'kind' in out ? out : writeRumor(out, people, myPubkey);
-      const { message, missed, copyId, copySaved } = await sendNip17(signer, rumor, to, own.length ? own : saved);
+      const { message, missed, copyId, copy } = await sendNip17(signer, rumor, to, own.length ? own : saved, own.length ? saved : []);
       await addSeenMessages(myPubkey, [copyId]); // no notification for it
       await show(message, copyId);
-      return { copySaved, missed, rumor };
+      return { copy, missed, rumor };
     } finally {
       line?.close();
     }

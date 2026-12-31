@@ -2,7 +2,7 @@ import type NDK from '@nostr-dev-kit/ndk';
 import type { NDKEvent } from '@nostr-dev-kit/ndk';
 import type { NostrEvent } from 'nostr-tools';
 import { getMessageRelays } from '../store/messages';
-import { listenForWraps, type SignInKey } from './socket';
+import { isRelayCheck, listenForWraps, type SignInKey } from './socket';
 
 const TRY_AGAIN_MS = 20_000;
 
@@ -36,7 +36,7 @@ interface Found {
 export function followMessages(ndk: NDK, pubkey: string, key: SignInKey, { onWrap, onOld }: Found): () => void {
   const raw = (event: NDKEvent) => event.rawEvent() as NostrEvent;
   const sub17 = ndk.subscribe({ kinds: [1059 as number], '#p': [pubkey] }, { closeOnEose: false });
-  sub17.on('event', (event: NDKEvent) => onWrap(raw(event)));
+  sub17.on('event', (event: NDKEvent) => { if (!isRelayCheck(event)) onWrap(raw(event)); });
   const sub04In = ndk.subscribe({ kinds: [4 as number], '#p': [pubkey] }, { closeOnEose: false });
   sub04In.on('event', (event: NDKEvent) => onOld(raw(event)));
   const sub04Out = ndk.subscribe({ kinds: [4 as number], authors: [pubkey] }, { closeOnEose: false });

@@ -33,11 +33,14 @@ export function writeRumor(out: Outgoing, people: string[], me: string, at = Mat
   return { ...rumor, id: getEventHash(rumor) };
 }
 
+// Where the sender's own copy is: on the relays where they receive messages, on their other ones, or nowhere
+export type OwnCopy = 'kept' | 'elsewhere' | 'lost';
+
 export interface SentMessage {
   message: DecryptedMessage;
   missed: string[];    // the people who did not get it
   copyId: string;      // the event that holds the sender's own copy
-  copySaved: boolean;
+  copy: OwnCopy;
 }
 
 const TWO_DAYS = 2 * 24 * 60 * 60;
@@ -45,8 +48,8 @@ const TWO_DAYS = 2 * 24 * 60 * 60;
 const falseDate = () => Math.floor(Date.now() / 1000 - Math.random() * TWO_DAYS);
 
 // One copy for each person, and only to the relays that this person chose for messages (kind 10050); the sender's own
-// copy only to the sender's relays. Nothing here signs in to the relays of the others with the sender's key.
-export async function sendNip17(signer: DmSigner, rumor: Rumor, to: { pubkey: string; relays: string[] }[], myRelays: string[]): Promise<SentMessage> {
+// copy only to the sender's relays: `myOther` when those for messages refuse it. Nothing here signs in to the relays of the others with the sender's key.
+export async function sendNip17(signer: DmSigner, rumor: Rumor, to: { pubkey: string; relays: string[] }[], myRelays: string[], myOther: string[] = []): Promise<SentMessage> {
   const text = JSON.stringify(rumor);
   const others = to.filter(({ pubkey }) => pubkey !== signer.pubkey);
   // Side by side, so that a signer app gets all copies at once
@@ -60,9 +63,10 @@ export async function sendNip17(signer: DmSigner, rumor: Rumor, to: { pubkey: st
   if (others.length > 0 && missed.length === others.length) {
     throw new Error('None of their message relays took it. Nothing was sent. Try again in a moment.');
   }
-  const copySaved = await deliver(myRelays, forMe, signer.sign) > 0;
-  if (others.length === 0 && !copySaved) throw new Error('None of your message relays took it. Try again in a moment.');
-  return { message: messageOf(rumor, rumor.id, signer.pubkey), missed, copyId: forMe.id, copySaved };
+  const kept = await deliver(myRelays, forMe, signer.sign) > 0;
+  if (others.length === 0 && !kept) throw new Error('None of your message relays took it. In Messages, press Check them, or try again in a moment.');
+  const copy = kept ? 'kept' : myOther.length > 0 && await deliver(myOther, forMe, signer.sign) > 0 ? 'elsewhere' : 'lost';
+  return { message: messageOf(rumor, rumor.id, signer.pubkey), missed, copyId: forMe.id, copy };
 }
 
 // What the outer envelope holds: the inner one, signed by the person who wrote the message. null: not a message.

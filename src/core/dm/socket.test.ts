@@ -122,6 +122,7 @@ describe('listenForWraps', () => {
     ws.say('EVENT', 'dm', wrap);
     ws.say('EVENT', 'dm', { ...wrap, tags: [['p', 'f'.repeat(64)]] });
     ws.say('EVENT', 'dm', { ...wrap, kind: 1 });
+    ws.say('EVENT', 'dm', { ...wrap, tags: [['p', pubkey], ['t', 'relay-check']] }); // Nostru's own question, no message
     ws.say('EOSE', 'dm');
     expect(on.onEvent).toHaveBeenCalledTimes(1);
     expect(on.onStored).toHaveBeenCalledTimes(1);
