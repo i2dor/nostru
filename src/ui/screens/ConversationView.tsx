@@ -23,6 +23,7 @@ import { VoiceButton } from '../messages/VoiceButton';
 import { COLOURS } from '../messages/colours';
 import { keepUnsent, unsentIn } from '../messages/unsent';
 import { MessageBubble } from '../messages/MessageBubble';
+import { Button, FIELD, ROW_BUTTON } from '../components/parts';
 import { coloursOf } from '../../core/dm/colours';
 import { QuotedPost } from '../components/QuotedPost';
 import { previewOf } from '../../core/dm/shared';
@@ -330,8 +331,8 @@ export function ConversationView({ people: first, room: place, post, subject: fi
         {renaming ? (
           <form onSubmit={e => { e.preventDefault(); setRenaming(false); }} className="flex gap-2">
             <input autoFocus value={newSubject} onChange={e => setNewSubject(e.target.value)} maxLength={MAX_SUBJECT} placeholder={conversation?.subject || 'Name of the group'} aria-label="Name of the group"
-              className="flex-1 min-w-0 px-2 py-1 text-sm rounded border border-zinc-200 dark:border-zinc-700 bg-transparent focus:outline-none focus:ring-1 focus:ring-accent" />
-            <button type="submit" className="text-xs text-accent hover:underline">Done</button>
+              className={`${FIELD} min-w-0 flex-1`} />
+            <Button type="submit">Done</Button>
           </form>
         ) : (
           <div className="flex items-center gap-1.5">
@@ -438,31 +439,31 @@ export function ConversationView({ people: first, room: place, post, subject: fi
         )}
         {path === 'ask' && inGroup && <p className="mb-2 text-xs text-zinc-500">Nobody in this group can get private messages of the new kind (NIP-17) yet.</p>}
         {path === 'ask' && peer && (
-          <div className="mb-2 p-2.5 rounded-lg border border-amber-300 dark:border-amber-800 text-xs text-zinc-600 dark:text-zinc-300">
+          <div className="mb-2 px-3 py-2.5 rounded-md border border-amber-300 dark:border-amber-800 text-xs text-zinc-600 dark:text-zinc-300">
             <p className="leading-relaxed">
               {peer.list === 'uncertain'
                 ? 'Too few relays answered, so Nostru does not know whether this person can get the new private messages (NIP-17).'
                 : 'The app of this person does not take the new private messages (NIP-17) yet.'}{' '}
               You can send the old kind (NIP-04): the text stays encrypted, but relays see that you write to each other, and when.
             </p>
-            <div className="flex gap-3 mt-1.5">
-              <button type="button" onClick={retry} className="text-accent hover:underline">Look again</button>
-              <button type="button" onClick={() => setChosen('nip04')} className="text-accent hover:underline">Use the old kind</button>
+            <div className="flex gap-2 mt-2">
+              <Button onClick={retry}>Look again</Button>
+              <Button onClick={() => setChosen('nip04')}>Use the old kind</Button>
             </div>
           </div>
         )}
         {blocked && path !== 'nip17' && (
-          <div role="status" className="mb-2 p-2.5 rounded-lg border border-zinc-200 dark:border-zinc-700 text-xs text-zinc-500">
+          <div role="status" className="mb-2 px-3 py-2.5 rounded-md border border-zinc-200 dark:border-zinc-800 text-xs text-zinc-500">
             <p className="leading-relaxed">
               {!path ? 'Nostru is still looking for the relays where they receive messages. Try again in a moment.'
                 : Array.isArray(peer?.list) ? 'This conversation uses the old kind of messages (NIP-04), without files, reactions and answers to one message. This person can get the new kind too.'
                 : 'Files, reactions and answers to one message work only in the new kind of messages (NIP-17), and Nostru found no relays where they get those.'}
             </p>
-            <div className="flex gap-3 mt-1.5">
+            <div className="flex gap-2 mt-2">
               {path && (Array.isArray(peer?.list)
-                ? <button type="button" onClick={() => { setChosen('nip17'); setBlocked(false); }} className="text-accent hover:underline">Switch to NIP-17</button>
-                : <button type="button" onClick={retry} className="text-accent hover:underline">Look again</button>)}
-              <button type="button" onClick={() => setBlocked(false)} className="text-zinc-400 hover:underline">Close</button>
+                ? <Button onClick={() => { setChosen('nip17'); setBlocked(false); }}>Switch to NIP-17</Button>
+                : <Button onClick={retry}>Look again</Button>)}
+              <Button onClick={() => setBlocked(false)}>Close</Button>
             </div>
           </div>
         )}
@@ -475,16 +476,16 @@ export function ConversationView({ people: first, room: place, post, subject: fi
           </div>
         )}
         {stranger && conversation && (
-          <div className="mb-2 p-2.5 rounded-lg border border-zinc-200 dark:border-zinc-700 text-xs text-zinc-500">
+          <div className="mb-2 px-3 py-2.5 rounded-md border border-zinc-200 dark:border-zinc-800 text-xs text-zinc-500">
             <p className="leading-relaxed">
               {inGroup ? 'You do not know who writes in this group. If you answer, everyone in it sees that you read this.'
                 : 'You do not follow this person and never wrote to them. If you answer, they know that you read this.'}
             </p>
-            <div className="flex gap-3 mt-1.5">
-              <button type="button" onClick={() => void accept(conversation.ids)} className="text-accent hover:underline">Accept</button>
+            <div className="flex gap-2 mt-2">
+              <Button look="main" onClick={() => void accept(conversation.ids)}>Accept</Button>
               {inGroup
-                ? <button type="button" onClick={() => { void hide(conversation.ids).then(pop); }} className="text-red-500 hover:underline">Hide this group</button>
-                : <button type="button" onClick={() => { void addBlock(me, people[0]).then(pop); }} className="text-red-500 hover:underline">Block</button>}
+                ? <Button onClick={() => { void hide(conversation.ids).then(pop); }} className="!text-red-500 dark:!text-red-400">Hide this group</Button>
+                : <Button onClick={() => { void addBlock(me, people[0]).then(pop); }} className="!text-red-500 dark:!text-red-400">Block</Button>}
             </div>
           </div>
         )}
@@ -496,9 +497,9 @@ export function ConversationView({ people: first, room: place, post, subject: fi
           </p>
         )}
         {names.length > 0 && (
-          <div role="group" aria-label="Notes to name" className="private mb-2 overflow-hidden rounded-xl border border-zinc-200 dark:border-zinc-700">
+          <div role="group" aria-label="Notes to name" className="private mb-2 divide-y divide-zinc-200 overflow-hidden rounded-md border border-zinc-200 dark:divide-zinc-800 dark:border-zinc-800">
             {names.map(name => (
-              <button key={name} type="button" onMouseDown={e => e.preventDefault()} onClick={() => takeName(name)} className="block w-full truncate px-3 py-1.5 text-left text-xs hover:bg-zinc-100 dark:hover:bg-zinc-800">{name}</button>
+              <button key={name} type="button" onMouseDown={e => e.preventDefault()} onClick={() => takeName(name)} className={`${ROW_BUTTON} truncate text-xs`}>{name}</button>
             ))}
           </div>
         )}

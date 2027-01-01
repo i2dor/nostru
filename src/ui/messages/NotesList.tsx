@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { IconAlarm, IconArchive, IconArchiveOff, IconArticle, IconCheck, IconCopy, IconDots, IconEdit, IconPencil, IconPin, IconPinnedOff, IconPlus, IconSearch, IconTag, IconTextPlus, IconTrash } from '@tabler/icons-react';
+import { IconAlarm, IconArchive, IconArchiveOff, IconArticle, IconCheck, IconCopy, IconDots, IconEdit, IconPencil, IconPin, IconPinnedOff, IconPlus, IconTag, IconTextPlus, IconTrash } from '@tabler/icons-react';
 import { cleanLabel, findNotes, isDue, labelsOf, MAX_LABEL, notesAsText, notesOf, sameLabel, type Note, type NoteKind } from '../../core/dm/notes';
 import { forField } from '../../core/dm/reminders';
 import { countTasks, enterInTasks, tick, withoutEmptyTasks } from '../../core/dm/tasks';
@@ -15,14 +15,14 @@ import { nameOfNote, namedIn, noteNamed } from '../../core/dm/links';
 import { NoteLinkContext } from './NoteLinks';
 import { SentFileView } from './SentFileView';
 import { SharedItems } from './SharedItems';
+import { FIELD, Pick } from '../components/parts';
 import { TimePicker } from '../components/TimePicker';
 import { useMinute } from './reminders';
 
 const LONG = 400; // letters; longer notes open with a click
 const MOST_LINES = 10; // of a checklist
-const fieldClass = 'min-w-0 px-2 py-1 text-xs rounded border border-zinc-200 dark:border-zinc-700 bg-transparent focus:outline-none focus:ring-1 focus:ring-accent';
-const chipClass = (on: boolean) => `shrink-0 max-w-[12rem] truncate px-2.5 py-1 rounded-full text-xs transition-colors ${
-  on ? 'bg-accent text-white' : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 hover:text-accent'}`;
+const fieldClass = 'min-w-0 rounded-md border border-zinc-300 bg-transparent px-2 py-1 text-xs focus:border-accent focus:outline-none dark:border-zinc-700';
+const CHIP = 'max-w-[12rem] shrink-0 truncate';
 const KINDS: { kind: NoteKind; name: string }[] = [
   { kind: 'todo', name: 'To do' }, { kind: 'reminders', name: 'Reminders' }, { kind: 'links', name: 'Links' }, { kind: 'files', name: 'Files' }, { kind: 'archive', name: 'Archive' },
 ];
@@ -87,14 +87,12 @@ export function NotesBar({ messages, filter, onFilter, busy, state, onSendAgain 
   const isNew = !!label && !labels.some(l => sameLabel(l.label, label));
   return (
     <div className="mt-2 space-y-2">
-      <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-zinc-100 dark:bg-zinc-800">
-        <IconSearch size={14} className="text-zinc-400 shrink-0" />
-        <input value={text} onChange={e => onFilter({ ...filter, text: e.target.value })} placeholder="Find a note..." aria-label="Find a note"
-          className="flex-1 min-w-0 text-sm bg-transparent focus:outline-none placeholder:text-zinc-400" />
+      <div className="flex items-center gap-2">
+        <input type="search" value={text} onChange={e => onFilter({ ...filter, text: e.target.value })} placeholder="Find a note..." aria-label="Find a note" className={`${FIELD} min-w-0 flex-1`} />
         <button type="button" onClick={() => setMore(m => !m)} aria-expanded={more} aria-label="More for all notes" title="More for all notes" className="shrink-0 text-zinc-400 hover:text-accent"><IconDots size={15} /></button>
       </div>
       {(more || state) && (
-        <div className="px-3 py-2 space-y-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 text-xs text-zinc-500">
+        <div className="px-3 py-2 space-y-1.5 rounded-md border border-zinc-200 dark:border-zinc-800 text-xs text-zinc-500">
           <p>
             <button type="button" onClick={() => saveAsFile(notes)} disabled={!notes.length} className="text-accent hover:underline disabled:opacity-40">Save all notes in a file</button>{' '}
             as plain text that anyone with the file can read. Pictures and other files are only named in it.
@@ -108,17 +106,17 @@ export function NotesBar({ messages, filter, onFilter, busy, state, onSendAgain 
         </div>
       )}
       <div className="flex flex-wrap items-center gap-1.5">
-        <button type="button" aria-pressed={label === null && kind === 'all'} onClick={() => onFilter({ ...filter, label: null, kind: 'all' })} className={chipClass(label === null && kind === 'all')}>All</button>
+        <Pick on={label === null && kind === 'all'} onClick={() => onFilter({ ...filter, label: null, kind: 'all' })} className={CHIP}>All</Pick>
         {kinds.map(({ kind: k, name }) => (
-          <button key={k} type="button" aria-pressed={kind === k} onClick={() => onFilter({ ...filter, kind: kind === k ? 'all' : k })} className={chipClass(kind === k)}>{name}</button>
+          <Pick key={k} on={kind === k} onClick={() => onFilter({ ...filter, kind: kind === k ? 'all' : k })} className={CHIP}>{name}</Pick>
         ))}
         <span className="w-px h-4 bg-zinc-200 dark:bg-zinc-700" />
         {[...labels, ...(isNew ? [{ label, count: 0 }] : [])].map(({ label: name, count }) => {
           const on = label !== null && sameLabel(label, name);
           return (
-            <button key={name} type="button" aria-pressed={on} onClick={() => onFilter({ ...filter, label: on ? null : name })} className={chipClass(on)}>
+            <Pick key={name} on={on} onClick={() => onFilter({ ...filter, label: on ? null : name })} className={CHIP}>
               {name}{count > 0 && <span className="opacity-60"> {count}</span>}
-            </button>
+            </Pick>
           );
         })}
         {adding
@@ -227,7 +225,7 @@ function NoteCard({ note, now, labels, named, onNamed, onLabel, busy, onPin, onA
     });
   };
   return (
-    <article className={`group rounded-xl border px-3 py-2.5 ${due ? 'border-red-500/60' : pinned ? 'border-accent/50' : 'border-zinc-200 dark:border-zinc-700'} ${busy ? 'opacity-70' : ''}`}>
+    <article className={`group rounded-md border px-3 py-2.5 ${due ? 'border-red-500/60' : pinned ? 'border-accent/50' : 'border-zinc-200 dark:border-zinc-800'} ${busy ? 'opacity-70' : ''}`}>
       <div className="flex items-center gap-2 mb-1 text-[11px] text-zinc-400">
         {pinned && <IconPin size={12} className="text-accent shrink-0" />}
         <span title={exactTime(message.timestamp)} className="shrink-0">{relativeTime(message.timestamp)}</span>

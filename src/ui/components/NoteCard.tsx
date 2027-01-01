@@ -185,8 +185,8 @@ function Shortened({ children }: { children: ReactNode }) {
 }
 
 // What somebody wrote, with the offer to translate it
-function Words(post: Parameters<typeof ContentRenderer>[0]) {
-  const { text, language, line } = useTranslated(post.content);
+function Words({ author, ...post }: Parameters<typeof ContentRenderer>[0] & { author: string }) {
+  const { text, language, line } = useTranslated(post.content, author);
   return <>{text === null ? <ContentRenderer {...post} /> : <div lang={language}><ContentRenderer {...post} content={text} /></div>}{line}</>;
 }
 
@@ -197,7 +197,7 @@ function PostBody({ event, onImageClick }: { event: NDKEvent; onImageClick?: Ope
   return (
     <>
       <MediaFiles event={event} onImageClick={onImageClick} />
-      <Words content={media ? captionOf(event, media) : event.content} tags={media ? undefined : event.tags} onImageClick={onImageClick} />
+      <Words author={event.pubkey} content={media ? captionOf(event, media) : event.content} tags={media ? undefined : event.tags} onImageClick={onImageClick} />
       {event.kind === POLL_KIND && <PollBox event={event} />}
     </>
   );
@@ -421,7 +421,7 @@ function Highlight({ event, onImageClick }: { event: NDKEvent; onImageClick?: Op
   const [kind, author, ...d] = (event.tags.find(t => t[0] === 'a' && t[3] !== 'mention')?.[1] ?? '').split(':');
   return (
     <div className="space-y-2">
-      {comment && <Words content={comment} tags={event.tags} onImageClick={onImageClick} />}
+      {comment && <Words author={event.pubkey} content={comment} tags={event.tags} onImageClick={onImageClick} />}
       {event.content.trim() && (
         <blockquote className="border-l-4 border-accent/60 bg-accent/10 rounded-r-lg px-3 py-2 text-sm text-zinc-700 dark:text-zinc-300 whitespace-pre-wrap break-words leading-relaxed">
           {(marked.text ?? event.content).slice(0, FIRST_LETTERS)}

@@ -68,9 +68,13 @@ const LOOKS = {
   plain: 'border-zinc-300 bg-zinc-50 text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800/60 dark:text-zinc-200 dark:hover:bg-zinc-800',
 };
 
+const BASE = 'inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md border px-3 py-1.5 text-xs font-medium transition-colors disabled:opacity-50';
+// For a link that looks like a plain button
+export const BUTTON = `${BASE} ${LOOKS.plain}`;
+
 // main: the one thing that the screen is for. Everything else is plain
 export function Button({ look = 'plain', className = '', ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { look?: keyof typeof LOOKS }) {
-  return <button type="button" {...rest} className={`inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md border px-3 py-1.5 text-xs font-medium transition-colors disabled:opacity-50 ${LOOKS[look]} ${className}`} />;
+  return <button type="button" {...rest} className={`${BASE} ${LOOKS[look]} ${className}`} />;
 }
 
 // Where one line is typed
@@ -92,11 +96,11 @@ export function Segmented<T extends string | number>({ label, options, value, on
 }
 
 // Several of a few: each is on or off by itself
-export function Pick({ on, onClick, children }: { on: boolean; onClick: () => void; children: ReactNode }) {
+export function Pick({ on, onClick, children, className = '' }: { on: boolean; onClick: () => void; children: ReactNode; className?: string }) {
   return (
     <button type="button" aria-pressed={on} onClick={onClick}
       className={`rounded-full border px-2.5 py-0.5 text-xs transition-colors ${on
-        ? 'border-accent/50 bg-accent/10 font-medium text-accent' : 'border-zinc-300 text-zinc-500 hover:text-zinc-800 dark:border-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-200'}`}>
+        ? 'border-accent/50 bg-accent/10 font-medium text-accent' : 'border-zinc-300 text-zinc-500 hover:text-zinc-800 dark:border-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-200'} ${className}`}>
       {children}
     </button>
   );

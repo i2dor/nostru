@@ -24,6 +24,7 @@ import {
   type RemoteInfo,
 } from '../../core/store';
 import { runMigrationIfNeeded } from '../../core/store/migration';
+import { forgetTranslations } from '../../core/translate/translate';
 import { SESSION_KEY, endSession } from '../../core/keys/session';
 import { markNewAccount } from '../../core/store/newAccount';
 import type { RemoteSession } from '../../core/remote/signer';
@@ -226,6 +227,10 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     await saveSession(session.account.pubkey, privkey, session.account.remote);
     dispatch({ type: 'UNLOCKED', privkey });
   }, [session]);
+
+  // What was translated holds private messages too
+  const openFor = session.status === 'unlocked' ? session.account.pubkey : null;
+  useEffect(() => forgetTranslations, [openFor]);
 
   const lock = useCallback(() => {
     void endSession();

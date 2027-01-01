@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { knowsPair, languageOfText, translateAround, translatedBefore, translatePost, whenReady } from './translate';
+import { forgetTranslations, hear, knowsPair, languageOfText, onUsual, translateAround, translatedBefore, translatePost, whenReady } from './translate';
 
 const loud = async (words: string) => words.toUpperCase();
 
@@ -44,6 +44,37 @@ describe('languageOfText', () => {
     says(true, ['und', 99]);
     expect(await languageOfText('buenos dias a todos')).toBeNull();
   });
+
+  it('takes what the author mostly writes for a text that is too short', async () => {
+    says(true, ['es', 99]);
+    const tell = vi.fn();
+    const stop = onUsual('bob', tell);
+    expect(await languageOfText('Dale!', 'bob')).toBeNull();
+    await hear('bob', 'Dale!');
+    expect(tell).not.toHaveBeenCalled();
+    await hear('bob', 'Hola amigo'); // together they are enough
+    expect(tell).toHaveBeenCalledTimes(1);
+    expect(await languageOfText('Dale!', 'bob')).toBe('es');
+    expect(await languageOfText('Dale!', 'carol')).toBeNull();
+    expect(await languageOfText('👍 https://a.test/una', 'bob')).toBeNull();
+    says(true, ['en', 99]);
+    expect(await languageOfText('see you tomorrow then', 'bob')).toBe('en');
+    forgetTranslations();
+    expect(await languageOfText('Dale!', 'bob')).toBe('es');
+    stop();
+  });
+
+  it('asks the newer detector of Chrome about a short text', async () => {
+    vi.resetModules();
+    const fresh = await import('./translate');
+    says(false, ['und', 100]);
+    let confidence = 0.7;
+    vi.stubGlobal('LanguageDetector', { availability: async () => 'available', create: async () => ({ detect: async () => [{ detectedLanguage: 'it', confidence }] }) });
+    expect(await fresh.languageOfText('Ciao!')).toBe('it');
+    confidence = 0.4;
+    expect(await fresh.languageOfText('Ciao!')).toBeNull();
+    vi.stubGlobal('LanguageDetector', undefined);
+  });
 });
 
 describe('translatePost', () => {
@@ -67,6 +98,22 @@ describe('translatePost', () => {
     create.mockRejectedValueOnce(new Error('no'));
     await expect(translatePost('un deux', 'fr', 'ro', () => {})).rejects.toThrow();
     expect(await translatePost('un deux', 'fr', 'ro', () => {})).toBe('UN DEUX');
+  });
+
+  it('takes a new translator when Chrome ended the old one', async () => {
+    const before = create.mock.calls.length;
+    const gone = { translate: async () => { throw new Error('destroyed'); }, destroy };
+    create.mockImplementationOnce(async () => gone);
+    expect(await translatePost('uno dos. tres cuatro', 'gl', 'ro', () => {})).toBe('UNO DOS. TRES CUATRO');
+    expect(create.mock.calls.length).toBe(before + 2);
+  });
+
+  it('keeps the one sentence that Chrome refuses, and says why when it refuses all', async () => {
+    const picky = { translate: async (w: string) => { if (w.includes('dos')) throw new Error('refused'); return w.toUpperCase(); }, destroy };
+    create.mockImplementationOnce(async () => picky).mockImplementationOnce(async () => picky);
+    expect(await translatePost('Uno. Dos dos. Tres.\nCuatro.', 'eu', 'ro', () => {})).toBe('UNO. Dos dos. TRES.\nCUATRO.');
+    create.mockImplementationOnce(async () => picky);
+    await expect(translatePost('dos', 'eu', 'ro', () => {})).rejects.toThrow('refused');
   });
 
   it('closes the oldest when there are too many', async () => {

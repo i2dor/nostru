@@ -51,16 +51,85 @@ export function knowsPair(from: string, to: string): Promise<boolean> {
 const wordsIn = (text: string) => text.replace(TOKENS, ' ').trim();
 const lettersIn = (text: string) => text.match(/\p{L}/gu)?.length ?? 0;
 
-const FEWEST_LETTERS = 12; // below this a guess is worth little
+const FEWEST_LETTERS = 12; // below this one text alone says little
 const MOSTLY = 60; // percent of the text
 const FOR_A_GUESS = 2000;
 
-export async function languageOfText(text: string): Promise<string | null> {
+// The language of a text. One that is too short to tell, such as Hola!, counts as what its author mostly writes.
+export async function languageOfText(text: string, author?: string): Promise<string | null> {
   const words = wordsIn(text.slice(0, FOR_A_GUESS));
+  const letters = lettersIn(words);
+  if (letters < 2) return null;
+  const sure = await sureLanguage(words);
+  if (sure) return sure;
+  const heard = letters < 4 ? null : await detect(words);
+  if (heard && heard.confidence >= 0.8) return heard.language;
+  return usualOf(author) ?? (heard && heard.confidence >= 0.6 ? heard.language : null);
+}
+
+async function sureLanguage(words: string): Promise<string | null> {
   if (lettersIn(words) < (/[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Hangul}]/u.test(words) ? 4 : FEWEST_LETTERS)) return null;
   const { isReliable, languages } = await chrome.i18n.detectLanguage(words);
   const [first] = [...languages].sort((a, b) => b.percentage - a.percentage);
   return isReliable && first && first.percentage >= MOSTLY ? languageOf(first.language) : null;
+}
+
+// Chrome's newer detector does better with a few words. It too may have to be downloaded, and for that it wants a click.
+interface Detector { detect(text: string): Promise<{ detectedLanguage: string; confidence: number }[]> }
+interface DetectorApi { availability(): Promise<string>; create(): Promise<Detector> }
+const detectors = () => (globalThis as { LanguageDetector?: DetectorApi }).LanguageDetector;
+let detector: Promise<Detector | null> | null = null;
+
+function openDetector(): Promise<Detector | null> {
+  detector ??= (async () => (await detectors()?.availability()) === 'available' ? detectors()!.create() : null)().catch(() => null);
+  return detector;
+}
+
+// Call it after a click
+function fetchDetector() {
+  void openDetector().then(now => { if (!now) void detectors()?.create().then(made => { detector = Promise.resolve(made); }, () => { /* at the next click */ }); });
+}
+
+async function detect(words: string): Promise<{ language: string; confidence: number } | null> {
+  const [first] = await (await openDetector())?.detect(words).catch(() => []) ?? [];
+  const language = first && languageOf(first.detectedLanguage);
+  return language ? { language, confidence: first.confidence } : null;
+}
+
+// What somebody mostly writes, from all of theirs that came by
+interface Author { texts: Set<string>; length: number; language: string | null; tells: Set<() => void> }
+const authors = new Map<string, Author>();
+const MOST_AUTHORS = 1000;
+
+function authorOf(pubkey: string): Author {
+  let author = authors.get(pubkey);
+  if (!author) {
+    author = { texts: new Set(), length: 0, language: null, tells: new Set() };
+    authors.set(pubkey, author);
+    if (authors.size > MOST_AUTHORS) for (const [other, { tells }] of authors) if (tells.size === 0 && other !== pubkey) { authors.delete(other); break; }
+  }
+  return author;
+}
+
+const usualOf = (pubkey?: string) => (pubkey ? authors.get(pubkey)?.language ?? null : null);
+
+export async function hear(pubkey: string, text: string): Promise<void> {
+  const author = authorOf(pubkey);
+  const words = wordsIn(text.slice(0, FOR_A_GUESS)).slice(0, FOR_A_GUESS / 4); // a long one must not outweigh the others
+  if (!words || author.length > FOR_A_GUESS || author.texts.has(words)) return;
+  author.texts.add(words);
+  author.length += words.length;
+  const language = await sureLanguage([...author.texts].join('\n')).catch(() => null);
+  if (!language || language === author.language) return;
+  author.language = language;
+  for (const tell of author.tells) tell();
+}
+
+// Calls back each time that more is known about them
+export function onUsual(pubkey: string, tell: () => void): () => void {
+  const { tells } = authorOf(pubkey);
+  tells.add(tell);
+  return () => { tells.delete(tell); };
 }
 
 const MOST_OPEN = 4; // each takes memory
@@ -76,6 +145,7 @@ function translatorFor(from: string, to: string, onDownload: (part: number) => v
   const made = chromes.create({ sourceLanguage: from, targetLanguage: to, monitor: m => m.addEventListener('downloadprogress', e => onDownload(e.loaded)) });
   open.set(key, made);
   made.then(() => nowReady(key), () => open.delete(key));
+  fetchDetector();
   return made;
 }
 
@@ -118,19 +188,54 @@ export async function translateAround(text: string, translate: (words: string) =
   return pieces.join('') + rest;
 }
 
+// Chrome refuses some sentences. The others of the same line are worth having, and that one stays as it was.
+async function bySentence(text: string, from: string, translate: (words: string) => Promise<string>, failure: unknown): Promise<string> {
+  const sentences = [...new Intl.Segmenter(from, { granularity: 'sentence' }).segment(text)].map(s => s.segment);
+  if (sentences.length < 2) throw failure;
+  let done = 0;
+  const pieces: string[] = [];
+  for (const sentence of sentences) {
+    const clean = sentence.trim();
+    const result = clean && await translate(clean).then(words => { done++; return words.trim(); }, () => clean);
+    pieces.push(sentence.replace(clean, () => result));
+  }
+  if (done === 0) throw failure;
+  return pieces.join('');
+}
+
 const KEPT = 200;
 const done = new Map<string, { from: string; text: string }>();
 export const translatedBefore = (text: string, to: string) => done.get(`${to} ${text}`);
+// Private messages are among them, so they go when the account is locked
+export function forgetTranslations() {
+  done.clear();
+  for (const author of authors.values()) { author.texts.clear(); author.length = 0; } // what was learned from them stays
+}
 
 export async function translatePost(text: string, from: string, to: string, onDownload: (part: number) => void): Promise<string> {
   const known = translatedBefore(text, to);
   if (known) return known.text;
   const key = `${from} ${to}`;
-  const opening = translatorFor(from, to, onDownload);
+  let opening = translatorFor(from, to, onDownload);
+  let renewed = false;
+  // After a while, or when the computer slept, Chrome can end a translator, and then it fails for ever: take a new one, once
+  const say = async (words: string): Promise<string> => {
+    try {
+      return await (await opening).translate(words);
+    } catch (failure) {
+      if (!renewed) {
+        renewed = true;
+        if (open.get(key) === opening) open.delete(key);
+        opening = translatorFor(from, to, onDownload);
+        return say(words);
+      }
+      return bySentence(words, from, async part => (await opening).translate(part), failure);
+    }
+  };
   working.set(key, (working.get(key) ?? 0) + 1);
   try {
-    const translator = await opening;
-    const result = await translateAround(text, words => translator.translate(words));
+    await opening;
+    const result = await translateAround(text, say);
     done.set(`${to} ${text}`, { from, text: result });
     if (done.size > KEPT) done.delete(done.keys().next().value!);
     return result;

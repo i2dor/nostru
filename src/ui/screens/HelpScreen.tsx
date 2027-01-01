@@ -131,7 +131,7 @@ function StartSection({ onNavigate }: SectionProps) {
       <H2>Which app a post comes from</H2>
       <P>
         Open a post and look at its date: <strong>via</strong> and a name tell you the app, when that app says it. Your own posts, comments and articles say{' '}
-        <strong>via Nostru</strong>. To stop that, turn off <strong>Say that they come from Nostru</strong> in <strong>Settings</strong>, <strong>Feed and filters</strong>.
+        <strong>via Nostru</strong>. To stop that, turn off <strong>Say that they come from Nostru</strong> in <strong>Settings</strong>, <strong>Feed, filters, translation</strong>.
         What you posted before keeps what it says.
       </P>
 
@@ -278,14 +278,14 @@ function StartSection({ onNavigate }: SectionProps) {
         words and hashtags that hide a post, and what happens with sensitive posts (NSFW). Nostru covers a post when its author marked it,
         with a content warning or a hashtag such as #nsfw; it does not look at the pictures. Words hide posts in the feeds and in{' '}
         <strong>Live</strong>, not on a profile, in an open post or in what you search. The filters are the same for all accounts
-        on this computer, and stand in <strong>Settings</strong>, <strong>Feed and filters</strong> too. The words are in{' '}
+        on this computer, and stand in <strong>Settings</strong>, <strong>Feed, filters, translation</strong> too. The words are in{' '}
         <strong>Blocked and muted</strong> there, next to the people whom you do not want to see.
       </P>
       <P>
         Under the first post in another language stands <strong>Translate from</strong> with its name. Press it: Chrome downloads that language, once, and translates on your
         computer, so the post goes nowhere. From then on posts in that language are translated by themselves, and <strong>Show the original</strong> is under each. Whether
         that happens by itself, when you ask or never, into which language, and which ones you read anyway, is in{' '}
-        <strong>Settings</strong>, <strong>Feed and filters</strong>, <strong>Translation</strong>. Very short posts stay as they are, because their language cannot be told for sure.
+        <strong>Settings</strong>, <strong>Feed, filters, translation</strong>, <strong>Translation</strong>. For a very short post Nostru goes by the language in which its author mostly writes. Private messages from others are translated in the same way, and never leave your computer for it.
       </P>
       <P>
         <strong>Search</strong> finds people while you type: by name, by address, such as name@nostru.net, or by npub and nprofile. Those you

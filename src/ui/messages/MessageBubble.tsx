@@ -5,6 +5,8 @@ import { groupReactions } from '../../core/dm/talk';
 import type { TalkMessage } from '../../core/dm/types';
 import { exactTime } from '../../core/time';
 import { EmojiBox } from '../media/EmojiBox';
+import { useNear } from '../feed/near';
+import { useTranslated } from '../translate/useTranslated';
 import type { Colour } from './colours';
 import { GroupFace } from './GroupFace';
 import { SentFileView } from './SentFileView';
@@ -42,7 +44,11 @@ export function MessageBubble({ msg, me, nameOf, colourOf, first = true, onPerso
   const [copied, setCopied] = useState(false);
   const isMine = msg.from === me;
   const colour = isMine ? undefined : colourOf?.(msg.from);
-  const { words, items } = readShared(msg.content);
+  const { words: said, items } = readShared(msg.content);
+  const words = said.trim();
+  const placeRef = useRef<HTMLDivElement>(null);
+  const near = useNear(placeRef);
+  const { text, language, line } = useTranslated(isMine ? '' : words, msg.from, { near: near && !isMine });
   const bubble = words !== '' || (items.length === 0 && !msg.file) || answered !== undefined;
   const reactions = groupReactions(msg.reactions, me);
 
@@ -61,12 +67,12 @@ export function MessageBubble({ msg, me, nameOf, colourOf, first = true, onPerso
 
   const time = (
     <p title={exactTime(msg.timestamp)} className={`text-[10px] mt-1 ${isMine && bubble ? 'text-white/60' : colour ? 'text-zinc-500 dark:text-zinc-400' : 'text-zinc-400'}`}>
-      {formatTime(msg.timestamp)}{msg.protocol === 'nip04' && ' · NIP-04'}
+      {formatTime(msg.timestamp)}{msg.protocol === 'nip04' && ' · NIP-04'}{line && <> · {line}</>}
     </p>
   );
 
   return (
-    <div id={`message-${msg.id}`} className={`group flex flex-col gap-1 rounded-xl ${isMine ? 'items-end' : 'items-start'} ${colour ? 'pl-8' : ''} ${colour && first ? 'pt-1.5' : ''}`}>
+    <div ref={placeRef} id={`message-${msg.id}`} className={`group flex flex-col gap-1 rounded-xl ${isMine ? 'items-end' : 'items-start'} ${colour ? 'pl-8' : ''} ${colour && first ? 'pt-1.5' : ''}`}>
       {colour && first && (
         <div className="-ml-8 flex items-center gap-2 pl-0.5">
           <GroupFace pubkey={msg.from} name={nameOf(msg.from)} colour={colour} trusted={trusted} onOpen={() => onPerson?.(msg.from)} />
@@ -86,7 +92,7 @@ export function MessageBubble({ msg, me, nameOf, colourOf, first = true, onPerso
                   <span className="block line-clamp-2 break-words">{answered ? previewOf(answered) : 'A message that is not here any more'}</span>
                 </button>
               )}
-              {words && <p className="break-words">{words}</p>}
+              {words && <p lang={text === null ? undefined : language} className="whitespace-pre-wrap break-words">{text ?? words}</p>}
               {time}
             </div>
           )}

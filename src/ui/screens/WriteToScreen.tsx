@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react';
 import type { NDKEvent } from '@nostr-dev-kit/ndk';
-import { IconCheck, IconNotes, IconSearch, IconUsers, IconX } from '@tabler/icons-react';
+import { IconCheck, IconNotes, IconUsers, IconX } from '@tabler/icons-react';
+import { Box, Button, FIELD, ROW_BUTTON } from '../components/parts';
+import { ScreenHead } from '../components/ScreenHead';
 import { useAccount } from '../context/AccountContext';
 import { useNav } from '../context/NavContext';
 import { useBlocks, useCollect, useConfiguredRelays, useFollows, useProfile } from '../feed/hooks';
@@ -20,7 +22,7 @@ import { usePeopleSearch } from '../search/usePeopleSearch';
 
 const AUTHORS_AT_ONCE = 500; // many relays drop a longer request
 const SHOWN = 50; // each row asks for a profile
-const rowClass = 'w-full flex items-center gap-3 px-4 py-2.5 border-b border-zinc-100 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-900 transition-colors text-left';
+const rowClass = `${ROW_BUTTON} flex items-center gap-3`;
 const roundClass = 'w-8 h-8 rounded-full bg-zinc-200 dark:bg-zinc-700 text-zinc-500 dark:text-zinc-300 flex items-center justify-center shrink-0';
 
 function Person({ pubkey, picked, onPick }: { pubkey: string; picked?: boolean; onPick: () => void }) {
@@ -141,56 +143,54 @@ export function WriteToScreen({ post, addTo }: { post?: NDKEvent; addTo?: Conver
 
   return (
     <div className="flex flex-col h-full">
-      <div className="px-4 py-3 border-b border-zinc-100 dark:border-zinc-800 shrink-0 space-y-2">
-        <p className="text-sm font-medium">{post ? 'Send this post to' : addTo ? 'Add people to the group' : 'New message'}</p>
+      <ScreenHead title={post ? 'Send this post to' : addTo ? 'Add people to the group' : 'New message'}>
+        {post ? 'You see the message before it goes. It is private, but the post itself stays public.'
+          : addTo ? 'They see who is in the group, and only what is written from now on.'
+          : `Pick one person, or up to ${MAX_GROUP} for a group. To join a group, paste its link here.`}
+      </ScreenHead>
+      <div className="shrink-0 space-y-2 px-3 pt-3">
         {picked.length > 0 && <Picked people={picked} onDrop={pick} />}
-        <form onSubmit={e => { e.preventDefault(); if (typed && !exact && what.is !== 'secret') setAsked(typed); }}
-          className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-zinc-100 dark:bg-zinc-800">
-          <IconSearch size={15} className="text-zinc-400 shrink-0" />
-          <input autoFocus type="text" value={text} onChange={e => setText(e.target.value)} placeholder="Name or npub..." aria-label="Name or npub"
-            className="flex-1 min-w-0 text-sm bg-transparent focus:outline-none placeholder:text-zinc-400" />
+        <form onSubmit={e => { e.preventDefault(); if (typed && !exact && what.is !== 'secret') setAsked(typed); }}>
+          <input autoFocus type="text" value={text} onChange={e => setText(e.target.value)} placeholder="Name or npub..." aria-label="Name or npub" className={FIELD} />
         </form>
-        <p className="text-xs text-zinc-400">
-          {post ? 'You see the message before it goes. It is private, but the post itself stays public.'
-            : addTo ? 'They see who is in the group, and only what is written from now on.'
-            : `Pick one person, or up to ${MAX_GROUP} for a group. To join a group, paste its link here.`}
-        </p>
       </div>
       <div className="flex-1 overflow-y-auto">
-        {link && <div className="p-4"><GroupInvite key={link.token} link={link} /></div>}
-        {!typed && picked.length === 0 && me && !addTo && (
-          <button type="button" onClick={() => open([me])} className={rowClass}>
-            <span className={roundClass}><IconNotes size={16} /></span>
-            <span className="flex-1 min-w-0">
-              <span className="block text-sm font-medium">Notes to yourself</span>
-              <span className="block text-xs text-zinc-400 truncate">Only you can read them</span>
-            </span>
-          </button>
-        )}
-        {picked.length === 0 && groups.map(room => <Group key={room.id} room={room} onPick={() => open(room.people)} />)}
-        {exact && (exact === me ? <p className="px-4 py-3 text-xs text-zinc-400">This is your own account.</p> : row(exact))}
-        {near.slice(0, SHOWN).map(row)}
-        {near.length > SHOWN && <p className="px-4 py-3 text-xs text-zinc-400">Type a name to find the others.</p>}
-        {!exact && !typed && uncertain && (
-          <p className="px-4 py-3 text-xs text-zinc-400">
-            Not enough relays answered to load the people you follow.{' '}
-            <button type="button" onClick={retry} className="text-accent hover:underline">Try again</button>
-          </p>
-        )}
-        {!exact && !typed && !uncertain && follows === null && <p className="px-4 py-3 text-xs text-zinc-400">Loading the people you follow...</p>}
-        {!exact && !typed && follows !== null && known.length === 0 && <p className="px-4 py-3 text-xs text-zinc-400">Type a name, or paste an npub.</p>}
-        {what.is === 'secret' && <p role="alert" className="px-4 py-3 text-xs text-red-500">This is a private key. Nostru did not send it anywhere. Clear the field.</p>}
-        {!exact && !link && typed && !searching && what.is !== 'secret' && (
-          <button type="button" onClick={() => setAsked(typed)} className="w-full px-4 py-3 text-left text-xs text-accent hover:underline">
-            Look for "{typed}" on all of Nostr
-          </button>
-        )}
-        {searching && others.map(row)}
-        {searching && others.length === 0 && (
-          <p className="px-4 py-3 text-xs text-zinc-400">
-            {search.looking ? 'Looking on all of Nostr...' : search.silent ? 'The search relays did not answer.' : 'Nobody else found.'}
-          </p>
-        )}
+        {link && <div className="p-3"><GroupInvite key={link.token} link={link} /></div>}
+        <Box className="m-3 empty:hidden">
+          {!typed && picked.length === 0 && me && !addTo && (
+            <button type="button" onClick={() => open([me])} className={rowClass}>
+              <span className={roundClass}><IconNotes size={16} /></span>
+              <span className="flex-1 min-w-0">
+                <span className="block text-sm font-medium">Notes to yourself</span>
+                <span className="block text-xs text-zinc-400 truncate">Only you can read them</span>
+              </span>
+            </button>
+          )}
+          {picked.length === 0 && groups.map(room => <Group key={room.id} room={room} onPick={() => open(room.people)} />)}
+          {exact && (exact === me ? <p className="px-3 py-2.5 text-xs text-zinc-400">This is your own account.</p> : row(exact))}
+          {near.slice(0, SHOWN).map(row)}
+          {near.length > SHOWN && <p className="px-3 py-2.5 text-xs text-zinc-400">Type a name to find the others.</p>}
+          {!exact && !typed && uncertain && (
+            <p className="px-3 py-2.5 text-xs text-zinc-400">
+              Not enough relays answered to load the people you follow.{' '}
+              <button type="button" onClick={retry} className="text-accent hover:underline">Try again</button>
+            </p>
+          )}
+          {!exact && !typed && !uncertain && follows === null && <p className="px-3 py-2.5 text-xs text-zinc-400">Loading the people you follow...</p>}
+          {!exact && !typed && follows !== null && known.length === 0 && <p className="px-3 py-2.5 text-xs text-zinc-400">Type a name, or paste an npub.</p>}
+          {what.is === 'secret' && <p role="alert" className="px-3 py-2.5 text-xs text-red-500">This is a private key. Nostru did not send it anywhere. Clear the field.</p>}
+          {!exact && !link && typed && !searching && what.is !== 'secret' && (
+            <button type="button" onClick={() => setAsked(typed)} className={`${ROW_BUTTON} text-xs text-accent`}>
+              Look for "{typed}" on all of Nostr
+            </button>
+          )}
+          {searching && others.map(row)}
+          {searching && others.length === 0 && (
+            <p className="px-3 py-2.5 text-xs text-zinc-400">
+              {search.looking ? 'Looking on all of Nostr...' : search.silent ? 'The search relays did not answer.' : 'Nobody else found.'}
+            </p>
+          )}
+        </Box>
       </div>
       {picked.length > 0 && (
         <form onSubmit={e => { e.preventDefault(); if (picked.length > most || adding) return; if (addTo) void addThem(); else open(picked, picked.length > 1 ? subject : undefined); }}
@@ -199,11 +199,11 @@ export function WriteToScreen({ post, addTo }: { post?: NDKEvent; addTo?: Conver
             <p role="alert" className="flex-1 text-xs text-red-500">A group takes up to {MAX_GROUP} people besides you.</p>
           ) : error ? <p role="alert" className="flex-1 text-xs text-red-500">{error}</p> : picked.length > 1 && !addTo ? (
             <input value={subject} onChange={e => setSubject(e.target.value)} maxLength={MAX_SUBJECT} placeholder="Name of the group, if you like" aria-label="Name of the group"
-              className="flex-1 min-w-0 px-2 py-1.5 text-sm rounded-lg border border-zinc-200 dark:border-zinc-700 bg-transparent focus:outline-none focus:ring-1 focus:ring-accent" />
+              className={`${FIELD} min-w-0 flex-1`} />
           ) : <span className="flex-1" />}
-          <button type="submit" disabled={picked.length > most || adding} className="px-3 py-1.5 text-xs rounded-lg bg-accent text-white hover:bg-accent/90 disabled:opacity-40 font-medium shrink-0">
+          <Button type="submit" look="main" disabled={picked.length > most || adding} className="shrink-0">
             {addTo ? (adding ? 'Adding...' : 'Add to the group') : picked.length > 1 ? 'Write to the group' : 'Write'}
-          </button>
+          </Button>
         </form>
       )}
     </div>

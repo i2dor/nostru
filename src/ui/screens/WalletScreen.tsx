@@ -1,12 +1,14 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
-  IconWallet, IconUnlink, IconBolt, IconScan, IconExternalLink,
+  IconUnlink, IconBolt, IconScan, IconExternalLink,
   IconAlertTriangle, IconLoader2, IconBroadcast, IconChevronDown, IconChevronUp,
 } from '@tabler/icons-react';
 import { NDKSubscriptionCacheUsage } from '@nostr-dev-kit/ndk';
 import { useWallet } from '../context/WalletContext';
 import { useNDK } from '../../core/ndk';
 import { useAccount } from '../context/AccountContext';
+import { Box, BUTTON, Button, Count, FIELD, ROW, Row } from '../components/parts';
+import { ScreenHead } from '../components/ScreenHead';
 import { InfoTip } from '../components/InfoTip';
 import { CopyButton } from '../components/CopyButton';
 import { PaymentAddress } from '../wallet/PaymentAddress';
@@ -41,67 +43,47 @@ function NwcSection() {
 
   if (isConnected) {
     return (
-      <div className="px-4 py-6 space-y-6 border-b border-zinc-100 dark:border-zinc-800">
-        <div className="rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-5 text-center space-y-1">
-          <IconBolt size={28} className="text-zap mx-auto" />
-          <p className="private text-3xl font-semibold tabular-nums">
+      <Box title="Connected wallet" className="shrink-0">
+        <Row className="py-5 text-center">
+          <IconBolt size={28} className="mx-auto text-zap" />
+          <p className="private mt-1 text-3xl font-semibold tabular-nums">
             {balance === null ? '-' : balance.toLocaleString()}
           </p>
           <p className="text-xs text-zinc-400">sats</p>
-        </div>
-        <div className="space-y-1">
-          <p className="text-xs text-zinc-400 uppercase tracking-wide font-medium">Connected wallet</p>
-          <p className="text-xs text-zinc-500 font-mono break-all">
-            {nwcUri ? nwcUri.slice(0, 48) + '...' : ''}
-          </p>
-        </div>
-        <button
-          onClick={() => void disconnect()}
-          className="w-full flex items-center justify-center gap-2 py-2.5 rounded-lg border border-red-200 dark:border-red-800 text-red-500 text-sm hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors"
-        >
-          <IconUnlink size={15} />
-          Disconnect wallet
-        </button>
-      </div>
+        </Row>
+        <Row className="space-y-2">
+          <p className="break-all font-mono text-xs text-zinc-500">{nwcUri ? nwcUri.slice(0, 48) + '...' : ''}</p>
+          <Button onClick={() => void disconnect()} className="!text-red-500 dark:!text-red-400"><IconUnlink size={14} /> Disconnect wallet</Button>
+        </Row>
+      </Box>
     );
   }
 
   return (
-    <div className="px-4 py-6 space-y-5 border-b border-zinc-100 dark:border-zinc-800">
-      <div className="flex items-center gap-2 text-zinc-500">
-        <IconWallet size={20} />
-        <span className="text-sm font-medium">Connect a wallet</span>
-      </div>
-      <p className="text-xs text-zinc-400 leading-relaxed">
-        Paste a NWC connection string to enable one-click zaps. Your wallet stays in control of
-        funds - Nostru only sends invoices.
-      </p>
-      <div className="space-y-2">
+    <Box title="Connect a wallet" className="shrink-0">
+      <Row className="space-y-2">
+        <p className="text-xs leading-relaxed text-zinc-500 dark:text-zinc-400">
+          Paste a NWC connection string to enable one-click zaps. Your wallet stays in control of
+          funds - Nostru only sends invoices.
+        </p>
         <textarea
           value={input}
           onChange={e => setInput(e.target.value)}
           rows={3}
-          className="w-full px-3 py-2 text-xs font-mono rounded-lg border border-zinc-200 dark:border-zinc-700 bg-transparent focus:outline-none focus:ring-1 focus:ring-accent resize-none"
+          className={`${FIELD} resize-none font-mono`}
           placeholder="nostr+walletconnect://..."
+          aria-label="NWC connection string"
           spellCheck={false}
           autoComplete="off"
         />
-        {error && <p className="text-xs text-red-500">{error}</p>}
-        <button
-          onClick={() => void handleConnect()}
-          disabled={!input.trim() || connecting}
-          className="w-full py-2.5 rounded-lg bg-accent text-white text-sm font-medium hover:bg-accent/90 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center justify-center gap-2"
-        >
-          {connecting
-            ? <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-            : 'Connect'}
-        </button>
-      </div>
-      <p className="text-xs text-zinc-400">
-        Get a connection string from{' '}
-        <span className="font-medium text-zinc-500">Alby, Mutiny, or any NWC-compatible wallet</span>.
-      </p>
-    </div>
+        {error && <p role="alert" className="text-xs text-red-500">{error}</p>}
+        <Button look="main" onClick={() => void handleConnect()} disabled={!input.trim() || connecting}>{connecting ? 'Connecting...' : 'Connect'}</Button>
+        <p className="text-xs text-zinc-400">
+          Get a connection string from{' '}
+          <span className="font-medium text-zinc-500">Alby, Mutiny, or any NWC-compatible wallet</span>.
+        </p>
+      </Row>
+    </Box>
   );
 }
 
@@ -140,20 +122,21 @@ function TxLinks({ txid, explorer }: { txid: string; explorer: string }) {
           href={`${base}/tx/${txid}`}
           target="_blank"
           rel="noopener noreferrer"
-          className="flex items-center gap-1 px-2 py-1 text-xs rounded border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors shrink-0"
+          className={`${BUTTON} shrink-0`}
         >
-          <IconExternalLink size={12} /> Open in explorer
+          <IconExternalLink size={13} /> Open in explorer
         </a>
       )}
     </div>
   );
 }
 
+const LINES = 'divide-y divide-zinc-200 dark:divide-zinc-800';
 const outputOf = (u: SpUtxo) => `${u.txid}:${u.vout}`;
 
 function PaymentRow({ payment, explorer, moved = false, taken, onTake }: { payment: SpUtxo; explorer: string; moved?: boolean; taken?: boolean; onTake?: () => void }) {
   return (
-    <li className="space-y-1.5 text-xs bg-zinc-50 dark:bg-zinc-900 rounded px-2 py-1.5">
+    <li className={`space-y-1.5 text-xs ${ROW}`}>
       <div className="flex items-center justify-between gap-2">
         {onTake && <input type="checkbox" checked={taken} onChange={onTake} aria-label="Move this payment" title="Move this payment" className="accent-accent" />}
         <span className="flex-1 text-zinc-500">{payment.block_height ? `Block ${payment.block_height}` : 'Not in a block yet'}, output {payment.vout}</span>
@@ -430,36 +413,35 @@ function SpSection() {
   const chosenSats = chosen.reduce((s, u) => s + u.value, 0);
 
   return (
-    <div className="px-4 py-4">
-      <button
-        onClick={() => setOpen(o => !o)}
-        className="flex items-center justify-between w-full text-left"
-      >
-        <div className="flex items-center gap-2">
-          <IconScan size={16} className="text-zinc-400" />
-          <span className="text-sm font-medium">Silent Payments</span>
-          <InfoTip text="One Bitcoin address that you can give to everyone. Each payment lands on a different address on the blockchain, so nobody can see what you received. Nostru finds the payments on your computer." />
-          {status === 'checking' && <IconLoader2 size={13} className="animate-spin text-zinc-400" />}
-          {needsInstall && <IconAlertTriangle size={13} className="text-amber-400" />}
-          {status === 'ready' && utxos.length > 0 && (
-            <span className="text-xs bg-accent/10 text-accent px-1.5 py-0.5 rounded-full">
-              {utxos.length} UTXO{utxos.length !== 1 ? 's' : ''}
-            </span>
-          )}
-        </div>
-        {open ? <IconChevronUp size={14} className="text-zinc-400" /> : <IconChevronDown size={14} className="text-zinc-400" />}
+    <Box className="shrink-0">
+      <button type="button" onClick={() => setOpen(o => !o)} aria-expanded={open}
+        className={`flex w-full items-center gap-3 bg-zinc-50 text-left transition-colors hover:bg-zinc-100 dark:bg-zinc-900 dark:hover:bg-zinc-800/60 ${ROW}`}>
+        <span className="min-w-0 flex-1">
+          <span className="flex items-center gap-2 text-xs font-semibold text-zinc-600 dark:text-zinc-300">
+            Silent Payments
+            {status === 'checking' && <IconLoader2 size={13} className="animate-spin text-zinc-400" />}
+            {needsInstall && <IconAlertTriangle size={13} className="text-amber-400" />}
+            {status === 'ready' && utxos.length > 0 && <Count n={utxos.length} />}
+          </span>
+          <span className="mt-0.5 block text-xs leading-relaxed text-zinc-500 dark:text-zinc-400">
+            One Bitcoin address that you can give to everyone. Each payment lands on a different address on the blockchain, so nobody can see what you received.
+          </span>
+        </span>
+        {open ? <IconChevronUp size={14} className="shrink-0 text-zinc-400" /> : <IconChevronDown size={14} className="shrink-0 text-zinc-400" />}
       </button>
 
       {open && (
-        <div className="mt-4 space-y-4">
-          {sp && <PaymentAddress pubkey={pubkey} sp={sp} />}
+        <>
+          {sp && <Row><PaymentAddress pubkey={pubkey} sp={sp} /></Row>}
           {sp && !sp.settings.on && sp.ownKeys && (
-            <button type="button" onClick={() => setCheckOld(c => !c)} className="text-xs text-accent hover:underline">
-              {checkOld ? 'Close' : 'Look for payments to an older address'}
-            </button>
+            <Row>
+              <button type="button" onClick={() => setCheckOld(c => !c)} className="text-xs text-accent hover:underline">
+                {checkOld ? 'Close' : 'Look for payments to an older address'}
+              </button>
+            </Row>
           )}
           {canScan && needsInstall && (
-            <div className="space-y-3 p-3 rounded-lg bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800">
+            <Row className="space-y-3 bg-amber-50 dark:bg-amber-900/20">
               <p className="text-xs font-medium text-amber-700 dark:text-amber-400">
                 {status === 'outdated'
                   ? 'The helper program on this computer is an older version, which cannot search for payments or move the money. Put the new one over it, in three steps:'
@@ -492,172 +474,161 @@ function SpSection() {
                 Extension ID:{' '}
                 <code className="font-mono text-[10px]">{extensionId}</code>
               </p>
-              <button
-                onClick={checkHelper}
-                className="text-xs text-accent hover:underline"
-              >
-                I installed it, check again
-              </button>
-            </div>
+              <Button onClick={checkHelper}>I installed it, check again</Button>
+            </Row>
           )}
 
           {canScan && status === 'ready' && (
-            <div className="space-y-3">
-              <label className="block text-xs text-zinc-400">
-                Look for payments to
-                <select
-                  value={source?.id}
-                  disabled={busy}
-                  onChange={e => {
-                    setSourceId(e.target.value);
-                    if (birthday === found) setBirthday(''); // it was for the other address
-                    setProgress('');
-                    setNothingIn('');
-                    // what was found belongs to the other address and only its key can spend it
-                    setUtxos([]);
-                    setMoved([]);
-                    setSweepResult(null);
-                    setBroadcastResult('');
-                  }}
-                  className="mt-1 w-full px-2 py-1.5 text-xs rounded border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300"
-                >
-                  {sp?.sources.map(s => <option key={s.id} value={s.id}>{s.label}: {s.address.slice(0, 14)}...{s.address.slice(-6)}</option>)}
-                </select>
-              </label>
-              <div className="space-y-2">
-                <label className="block text-xs text-zinc-400">SP index server</label>
-                <input
-                  type="url"
-                  value={server}
-                  onChange={e => setServer(e.target.value)}
-                  className="w-full px-2 py-1.5 text-xs font-mono rounded border border-zinc-200 dark:border-zinc-700 bg-transparent focus:outline-none focus:ring-1 focus:ring-accent"
-                />
-              </div>
-              <div className="space-y-2">
-                <label className="block text-xs text-zinc-400">Esplora endpoint <span className="text-zinc-400 font-normal">(max 20 blocks, no index needed)</span></label>
-                <input
-                  type="url"
-                  value={explorer}
-                  onChange={e => setExplorer(e.target.value)}
-                  className="w-full px-2 py-1.5 text-xs font-mono rounded border border-zinc-200 dark:border-zinc-700 bg-transparent focus:outline-none focus:ring-1 focus:ring-accent"
-                />
-              </div>
-              <div className="flex gap-2">
-                <div className="flex-1">
-                  <label className="flex items-center gap-1 text-xs text-zinc-400 mb-1">Birthday height <InfoTip text="The block where the search starts. Too early only takes longer; too late misses payments." /></label>
-                  <input
-                    type="number"
-                    value={birthday}
-                    onChange={e => setBirthday(e.target.value)}
-                    placeholder={since ? 'automatic' : 'e.g. 840000'}
-                    className="w-full px-2 py-1.5 text-xs rounded border border-zinc-200 dark:border-zinc-700 bg-transparent focus:outline-none focus:ring-1 focus:ring-accent"
-                  />
-                  <button
-                    onClick={() => void handleDiscover()}
-                    disabled={discovering || !ndk || session.status !== 'unlocked'}
-                    className="mt-1 text-xs text-accent hover:underline disabled:opacity-40 flex items-center gap-1"
+            <>
+              <Row className="space-y-3">
+                <label className="block text-xs text-zinc-400">
+                  Look for payments to
+                  <select
+                    value={source?.id}
+                    disabled={busy}
+                    onChange={e => {
+                      setSourceId(e.target.value);
+                      if (birthday === found) setBirthday(''); // it was for the other address
+                      setProgress('');
+                      setNothingIn('');
+                      // what was found belongs to the other address and only its key can spend it
+                      setUtxos([]);
+                      setMoved([]);
+                      setSweepResult(null);
+                      setBroadcastResult('');
+                    }}
+                    className={`${FIELD} mt-1 text-zinc-700 dark:bg-zinc-950 dark:text-zinc-300`}
                   >
-                    {discovering
-                      ? <><IconLoader2 size={10} className="animate-spin" />Discovering...</>
-                      : 'Find it for me'}
-                  </button>
-                  {!birthday && since && <p className="text-xs text-zinc-500 mt-0.5">Empty: the search starts on {dayOf(startOfSearch(since))}, a day before this address was made.</p>}
-                  {birthday && birthday === found && !since && <p className="text-xs text-zinc-500 mt-0.5">A guess from your posts. If you gave this address to someone earlier, start earlier.</p>}
-                  {discoverErr && <p className="text-xs text-red-500 mt-0.5">{discoverErr}</p>}
-                </div>
-                <div className="flex-1">
-                  <label className="flex items-center gap-1 text-xs text-zinc-400 mb-1">Tip height (opt) <InfoTip text="The block where the search ends. Leave it empty to search up to the newest block." /></label>
+                    {sp?.sources.map(s => <option key={s.id} value={s.id}>{s.label}: {s.address.slice(0, 14)}...{s.address.slice(-6)}</option>)}
+                  </select>
+                </label>
+                <div className="space-y-2">
+                  <label htmlFor="sp-server" className="block text-xs text-zinc-400">SP index server</label>
                   <input
-                    type="number"
-                    value={tip}
-                    onChange={e => setTip(e.target.value)}
-                    placeholder="current"
-                    className="w-full px-2 py-1.5 text-xs rounded border border-zinc-200 dark:border-zinc-700 bg-transparent focus:outline-none focus:ring-1 focus:ring-accent"
+                    id="sp-server"
+                    type="url"
+                    value={server}
+                    onChange={e => setServer(e.target.value)}
+                    className={`${FIELD} font-mono`}
                   />
                 </div>
-              </div>
-              <label className="flex items-start gap-2 text-xs text-zinc-500">
-                <input
-                  type="checkbox"
-                  checked={showMoved}
-                  disabled={busy}
-                  onChange={e => { setShowMoved(e.target.checked); void setShowMovedPayments(e.target.checked); }}
-                  className="mt-0.5 accent-accent"
-                />
-                Also show payments that you already moved. The search takes longer.
-              </label>
-              <button
-                onClick={() => void handleScan()}
-                disabled={busy}
-                className="w-full py-2 rounded-lg bg-accent text-white text-sm font-medium hover:bg-accent/90 disabled:opacity-50 transition-colors flex items-center justify-center gap-2"
-              >
-                {scanning
-                  ? <><IconLoader2 size={14} className="animate-spin" /> Scanning...</>
-                  : <><IconScan size={14} /> Scan for payments</>}
-              </button>
-              {(progress || scanning) && (
-                <div className="flex items-center justify-between gap-3 text-xs text-zinc-500">
-                  <span>{progress || 'Starting...'}</span>
-                  {scanning && <button type="button" onClick={() => { stopScan.current = true; }} className="shrink-0 text-accent hover:underline">Stop</button>}
+                <div className="space-y-2">
+                  <label htmlFor="sp-esplora" className="block text-xs text-zinc-400">Esplora endpoint <span className="text-zinc-400 font-normal">(max 20 blocks, no index needed)</span></label>
+                  <input
+                    id="sp-esplora"
+                    type="url"
+                    value={explorer}
+                    onChange={e => setExplorer(e.target.value)}
+                    className={`${FIELD} font-mono`}
+                  />
                 </div>
-              )}
-              {scanErr && <p className="text-xs text-red-500">{scanErr}</p>}
-              <button
-                onClick={() => void handleScanEsplora()}
-                disabled={busy}
-                className="w-full py-2 rounded-lg border border-accent text-accent text-sm font-medium hover:bg-accent/10 disabled:opacity-50 transition-colors flex items-center justify-center gap-2"
-              >
-                {scanningEsplora
-                  ? <><IconLoader2 size={14} className="animate-spin" /> Scanning blocks...</>
-                  : <><IconScan size={14} /> Scan via Esplora</>}
-              </button>
-              {scanEsploraErr && <p className="text-xs text-red-500">{scanEsploraErr}</p>}
-              {nothingIn === 'esplora' && <p className="text-xs text-zinc-500">These blocks hold no payment to the address chosen above.</p>}
+                <div className="flex gap-2">
+                  <div className="flex-1">
+                    <label className="flex items-center gap-1 text-xs text-zinc-400 mb-1">Birthday height <InfoTip text="The block where the search starts. Too early only takes longer; too late misses payments." /></label>
+                    <input
+                      type="number"
+                      value={birthday}
+                      onChange={e => setBirthday(e.target.value)}
+                      placeholder={since ? 'automatic' : 'e.g. 840000'}
+                      className={FIELD}
+                    />
+                    <button
+                      onClick={() => void handleDiscover()}
+                      disabled={discovering || !ndk || session.status !== 'unlocked'}
+                      className="mt-1 text-xs text-accent hover:underline disabled:opacity-40 flex items-center gap-1"
+                    >
+                      {discovering
+                        ? <><IconLoader2 size={10} className="animate-spin" />Discovering...</>
+                        : 'Find it for me'}
+                    </button>
+                    {!birthday && since && <p className="text-xs text-zinc-500 mt-0.5">Empty: the search starts on {dayOf(startOfSearch(since))}, a day before this address was made.</p>}
+                    {birthday && birthday === found && !since && <p className="text-xs text-zinc-500 mt-0.5">A guess from your posts. If you gave this address to someone earlier, start earlier.</p>}
+                    {discoverErr && <p className="text-xs text-red-500 mt-0.5">{discoverErr}</p>}
+                  </div>
+                  <div className="flex-1">
+                    <label className="flex items-center gap-1 text-xs text-zinc-400 mb-1">Tip height (opt) <InfoTip text="The block where the search ends. Leave it empty to search up to the newest block." /></label>
+                    <input
+                      type="number"
+                      value={tip}
+                      onChange={e => setTip(e.target.value)}
+                      placeholder="current"
+                      className={FIELD}
+                    />
+                  </div>
+                </div>
+                <label className="flex items-start gap-2 text-xs text-zinc-500">
+                  <input
+                    type="checkbox"
+                    checked={showMoved}
+                    disabled={busy}
+                    onChange={e => { setShowMoved(e.target.checked); void setShowMovedPayments(e.target.checked); }}
+                    className="mt-0.5 accent-accent"
+                  />
+                  Also show payments that you already moved. The search takes longer.
+                </label>
+                <Button look="main" onClick={() => void handleScan()} disabled={busy} className="w-full">
+                  {scanning
+                    ? <><IconLoader2 size={14} className="animate-spin" /> Scanning...</>
+                    : <><IconScan size={14} /> Scan for payments</>}
+                </Button>
+                {(progress || scanning) && (
+                  <div className="flex items-center justify-between gap-3 text-xs text-zinc-500">
+                    <span>{progress || 'Starting...'}</span>
+                    {scanning && <button type="button" onClick={() => { stopScan.current = true; }} className="shrink-0 text-accent hover:underline">Stop</button>}
+                  </div>
+                )}
+                {scanErr && <p className="text-xs text-red-500">{scanErr}</p>}
+                <Button onClick={() => void handleScanEsplora()} disabled={busy} className="w-full">
+                  {scanningEsplora
+                    ? <><IconLoader2 size={14} className="animate-spin" /> Scanning blocks...</>
+                    : <><IconScan size={14} /> Scan via Esplora</>}
+                </Button>
+                {scanEsploraErr && <p className="text-xs text-red-500">{scanEsploraErr}</p>}
+                {nothingIn === 'esplora' && <p className="text-xs text-zinc-500">These blocks hold no payment to the address chosen above.</p>}
+              </Row>
 
-
-              <div className="border-t border-zinc-100 dark:border-zinc-800 pt-3 space-y-2">
-                <label className="block text-xs text-zinc-400">Or scan a specific transaction</label>
+              <Row className="space-y-2">
+                <label htmlFor="sp-tx" className="block text-xs text-zinc-400">Or scan a specific transaction</label>
                 <div className="flex gap-2">
                   <input
+                    id="sp-tx"
                     type="text"
                     value={txid}
                     onChange={e => setTxid(e.target.value)}
                     placeholder="txid (64 hex chars)"
-                    className="flex-1 px-2 py-1.5 text-xs font-mono rounded border border-zinc-200 dark:border-zinc-700 bg-transparent focus:outline-none focus:ring-1 focus:ring-accent"
+                    className={`${FIELD} min-w-0 flex-1 font-mono`}
                   />
-                  <button
-                    onClick={() => void handleScanTx()}
-                    disabled={busy || !txid.trim()}
-                    className="px-3 py-1.5 rounded border border-accent text-accent text-xs font-medium hover:bg-accent/10 disabled:opacity-40 transition-colors flex items-center gap-1 whitespace-nowrap"
-                  >
+                  <Button onClick={() => void handleScanTx()} disabled={busy || !txid.trim()} className="shrink-0">
                     {scanningTx
                       ? <><IconLoader2 size={12} className="animate-spin" /> Checking...</>
                       : <><IconScan size={12} /> Check tx</>}
-                  </button>
+                  </Button>
                 </div>
                 {scanTxErr && <p className="text-xs text-red-500">{scanTxErr}</p>}
                 {nothingIn === 'tx' && <p className="text-xs text-zinc-500">This transaction holds no payment to the address chosen above.</p>}
-              </div>
+              </Row>
 
               {moved.length > 0 && (
-                <div className="space-y-2">
-                  <p className="text-xs font-medium text-zinc-500">
+                <div className={LINES}>
+                  <p className={`${ROW} bg-zinc-50 text-xs font-medium text-zinc-500 dark:bg-zinc-900`}>
                     Already moved: {moved.length} payment{moved.length !== 1 ? 's' : ''} - total <span className="private">{moved.reduce((s, u) => s + u.value, 0).toLocaleString()} sats</span>
                   </p>
-                  <ul className="space-y-1">
+                  <ul className={LINES}>
                     {moved.map(u => <PaymentRow key={`${u.txid}:${u.vout}`} payment={u} explorer={explorer} moved />)}
                   </ul>
                 </div>
               )}
 
               {utxos.length > 0 && (
-                <div className="space-y-2">
-                  <p className="text-xs font-medium text-zinc-500">
-                    Found {utxos.length} UTXO{utxos.length !== 1 ? 's' : ''} - total{' '}
-                    <span className="private text-zinc-700 dark:text-zinc-300">{totalSats.toLocaleString()} sats</span>
-                  </p>
-                  <p className="text-xs text-zinc-400">This comes from the servers above. The money is certain once it is in your own wallet.</p>
-                  <ul className="space-y-1">
+                <div className={LINES}>
+                  <div className={`${ROW} space-y-1 bg-zinc-50 dark:bg-zinc-900`}>
+                    <p className="text-xs font-medium text-zinc-500">
+                      Found {utxos.length} UTXO{utxos.length !== 1 ? 's' : ''} - total{' '}
+                      <span className="private text-zinc-700 dark:text-zinc-300">{totalSats.toLocaleString()} sats</span>
+                    </p>
+                    <p className="text-xs text-zinc-400">This comes from the servers above. The money is certain once it is in your own wallet.</p>
+                  </div>
+                  <ul className={LINES}>
                     {utxos.map(u => (
                       <PaymentRow key={outputOf(u)} payment={u} explorer={explorer} taken={!out.includes(outputOf(u))}
                         onTake={!watched && utxos.length > 1 ? () => setOut(list => (list.includes(outputOf(u)) ? list.filter(o => o !== outputOf(u)) : [...list, outputOf(u)])) : undefined} />
@@ -665,11 +636,11 @@ function SpSection() {
                   </ul>
 
                   {watched && (
-                    <p className="pt-2 text-xs leading-relaxed text-zinc-500 border-t border-zinc-100 dark:border-zinc-800">
+                    <p className={`${ROW} text-xs leading-relaxed text-zinc-500`}>
                       Spend this money in your other wallet. Its key is not in Nostru, so nobody can move the money from this browser.
                     </p>
                   )}
-                  {!watched && <div className="pt-2 space-y-2 border-t border-zinc-100 dark:border-zinc-800">
+                  {!watched && <Row className="space-y-2">
                     <p className="text-xs font-medium text-zinc-500">{chosen.length === utxos.length ? 'Sweep all to address' : <>Sweep {chosen.length} of {utxos.length} payments, <span className="private">{chosenSats.toLocaleString()} sats</span>, to address</>}</p>
                     {chosen.length > 1 && <p className="text-xs text-zinc-500">All {chosen.length} payments go into one transaction. Everyone can then see on the blockchain that they belong to the same person.</p>}
                     <input
@@ -677,32 +648,30 @@ function SpSection() {
                       value={dest}
                       onChange={e => setDest(e.target.value)}
                       placeholder="bc1... (an address in your own wallet)"
-                      className="w-full px-2 py-1.5 text-xs font-mono rounded border border-zinc-200 dark:border-zinc-700 bg-transparent focus:outline-none focus:ring-1 focus:ring-accent"
+                      aria-label="Address in your own wallet"
+                      className={`${FIELD} font-mono`}
                     />
                     <div className="flex items-center gap-2">
-                      <label className="text-xs text-zinc-400 shrink-0">Fee rate (sat/vB)</label>
+                      <label htmlFor="sp-fee" className="text-xs text-zinc-400 shrink-0">Fee rate (sat/vB)</label>
                       <input
+                        id="sp-fee"
                         type="number"
                         value={feeRate}
                         onChange={e => setFeeRate(e.target.value)}
                         min="1"
-                        className="w-20 px-2 py-1 text-xs rounded border border-zinc-200 dark:border-zinc-700 bg-transparent focus:outline-none focus:ring-1 focus:ring-accent"
+                        className={`${FIELD} !w-20`}
                       />
                     </div>
-                    <button
-                      onClick={() => void handleSweep()}
-                      disabled={busy || !dest.trim() || chosen.length === 0}
-                      className="w-full py-2 rounded-lg border border-accent text-accent text-sm font-medium hover:bg-accent/10 disabled:opacity-50 transition-colors flex items-center justify-center gap-2"
-                    >
+                    <Button onClick={() => void handleSweep()} disabled={busy || !dest.trim() || chosen.length === 0} className="w-full">
                       {sweeping
                         ? <><IconLoader2 size={14} className="animate-spin" /> Building TX...</>
                         : 'Build sweep transaction'}
-                    </button>
+                    </Button>
                     {sweepErr && <p className="text-xs text-red-500">{sweepErr}</p>}
-                  </div>}
+                  </Row>}
 
                   {sweepResult && (
-                    <div className="space-y-2 p-3 rounded-lg bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
+                    <Row className="space-y-2 bg-zinc-50 dark:bg-zinc-900">
                       <div className="text-xs">
                         <span className="text-zinc-500">To</span>
                         <p className="select-all break-all font-mono text-zinc-700 dark:text-zinc-300">{sweepResult.to}</p>
@@ -719,16 +688,12 @@ function SpSection() {
                       <p className="text-xs text-zinc-500"><strong>Broadcast</strong> sends it. It cannot be taken back.</p>
                       <div className="flex gap-2 pt-1">
                         <CopyButton text={sweepResult.rawTx} label="Copy raw TX" />
-                        <button
-                          onClick={() => void handleBroadcast()}
-                          disabled={broadcasting}
-                          className="flex items-center gap-1 px-2 py-1 text-xs rounded border border-accent text-accent hover:bg-accent/10 transition-colors disabled:opacity-50"
-                        >
+                        <Button look="main" onClick={() => void handleBroadcast()} disabled={broadcasting}>
                           {broadcasting
                             ? <IconLoader2 size={12} className="animate-spin" />
                             : <IconBroadcast size={12} />}
                           Broadcast
-                        </button>
+                        </Button>
                       </div>
                       {broadcastResult && (
                         <p className={`text-xs break-all ${broadcastResult.startsWith('Broadcast OK') ? 'text-green-600 dark:text-green-400' : 'text-red-500'}`}>
@@ -736,16 +701,15 @@ function SpSection() {
                         </p>
                       )}
                       {/^Broadcast OK: txid [0-9a-f]{64}$/.test(broadcastResult) && <TxLinks txid={broadcastResult.slice(-64)} explorer={ownExplorer} />}
-                    </div>
+                    </Row>
                   )}
                 </div>
               )}
-            </div>
+            </>
           )}
-
-        </div>
+        </>
       )}
-    </div>
+    </Box>
   );
 }
 
@@ -755,8 +719,11 @@ export function WalletScreen() {
   const { session } = useAccount();
   return (
     <div className="flex flex-col h-full overflow-y-auto">
-      <NwcSection />
-      <SpSection key={session.status === 'unlocked' ? session.account.pubkey : ''} />
+      <ScreenHead title="Wallet">Zaps and Bitcoin. Your money stays in your own wallets.</ScreenHead>
+      <div className="space-y-3 p-3">
+        <NwcSection />
+        <SpSection key={session.status === 'unlocked' ? session.account.pubkey : ''} />
+      </div>
     </div>
   );
 }

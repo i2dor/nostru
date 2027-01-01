@@ -1,5 +1,6 @@
 import { IconDeviceMobile, IconLoader2 } from '@tabler/icons-react';
 import { BATCH } from '../../core/dm/inbox';
+import { Box, Button, Row } from '../components/parts';
 import { useInbox } from './hooks';
 
 const linkClass = 'text-accent hover:underline';
@@ -12,17 +13,16 @@ export function PhoneBox() {
 
   if (!on) {
     return (
-      <div className="m-3 p-3 rounded-lg border border-zinc-200 dark:border-zinc-700 text-xs shrink-0">
-        <p className="flex items-center gap-1.5 text-sm font-medium mb-1"><IconDeviceMobile size={15} className="text-accent" /> Your phone opens your messages</p>
-        <p className="text-zinc-500 dark:text-zinc-400 leading-relaxed mb-2">
-          Your key is in a signer app, so Nostru asks it to open each message, the {BATCH} newest first. Let the app remember your
-          answer, or it asks every time; in Amber, the choice <strong>Approve basic actions</strong> does that. Opened messages stay
-          in the memory of the browser until Nostru locks, and are not saved on the disk.
-        </p>
-        <button type="button" onClick={() => void inbox.start()} className="px-3 py-1.5 rounded bg-accent text-white hover:bg-accent/90 transition-colors">
-          Open my messages
-        </button>
-      </div>
+      <Box className="m-3 shrink-0" title={<span className="flex items-center gap-1.5"><IconDeviceMobile size={15} className="text-accent" /> Your phone opens your messages</span>}>
+        <Row className="space-y-2 text-xs">
+          <p className="leading-relaxed text-zinc-500 dark:text-zinc-400">
+            Your key is in a signer app, so Nostru asks it to open each message, the {BATCH} newest first. Let the app remember your
+            answer, or it asks every time; in Amber, the choice <strong>Approve basic actions</strong> does that. Opened messages stay
+            in the memory of the browser until Nostru locks, and are not saved on the disk.
+          </p>
+          <Button look="main" onClick={() => void inbox.start()}>Open my messages</Button>
+        </Row>
+      </Box>
     );
   }
 

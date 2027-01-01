@@ -32,6 +32,8 @@ import { fromStore } from '../../core/update/release';
 import { getNameApp, getNotifyNumber, getNotifyPopups, setNameApp, getLockAfter, setLockAfter, type LockAfter, getOpenIn, setOpenIn, getRightClick, setRightClick, getPageComments, setPageComments, getMarkPages, setMarkPages, getWotEnabled, setWotEnabled, type OpenIn } from '../../core/store/settings';
 import { FeedFilters, HiddenWords } from '../components/FeedFilters';
 import { TranslationSettings } from '../translate/TranslationSettings';
+import { useTranslationRules } from '../translate/rules';
+import { canTranslate } from '../../core/translate/translate';
 import { getSpamFilterEnabled, setSpamFilterEnabled } from '../../core/store/spamFilter';
 
 interface RelayStatus {
@@ -195,7 +197,7 @@ function AccountSecuritySection() {
 
 export const PAGE_NAMES: Record<SettingsPage, string> = {
   level: 'How much you see', looks: 'Appearance', account: 'Account and keys', notifications: 'Notifications',
-  feed: 'Feed and filters', web: 'Web pages', servers: 'Relays and servers', people: 'Blocked and muted',
+  feed: 'Feed, filters, translation', web: 'Web pages', servers: 'Relays and servers', people: 'Blocked and muted',
 };
 const PAGE_ICONS: Record<SettingsPage, typeof IconBell> = {
   level: IconAdjustments, looks: IconPalette, account: IconLock, notifications: IconBell, feed: IconFilter, web: IconWorld, servers: IconServer, people: IconUserOff,
@@ -251,6 +253,7 @@ export function SettingsScreen({ page, onPage, narrow, wideLayout, onWideLayoutC
   const view = useView();
   const looksNow = useLooks();
   const rules = useFeedRules();
+  const translates = useTranslationRules().how !== 'off' && canTranslate();
   const number = useStoredFlag('settings', getNotifyNumber);
   const popups = useStoredFlag('settings', getNotifyPopups);
   const nameApp = useStoredFlag('settings', getNameApp);
@@ -443,7 +446,7 @@ export function SettingsScreen({ page, onPage, narrow, wideLayout, onWideLayoutC
       looks: looksNow && looks ? `${THEME_NAMES[looksNow.theme]}, ${TEXT_NAMES[looks.text].toLowerCase()} text, menu ${MENU_AT[looks.menu]}${looks.compact ? ', compact' : ''}` : '',
       account: LOCKS[lockAfter],
       notifications: `Number on the icon ${number ? 'on' : 'off'}, pop-ups ${popups ? 'on' : 'off'}`,
-      feed: [wotEnabledState ? 'Your network' : 'Everyone', `spam ${spamFilterState ? 'hidden' : 'shown'}`].join(', '),
+      feed: [wotEnabledState ? 'Your network' : 'Everyone', `spam ${spamFilterState ? 'hidden' : 'shown'}`, `translation ${translates ? 'on' : 'off'}`].join(', '),
       web: `Right click ${rightClick ? 'on' : 'off'}, comments ${pageComments ? 'on' : 'off'}`,
       servers: `${howMany(relays.length, 'relay')}, ${connected.toLocaleString()} connected`,
       people: `${blocks.size.toLocaleString()} blocked, ${mutes.size.toLocaleString()} muted, ${howMany(rules.words.length, 'hidden word')}`,

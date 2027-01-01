@@ -74,10 +74,10 @@ Every service that Nostru contacts sees your IP address. Beyond that:
 | **The relay of your wallet** | Encrypted payment requests | When you use the connected wallet |
 | **Relays for the signer app** (relay.nsec.app, relay.primal.net, relay.damus.io, or those of your app) | Encrypted requests to sign | When you connect or use a signer app |
 | **Silent Payments index server** (silentpayments.dev, or the one you set) | The range of blocks that you scan and the blocks where a payment to you may be, never a key | When you scan, through the helper program |
-| **Google**, through the translator of Chrome | That your Chrome downloads a language, never what you translate: that happens on your computer | When you press **Translate from** under the first post in that language |
+| **Google**, through the translator of Chrome | That your Chrome downloads a language, never what you translate: that happens on your computer | When you press **Translate from** under the first post or message in that language |
 | **mempool.space** (or the explorer you set) | The transaction or block that you ask about; the signed transaction when you press **Broadcast** | When you scan, look up or send a Silent Payment |
 
-What you publish on Nostr is public, and relays may keep it even after you ask them to delete it. Your posts, comments and articles also say that they were written in Nostru, until you turn off **Say that they come from Nostru** in **Settings**, **Feed and filters**. Private messages never say it. Deleting a post does not delete its pictures and videos from their servers.
+What you publish on Nostr is public, and relays may keep it even after you ask them to delete it. Your posts, comments and articles also say that they were written in Nostru, until you turn off **Say that they come from Nostru** in **Settings**, **Feed, filters, translation**. Private messages never say it. Deleting a post does not delete its pictures and videos from their servers.
 
 ---
 

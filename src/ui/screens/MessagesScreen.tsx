@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { IconArrowLeft, IconChevronRight, IconMail, IconNotes, IconPencilPlus, IconPin, IconPinnedOff, IconUserQuestion, IconUsers } from '@tabler/icons-react';
 import { useConversations } from '../messages/hooks';
+import { Box, Button, Count, ROW_BUTTON } from '../components/parts';
 import { MessageRelaysBox } from '../messages/MessageRelaysBox';
 import { PhoneBox } from '../messages/PhoneBox';
 import { useDmPeople } from '../messages/people';
@@ -28,10 +29,11 @@ function ConversationRow({ room, me, pinned, onPin }: { room: Conversation; me: 
   const preview = last ? `${inGroup ? `${last.from === me ? 'You' : nameOf(last.from)}: ` : ''}${previewOf(last)}` : '';
 
   return (
-    <div className="group relative border-b border-zinc-100 dark:border-zinc-800">
+    <div className="group relative">
     <button
+      type="button"
       onClick={() => push({ view: 'conversation', people, room: inGroup ? { id: room.id, group: room.group } : undefined })}
-      className="w-full flex items-center gap-3 px-4 py-3 hover:bg-zinc-50 dark:hover:bg-zinc-900/50 transition-colors text-left"
+      className={`${ROW_BUTTON} flex items-center gap-3`}
     >
       <div
         className="w-10 h-10 rounded-full flex items-center justify-center text-xs font-medium text-white shrink-0"
@@ -49,7 +51,7 @@ function ConversationRow({ room, me, pinned, onPin }: { room: Conversation; me: 
     </button>
     {onPin && (
       <button type="button" onClick={onPin} aria-label={pinned ? 'Unpin' : 'Pin to the top'} title={pinned ? 'Unpin' : 'Pin to the top'}
-        className={`absolute right-3 bottom-2.5 p-0.5 rounded text-zinc-400 hover:text-accent transition-opacity ${pinned ? '' : 'opacity-0 group-hover:opacity-100 focus:opacity-100'}`}>
+        className={`absolute right-2.5 bottom-2 p-0.5 rounded text-zinc-400 hover:text-accent transition-opacity ${pinned ? '' : 'opacity-0 group-hover:opacity-100 focus:opacity-100'}`}>
         {pinned ? <><IconPin size={14} className="text-accent group-hover:hidden" /><IconPinnedOff size={14} className="hidden group-hover:block" /></> : <IconPin size={14} />}
       </button>
     )}
@@ -76,12 +78,10 @@ export function MessagesScreen() {
   const shown = [...pinned.flatMap(p => known.filter(c => c.ids.includes(p))), ...known.filter(c => !isPinned(c.ids))];
 
   const write = (
-    <button type="button" onClick={() => push({ view: 'write-to' })} className="flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-lg bg-accent text-white hover:bg-accent/90 font-medium">
-      <IconPencilPlus size={14} /> New message
-    </button>
+    <Button look="main" onClick={() => push({ view: 'write-to' })}><IconPencilPlus size={14} /> New message</Button>
   );
   const unhide = hidden > 0 && (
-    <button type="button" onClick={() => void showHidden()} className="px-4 py-3 text-left text-xs text-zinc-400 hover:text-accent">
+    <button type="button" onClick={() => void showHidden()} className="px-3 pb-3 text-left text-xs text-zinc-400 hover:text-accent">
       {hidden === 1 ? 'One group is hidden.' : `${hidden} groups are hidden.`} Show again
     </button>
   );
@@ -110,13 +110,15 @@ export function MessagesScreen() {
   if (asking && requests.length > 0) {
     return (
       <div className="flex flex-col h-full overflow-y-auto">
-        <button onClick={() => setAsking(false)} className="flex items-center gap-2 px-4 py-3 text-sm font-medium border-b border-zinc-100 dark:border-zinc-800 text-left">
-          <IconArrowLeft size={15} className="text-zinc-400" /> Message requests
-        </button>
-        <p className="px-4 py-2 text-xs text-zinc-400 border-b border-zinc-100 dark:border-zinc-800">
-          From people you do not follow and never wrote to. They are not told that you read them. When you answer or press <strong>Accept</strong>, they move to your messages.
-        </p>
-        {requests.map(conv => row(conv, false))}
+        <div className="shrink-0 border-b border-zinc-100 px-4 py-2 dark:border-zinc-800">
+          <button type="button" onClick={() => setAsking(false)} title="Back to your messages" className="flex items-center gap-2 text-left text-sm font-medium hover:text-accent">
+            <IconArrowLeft size={15} className="text-zinc-400" /> Message requests
+          </button>
+          <p className="mt-0.5 text-xs text-zinc-400">
+            From people you do not follow and never wrote to. They are not told that you read them. When you answer or press <strong>Accept</strong>, they move to your messages.
+          </p>
+        </div>
+        <Box className="m-3 shrink-0">{requests.map(conv => row(conv, false))}</Box>
       </div>
     );
   }
@@ -125,17 +127,17 @@ export function MessagesScreen() {
     <div className="flex flex-col h-full overflow-y-auto">
       <MessageRelaysBox />
       <PhoneBox />
-      <div className="flex justify-end px-4 py-2 border-b border-zinc-100 dark:border-zinc-800">{write}</div>
       {asks.map(ask => <AskBox key={ask.message.id} ask={ask} named onNo={() => void no(ask.message.id)} />)}
-      {requests.length > 0 && (
-        <button onClick={() => setAsking(true)} className="flex items-center gap-3 px-4 py-3 border-b border-zinc-100 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-900/50 transition-colors text-left">
-          <IconUserQuestion size={18} className="text-zinc-400 shrink-0" />
-          <span className="flex-1 text-sm">Message requests</span>
-          <span className="text-xs text-zinc-400 tabular-nums">{requests.length}</span>
-          <IconChevronRight size={14} className="text-zinc-400 shrink-0" />
-        </button>
-      )}
-      {shown.map(room => row(room, true))}
+      <Box className="m-3 shrink-0" title="Conversations" side={write}>
+        {requests.length > 0 && (
+          <button type="button" onClick={() => setAsking(true)} className={`${ROW_BUTTON} flex items-center gap-3`}>
+            <IconUserQuestion size={18} className="mx-[11px] shrink-0 text-zinc-400" />
+            <span className="flex flex-1 items-center gap-2 text-sm">Message requests <Count n={requests.length} /></span>
+            <IconChevronRight size={14} className="shrink-0 text-zinc-400" />
+          </button>
+        )}
+        {shown.map(room => row(room, true))}
+      </Box>
       {unhide}
     </div>
   );
