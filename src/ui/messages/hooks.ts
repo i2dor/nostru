@@ -7,6 +7,9 @@ import { roomsOf } from '../../core/dm/rooms';
 import { talkOf } from '../../core/dm/talk';
 import { decryptNip04, sendNip04 } from '../../core/dm/nip04';
 import { findMessageRelays, forgetMessageRelays, relaysIn, safeRelay, MESSAGE_RELAYS_KIND, type MessageRelays, type PeerRelays } from '../../core/dm/relays';
+import { rememberEnvelope } from '../../core/dm/erase';
+import { withoutGone } from '../../core/store/dmRooms';
+import { useDmRooms } from './rooms';
 import { followMessages } from '../../core/dm/listening';
 import { inboxOf, type Inbox, type InboxState } from '../../core/dm/inbox';
 import { localDmSigner } from '../../core/dm/signer';
@@ -84,7 +87,10 @@ export function useConversations(): Conversation[] {
         if (opened.has(wrap.id)) return;
         opened.add(wrap.id);
         lookForNews();
-        void decryptNip17GiftWrap(wrap, signer).then(addMessage);
+        void decryptNip17GiftWrap(wrap, signer).then(message => {
+          if (message) rememberEnvelope(message.id, wrap.id);
+          addMessage(message);
+        });
       },
       onOld: event => { lookForNews(); void decryptNip04(event, signer).then(addMessage); },
     });
@@ -105,11 +111,12 @@ export function useConversations(): Conversation[] {
     return () => clearTimeout(timer);
   }, [kept, found, myPubkey, secret]);
 
+  const gone = useDmRooms()?.gone;
   const rooms = useMemo(() => {
-    if (!myPubkey) return [];
+    if (!myPubkey || !gone) return []; // or what was deleted would show for a moment
     const ids = new Set(found.map(m => m.id));
-    return roomsOf(talkOf([...found, ...(kept ?? []).filter(m => !ids.has(m.id))], myPubkey), myPubkey);
-  }, [found, kept, myPubkey]);
+    return withoutGone(roomsOf(talkOf([...found, ...(kept ?? []).filter(m => !ids.has(m.id))], myPubkey), myPubkey), new Set(gone));
+  }, [found, kept, myPubkey, gone]);
 
   // Chrome's alarms for the reminders on them
   const reminders = kept && notesOf(rooms.find(room => room.id === myPubkey)?.messages ?? []).flatMap(note => note.reminder?.at ?? []).join();
@@ -186,6 +193,7 @@ export function useSendDM() {
     const line = remote && openLine(remote);
     const signer = line ? remoteDmSigner(line) : localDmSigner(bytesToHex(session.privkey!));
     const show = async (message: DecryptedMessage, copyId: string) => {
+      if (copyId !== message.id) rememberEnvelope(message.id, copyId);
       if (remote) await inboxOf(remote).sent(message, copyId);
       else for (const listener of sentListeners) listener(message);
     };

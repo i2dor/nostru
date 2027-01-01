@@ -1,0 +1,83 @@
+import { alone } from './alone';
+import { shortId } from './dmPeople';
+import { readSealed, writeSealed } from './sealedStore';
+import type { RoomSort } from '../dm/find';
+import type { Conversation } from '../dm/types';
+
+// What the user did with their conversations: read up to where, put away, deleted. It stays on this computer, encrypted
+// like the list of whose messages are welcome (see dmPeople.ts).
+export const dmRoomsKey = (pubkey: string) => `nostru:dmRooms:${pubkey}`;
+export const DM_ROOMS_LABEL = 'nostru:dm-rooms-v1';
+const MAX_ROOMS = 5000;
+const MAX_GONE = 20_000;
+const SHORT = 16; // hex digits tell messages apart
+
+export interface DmRooms {
+  since: number;                    // what came before this counts as read: nobody kept count then
+  read: Record<string, number>;     // the time of the last message that was seen
+  archived: Record<string, number>; // the time of the last message when it was put away
+  gone: string[];                   // messages that were deleted here. A relay may still give them back.
+  sort: RoomSort;
+}
+
+type Room = Pick<Conversation, 'ids' | 'messages' | 'lastMessage'>;
+
+export async function getDmRooms(pubkey: string, secretHex: string, now = Math.floor(Date.now() / 1000)): Promise<DmRooms> {
+  const plain = await readSealed(dmRoomsKey(pubkey), secretHex, DM_ROOMS_LABEL);
+  return { since: now, read: {}, archived: {}, gone: [], sort: 'new', ...(plain ? JSON.parse(plain) as Partial<DmRooms> : {}) };
+}
+
+function change(pubkey: string, secretHex: string, how: (before: DmRooms) => DmRooms): Promise<void> {
+  return alone('nostru:dmRooms', async () => {
+    const before = await getDmRooms(pubkey, secretHex);
+    const after = how(before);
+    if (after !== before) await writeSealed(pubkey, dmRoomsKey(pubkey), secretHex, DM_ROOMS_LABEL, JSON.stringify(after));
+  });
+}
+
+const latest = (marks: Record<string, number>, ids: string[]) => Math.max(0, ...ids.map(id => marks[shortId(id)] ?? 0));
+// The newest mark at the end, so that the oldest ones go first when there are too many
+function mark(marks: Record<string, number>, ids: string[], at: number | null): Record<string, number> {
+  const keys = new Set(ids.map(shortId));
+  const others = Object.entries(marks).filter(([id]) => !keys.has(id));
+  return Object.fromEntries([...others, ...(at === null ? [] : [...keys].map(id => [id, at] as const))].slice(-MAX_ROOMS));
+}
+
+// Written down once, so that it does not move
+export const beginCounting = (pubkey: string, secretHex: string) => alone('nostru:dmRooms', async () => {
+  if (await readSealed(dmRoomsKey(pubkey), secretHex, DM_ROOMS_LABEL) !== null) return;
+  await writeSealed(pubkey, dmRoomsKey(pubkey), secretHex, DM_ROOMS_LABEL, JSON.stringify(await getDmRooms(pubkey, secretHex)));
+});
+
+export const readRoom = (pubkey: string, secretHex: string, ids: string[], at: number) =>
+  change(pubkey, secretHex, before => (at <= Math.max(before.since, latest(before.read, ids)) ? before : { ...before, read: mark(before.read, ids, at) }));
+
+export const archiveRoom = (pubkey: string, secretHex: string, { ids, lastMessage }: Room, on: boolean) =>
+  change(pubkey, secretHex, before => ({ ...before, archived: mark(before.archived, ids, on ? lastMessage?.timestamp ?? 0 : null) }));
+
+export const forgetMessages = (pubkey: string, secretHex: string, messages: string[]) =>
+  change(pubkey, secretHex, before => ({ ...before, gone: [...new Set([...before.gone, ...messages.map(id => id.slice(0, SHORT))])].slice(-MAX_GONE) }));
+
+export const sortRooms = (pubkey: string, secretHex: string, sort: RoomSort) =>
+  change(pubkey, secretHex, before => (before.sort === sort ? before : { ...before, sort }));
+
+export function unreadIn({ since, read }: DmRooms, { ids, messages }: Room, me: string): number {
+  const seen = Math.max(since, latest(read, ids));
+  return messages.filter(m => m.from !== me && m.timestamp > seen).length;
+}
+
+// Something new brings it back
+export function isArchived({ archived }: DmRooms, { ids, lastMessage }: Room): boolean {
+  const at = latest(archived, ids);
+  return at > 0 && (lastMessage?.timestamp ?? 0) <= at;
+}
+
+// Without the messages that were deleted, and without the conversations that had no others
+export function withoutGone(rooms: Conversation[], gone: ReadonlySet<string>): Conversation[] {
+  if (!gone.size) return rooms;
+  return rooms.flatMap(room => {
+    const messages = room.messages.filter(m => !gone.has(m.id.slice(0, SHORT)));
+    if (messages.length === room.messages.length) return room;
+    return messages.length ? { ...room, messages, lastMessage: messages.at(-1) ?? null } : [];
+  }).sort((a, b) => (b.lastMessage?.timestamp ?? 0) - (a.lastMessage?.timestamp ?? 0));
+}

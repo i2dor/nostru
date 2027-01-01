@@ -9,10 +9,12 @@ export const MAX_SUBJECT = 60;
 
 // What goes out: words or a file, maybe as an answer; an emoji on a message; or taking back what one sent before
 export type Outgoing =
-  | { content: string; answerTo?: string; subject?: string; signs?: string[][] } // signs: tags that only Nostru reads, see groups.ts
+  | { content: string; answerTo?: string; subject?: string; edits?: string; signs?: string[][] } // edits: the message that it replaces; signs: tags that only Nostru reads, see groups.ts
   | { file: SentFile; answerTo?: string; subject?: string; signs?: string[][] }
   | { reaction: string; to: Pick<DecryptedMessage, 'id' | 'from' | 'protocol' | 'file'> }
   | { takeBack: string[] };
+
+const EDITED_TAG = 'edited'; // other apps see only that one message was taken back and another one came, with the same date
 
 // A message before it goes into its envelopes. It has no signature, so nobody can prove who wrote it.
 export interface Rumor { id: string; pubkey: string; kind: number; content: string; tags: string[][]; created_at: number }
@@ -24,7 +26,7 @@ function draftOf(out: Outgoing, people: string[]): Pick<Rumor, 'kind' | 'content
     return { kind: 7, content: out.reaction, tags: [['e', out.to.id], ...p.filter(t => t[1] !== out.to.from), ['p', out.to.from], ['k', kind]] };
   }
   if ('takeBack' in out) return { kind: 5, content: '', tags: [...out.takeBack.map(id => ['e', id]), ...p] };
-  const tags = [...p, ...(out.answerTo ? [['e', out.answerTo]] : []), ...(out.subject ? [['subject', out.subject]] : []), ...out.signs ?? []];
+  const tags = [...p, ...(out.answerTo ? [['e', out.answerTo]] : []), ...(out.subject ? [['subject', out.subject]] : []), ...('edits' in out && out.edits ? [[EDITED_TAG, out.edits]] : []), ...out.signs ?? []];
   return 'file' in out ? { kind: 15, content: out.file.urls[0], tags: [...tags, ...fileTags(out.file)] } : { kind: 14, content: out.content, tags };
 }
 
@@ -85,6 +87,7 @@ function messageOf(rumor: Omit<Rumor, 'id'>, id: string, me: string): DecryptedM
   const named = rumor.tags.filter(t => t[0] === 'e' && t[1] && t[3] !== 'mention').map(t => t[1]);
   const about = rumor.kind === 5 ? named : named.slice(-1); // the last one is the nearest
   const subject = rumor.tags.find(t => t[0] === 'subject')?.[1]?.trim().slice(0, MAX_SUBJECT);
+  const edited = rumor.kind === 14 ? rumor.tags.find(t => t[0] === EDITED_TAG && /^[0-9a-f]{64}$/.test(t[1] ?? ''))?.[1] : undefined;
   const file = rumor.kind === 15 ? readFile(rumor) : null;
   return {
     id,
@@ -95,6 +98,7 @@ function messageOf(rumor: Omit<Rumor, 'id'>, id: string, me: string): DecryptedM
     protocol: 'nip17',
     ...(subject ? { subject } : {}),
     ...(file ? { file } : {}),
+    ...(edited ? { edited } : {}),
     ...(rumor.kind === 7 ? { type: 'reaction' as const } : rumor.kind === 5 ? { type: 'deletion' as const } : {}),
     ...(about.length > 0 ? { about } : {}),
     ...(rumor.kind === 14 || rumor.kind === 15 ? readGroupTags(rumor.tags) : {}),

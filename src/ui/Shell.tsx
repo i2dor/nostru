@@ -192,7 +192,7 @@ function Opened({ state, pubkey, narrow }: { state: Pushed; pubkey: string; narr
     ) : state.view === 'followers' ? (
       <FollowersView pubkey={state.pubkey} relays={state.relays} among={state.among} total={state.total} />
     ) : state.view === 'conversation' ? (
-      <ConversationView people={state.people} room={state.room} post={state.post} subject={state.subject} keep={state.keep} />
+      <ConversationView people={state.people} room={state.room} post={state.post} subject={state.subject} keep={state.keep} find={state.find} />
     ) : state.view === 'write-to' ? (
       <WriteToScreen post={state.post} addTo={state.addTo} />
     ) : state.view === 'search' ? (

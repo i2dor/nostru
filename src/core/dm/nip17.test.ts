@@ -144,6 +144,14 @@ describe('answers, reactions and taking back', () => {
     expect(sent.mine).toEqual(sent.message);
   });
 
+  it('writes a message again, with the old date and what it stands for', async () => {
+    const before = 'e'.repeat(64);
+    const rumor = writeRumor({ content: 'hello', edits: before, signs: [] }, [recipientPubkey], senderPubkey, 1000);
+    expect(rumor).toMatchObject({ kind: 14, created_at: 1000, tags: [['p', recipientPubkey], ['edited', before]] });
+    const { message } = await sendNip17(sender, rumor, [{ pubkey: recipientPubkey, relays: theirs }], mine);
+    expect(message).toMatchObject({ content: 'hello', edited: before, timestamp: 1000 });
+  });
+
   it('sends a reaction in an envelope too, so that relays do not see it', async () => {
     const sent = await both({ reaction: '😂', to: { id, from: recipientPubkey, protocol: 'nip17' } });
     expect(sent.theirs).toMatchObject({ type: 'reaction', content: '😂', about: [id], from: senderPubkey });

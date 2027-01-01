@@ -20,7 +20,7 @@ export interface ToKeep {
 type ThreadNav = { view: 'thread'; event: NDKEvent };
 type ProfileNav = { view: 'profile'; pubkey: string };
 export type RoomOf = Pick<Conversation, 'id' | 'group'>; // a group that is there already; without it only the people are known
-type ConversationNav = { view: 'conversation'; people: string[]; room?: RoomOf; post?: NDKEvent; subject?: string; keep?: ToKeep }; // a post to send there; the name of a new group; for a note
+type ConversationNav = { view: 'conversation'; people: string[]; room?: RoomOf; post?: NDKEvent; subject?: string; keep?: ToKeep; find?: string }; // a post to send there; the name of a new group; for a note; the message to show
 type WriteToNav = { view: 'write-to'; post?: NDKEvent; addTo?: Conversation }; // addTo: picks people for a group that is there
 type SearchNav = { view: 'search'; query: string };
 type EventRefNav = { view: 'event-ref'; eventId: string };
@@ -75,7 +75,7 @@ export function sameState(a: Pushed, b: Pushed): boolean {
   // A new one, asked for twice. One that brings something along is another one.
   if (a.view === 'write-article' && b.view === 'write-article') return b.draft ? a.draft?.id === b.draft.id : !b.event && !b.text && !a.event && !a.draft;
   if (a.view === 'conversation' && b.view === 'conversation') {
-    return !b.post && !b.keep && b.subject === undefined && (a.room?.id ?? roomId(a.people)) === (b.room?.id ?? roomId(b.people));
+    return !b.post && !b.keep && !b.find && b.subject === undefined && (a.room?.id ?? roomId(a.people)) === (b.room?.id ?? roomId(b.people));
   }
   return false;
 }

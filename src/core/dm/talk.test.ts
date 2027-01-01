@@ -34,6 +34,32 @@ describe('talkOf', () => {
   });
 });
 
+describe('a message that was written again', () => {
+  const old = item('a1', ana, 'helo'), now = item('a2', ana, 'hello', { edited: 'a1' });
+  it('stands in the place of the old one, with what was said about that', () => {
+    const talk = talkOf([old, now, reaction('r1', me, '😂', 'a1'), item('m3', me, 'yes', { about: ['a1'] })], me);
+    expect(talk.map(m => [m.id, m.content])).toEqual([['a2', 'hello'], ['m3', 'yes']]);
+    expect(talk[0]).toMatchObject({ was: ['a1'], reactions: [{ id: 'r1' }] });
+    expect(talk[1].about).toEqual(['a2']);
+  });
+
+  it('works twice, also when the old one is gone from the relays', () => {
+    const talk = talkOf([item('a3', ana, 'hello!', { edited: 'a2' }), now, reaction('r1', me, '😂', 'a1')], me);
+    expect(talk.map(m => m.id)).toEqual(['a3']);
+    expect(talk[0].reactions).toHaveLength(1);
+    expect(new Set(talk[0].was)).toEqual(new Set(['a1', 'a2']));
+  });
+
+  it('does not bring the old one back when it is taken back', () => {
+    expect(talkOf([old, now, item('d', ana, '', { type: 'deletion', about: ['a2'] })], me)).toEqual([]);
+  });
+
+  it('never replaces what another person wrote, and does not run in circles', () => {
+    expect(talkOf([old, item('x', 'eve', 'no', { edited: 'a1' })], me).map(m => m.id)).toEqual(['a1', 'x']);
+    expect(talkOf([item('p', ana, '1', { edited: 'q' }), item('q', ana, '2', { edited: 'p' })], me).length).toBeLessThan(2);
+  });
+});
+
 describe('groupReactions', () => {
   it('counts people, not reactions, and knows which ones are mine', () => {
     const all = [{ emoji: '👍', from: me, id: '1' }, { emoji: '👍', from: me, id: '2' }, { emoji: '👍', from: ana, id: '3' }, { emoji: '😂', from: ana, id: '4' }];

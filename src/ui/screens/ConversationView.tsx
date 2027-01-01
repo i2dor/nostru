@@ -5,6 +5,7 @@ import { useConversations, useKeptNotes, useRelaysOf, useSendDM, useSignEvent, t
 import { MessageRelaysBox } from '../messages/MessageRelaysBox';
 import { PhoneBox } from '../messages/PhoneBox';
 import { useDmPeople } from '../messages/people';
+import { useErase, useReadHere } from '../messages/rooms';
 import { useNames } from '../messages/names';
 import { FileButton, FileTray, useFilesToSend } from '../messages/FilesToSend';
 import { FormatBar, onFormatKey } from '../format/FormatBar';
@@ -50,7 +51,7 @@ import type { DmProtocol, SentFile, TalkMessage } from '../../core/dm/types';
 const NO_MESSAGES: TalkMessage[] = [];
 const NOBODY: string[] = [];
 
-export function ConversationView({ people: first, room: place, post, subject: firstSubject = '', keep }: { people: string[]; room?: RoomOf; post?: NDKEvent; subject?: string; keep?: ToKeep }) {
+export function ConversationView({ people: first, room: place, post, subject: firstSubject = '', keep, find }: { people: string[]; room?: RoomOf; post?: NDKEvent; subject?: string; keep?: ToKeep; find?: string }) {
   const { session } = useAccount();
   const remote = useRemoteSession();
   const blocks = useBlocks();
@@ -75,6 +76,8 @@ export function ConversationView({ people: first, room: place, post, subject: fi
   const [kept, setKept] = useState(keep?.file ?? null); // a file from another conversation, which is on its server already
   const [attached, setAttached] = useState(post ?? null);
   const [answerTo, setAnswerTo] = useState<TalkMessage | null>(null);
+  const [editing, setEditing] = useState<{ message: TalkMessage; before: string } | null>(null); // before: what stood in the box
+  const erase = useErase();
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -93,6 +96,7 @@ export function ConversationView({ people: first, room: place, post, subject: fi
   const listRef = useRef<HTMLDivElement>(null);
   const insideRef = useRef<HTMLDivElement>(null);
   const atEnd = useRef(true);
+  const [toFind, setToFind] = useState(find); // the message that a search led to
 
   const me = self;
   const inGroup = people.length > 1;
@@ -142,10 +146,13 @@ export function ConversationView({ people: first, room: place, post, subject: fi
   const toEnd = useCallback(() => {
     if (atEnd.current && listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight;
   }, []);
+  const held = !!toFind && messages.some(m => m.id === toFind);
   useEffect(() => {
-    atEnd.current = !toMyself; // notes have the newest at the top
+    atEnd.current = !toMyself && !held; // notes have the newest at the top
     toEnd();
-  }, [messages.length, toEnd, toMyself]);
+    if (held) insideRef.current?.querySelector(`[data-message="${toFind}"]`)?.scrollIntoView({ block: 'center' });
+  }, [messages.length, toEnd, toMyself, held, toFind]);
+  useReadHere(conversation);
   // A post in a message loads late and makes the list longer
   useEffect(() => {
     const watch = new ResizeObserver(toEnd);
@@ -198,6 +205,35 @@ export function ConversationView({ people: first, room: place, post, subject: fi
     const file = made ? { ...made, name: ready!.name } : await uploadFile(ready!, servers ?? await findMediaServers(ndk, me), sign); // it can have got another title since
     uploaded.current.set(which, file);
     return file;
+  };
+
+  // The corrected message goes out with the old date, then the old one is taken back. Whoever has Nostru sees one message.
+  const edit = (message: TalkMessage) => {
+    setAnswerTo(null);
+    setEditing({ message, before: editing?.before ?? text });
+    setText(message.content);
+    requestAnimationFrame(() => textRef.current?.focus());
+  };
+  const endEdit = () => {
+    setText(editing?.before ?? '');
+    setEditing(null);
+  };
+  const saveEdit = async () => {
+    const { message } = editing!;
+    const content = text.trim();
+    if (content !== message.content.trim()) {
+      const sign = conversation?.group;
+      const rumor = writeRumor({ content, answerTo: message.about?.[0], subject: message.subject, edits: message.id, signs: inGroup && sign ? [signTag(sign)] : [] }, people, me, message.timestamp);
+      await deliver(rumor);
+      await deliver({ takeBack: [message.id] });
+    }
+    endEdit();
+  };
+  // First the others are asked, since afterwards this message is not here any more
+  const remove = async (message: TalkMessage, everyone: boolean) => {
+    if (everyone) await deliver({ takeBack: [message.id] });
+    const failed = await erase([message]);
+    if (failed) setNotice(failed);
   };
 
   // The words first, and the files as answers to them, so that they stay together
@@ -288,6 +324,7 @@ export function ConversationView({ people: first, room: place, post, subject: fi
   const handleSend = () => {
     if (!canSend) return;
     if (toMyself) { void work(sendNote); return; }
+    if (editing) { if (text.trim()) void work(saveEdit); return; }
     void work(async () => {
       const first = { answerTo: path === 'nip17' ? answerTo?.id : undefined, subject: newSubject || undefined };
       let more = first;
@@ -394,7 +431,7 @@ export function ConversationView({ people: first, room: place, post, subject: fi
       <PhoneBox />
       {conversation && asks.filter(ask => ask.room.id === conversation.id).map(ask => <AskBox key={ask.message.id} ask={ask} onNo={() => void no(ask.message.id)} />)}
 
-      <div ref={listRef} onScroll={e => { const { scrollHeight, scrollTop, clientHeight } = e.currentTarget; atEnd.current = !toMyself && scrollHeight - scrollTop - clientHeight < 40; }}
+      <div ref={listRef} onPointerDown={() => setToFind(undefined)} onWheel={() => setToFind(undefined)} onScroll={e => { const { scrollHeight, scrollTop, clientHeight } = e.currentTarget; atEnd.current = !toMyself && !toFind && scrollHeight - scrollTop - clientHeight < 40; }}
         className={`flex-1 overflow-y-auto ${toMyself ? 'order-2' : ''}`}>
         <div ref={insideRef} className="px-3 py-3 space-y-2">
         {toMyself ? (
@@ -413,13 +450,16 @@ export function ConversationView({ people: first, room: place, post, subject: fi
         ) : (
           messages.map((msg, i) => (
             msg.added ? <p key={msg.id} title={exactTime(msg.timestamp)} className="py-1 text-center text-xs text-zinc-400">{msg.from === me ? 'You' : nameOf(msg.from)} added {listed(msg.added.map(p => (p === me ? 'you' : nameOf(p))))}</p>
-            : <Guard key={msg.id} small what="This message"><MessageBubble msg={msg} me={me} nameOf={nameOf} colourOf={inGroup ? colourOf : undefined} first={messages[i - 1]?.from !== msg.from} onPerson={pubkey => push({ view: 'profile', pubkey })} trusted={isTrusted(msg.from)}
+            : <div key={msg.id} data-message={msg.id} className={msg.id === toFind ? 'rounded-md bg-accent/10 ring-4 ring-accent/10' : ''}><Guard small what="This message"><MessageBubble msg={msg} me={me} nameOf={nameOf} colourOf={inGroup ? colourOf : undefined} first={messages[i - 1]?.from !== msg.from} onPerson={pubkey => push({ view: 'profile', pubkey })} trusted={isTrusted(msg.from)}
               answered={msg.about && (messages.find(m => m.id === msg.about?.[0]) ?? null)}
-              onAnswer={() => { setAnswerTo(msg); textRef.current?.focus(); }}
+              onAnswer={() => { if (editing) endEdit(); setAnswerTo(msg); textRef.current?.focus(); }}
               onReact={emoji => { void work(() => deliver({ reaction: emoji, to: msg })); }}
               onKeep={() => push({ view: 'conversation', people: [me], keep: { content: keptText(msg, msg.from === me ? 'You' : nameOf(msg.from)), file: msg.file } })}
               onTakeBack={ids => { void work(() => deliver({ takeBack: ids })); }}
-              onBlocked={path === 'nip17' ? undefined : () => setBlocked(true)} /></Guard>
+              onEdit={path === 'nip17' && msg.protocol === 'nip17' && msg.from === me && !msg.file && msg.content ? () => edit(msg) : undefined}
+              forAll={path === 'nip17' && msg.protocol === 'nip17' && msg.from === me}
+              onDelete={everyone => { if (editing?.message.id === msg.id) endEdit(); void (everyone ? work(() => remove(msg, true)) : remove(msg, false).catch(() => setError('Nostru could not delete it. Try again in a moment.'))); }}
+              onBlocked={path === 'nip17' ? undefined : () => setBlocked(true)} /></Guard></div>
           ))
         )}
         </div>
@@ -468,6 +508,13 @@ export function ConversationView({ people: first, room: place, post, subject: fi
           </div>
         )}
         {attached && <div className="mb-2"><QuotedPost event={attached} onRemove={() => setAttached(null)} removeLabel="Do not send it" /></div>}
+        {editing && (
+          <div className="mb-2 flex items-center gap-2 border-l-2 border-accent pl-2 text-xs text-zinc-500">
+            <IconPencil size={13} className="shrink-0" />
+            <span className="min-w-0 flex-1">You are editing a message. An app that does not know this shows both, the old one and the new one.</span>
+            <button type="button" onClick={endEdit} disabled={sending} aria-label="Leave it as it was" title="Leave it as it was" className="shrink-0 text-zinc-400 hover:text-red-500"><IconX size={13} /></button>
+          </div>
+        )}
         {answerTo && path === 'nip17' && (
           <div className="flex items-center gap-2 mb-2 pl-2 border-l-2 border-accent text-xs text-zinc-500">
             <IconArrowBackUp size={13} className="shrink-0" />

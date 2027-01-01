@@ -22,6 +22,7 @@
 | The addresses of the GIFs that you kept | `chrome.storage.local`, not encrypted | When you remove the GIF from the collection |
 | The last 16 emojis that you used | `chrome.storage.local`, not encrypted | When you use others |
 | Whose private messages are welcome: the people you follow, wrote to or accepted, and the conversations and groups you pinned or hid | `chrome.storage.local`, encrypted with a key made from your nsec, or from the connection key if you use a signer app | When you remove the account |
+| Up to where you read each conversation, which ones you archived, the order you chose, and the numbers of the messages that you deleted, so that they stay away when a relay gives them back | `chrome.storage.local`, encrypted in the same way | When you remove the account |
 | The links to your private groups that you copied, and whom you said no to | `chrome.storage.local`, encrypted in the same way. A link holds your public key and a random word, not the group or who is in it. What stands after the # of an address stays in the browser of whoever opens it, so nostru.net does not get it | A link when you turn it off, or some weeks after it ended; the rest when you remove the account |
 | Drafts that you saved, with their pictures and videos | The text in `chrome.storage.local`, encrypted with a key made from your nsec, or from the connection key if you use a signer app. The pictures in a database of the browser (IndexedDB), each encrypted with a key that is kept in the draft | When you post or delete the draft, or remove the account |
 | Posts whose video is on its way to its server, with what lets the video onto it | `chrome.storage.local`, not encrypted, so that the post can go out also after you closed Nostru. The post is public once it is out | When the post is out, when you press **Stop**, or when you remove the account |
@@ -78,7 +79,7 @@ Every service that Nostru contacts sees your IP address. Beyond that:
 | **Google**, through the translator of Chrome | That your Chrome downloads a language, never what you translate: that happens on your computer | When you press **Translate from** under the first post, article or message in that language |
 | **mempool.space** (or the explorer you set) | The transaction or block that you ask about; the signed transaction when you press **Broadcast** | When you scan, look up or send a Silent Payment |
 
-What you publish on Nostr is public, and relays may keep it even after you ask them to delete it. Your posts, comments and articles also say that they were written in Nostru, until you turn off **Say that they come from Nostru** in **Settings**, **Feed, filters, translation**. Private messages never say it. Deleting a post does not delete its pictures and videos from their servers.
+What you publish on Nostr is public, and relays may keep it even after you ask them to delete it. When you delete a conversation, the request that goes to your relays is public too: it names the encrypted envelopes, not who wrote to you or what. Your posts, comments and articles also say that they were written in Nostru, until you turn off **Say that they come from Nostru** in **Settings**, **Feed, filters, translation**. Private messages never say it. Deleting a post does not delete its pictures and videos from their servers.
 
 ---
 

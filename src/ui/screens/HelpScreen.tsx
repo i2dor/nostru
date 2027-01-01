@@ -388,6 +388,17 @@ function StartSection({ onNavigate }: SectionProps) {
         The pin next to a conversation keeps it at the top.
       </P>
       <P>
+        <strong>Find in messages</strong> looks through names and words, on your computer only, and a click opens the message that it found. Next to it you choose the order.
+        Put the mouse on a conversation to archive or delete it. An archived one waits under <strong>Archived</strong> until something new is written in it. A deleted one goes away
+        here, and Nostru asks your relays to delete it, which not every relay does; on another computer it can still show, and the other person keeps their copy.
+        In <strong>Message requests</strong>, <strong>Delete all</strong> clears the whole list.
+      </P>
+      <P>
+        Under the three dots next to a message is <strong>Edit</strong>, for your own words in new conversations (NIP-17), and <strong>Delete</strong>, for you only or for everyone.
+        Nobody can change a message that went out, so Nostru sends it again with the old date and takes the old one back. The others see one message, marked as edited, if their app knows how;
+        another app may show both, or keep what you deleted.
+      </P>
+      <P>
         <strong>New message</strong> in <strong>Messages</strong> starts a conversation with one person, a group of up to ten people, or notes to
         yourself. Everyone in a group sees who else is in it. Each
         person has a colour there, the same one for everybody. The paperclip sends

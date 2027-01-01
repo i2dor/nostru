@@ -18,7 +18,7 @@ export interface DmPeople {
 }
 
 const NOBODY: DmPeople = { follows: null, accepted: [], pinned: [], hidden: [] };
-const short = (id: string) => (id.includes(',') ? `g${bytesToHex(sha256(new TextEncoder().encode(id)))}` : id).slice(0, SHORT);
+export const shortId = (id: string) => (id.includes(',') ? `g${bytesToHex(sha256(new TextEncoder().encode(id)))}` : id).slice(0, SHORT);
 
 export async function getDmPeople(pubkey: string, secretHex: string): Promise<DmPeople> {
   const plain = await readSealed(dmPeopleKey(pubkey), secretHex, DM_PEOPLE_LABEL);
@@ -38,7 +38,7 @@ function change(pubkey: string, secretHex: string, how: (before: DmPeople) => Dm
   return work;
 }
 
-const added = (list: string[], people: string[]) => [...new Set([...list, ...people.map(short)])].slice(-MAX);
+const added = (list: string[], people: string[]) => [...new Set([...list, ...people.map(shortId)])].slice(-MAX);
 
 export const acceptPeople = (pubkey: string, secretHex: string, people: string[]) =>
   change(pubkey, secretHex, before => ({ ...before, accepted: added(before.accepted, people) }));
@@ -55,11 +55,11 @@ export const hideRoom = (pubkey: string, secretHex: string, ids: string[]) =>
 
 export const showHiddenRooms = (pubkey: string, secretHex: string) => change(pubkey, secretHex, before => ({ ...before, hidden: [] }));
 
-export const isHidden = (people: DmPeople, ids: string[]) => ids.some(id => people.hidden.includes(short(id)));
+export const isHidden = (people: DmPeople, ids: string[]) => ids.some(id => people.hidden.includes(shortId(id)));
 
 // Someone the user surely knows, whose pictures may load at once
 export function isTrusted(people: DmPeople, person: string): boolean {
-  return !!people.follows?.includes(short(person)) || people.accepted.includes(short(person));
+  return !!people.follows?.includes(shortId(person)) || people.accepted.includes(shortId(person));
 }
 
 // Until the follow list was seen once, nobody counts as a stranger

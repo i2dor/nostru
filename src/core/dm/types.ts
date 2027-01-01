@@ -15,6 +15,7 @@ export interface DecryptedMessage {
   about?: string[]; // the message it answers or reacts to, or what it takes back
   group?: GroupSign; // which group it belongs to, when Nostru wrote it
   added?: string[]; // the people whom it brings into the group
+  edited?: string;  // the message that it stands for, by the same person, who wrote it again
   join?: string;    // asks to be let into a group, with the word from a link
 }
 
@@ -36,6 +37,7 @@ export interface Reaction { emoji: string; from: string; id: string }
 // A message as it stands now, with what people said about it since
 export interface TalkMessage extends DecryptedMessage {
   reactions: Reaction[];
+  was?: string[]; // the ids that it had before it was edited
 }
 
 export interface Conversation {

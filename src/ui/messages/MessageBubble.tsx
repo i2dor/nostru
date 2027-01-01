@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { IconArrowBackUp, IconCheck, IconCopy, IconDots, IconMoodSmile, IconNotes } from '@tabler/icons-react';
+import { IconArrowBackUp, IconCheck, IconCopy, IconDots, IconMoodSmile, IconNotes, IconPencil, IconTrash } from '@tabler/icons-react';
 import { previewOf, readShared } from '../../core/dm/shared';
 import { groupReactions } from '../../core/dm/talk';
 import type { TalkMessage } from '../../core/dm/types';
 import { exactTime } from '../../core/time';
+import { Button } from '../components/parts';
 import { EmojiBox } from '../media/EmojiBox';
 import { useNear } from '../feed/near';
 import { useTranslated } from '../translate/useTranslated';
@@ -13,6 +14,7 @@ import { SentFileView } from './SentFileView';
 import { SharedItems } from './SharedItems';
 
 const EMOJIS = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
+const itemClass = 'flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-zinc-100 dark:hover:bg-zinc-800';
 const toolClass = 'p-1 rounded text-zinc-400 hover:text-accent hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors';
 
 // The hour is enough for today
@@ -23,7 +25,7 @@ function formatTime(ts: number): string {
   return date.toLocaleString(undefined, { month: 'short', day: 'numeric', ...hour });
 }
 
-export function MessageBubble({ msg, me, nameOf, colourOf, first = true, onPerson, trusted, answered, onAnswer, onReact, onTakeBack, onKeep, onBlocked }: {
+export function MessageBubble({ msg, me, nameOf, colourOf, first = true, onPerson, trusted, answered, onAnswer, onReact, onTakeBack, onKeep, onEdit, onDelete, forAll = false, onBlocked }: {
   msg: TalkMessage;
   me: string;
   nameOf: (pubkey: string) => string;
@@ -36,11 +38,18 @@ export function MessageBubble({ msg, me, nameOf, colourOf, first = true, onPerso
   onReact: (emoji: string) => void;
   onTakeBack: (ids: string[]) => void;
   onKeep: () => void;                // saves it to the notes to oneself
+  onEdit?: () => void;               // only one's own words, in the new kind of messages
+  onDelete: (everyone: boolean) => void;
+  forAll?: boolean;                  // the others can be asked to delete it too
   onBlocked?: () => void;            // the other person cannot get these three: says why
 }) {
   const [picking, setPicking] = useState<'few' | 'all' | null>(null);
   const boxRef = useRef<HTMLDivElement>(null);
   useEffect(() => { if (picking) boxRef.current?.scrollIntoView({ block: 'nearest' }); }, [picking]);
+  const [more, setMore] = useState(false);
+  const [asking, setAsking] = useState(false); // whether to delete it
+  const moreRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (more || asking) moreRef.current?.scrollIntoView({ block: 'nearest' }); }, [more, asking]);
   const [copied, setCopied] = useState(false);
   const isMine = msg.from === me;
   const colour = isMine ? undefined : colourOf?.(msg.from);
@@ -67,7 +76,7 @@ export function MessageBubble({ msg, me, nameOf, colourOf, first = true, onPerso
 
   const time = (
     <p title={exactTime(msg.timestamp)} className={`text-[10px] mt-1 ${isMine && bubble ? 'text-white/60' : colour ? 'text-zinc-500 dark:text-zinc-400' : 'text-zinc-400'}`}>
-      {formatTime(msg.timestamp)}{msg.protocol === 'nip04' && ' · NIP-04'}{line && <> · {line}</>}
+      {formatTime(msg.timestamp)}{msg.edited && ' · edited'}{msg.protocol === 'nip04' && ' · NIP-04'}{line && <> · {line}</>}
     </p>
   );
 
@@ -100,7 +109,7 @@ export function MessageBubble({ msg, me, nameOf, colourOf, first = true, onPerso
           {items.length > 0 && <div className="w-full"><SharedItems items={items} trusted={isMine || trusted} /></div>}
           {!bubble && time}
         </div>
-        <div className={`flex shrink-0 transition-opacity ${picking || copied ? '' : 'opacity-0 group-hover:opacity-100 focus-within:opacity-100'}`}>
+        <div className={`flex shrink-0 transition-opacity ${picking || copied || more ? '' : 'opacity-0 group-hover:opacity-100 focus-within:opacity-100'}`}>
           <button type="button" onClick={onBlocked ?? (() => setPicking(p => (p ? null : 'few')))} aria-label="React" title="React" aria-expanded={!!picking} className={toolClass}>
             <IconMoodSmile size={15} />
           </button>
@@ -112,9 +121,19 @@ export function MessageBubble({ msg, me, nameOf, colourOf, first = true, onPerso
               {copied ? <IconCheck size={15} className="text-green-500" /> : <IconCopy size={15} />}
             </button>
           )}
-          <button type="button" onClick={onKeep} aria-label="Save to your notes" title="Save to your notes" className={toolClass}>
-            <IconNotes size={15} />
+          <button type="button" onClick={() => setMore(m => !m)} aria-label="More" title="More" aria-expanded={more} className={toolClass}>
+            <IconDots size={15} />
           </button>
+          {more && (
+            <>
+              <div className="fixed inset-0 z-40" onClick={() => setMore(false)} />
+              <div ref={moreRef} className={`absolute top-full z-50 mt-1 min-w-40 rounded-md border border-zinc-200 bg-white py-1 text-xs shadow-lg dark:border-zinc-700 dark:bg-zinc-900 ${isMine ? 'right-0' : 'left-0'}`}>
+                {onEdit && <button type="button" onClick={() => { setMore(false); onEdit(); }} className={itemClass}><IconPencil size={14} /> Edit</button>}
+                <button type="button" onClick={() => { setMore(false); onKeep(); }} className={itemClass}><IconNotes size={14} /> Save to your notes</button>
+                <button type="button" onClick={() => { setMore(false); setAsking(true); }} className={`${itemClass} text-red-500 dark:text-red-400`}><IconTrash size={14} /> Delete</button>
+              </div>
+            </>
+          )}
           {picking && (
             <>
               <div className="fixed inset-0 z-40" onClick={() => setPicking(null)} />
@@ -130,6 +149,20 @@ export function MessageBubble({ msg, me, nameOf, colourOf, first = true, onPerso
           )}
         </div>
       </div>
+      {asking && (
+        <div ref={moreRef} role="alertdialog" aria-label="Delete this message?" className="max-w-[85%] space-y-2 rounded-md border border-zinc-200 px-3 py-2.5 text-xs text-zinc-500 dark:border-zinc-800 dark:text-zinc-400">
+          <p className="leading-relaxed">
+            <strong className="font-semibold text-zinc-800 dark:text-zinc-100">Delete this message?</strong>{' '}
+            {forAll ? 'For everyone: the others are asked to delete it too. Their app may not do it, and they may have read it already.'
+              : isMine ? 'Nostru asks the relays to delete it too. The other person may have it already.' : `It goes away for you only. ${nameOf(msg.from)} keeps it.`}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {forAll && <Button onClick={() => { setAsking(false); onDelete(true); }} className="!text-red-500 dark:!text-red-400">For everyone</Button>}
+            <Button onClick={() => { setAsking(false); onDelete(false); }} className="!text-red-500 dark:!text-red-400">{forAll ? 'Only for me' : 'Delete'}</Button>
+            <Button onClick={() => setAsking(false)}>Cancel</Button>
+          </div>
+        </div>
+      )}
       {reactions.length > 0 && (
         <div className="flex flex-wrap gap-1">
           {reactions.map(({ emoji, people, mine }) => {

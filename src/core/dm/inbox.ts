@@ -2,6 +2,7 @@ import type NDK from '@nostr-dev-kit/ndk';
 import type { EventTemplate, NostrEvent } from 'nostr-tools';
 import { OPENED_KEY, SESSION_KEY } from '../keys/session';
 import { openLine, remoteDmSigner, signRemote, type RemoteLine, type RemoteSession } from '../remote/signer';
+import { rememberEnvelope } from './erase';
 import { followMessages } from './listening';
 import { openNip04 } from './nip04';
 import { readRumor, readSeal } from './nip17';
@@ -271,6 +272,7 @@ export class Inbox {
   }
 
   private show(): void {
+    for (const [envelope, message] of Object.entries(this.opened)) if (message && message.id !== envelope) rememberEnvelope(message.id, envelope);
     const messages = new Map(Object.values(this.opened).filter(message => message !== null).map(message => [message.id, message]));
     this.set({ messages: [...messages.values()], sealed: this.sealed.size });
   }

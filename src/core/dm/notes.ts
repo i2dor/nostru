@@ -23,7 +23,7 @@ export interface Note {
 
 export const isDue = ({ reminder }: Pick<Note, 'reminder'>, now = Date.now()) => !!reminder && reminder.at * 1000 <= now;
 
-const plain = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+export const plain = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 // A message that goes into the notes, with who wrote it and when, since it leaves its conversation
 export const keptText = ({ content, timestamp }: Pick<TalkMessage, 'content' | 'timestamp'>, writer: string) =>
   `${writer}, ${exactTime(timestamp)}:${content.trim() ? `\n${content.trim()}` : ''}`;

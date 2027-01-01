@@ -27,6 +27,7 @@ export const SETTINGS: NostruFunction[] = [
   { label: 'Translation', about: 'Feed, filters, translation', words: 'translate translator language languages foreign messages', target: settings('feed') },
   { label: 'The name of Nostru on your posts', about: 'Feed, filters, translation', words: 'via client app tag', target: settings('feed') },
   { label: 'Sensitive posts', about: 'Feed, filters, translation', words: 'nsfw cover warning', target: settings('feed') },
+  { label: 'Find, archive or delete messages', about: 'Messages', words: 'dm conversations search sort order archive delete unread requests', target: { to: 'place', place: 'messages' } },
   { label: 'Post with a right click', about: 'Web pages', words: 'context menu', target: settings('web') },
   { label: 'Comments on web pages', about: 'Web pages', words: 'highlights page site', target: settings('web') },
   { label: 'Connected sites', about: 'Web pages', words: 'sign in login websites permissions nip-07 window.nostr', target: { to: 'screen', screen: 'permissions' } },

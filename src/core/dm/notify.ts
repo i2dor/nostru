@@ -59,5 +59,5 @@ async function count(found: NostrEvent[], pubkey: string, privkeyHex: string | n
   if (!privkeyHex) return fresh.size;
   const signer = localDmSigner(privkeyHex);
   const messages = await Promise.all([...fresh.values()].map(wrap => decryptNip17GiftWrap(wrap, signer)));
-  return messages.filter(message => message && !message.type && message.from !== pubkey && !blocked.has(message.from) && isWelcome(message)).length;
+  return messages.filter(message => message && !message.type && !message.edited && message.from !== pubkey && !blocked.has(message.from) && isWelcome(message)).length;
 }
