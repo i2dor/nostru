@@ -13,7 +13,7 @@ vi.mock('../../core/store', async (importOriginal) => {
 import { accountReducer, deleteAccountEffects } from './AccountContext';
 import { removeAccount, deleteAccountName } from '../../core/store';
 
-const sessionRemoveMock = vi.fn(async () => {});
+const sessionRemoveMock = vi.fn(async (..._keys: unknown[]) => {});
 const localRemoveMock = vi.fn(async () => {});
 vi.stubGlobal('chrome', {
   storage: {
@@ -69,7 +69,7 @@ describe('[2d-08] deleteAccountEffects ordering', () => {
 
   it('[2d-08] session not cleared when isActive=false', async () => {
     await deleteAccountEffects(PUB, false);
-    expect(sessionRemoveMock).not.toHaveBeenCalled();
+    expect(sessionRemoveMock.mock.calls).toEqual([[`nostru:lastFeed:${PUB}`]]); // only what was kept of its feed
   });
 });
 

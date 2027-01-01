@@ -1,4 +1,4 @@
-import { useState, useMemo, useRef } from 'react';
+import { useEffect, useState, useMemo, useRef } from 'react';
 import type { NDKEvent } from '@nostr-dev-kit/ndk';
 import { IconArticle, IconFilter, IconFilterFilled } from '@tabler/icons-react';
 import { useNav } from '../context/NavContext';
@@ -6,7 +6,7 @@ import { FeedFilters, filtersOn } from '../components/FeedFilters';
 import { EmptyState, EventCard, Spinner } from './EventCard';
 import { OlderPosts, useShown } from './OlderPosts';
 import {
-  useAllPosts, useFollows,
+  useAllPosts, useFollows, useLastFeed,
   useWot, usePopular, useCollect, useConfiguredRelays, useStoredFlag,
 } from './hooks';
 import { HidesContext, useFeedRules, useHides } from './rules';
@@ -35,7 +35,8 @@ function mergeWithOptimistic(relayEvents: NDKEvent[], optimistic: NDKEvent[]): N
   return [...fresh, ...relayEvents];
 }
 
-function FollowingFeed({ follows, followsUncertain, retryFollows, optimistic, onFindPeople }: {
+function FollowingFeed({ pubkey, follows, followsUncertain, retryFollows, optimistic, onFindPeople }: {
+  pubkey: string;
   follows: string[] | null;
   followsUncertain: boolean;
   retryFollows: () => void;
@@ -43,7 +44,9 @@ function FollowingFeed({ follows, followsUncertain, retryFollows, optimistic, on
   onFindPeople: () => void;
 }) {
   const hides = useHides(true);
-  const { events, busy, over, older } = useAllPosts(follows, NETWORK_KINDS);
+  const { known, keep } = useLastFeed(pubkey);
+  const { events, busy, over, older } = useAllPosts(follows, NETWORK_KINDS, known);
+  useEffect(() => keep(events), [keep, events]);
   const [shown, showMore] = useShown();
   const all = useMemo(
     () => mergeWithOptimistic(events, optimistic).filter(ev => !hides(ev)),
@@ -87,6 +90,7 @@ function FollowingFeed({ follows, followsUncertain, retryFollows, optimistic, on
   );
 }
 
+const NOTHING_OLDER = () => {}; // these feeds ask once, for the newest
 const BANNER = 'flex items-center justify-between px-4 py-2 text-xs border-b border-zinc-100 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/50';
 
 type Show = 'global' | 'reads' | 'media';
@@ -95,8 +99,9 @@ type Show = 'global' | 'reads' | 'media';
 const SHOWN_IN: Record<Show, number[] | undefined> = { global: undefined, reads: [30023], media: [1, ...MEDIA_KINDS] };
 const NOTHING: Record<Show, string> = { global: 'No events yet.', reads: 'No articles yet.', media: 'No pictures or videos yet.' };
 
-function GlobalFeed({ show, showAll, onShowAll, pubkey, follows, followsUncertain, retryFollows, optimistic }: {
+function GlobalFeed({ show, again, showAll, onShowAll, pubkey, follows, followsUncertain, retryFollows, optimistic }: {
   show: Show;
+  again: number; // goes up when the reader wants the newest
   showAll: boolean; // everyone, not only the network
   onShowAll: () => void;
   pubkey: string;
@@ -111,10 +116,10 @@ function GlobalFeed({ show, showAll, onShowAll, pubkey, follows, followsUncertai
   const onlyNetwork = show === 'media';
   const wotEnabled = useStoredFlag('settings', getWotEnabled) || onlyNetwork;
 
-  // Global keeps the network it opened with. A new follow counts from the next opening.
-  const openedWith = useRef<string[] | null>(null);
-  if (follows?.length && !openedWith.current) openedWith.current = follows;
-  const network = openedWith.current ?? follows;
+  // Global keeps the network it opened with. A new follow counts when the reader asks for the newest.
+  const openedWith = useRef<{ again: number; follows: string[] } | null>(null);
+  if (follows?.length && openedWith.current?.again !== again) openedWith.current = { again, follows };
+  const network = openedWith.current?.follows ?? follows;
 
   const { entries, building } = useWot(pubkey, network, wotEnabled);
 
@@ -130,17 +135,27 @@ function GlobalFeed({ show, showAll, onShowAll, pubkey, follows, followsUncertai
   const popular = usePopular(mode === 'no-follows');
   const filters = globalFilters(mode, entries, popular, SHOWN_IN[show]);
   const configured = useConfiguredRelays();
-  const update = useCollect(filters, configured, 8000);
+  const update = useCollect(filters, configured, 8000, again);
 
-  const rawEvents = update?.events ?? [];
+  // What was there stays until the relays have answered the new question, but only posts of the same people: those of
+  // strangers go at once when the reader goes back to the network
+  const scope = mode === 'building' || mode === 'wot' ? 'network' : mode;
+  const last = useRef<{ scope: string; events: NDKEvent[] }>({ scope, events: NONE });
+  const rawEvents = useMemo(() => {
+    const now = update?.events ?? NONE;
+    if ((update?.done && update.answered > 0) || last.current.scope !== scope || last.current.events.length === 0) return now;
+    return [...new Map([...last.current.events, ...now].map(ev => [ev.id, ev])).values()];
+  }, [update, scope]);
+  useEffect(() => {
+    if ((update?.done && update.answered > 0) || last.current.scope !== scope) last.current = { scope, events: update?.events ?? NONE };
+  }, [update, scope]);
+  const [drawn, drawMore] = useShown();
   const all = useMemo(
     () => mergeWithOptimistic(rawEvents, optimistic)
       .slice()
       .sort((a, b) => (b.created_at ?? 0) - (a.created_at ?? 0))
       .filter(ev => !hides(ev) && !(spamFilter && show === 'global' && isSpam(ev))),
-    // rawEvents identity changes on every tick - spread into a stable dep
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [rawEvents.length, optimistic, hides, spamFilter],
+    [rawEvents, optimistic, hides, spamFilter, show],
   );
   const shown = useMemo(() => {
     if (show === 'media') return all.filter(hasMedia);
@@ -194,11 +209,14 @@ function GlobalFeed({ show, showAll, onShowAll, pubkey, follows, followsUncertai
         </div>
       )}
       {shown.length === 0 && !update?.done && <Spinner />}
-      {shown.map(ev => <EventCard key={ev.id} event={ev} />)}
+      {shown.slice(0, drawn).map(ev => <EventCard key={ev.id} event={ev} />)}
+      {shown.length > drawn && <OlderPosts have={shown.length} shown={drawn} busy={false} over={false} empty="" onShow={drawMore} onLoad={NOTHING_OLDER} />}
       {shown.length === 0 && update?.done && <EmptyState text={rawEvents.length > 0 && all.length === 0 ? FILTERED : NOTHING[show]} />}
     </div>
   );
 }
+
+const OLD_AFTER_MS = 3 * 60_000;
 
 type Tab = 'following' | Show;
 const TABS: Tab[] = ['following', 'global', 'reads', 'media'];
@@ -214,6 +232,9 @@ export function FeedView({ pubkey, level, onFindPeople, posted }: {
 }) {
   const { push } = useNav();
   const [chosen, setTab] = useState<Tab>('following');
+  // A tab that was opened stays as it was left, with its place on the page
+  const [opened, setOpened] = useState<Partial<Record<Tab, { at: number; again: number }>>>({ following: { at: Date.now(), again: 0 } });
+  const boxes = useRef<Partial<Record<Tab, HTMLDivElement | null>>>({});
   const [showAll, setShowAll] = useState(false);
   const [filtering, setFiltering] = useState(false);
   const wotEnabled = useStoredFlag('settings', getWotEnabled);
@@ -221,6 +242,16 @@ export function FeedView({ pubkey, level, onFindPeople, posted }: {
   const complete = atLeast(level, 'standard');
   const tabs = complete ? TABS : TABS.slice(0, 2);
   const tab = tabs.includes(chosen) ? chosen : 'following';
+  const choose = (next: Tab) => {
+    const pressedAgain = next === tab;
+    if (pressedAgain) boxes.current[next]?.scrollTo({ top: 0 });
+    setTab(next);
+    setOpened(before => {
+      const was = before[next];
+      if (was && !pressedAgain && Date.now() - was.at < OLD_AFTER_MS) return before;
+      return { ...before, [next]: { at: Date.now(), again: was ? was.again + 1 : 0 } };
+    });
+  };
   const hidesReposted = useHides();
   const { list: follows, uncertain: followsUncertain, retry: retryFollows } = useFollows(pubkey);
 
@@ -230,7 +261,8 @@ export function FeedView({ pubkey, level, onFindPeople, posted }: {
         {tabs.map(t => (
           <button
             key={t}
-            onClick={() => setTab(t)}
+            onClick={() => choose(t)}
+            title={tab === t ? 'Press again for the newest' : undefined}
             className={`flex-1 py-2 text-xs font-medium capitalize transition-colors border-b-2 ${
               tab === t
                 ? 'border-accent text-accent'
@@ -269,32 +301,36 @@ export function FeedView({ pubkey, level, onFindPeople, posted }: {
       )}
 
       <HidesContext.Provider value={hidesReposted}>
-        <div className="flex-1 overflow-y-auto">
-          {tab === 'reads' && (
-            <button type="button" onClick={() => push({ view: 'write-article' })} className="flex w-full items-center gap-2 border-b border-zinc-100 px-4 py-2 text-left text-xs text-zinc-500 transition-colors hover:text-accent dark:border-zinc-800 dark:text-zinc-400">
-              <IconArticle size={15} /> Write an article
-            </button>
-          )}
-          {tab === 'following'
-            ? <FollowingFeed
-                onFindPeople={onFindPeople}
-                follows={follows}
-                followsUncertain={followsUncertain}
-                retryFollows={retryFollows}
-                optimistic={posted}
-              />
-            : <GlobalFeed
-                key={`${pubkey}-${tab}`}
-                show={tab}
-                showAll={showAll}
-                onShowAll={() => setShowAll(true)}
-                pubkey={pubkey}
-                follows={follows}
-                followsUncertain={followsUncertain}
-                retryFollows={retryFollows}
-                optimistic={tab === 'global' ? posted : NONE}
-              />}
-        </div>
+        {tabs.filter(t => opened[t]).map(t => (
+          <div key={t} ref={box => { boxes.current[t] = box; }} className={`flex-1 overflow-y-auto ${tab === t ? '' : 'hidden'}`}>
+            {t === 'reads' && (
+              <button type="button" onClick={() => push({ view: 'write-article' })} className="flex w-full items-center gap-2 border-b border-zinc-100 px-4 py-2 text-left text-xs text-zinc-500 transition-colors hover:text-accent dark:border-zinc-800 dark:text-zinc-400">
+                <IconArticle size={15} /> Write an article
+              </button>
+            )}
+            {t === 'following'
+              ? <FollowingFeed
+                  pubkey={pubkey}
+                  onFindPeople={onFindPeople}
+                  follows={follows}
+                  followsUncertain={followsUncertain}
+                  retryFollows={retryFollows}
+                  optimistic={posted}
+                />
+              : <GlobalFeed
+                  key={pubkey}
+                  show={t}
+                  again={opened[t]?.again ?? 0}
+                  showAll={showAll}
+                  onShowAll={() => setShowAll(true)}
+                  pubkey={pubkey}
+                  follows={follows}
+                  followsUncertain={followsUncertain}
+                  retryFollows={retryFollows}
+                  optimistic={t === 'global' ? posted : NONE}
+                />}
+          </div>
+        ))}
       </HidesContext.Provider>
     </div>
   );

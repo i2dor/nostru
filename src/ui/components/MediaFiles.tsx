@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import { IconPhotoOff } from '@tabler/icons-react';
 import type { NDKEvent } from '@nostr-dev-kit/ndk';
 import { heightOfRows, mediaOf, rowsOf, shape, wide, type MediaFile, type Placed } from '../../core/events/media';
 import type { Size } from '../../core/media/zoom';
+import { NearContext } from '../feed/near';
 import type { OpenPictures } from './Lightbox';
 
 const MOST = 6; // pictures of one post at once, the others are a click away
@@ -35,6 +36,7 @@ function Tile({ file, loaded, onLoad, onGone, className }: { file: MediaFile; lo
       alt={file.alt ?? ''}
       title={file.alt}
       loading="lazy"
+      decoding="async"
       className={`${className} ${loaded ? '' : 'bg-zinc-100 dark:bg-zinc-800'}`}
       onLoad={e => onLoad({ width: e.currentTarget.naturalWidth, height: e.currentTarget.naturalHeight })}
       onError={() => { if (tried + 1 < file.urls.length) setTried(tried + 1); else onGone(); }}
@@ -92,6 +94,7 @@ export function Pictures({ files, onOpen }: { files: MediaFile[]; onOpen?: OpenP
 
 export function Video({ file }: { file: MediaFile }) {
   const ref = useRef<HTMLVideoElement>(null);
+  const near = useContext(NearContext); // the start of a video is large
   const [failed, setFailed] = useState(false);
   const [real, setReal] = useState<Size | null>(null);
 
@@ -113,7 +116,7 @@ export function Video({ file }: { file: MediaFile }) {
       controls
       playsInline
       poster={file.poster}
-      preload={file.poster ? 'none' : 'metadata'}
+      preload={file.poster || !near ? 'none' : 'metadata'}
       aria-label={file.alt}
       style={shape(real ?? file)}
       className="rounded-xl max-h-[var(--tall)] max-w-full bg-black"

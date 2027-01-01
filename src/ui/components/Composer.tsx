@@ -227,8 +227,8 @@ export function Composer({ asked, wish, more, onState, onPublished, quoted, onQu
   const nothingInBox = !(asMark && marked) && !about && !content.trim() && pictures.count === 0 && !hasAnswers(poll);
 
   // Into the list, with everything that belongs to it. The box is free again.
-  const toDrafts = async () => {
-    if (busy || nothingInBox) return;
+  const toDrafts = async (): Promise<boolean> => {
+    if (busy || nothingInBox) return false;
     setBusy(true);
     setError('');
     try {
@@ -236,11 +236,21 @@ export function Composer({ asked, wish, more, onState, onPublished, quoted, onQu
       await forgetAutoSaved();
       reset();
       setNotice('Saved in your drafts.');
+      return true;
     } catch {
       setError('Nostru could not save this draft. There may be no room left on this computer.');
+      return false;
     } finally {
       setBusy(false);
     }
+  };
+
+  // What was begun waits under Drafts, and the box is empty for the next one
+  const startAnother = async () => {
+    if (!await toDrafts()) return;
+    setNotice('');
+    show();
+    setTimeout(() => textareaRef.current?.focus(), 0);
   };
 
   const handleCancel = () => {
@@ -453,6 +463,12 @@ export function Composer({ asked, wish, more, onState, onPublished, quoted, onQu
     <div role="dialog" aria-label="New post" className="max-h-full w-full max-w-2xl space-y-2 overflow-y-auto rounded-2xl bg-white p-4 shadow-2xl dark:bg-zinc-950 dark:ring-1 dark:ring-zinc-800">
       <div className="flex items-center gap-3">
         <h2 className="flex-1 text-sm font-semibold">{draftId ? 'Draft' : 'New post'}</h2>
+        {selfPubkey && !nothingInBox && !busy && (
+          <button type="button" onClick={() => void startAnother()} disabled={pictures.items.some(item => !item.picture)} title="This one goes to your drafts, and you get an empty box"
+            className="flex items-center gap-1 text-xs text-zinc-500 transition-colors hover:text-accent disabled:opacity-40">
+            <IconPlus size={14} /> Start another
+          </button>
+        )}
         {waiting > 0 && (
           <button type="button" onClick={() => { setAside(true); push({ view: 'drafts' }); }} title="Drafts and posts that wait for their time"
             className={`flex items-center gap-1 text-xs transition-colors hover:text-accent ${missed ? 'text-amber-600 dark:text-amber-400' : 'text-zinc-500'}`}>

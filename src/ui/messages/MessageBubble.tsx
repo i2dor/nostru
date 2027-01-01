@@ -5,6 +5,8 @@ import { groupReactions } from '../../core/dm/talk';
 import type { TalkMessage } from '../../core/dm/types';
 import { exactTime } from '../../core/time';
 import { EmojiBox } from '../media/EmojiBox';
+import type { Colour } from './colours';
+import { GroupFace } from './GroupFace';
 import { SentFileView } from './SentFileView';
 import { SharedItems } from './SharedItems';
 
@@ -19,11 +21,13 @@ function formatTime(ts: number): string {
   return date.toLocaleString(undefined, { month: 'short', day: 'numeric', ...hour });
 }
 
-export function MessageBubble({ msg, me, nameOf, inGroup, trusted, answered, onAnswer, onReact, onTakeBack, onKeep, onBlocked }: {
+export function MessageBubble({ msg, me, nameOf, colourOf, first = true, onPerson, trusted, answered, onAnswer, onReact, onTakeBack, onKeep, onBlocked }: {
   msg: TalkMessage;
   me: string;
   nameOf: (pubkey: string) => string;
-  inGroup?: boolean;                 // then the writer's name stands above
+  colourOf?: (pubkey: string) => Colour; // in a group: then the writer's face and name stand above, in their colour
+  first?: boolean;                   // the one before is by someone else
+  onPerson?: (pubkey: string) => void;
   trusted: boolean;
   answered?: TalkMessage | null;     // the message that this one answers; null: it is not here
   onAnswer: () => void;
@@ -37,6 +41,7 @@ export function MessageBubble({ msg, me, nameOf, inGroup, trusted, answered, onA
   useEffect(() => { if (picking) boxRef.current?.scrollIntoView({ block: 'nearest' }); }, [picking]);
   const [copied, setCopied] = useState(false);
   const isMine = msg.from === me;
+  const colour = isMine ? undefined : colourOf?.(msg.from);
   const { words, items } = readShared(msg.content);
   const bubble = words !== '' || (items.length === 0 && !msg.file) || answered !== undefined;
   const reactions = groupReactions(msg.reactions, me);
@@ -55,24 +60,29 @@ export function MessageBubble({ msg, me, nameOf, inGroup, trusted, answered, onA
   };
 
   const time = (
-    <p title={exactTime(msg.timestamp)} className={`text-[10px] mt-1 ${isMine && bubble ? 'text-white/60' : 'text-zinc-400'}`}>
+    <p title={exactTime(msg.timestamp)} className={`text-[10px] mt-1 ${isMine && bubble ? 'text-white/60' : colour ? 'text-zinc-500 dark:text-zinc-400' : 'text-zinc-400'}`}>
       {formatTime(msg.timestamp)}{msg.protocol === 'nip04' && ' · NIP-04'}
     </p>
   );
 
   return (
-    <div id={`message-${msg.id}`} className={`group flex flex-col gap-1 rounded-xl ${isMine ? 'items-end' : 'items-start'}`}>
-      {inGroup && !isMine && <p className="px-1 text-xs font-medium text-zinc-500 dark:text-zinc-400">{nameOf(msg.from)}</p>}
+    <div id={`message-${msg.id}`} className={`group flex flex-col gap-1 rounded-xl ${isMine ? 'items-end' : 'items-start'} ${colour ? 'pl-8' : ''} ${colour && first ? 'pt-1.5' : ''}`}>
+      {colour && first && (
+        <div className="-ml-8 flex items-center gap-2 pl-0.5">
+          <GroupFace pubkey={msg.from} name={nameOf(msg.from)} colour={colour} trusted={trusted} onOpen={() => onPerson?.(msg.from)} />
+          <p className={`text-xs font-semibold ${colour.name}`}>{nameOf(msg.from)}</p>
+        </div>
+      )}
       <div className={`relative flex w-full items-center gap-1 ${isMine ? 'flex-row-reverse' : ''}`}>
         <div className={`private flex flex-col gap-1 min-w-0 max-w-[75%] ${isMine ? 'items-end' : 'items-start'}`}>
           {bubble && (
             <div className={`max-w-full px-3 py-2 rounded-2xl text-sm leading-relaxed ${
-              isMine ? 'bg-accent text-white rounded-br-sm' : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 rounded-bl-sm'}`}>
+              isMine ? 'bg-accent text-white rounded-br-sm' : `${colour?.bubble ?? 'bg-zinc-100 dark:bg-zinc-800'} text-zinc-900 dark:text-zinc-100 rounded-bl-sm`}`}>
               {answered !== undefined && (
                 <button type="button" disabled={!answered}
                   onClick={() => document.getElementById(`message-${answered?.id}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' })}
                   className={`block w-full mb-1 pl-2 border-l-2 text-left text-xs ${isMine ? 'border-white/60 text-white/80' : 'border-accent text-zinc-500 dark:text-zinc-400'}`}>
-                  {answered && <span className="block font-medium">{answered.from === me ? 'You' : nameOf(answered.from)}</span>}
+                  {answered && <span className={`block font-medium ${!isMine && answered.from !== me ? colourOf?.(answered.from).name ?? '' : ''}`}>{answered.from === me ? 'You' : nameOf(answered.from)}</span>}
                   <span className="block line-clamp-2 break-words">{answered ? previewOf(answered) : 'A message that is not here any more'}</span>
                 </button>
               )}

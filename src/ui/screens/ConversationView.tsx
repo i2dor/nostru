@@ -17,7 +17,10 @@ import { useNav, type ToKeep } from '../context/NavContext';
 import { useWrite } from '../context/QuoteContext';
 import { addBlock } from '../../core/store/blocks';
 import { Guard } from '../components/Guard';
+import { COLOURS } from '../messages/colours';
+import { keepUnsent, unsentIn } from '../messages/unsent';
 import { MessageBubble } from '../messages/MessageBubble';
+import { coloursOf } from '../../core/dm/colours';
 import { QuotedPost } from '../components/QuotedPost';
 import { previewOf } from '../../core/dm/shared';
 import { quoteOf, withQuote } from '../../core/events/quote';
@@ -48,7 +51,10 @@ export function ConversationView({ people, post, subject: firstSubject = '', kee
   const sendDM = useSendDM();
   const sign = useSignEvent();
   const { push, pop } = useNav();
-  const [text, setText] = useState(keep?.content ?? '');
+  const self = session.status === 'unlocked' ? session.account.pubkey : '';
+  const room = roomId(people);
+  const [text, setText] = useState(() => keep?.content ?? unsentIn(self, room));
+  useEffect(() => { if (!keep && self) keepUnsent(self, room, text); }, [keep, self, room, text]);
   const [kept, setKept] = useState(keep?.file ?? null); // a file from another conversation, which is on its server already
   const [attached, setAttached] = useState(post ?? null);
   const [answerTo, setAnswerTo] = useState<TalkMessage | null>(null);
@@ -71,8 +77,8 @@ export function ConversationView({ people, post, subject: firstSubject = '', kee
   const insideRef = useRef<HTMLDivElement>(null);
   const atEnd = useRef(true);
 
-  const me = session.status === 'unlocked' ? session.account.pubkey : '';
-  const id = roomId(people);
+  const me = self;
+  const id = room;
   const inGroup = people.length > 1;
   const toMyself = id === me;
   const conversation = conversations.find(c => c.id === id);
@@ -83,6 +89,11 @@ export function ConversationView({ people, post, subject: firstSubject = '', kee
   const write = useWrite();
   const stranger = !!conversation && isStranger(conversation);
   const nameOf = useNames(people);
+  const groupKey = people.join();
+  const colourOf = useMemo(() => {
+    const colours = coloursOf([me, ...groupKey.split(',')], COLOURS.length); // with the user, so that all of them see the same
+    return (pubkey: string) => COLOURS[colours.get(pubkey) ?? 0];
+  }, [me, groupKey]);
   // The search for their relays can lead to a relay of theirs, so a stranger's waits until the user answers or accepts
   const tooLarge = people.length > MAX_GROUP;
   const quiet = tooLarge || (stranger && !text.trim() && files.items.length === 0 && !post && !keep);
@@ -289,7 +300,7 @@ export function ConversationView({ people, post, subject: firstSubject = '', kee
           <div className="mt-1 space-y-0.5 text-xs">
             {people.map(p => (
               <p key={p} className="flex items-center gap-2">
-                <button type="button" onClick={() => push({ view: 'profile', pubkey: p })} className="truncate text-accent hover:underline">{nameOf(p)}</button>
+                <button type="button" onClick={() => push({ view: 'profile', pubkey: p })} className={`truncate font-medium hover:underline ${colourOf(p).name}`}>{nameOf(p)}</button>
                 {without.includes(p) && <span className="text-amber-600 dark:text-amber-400">cannot get messages here</span>}
               </p>
             ))}
@@ -335,8 +346,8 @@ export function ConversationView({ people, post, subject: firstSubject = '', kee
         ) : messages.length === 0 ? (
           <p className="text-center text-xs text-zinc-400 mt-8">No messages yet. Say hello!</p>
         ) : (
-          messages.map(msg => (
-            <Guard key={msg.id} small what="This message"><MessageBubble msg={msg} me={me} nameOf={nameOf} inGroup={inGroup} trusted={isTrusted(msg.from)}
+          messages.map((msg, i) => (
+            <Guard key={msg.id} small what="This message"><MessageBubble msg={msg} me={me} nameOf={nameOf} colourOf={inGroup ? colourOf : undefined} first={messages[i - 1]?.from !== msg.from} onPerson={pubkey => push({ view: 'profile', pubkey })} trusted={isTrusted(msg.from)}
               answered={msg.about && (messages.find(m => m.id === msg.about?.[0]) ?? null)}
               onAnswer={() => { setAnswerTo(msg); textRef.current?.focus(); }}
               onReact={emoji => { void work(() => deliver({ reaction: emoji, to: msg })); }}

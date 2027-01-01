@@ -599,8 +599,8 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
         </div>
         <div className={`h-full ${activeTab !== 'notifications' ? 'hidden' : ''}`}><Guard what="This screen"><NotificationsScreen seen={seesNotes} /></Guard></div>
         <div className={`h-full ${activeTab !== 'messages' ? 'hidden' : ''}`}><Guard what="This screen"><MessagesScreen /></Guard></div>
-        <div className={`h-full ${activeTab !== 'saved' ? 'hidden' : ''}`}><Guard what="This screen"><BookmarksScreen /></Guard></div>
-        <div className={`h-full ${activeTab !== 'wallet' ? 'hidden' : ''}`}><Guard what="This screen"><WalletScreen /></Guard></div>
+        {visited.includes('saved') && <div className={`h-full ${activeTab !== 'saved' ? 'hidden' : ''}`}><Guard what="This screen"><BookmarksScreen /></Guard></div>}
+        {visited.includes('wallet') && <div className={`h-full ${activeTab !== 'wallet' ? 'hidden' : ''}`}><Guard what="This screen"><WalletScreen /></Guard></div>}
         {visited.includes('search') && <div className={`h-full ${activeTab !== 'search' ? 'hidden' : ''}`}><Guard what="This screen"><SearchScreen /></Guard></div>}
         {visited.includes('live') && <div className={`h-full ${activeTab !== 'live' ? 'hidden' : ''}`}><Guard what="This screen"><LivesScreen pubkey={pubkey} /></Guard></div>}
         {activeTab === 'drafts' && <Guard what="This screen"><DraftsScreen /></Guard>}

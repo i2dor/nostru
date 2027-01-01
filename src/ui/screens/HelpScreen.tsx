@@ -198,7 +198,8 @@ function StartSection({ onNavigate }: SectionProps) {
 
       <H2>Drafts, and posting later</H2>
       <P>
-        In a new post, press the plus and <strong>Save as a draft</strong>. It keeps what you wrote, with its pictures, under <strong>Drafts</strong>, at the top of the
+        What you begin and do not post is still in the box when you open it again. To begin one more, press <strong>Start another</strong> at the
+        top of the box: the first one goes to your drafts. The plus has <strong>Save as a draft</strong> too. A draft keeps what you wrote, with its pictures, under <strong>Drafts</strong>, at the top of the
         box. You can have as many drafts as you like. They stay on this computer, encrypted.
       </P>
       <P>
@@ -235,6 +236,7 @@ function StartSection({ onNavigate }: SectionProps) {
 
       <H2>Feeds</H2>
       <P>
+        Each tab stays as you left it. Press the open one again for the newest posts.{' '}
         <strong>Following</strong> shows the people you follow, <strong>Global</strong> also the people close to them.{' '}
         <strong>Reads</strong> has only articles and <strong>Media</strong> only pictures and videos, from the same people.
       </P>
@@ -346,7 +348,8 @@ function StartSection({ onNavigate }: SectionProps) {
       </P>
       <P>
         <strong>New message</strong> in <strong>Messages</strong> starts a conversation with one person, a group of up to ten people, or notes to
-        yourself. Everyone in a group sees who else is in it, and nobody can be added later: other people make another group. The paperclip sends
+        yourself. Everyone in a group sees who else is in it, and nobody can be added later: other people make another group. Each
+        person has a colour there, the same one for everybody. The paperclip sends
         files of up to 20 MB. Nostru encrypts them on your computer first, so the server that keeps them cannot open them. Pictures lose the place
         and the camera; other files go out as they are.
       </P>

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useContext, useEffect, useMemo, useState } from 'react';
 import type { NDKEvent } from '@nostr-dev-kit/ndk';
 import { IconCheck } from '@tabler/icons-react';
 import { useNDK } from '../../core/ndk';
@@ -9,6 +9,7 @@ import { getWotCache } from '../../core/store/wot';
 import { exactTime } from '../../core/time';
 import { useAccount } from '../context/AccountContext';
 import { useCollect, useConfiguredRelays } from '../feed/hooks';
+import { NearContext } from '../feed/near';
 import { useVotes } from './useVotes';
 
 const count = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -26,6 +27,7 @@ export function PollBox({ event }: { event: NDKEvent }) {
   const { session } = useAccount();
   const me = session.status === 'unlocked' ? session.account.pubkey : '';
   const configured = useConfiguredRelays();
+  const near = useContext(NearContext);
   const poll = useMemo(() => readPoll(event), [event]);
   const [picked, setPicked] = useState<string[]>([]);
   const [sent, setSent] = useState<NDKEvent | null>(null);
@@ -46,7 +48,7 @@ export function PollBox({ event }: { event: NDKEvent }) {
   }, [endsAt]);
 
   // Whether this account voted already, asked only on its own relays
-  const own = useCollect(me && poll ? [{ kinds: [VOTE_KIND as number], authors: [me], '#e': [event.id] }] : null, configured, 5000);
+  const own = useCollect(me && poll && near ? [{ kinds: [VOTE_KIND as number], authors: [me], '#e': [event.id] }] : null, configured, 5000);
   const relays = useMemo(() => {
     if (!poll || !configured) return null;
     return Array.from(new Map([...poll.relays, ...configured].map(url => [plain(url), url])).values());

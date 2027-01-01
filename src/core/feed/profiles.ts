@@ -4,12 +4,13 @@ import { cleanProfile } from './cleanProfile';
 
 const MAX_KEPT = 5000;
 
-interface Kept { at: number; id: string; profile: NDKUserProfile }
+export interface Kept { at: number; id: string; profile: NDKUserProfile }
 const kept = new Map<string, Kept>(); // as long as Nostru is open, so a face that was seen is there at once the next time
 
 const watchers = new Map<string, Set<() => void>>();
 
 export const knownProfile = (pubkey: string): NDKUserProfile | null => kept.get(pubkey)?.profile ?? null;
+export const personOf = (pubkey: string): Kept | undefined => kept.get(pubkey);
 export const seenPeople = (): string[] => [...kept.keys()];
 
 // Keeps the newest version of a profile, whatever order the relays send them in. False when there is nothing new in it.
@@ -28,6 +29,15 @@ export function takeProfile(event: NDKEvent): boolean {
   if (kept.size > MAX_KEPT) kept.delete(kept.keys().next().value!);
   for (const tell of watchers.get(event.pubkey) ?? []) tell();
   return true;
+}
+
+// The names and faces that were kept from the last time. What is known already is at least as new.
+export function rememberPeople(people: Record<string, Kept>): void {
+  for (const [pubkey, person] of Object.entries(people)) {
+    if (kept.has(pubkey)) continue;
+    kept.set(pubkey, person);
+    for (const tell of watchers.get(pubkey) ?? []) tell();
+  }
 }
 
 // Calls back whenever a newer version of this profile is known

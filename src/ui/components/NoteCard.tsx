@@ -1,4 +1,4 @@
-import { createContext, useState, useCallback, useContext, useEffect, useMemo, useRef, type ReactNode } from 'react';
+import { createContext, memo, useState, useCallback, useContext, useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { NDKEvent } from '@nostr-dev-kit/ndk';
 import { nip19 } from 'nostr-tools';
 import {
@@ -10,6 +10,7 @@ import {
 import { encodePubkey, truncateNpub } from '../../core/keys';
 import { exactTime, relativeTime } from '../../core/time';
 import { useProfile, useNip05, useNoteStats, useBookmarks, useMutes, usePins, useDeleted, useDeletedNotes } from '../feed/hooks';
+import { NearContext, useNear } from '../feed/near';
 import { useFeedRules } from '../feed/rules';
 import { hasOwnMark } from '../../core/feed/maker';
 import { useNDK } from '../../core/ndk';
@@ -137,7 +138,7 @@ function Avatar({
   if (picture && !imgFailed) {
     return (
       <button onClick={handleClick} className={cls} aria-label="View profile">
-        <img src={picture} alt="" className="w-full h-full object-cover" onError={() => setImgFailed(true)} loading="lazy" />
+        <img src={picture} alt="" className="w-full h-full object-cover" onError={() => setImgFailed(true)} loading="lazy" decoding="async" />
       </button>
     );
   }
@@ -260,16 +261,17 @@ export function EmbeddedNote({ eventId, author }: { eventId: string; author?: st
   const { ndk } = useNDK();
   const { push } = useNav();
   const deep = useContext(QuoteDepth) > 1;
+  const near = useContext(NearContext);
   const [ev, setEv] = useState<NDKEvent | null>();
   useEffect(() => {
-    if (!ndk || !eventId || deep) return;
+    if (!ndk || !eventId || deep || !near) return;
     let cancelled = false;
     // With the author named, NDK asks the relays where that person writes
     ndk.fetchEvent(eventId)
       .then(e => e ?? (author ? ndk.fetchEvent({ ids: [eventId], authors: [author] }) : null))
       .then(e => { if (!cancelled) setEv(e); }).catch(() => { if (!cancelled) setEv(null); });
     return () => { cancelled = true; };
-  }, [ndk, eventId, author, deep]);
+  }, [ndk, eventId, author, deep, near]);
   if (deep) {
     return <button onClick={e => { e.stopPropagation(); push({ view: 'event-ref', eventId }); }} className="text-xs text-accent hover:underline">Open the quoted post</button>;
   }
@@ -281,13 +283,14 @@ export function EmbeddedNote({ eventId, author }: { eventId: string; author?: st
 export function EmbeddedAddress({ identifier, pubkey, ndkKind }: NaddrData) {
   const { ndk } = useNDK();
   const deep = useContext(QuoteDepth) > 1;
+  const near = useContext(NearContext);
   const [ev, setEv] = useState<NDKEvent | null>();
   useEffect(() => {
-    if (!ndk || deep) return;
+    if (!ndk || deep || !near) return;
     let cancelled = false;
     ndk.fetchEvent({ kinds: [ndkKind], authors: [pubkey], '#d': [identifier] }).then(e => { if (!cancelled) setEv(e); }).catch(() => { if (!cancelled) setEv(null); });
     return () => { cancelled = true; };
-  }, [ndk, ndkKind, pubkey, identifier, deep]);
+  }, [ndk, ndkKind, pubkey, identifier, deep, near]);
   if (deep) return null; // the quote that holds it is one click away
   if (ev === undefined) return <span className="inline-block text-xs text-zinc-400 italic">loading...</span>;
   if (!ev) return <p className="text-xs italic text-zinc-400">The quoted post was not found on your relays.</p>;
@@ -300,7 +303,7 @@ function YouTubeCard({ url }: { url: string }) {
   return (
     <a href={url} target="_blank" rel="noopener noreferrer" aria-label="Watch on YouTube" title="Watch on YouTube"
       onClick={e => e.stopPropagation()} className="relative block aspect-video max-w-md rounded-lg overflow-hidden bg-zinc-100 dark:bg-zinc-800">
-      <img src={`https://i.ytimg.com/vi/${youtubeId(url)}/hqdefault.jpg`} alt="" loading="lazy" referrerPolicy="no-referrer"
+      <img src={`https://i.ytimg.com/vi/${youtubeId(url)}/hqdefault.jpg`} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer"
         className="w-full h-full object-cover" onError={e => { (e.currentTarget as HTMLImageElement).parentElement!.style.display = 'none'; }} />
       <span className="absolute inset-0 flex items-center justify-center">
         <span className="flex items-center justify-center w-12 h-12 rounded-full bg-black/70 text-white"><IconPlayerPlayFilled size={22} /></span>
@@ -320,7 +323,7 @@ function TryImage({ url, onImageClick }: { url: string; onImageClick?: OpenPictu
         onClick={e => { e.stopPropagation(); if (loaded) onImageClick([{ urls: [url] }], 0); }}
         className={`${loaded ? 'block' : 'hidden'} max-w-full`}
       >
-        <img src={url} alt="" loading="lazy"
+        <img src={url} alt="" loading="lazy" decoding="async"
           className="rounded-xl max-h-[min(var(--tall),80vh)] max-w-full object-contain cursor-zoom-in"
           onLoad={() => setLoaded(true)}
           onError={e => { (e.currentTarget as HTMLImageElement).parentElement!.style.display = 'none'; }}
@@ -329,7 +332,7 @@ function TryImage({ url, onImageClick }: { url: string; onImageClick?: OpenPictu
     );
   }
   return (
-    <img src={url} alt="" loading="lazy"
+    <img src={url} alt="" loading="lazy" decoding="async"
       className={`rounded-xl max-h-[min(var(--tall),80vh)] max-w-full object-contain ${loaded ? 'block' : 'hidden'}`}
       onLoad={() => setLoaded(true)}
       onError={e => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }}
@@ -454,8 +457,11 @@ function StatCount({ n }: { n: number }) {
 
 // Whatever a post holds, it can only take itself away
 export function NoteCard(props: Parameters<typeof WholeNoteCard>[0]) {
-  return <Guard small what="This post" again={props.event.id}><WholeNoteCard {...props} /></Guard>;
+  return <Guard small what="This post" again={props.event.id}><CalmNoteCard {...props} /></Guard>;
 }
+
+// Drawn again only when something about this post changed, not each time the list around it grows
+const CalmNoteCard = memo(WholeNoteCard);
 
 function WholeNoteCard({ event, pinned = false, showDeleted = false, hidePage = false, opened = false }: {
   event: NDKEvent;
@@ -473,8 +479,10 @@ function WholeNoteCard({ event, pinned = false, showDeleted = false, hidePage = 
   const isSelfNote = !!selfPubkey && event.pubkey === selfPubkey;
 
   const profile = useProfile(event.pubkey);
-  const verified = useNip05(profile?.nip05 ?? undefined, event.pubkey);
-  const stats = useNoteStats(event);
+  const cardRef = useRef<HTMLElement>(null);
+  const near = useNear(cardRef);
+  const verified = useNip05(profile?.nip05 ?? undefined, event.pubkey, near);
+  const stats = useNoteStats(event, near);
   const deletedNotes = useDeletedNotes();
   const bookmarks = useBookmarks();
   const mutes = useMutes();
@@ -650,7 +658,9 @@ function WholeNoteCard({ event, pinned = false, showDeleted = false, hidePage = 
   const totalReposts = stats.reposts + (reposted ? 1 : 0);
 
   return (
+    <NearContext.Provider value={near}>
     <article
+      ref={cardRef}
       className="px-4 py-3 border-b border-zinc-100 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-900/50 transition-colors cursor-pointer"
       onClick={goThread}
     >
@@ -803,5 +813,6 @@ function WholeNoteCard({ event, pinned = false, showDeleted = false, hidePage = 
       {zapOpen && <ZapModal event={event} onClose={() => setZapOpen(false)} />}
       {lightbox && <Lightbox {...lightbox} onClose={closePictures} onRepost={() => void handleLightboxRepost()} />}
     </article>
+    </NearContext.Provider>
   );
 }

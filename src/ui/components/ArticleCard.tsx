@@ -52,6 +52,7 @@ export function ArticleCard({ event }: { event: NDKEvent }) {
             src={image}
             alt=""
             loading="lazy"
+            decoding="async"
             className="w-16 h-16 rounded-lg object-cover shrink-0"
             onError={e => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }}
           />

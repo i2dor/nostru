@@ -1,4 +1,4 @@
-import { NDKSubscriptionCacheUsage, type NDKEvent, type NDKFilter, type NDKUserProfile } from '@nostr-dev-kit/ndk';
+import { NDKEvent, NDKSubscriptionCacheUsage, type NDKFilter, type NDKUserProfile } from '@nostr-dev-kit/ndk';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { COMMENT_KIND } from '../../core/events/nip22';
 import { useNDK } from '../../core/ndk';
@@ -13,7 +13,8 @@ import {
   thirdCircleSources,
 } from '../../core/feed/wot';
 import { loadPopular } from '../../core/feed/popular';
-import { knownProfile, takeProfile, watchProfile } from '../../core/feed/profiles';
+import { knownProfile, personOf, rememberPeople, takeProfile, watchProfile, type Kept } from '../../core/feed/profiles';
+import { NONE, reactionsTo } from '../../core/feed/reactions';
 import { ownRelays } from '../../core/feed/near';
 import { History } from '../../core/events/history';
 import { newestVersions } from '../../core/feed/explore';
@@ -27,6 +28,10 @@ import { getBookmarks } from '../../core/store/bookmarks';
 import { getDeletedNotes } from '../../core/store/deletedNotes';
 import { getSavedRelays, relaysKey } from '../../core/store/relays';
 import { getSeenList, ownListKey, type OwnList, type SeenList } from '../../core/store/ownLists';
+import { getLastFeed, saveLastFeed } from '../../core/store/lastFeed';
+import { getOwnNewest } from '../../core/store/ownNewest';
+import { sharedSet, watchSet } from '../../core/store/sharedSet';
+import type { NostrEvent } from 'nostr-tools';
 import { getUnread, unreadKey, type Unread } from '../../core/store/unread';
 import { useAccount } from '../context/AccountContext';
 
@@ -129,6 +134,10 @@ export interface UseFollowsResult {
   retry: () => void;
 }
 
+const sameList = (a: string[] | null, b: string[]) => a?.length === b.length && b.every((one, i) => a[i] === one);
+
+// The user's own list shows at once as this browser last saw it, and the relays are asked behind it. Whoever changes the
+// list asks the relays again first, so nothing is ever published from the copy.
 export function useFollows(pubkey: string | null): UseFollowsResult {
   const { ndk } = useNDK();
   const [list, setList] = useState<string[] | null>(null);
@@ -138,23 +147,29 @@ export function useFollows(pubkey: string | null): UseFollowsResult {
   useEffect(() => {
     if (!ndk || !pubkey) return;
     let cancelled = false;
+    let answered = false;
+    let shown = false;
+    const show = (event: { tags: string[][] } | null) => {
+      const next = event ? cleanPubkeys(event.tags.filter(t => t[0] === 'p' && t[1]).map(t => t[1])) : [];
+      shown = true;
+      setList(before => (sameList(before, next) ? before : next)); // the same list again would start the feed again
+    };
     setList(null);
     setUncertain(false);
 
+    getOwnNewest(pubkey, 3).then(kept => {
+      if (!cancelled && !answered && kept) show(kept);
+    }).catch(() => { /* the relays have it */ });
+
     fetchLatestEvent(ndk, { kinds: [3], authors: [pubkey] }).then(result => {
       if (cancelled) return;
-      if (result.status === 'uncertain') {
-        setUncertain(true);
-        return;
-      }
-      if (result.status === 'not_found') {
-        setList([]);
-        return;
-      }
-      const pubkeys = result.event.tags.filter(t => t[0] === 'p' && t[1]).map(t => t[1]);
-      setList(cleanPubkeys(pubkeys));
+      answered = true;
+      if (result.status === 'found') show(result.event);
+      else if (shown) return; // better than nothing, and the relays will be asked again
+      else if (result.status === 'uncertain') setUncertain(true);
+      else show(null);
     }).catch(() => {
-      if (!cancelled) setUncertain(true);
+      if (!cancelled && !shown) setUncertain(true);
     });
 
     return () => { cancelled = true; };
@@ -236,7 +251,7 @@ const PAGE = 100;
 const PAGE_WAIT_MS = 5000;
 const AUTHORS_AT_ONCE = 500; // many relays drop a longer request
 const NO_POSTS: NDKEvent[] = [];
-const NOTHING_YET = { events: NO_POSTS, since: 0, busy: true, over: false };
+const NOTHING_YET = { events: NO_POSTS, since: 0, busy: true, over: false, whole: false };
 
 interface AllPosts {
   events: NDKEvent[];
@@ -247,11 +262,14 @@ interface AllPosts {
 
 // All that these accounts posted: what comes in now, and page by page what is older, as far back as the relays go.
 // Asks the user's own relays, and others for people who do not write there.
-export function useAllPosts(authors: string[] | null, kinds: number[]): AllPosts {
+// known: posts to show until the relays have answered the first time
+export function useAllPosts(authors: string[] | null, kinds: number[], known = NO_POSTS): AllPosts {
   const { ndk } = useNDK();
   const relays = useConfiguredRelays();
   const [state, setState] = useState(NOTHING_YET);
   const load = useRef(() => {});
+  const before = useRef(NO_POSTS); // what was shown when the list of authors changed
+  const last = useRef(NO_POSTS);
   const on = !!authors?.length;
   const live = useFeed({ kinds, authors: authors ?? [], limit: 50 }, on);
   const key = JSON.stringify([authors, kinds, relays]);
@@ -263,7 +281,8 @@ export function useAllPosts(authors: string[] | null, kinds: number[]): AllPosts
     let gone = false;
     let busy = false;
     let again = false;
-    let known = false; // where else to look
+    let elsewhere = false; // it is known where else to look
+    let whole = false; // every relay has answered once
     const history = new History<NDKEvent>((place, until) => new Promise(resolve => {
       const { url, authors: who } = places.get(place)!;
       const filter = { kinds, authors: who, limit: PAGE, ...(until === undefined ? {} : { until }) };
@@ -279,7 +298,7 @@ export function useAllPosts(authors: string[] | null, kinds: number[]): AllPosts
       history.add([...places.keys()]);
     };
     const show = () => {
-      if (!gone) setState({ events: history.list(), since: history.since, busy: busy || (history.over && !known), over: known && history.over });
+      if (!gone) setState({ events: history.list(), since: history.since, busy: busy || (history.over && !elsewhere), over: elsewhere && history.over, whole });
     };
     const older = async () => {
       if (gone || busy) { again = busy; return; }
@@ -287,12 +306,13 @@ export function useAllPosts(authors: string[] | null, kinds: number[]): AllPosts
       busy = true;
       show();
       await history.older(show);
+      whole = true;
       busy = false;
       if (again) { again = false; void older(); } else show();
     };
     const lookElsewhere = (urls: Map<string, string[]>) => {
       if (gone) return;
-      known = true;
+      elsewhere = true;
       const before = places.size;
       for (const [url, who] of urls) add(url, who);
       if (places.size > before) void older();
@@ -310,6 +330,7 @@ export function useAllPosts(authors: string[] | null, kinds: number[]): AllPosts
     return () => {
       gone = true;
       for (const stop of stops) stop();
+      before.current = last.current;
       setState(NOTHING_YET);
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -317,15 +338,50 @@ export function useAllPosts(authors: string[] | null, kinds: number[]): AllPosts
 
   const events = useMemo(() => {
     const all = new Map(state.events.map(ev => [ev.id, ev]));
+    if (!state.whole && authors?.length) {
+      const wanted = new Set(authors);
+      for (const ev of [...known, ...before.current]) if (wanted.has(ev.pubkey) && kinds.includes(ev.kind ?? 1)) all.set(ev.id, ev);
+    }
     for (const ev of live.events) if ((ev.created_at ?? 0) >= state.since) all.set(ev.id, ev);
     const list = Array.from(all.values());
     const articles = new Set(newestVersions(list.filter(ev => ev.kind === 30023)));
     return list
       .filter(ev => ev.kind !== 30023 || articles.has(ev))
       .sort((a, b) => (b.created_at ?? 0) - (a.created_at ?? 0));
-  }, [state, live.events]);
+  // key stands for authors and kinds
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state, live.events, known, key]);
+  useEffect(() => { last.current = events; }, [events]);
 
   return { events, busy: state.busy, over: state.over, older: useCallback(() => load.current(), []) };
+}
+
+const KEEP_AFTER_MS = 3000;
+
+// The feed as it was when Nostru was last open, until the relays answer
+export function useLastFeed(pubkey: string): { known: NDKEvent[]; keep: (events: NDKEvent[]) => void } {
+  const { ndk } = useNDK();
+  const [known, setKnown] = useState(NO_POSTS);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => {
+    if (!ndk) return;
+    let gone = false;
+    void getLastFeed<Kept>(pubkey).then(kept => {
+      if (gone || !kept) return;
+      rememberPeople(kept.people);
+      setKnown(kept.posts.map(post => new NDKEvent(ndk, post)));
+    }).catch(() => { /* the relays have them */ });
+    return () => { gone = true; clearTimeout(timer.current); setKnown(NO_POSTS); };
+  }, [ndk, pubkey]);
+  const keep = useCallback((events: NDKEvent[]) => {
+    clearTimeout(timer.current);
+    if (events.length === 0) return;
+    timer.current = setTimeout(() => {
+      const signed = events.slice(0, 40).filter(event => event.sig).map(event => event.rawEvent() as NostrEvent);
+      void saveLastFeed(pubkey, signed, personOf).catch(() => { /* only a help */ });
+    }, KEEP_AFTER_MS);
+  }, [pubkey]);
+  return { known, keep };
 }
 
 const ALL_READ: Unread = { notes: [], messages: 0 };
@@ -375,8 +431,11 @@ export function useWot(pubkey: string, follows: string[] | null, enabled: boolea
       const cached = await getWotCache(pubkey);
       if (cancelled) return;
       if (cached && !isWotStale(cached, follows)) { setState({ key, entries: cached.entries, building: false }); return; }
+      // The network of yesterday shows at once. The new one is made behind it, for the next opening.
+      const old = cached?.version === WOT_VERSION && cached.entries.length > 0;
+      if (old) setState({ key, entries: cached.entries, building: false });
       // until their lists arrive: the people I follow, never everything
-      setState({ key, entries: computeWot(pubkey, follows, new Map(), none, none), building: true });
+      if (!old) setState({ key, entries: computeWot(pubkey, follows, new Map(), none, none), building: true });
       const asked = cleanPubkeys(follows).slice(0, 500);
       const lists = await askLists(asked, relayUrls);
       if (cancelled) return;
@@ -389,7 +448,7 @@ export function useWot(pubkey: string, follows: string[] | null, enabled: boolea
         entries = computeWot(pubkey, follows, lists, none, none, further);
         complete = complete && isWotDefinitive(further.size, sources.length);
       }
-      setState({ key, entries, building: false });
+      if (!old) setState({ key, entries, building: false });
       if (complete) {
         void saveWotCache(pubkey, { version: WOT_VERSION, entries, timestamp: Date.now(), followsHash: hashFollows(follows) });
       }
@@ -414,26 +473,27 @@ export function usePopular(enabled: boolean): string[] | null {
   return popular;
 }
 
-export function useNip05(identifier: string | undefined, pubkey: string): boolean | null {
+export function useNip05(identifier: string | undefined, pubkey: string, on = true): boolean | null {
   const [verified, setVerified] = useState<boolean | null>(null);
 
   useEffect(() => {
+    if (!on) return;
     if (!identifier) { setVerified(false); return; }
     let cancelled = false;
     verifyNip05(identifier, pubkey).then(result => {
       if (!cancelled) setVerified(result);
     });
     return () => { cancelled = true; };
-  }, [identifier, pubkey]);
+  }, [identifier, pubkey, on]);
 
   return verified;
 }
 
-export function useNoteStats(note: NDKEvent): { likes: number; reposts: number; zaps: number; deleted: boolean } {
-  const { events } = useFeed(
-    { kinds: [5, 6, 7, 16, 9735] as number[], '#e': [note.id] },
-    !!note.id,
-  );
+// on: a card that is far down the page does not ask yet
+export function useNoteStats(note: NDKEvent, on = true): { likes: number; reposts: number; zaps: number; deleted: boolean } {
+  const { ndk } = useNDK();
+  const watch = useCallback((tell: () => void) => (ndk && on && note.id ? reactionsTo(ndk).watch(note.id, tell) : () => {}), [ndk, on, note.id]);
+  const events = useSyncExternalStore(watch, () => (ndk ? reactionsTo(ndk).of(note.id) : NONE));
   return useMemo(() => ({
     likes: events.filter(e => e.kind === 7).length,
     reposts: events.filter(e => e.kind === 6 || e.kind === 16).length,
@@ -453,29 +513,12 @@ export function useDeleted(post: NDKEvent | null): boolean {
   return !!post && (mine.has(post.id) || isDeletedBy(post, events));
 }
 
-function useStorageSet(storageKey: string, loader: (pk: string) => Promise<string[]>, pubkey: string | null): Set<string> {
-  const [set, setSet] = useState<Set<string>>(new Set());
-  useEffect(() => {
-    setSet(new Set()); // clear on key change (account switch)
-    if (!pubkey) return;
-    let cancelled = false;
-    loader(pubkey)
-      .then(list => { if (!cancelled) setSet(new Set(list)); })
-      .catch(() => { if (!cancelled) setSet(new Set()); });
-    const listener = (changes: Record<string, chrome.storage.StorageChange>) => {
-      if (storageKey in changes) {
-        setSet(new Set((changes[storageKey].newValue as string[] | undefined) ?? []));
-      }
-    };
-    chrome.storage.local.onChanged.addListener(listener);
-    return () => {
-      cancelled = true;
-      chrome.storage.local.onChanged.removeListener(listener);
-    };
-  // storageKey includes pubkey so this re-runs on account switch
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [storageKey, pubkey]);
-  return set;
+const NO_LIST = () => () => {};
+
+// key names the account, so another account never sees this list
+function useStorageSet(key: string, loader: (pk: string) => Promise<string[]>, pubkey: string | null): ReadonlySet<string> {
+  const watch = useMemo(() => (pubkey ? (tell: () => void) => watchSet(key, () => loader(pubkey), tell) : NO_LIST), [key, loader, pubkey]);
+  return useSyncExternalStore(watch, () => sharedSet(key));
 }
 
 function useActivePubkey(): string | null {
@@ -484,11 +527,11 @@ function useActivePubkey(): string | null {
   return null;
 }
 
-export function useBlocks(): Set<string> {
+export function useBlocks(): ReadonlySet<string> {
   const pk = useActivePubkey();
   return useStorageSet(pk ? `blocks:${pk}` : '', getBlocks, pk);
 }
-export function useMutes(): Set<string> {
+export function useMutes(): ReadonlySet<string> {
   const pk = useActivePubkey();
   return useStorageSet(pk ? `mutes:${pk}` : '', getMutes, pk);
 }
@@ -520,15 +563,15 @@ export function useSeenList(pubkey: string, list: OwnList): SeenList | null {
   return seen;
 }
 
-export function usePins(): Set<string> {
+export function usePins(): ReadonlySet<string> {
   const pk = useActivePubkey();
   return useStorageSet(pk ? `pins:${pk}` : '', getPins, pk);
 }
-export function useDeletedNotes(): Set<string> {
+export function useDeletedNotes(): ReadonlySet<string> {
   const pk = useActivePubkey();
   return useStorageSet(pk ? `deletedNotes:${pk}` : '', getDeletedNotes, pk);
 }
-export function useBookmarks(): Set<string> {
+export function useBookmarks(): ReadonlySet<string> {
   const pk = useActivePubkey();
   return useStorageSet(pk ? `bookmarks:${pk}` : '', getBookmarks, pk);
 }

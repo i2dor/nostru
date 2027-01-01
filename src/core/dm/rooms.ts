@@ -19,7 +19,7 @@ export function roomsOf(messages: TalkMessage[]): Conversation[] {
 }
 
 // In a group only the messages of a blocked person go away
-export function withoutBlocked(rooms: Conversation[], blocked: Set<string>): Conversation[] {
+export function withoutBlocked(rooms: Conversation[], blocked: ReadonlySet<string>): Conversation[] {
   return rooms.flatMap(room => {
     if (!room.people.some(p => blocked.has(p))) return room;
     const messages = room.people.length > 1 ? room.messages.filter(m => !blocked.has(m.from)) : [];
