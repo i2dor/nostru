@@ -488,7 +488,7 @@ export function Composer({ asked, wish, more, onState, onPublished, quoted, onQu
           if (e.key === 'Escape') close();
           if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') void handlePost();
         }}
-        {...takesPictures(pictures.add)}
+        {...takesPictures(pictures.add, true)}
         placeholder={asMark && marked ? 'Say something about it, or leave this empty' : asPoll ? 'Ask your question' : ownLive ? 'What is new? A guest, another topic... You can also leave this empty.' : about ? 'Say something about this post' : "What's on your mind?"}
         rows={6}
         className="w-full text-sm bg-transparent outline-none resize-none placeholder:text-zinc-400 leading-relaxed"
@@ -570,7 +570,7 @@ export function Composer({ asked, wish, more, onState, onPublished, quoted, onQu
           <TimePicker onPick={at => void postLater(at)} onCancel={() => setTiming(false)} busy={!canPost} />
           <p className="text-xs text-zinc-400 leading-relaxed">
             Chrome has to be running then. If it is closed, the post goes out when you open Chrome again, within a day.
-            {pictures.count > 0 && ' Pictures go to their servers now, where someone with the address could see them.'}
+            {pictures.count > 0 && ' Pictures and videos go to their servers now, where someone with the address could see them.'}
           </p>
         </div>
       )}

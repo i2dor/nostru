@@ -2,8 +2,9 @@ import { useCallback, useEffect, useRef, useState, type ClipboardEvent, type Dra
 import type NDK from '@nostr-dev-kit/ndk';
 import { useNDK } from '../../core/ndk';
 import { fetchLatestEvent, onPublished } from '../../core/events/fetch';
-import { DEFAULT_SERVERS, SERVERS_KIND, pictureTag, serversIn, uploadPicture, type Upload } from '../../core/media/blossom';
+import { DEFAULT_SERVERS, SERVERS_KIND, Stopped, pictureTag, serversIn, uploadPicture, uploadVideo, type Upload } from '../../core/media/blossom';
 import { preparePicture, type Picture } from '../../core/media/prepare';
+import { addressOf, isVideo, looksLikeVideo, posterOf, prepareVideo } from '../../core/media/prepareVideo';
 import { fetchPicture } from '../../core/clip/clip';
 import { getMediaServers, mediaServersKey } from '../../core/store/mediaServers';
 import { getShowAlt, setShowAlt } from '../../core/store/settings';
@@ -52,8 +53,13 @@ export interface Attached {
   alt: string;
   picture?: Picture;
   preview?: string;
+  hint?: string;
   error?: string;
 }
+
+const prepare = async (file: File): Promise<{ picture: Picture; hint?: string }> => (
+  await looksLikeVideo(file) ? prepareVideo(file) : { picture: await preparePicture(file) }
+);
 
 let lastId = 0;
 
@@ -66,11 +72,17 @@ export function usePictures(pubkey: string | null, active: boolean) {
   const showAlt = useStoredFlag('settings', getShowAlt);
   const previews = useRef(new Set<string>());
   const sent = useRef(new Map<string, Upload>()); // by hash, so that a second try does not send them again
+  const posters = useRef(new Map<string, string[]>()); // of videos, by the hash of the video
+  const [progress, setProgress] = useState<{ id: number; part: number } | null>(null); // of the video that goes up now
+  const sending = useRef<AbortController | null>(null);
+  const stop = useCallback(() => sending.current?.abort(), []);
 
   const clear = useCallback(() => {
     for (const url of previews.current) URL.revokeObjectURL(url);
     previews.current.clear();
     sent.current.clear();
+    posters.current.clear();
+    sending.current?.abort();
     setItems([]);
     setNote('');
   }, []);
@@ -79,24 +91,24 @@ export function usePictures(pubkey: string | null, active: boolean) {
   const add = useCallback((files: File[], alt = ''): number[] => {
     const ids: number[] = [];
     const room = Math.max(0, MAX_PICTURES - items.length);
-    setNote(files.length > room ? `A post takes up to ${MAX_PICTURES} pictures.` : '');
+    setNote(files.length > room ? `A post takes up to ${MAX_PICTURES} pictures and videos.` : '');
     for (const file of files.slice(0, room)) {
       const id = ++lastId;
       ids.push(id);
       setItems(list => [...list, { id, name: file.name, alt }]);
       const change = (part: Partial<Attached>) => setItems(list => list.map(item => (item.id === id ? { ...item, ...part } : item)));
-      preparePicture(file).then(picture => {
-        const preview = URL.createObjectURL(new Blob([picture.bytes], { type: picture.type }));
+      prepare(file).then(({ picture, hint }) => {
+        const preview = addressOf(picture);
         previews.current.add(preview);
-        change({ picture, preview });
-      }).catch((err: unknown) => change({ error: err instanceof Error ? err.message : 'This picture cannot be opened.' }));
+        change({ picture, preview, hint });
+      }).catch((err: unknown) => change({ error: err instanceof Error ? err.message : 'This file cannot be opened.' }));
     }
     return ids;
   }, [items.length]);
 
   // Pictures of a saved draft, which are clean already
   const restore = useCallback((saved: (Picture & { name: string; alt: string })[]) => setItems(list => [...list, ...saved.map(({ name, alt, ...picture }) => {
-    const preview = URL.createObjectURL(new Blob([picture.bytes], { type: picture.type }));
+    const preview = addressOf(picture);
     previews.current.add(preview);
     return { id: ++lastId, name, alt, picture, preview };
   })]), []);
@@ -104,32 +116,51 @@ export function usePictures(pubkey: string | null, active: boolean) {
   const remove = useCallback((id: number) => setItems(list => list.filter(item => item.id !== id)), []);
   const describe = useCallback((id: number, alt: string) => setItems(list => list.map(item => (item.id === id ? { ...item, alt } : item))), []);
 
+  const uploadWithProgress = async (ndk: NDK, id: number, video: Picture, servers: string[]): Promise<Upload> => {
+    const control = new AbortController();
+    sending.current = control;
+    setProgress({ id, part: 0 });
+    try {
+      return await uploadVideo(ndk, video, servers, { onProgress: part => setProgress({ id, part }), signal: control.signal });
+    } finally {
+      sending.current = null;
+      setProgress(null);
+    }
+  };
+
   // Gives what the post says about its pictures, and a line for each server that does not have them all
   const upload = useCallback(async (): Promise<{ urls: string[]; tags: string[][]; failed: string[]; descriptions: string[] }> => {
     const out = { urls: [] as string[], tags: [] as string[][], failed: [] as string[] };
-    for (const { picture, alt } of items) {
+    for (const { id, picture, alt } of items) {
       if (!picture) continue;
       if (!ndk || !servers) throw new Error('Try again in a moment.');
-      const done = sent.current.get(picture.hash) ?? await uploadPicture(ndk, picture, servers);
+      const video = isVideo(picture.type);
+      const done = sent.current.get(picture.hash) ?? (video ? await uploadWithProgress(ndk, id, picture, servers) : await uploadPicture(ndk, picture, servers));
       sent.current.set(picture.hash, done);
+      if (video && !posters.current.has(picture.hash)) {
+        const poster = await posterOf(picture);
+        posters.current.set(picture.hash, poster ? await uploadPicture(ndk, poster, servers).then(up => up.urls.slice(0, 2), () => []) : []);
+      }
       if (out.urls.includes(done.urls[0])) continue; // the same picture twice
       out.urls.push(done.urls[0]);
-      out.tags.push(pictureTag(picture, done.urls, alt));
+      out.tags.push(pictureTag(picture, done.urls, alt, posters.current.get(picture.hash)));
       out.failed.push(...done.failed);
     }
     return { ...out, failed: [...new Set(out.failed)], descriptions: showAlt ? items.map(item => item.alt) : [] };
+    // uploadWithProgress has nothing of its own
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [items, ndk, servers, showAlt]);
 
   const count = items.filter(item => item.picture).length;
   // A picture that could not be used blocks the post until it is taken out, so that nobody posts without it by mistake
   const ready = items.length === 0 || (count === items.length && servers !== null);
-  return { items, note, servers, count, ready, add, restore, remove, describe, showAlt, setShowAlt, upload, clear };
+  return { items, note, servers, count, ready, progress, stop, add, restore, remove, describe, showAlt, setShowAlt, upload, clear };
 }
 
 export type Pictures = ReturnType<typeof usePictures>;
 
-// For a text box: pictures that are pasted into it or dropped on it join the post
-export const takesPictures = (add: (files: File[]) => unknown) => takesFiles(add, file => file.type.startsWith('image/'));
+// For a text box: pictures, and videos where they fit, that are pasted into it or dropped on it join the post
+export const takesPictures = (add: (files: File[]) => unknown, videosToo = false) => takesFiles(add, file => file.type.startsWith('image/') || (videosToo && isVideo(file.type)));
 
 export function takesFiles(add: (files: File[]) => unknown, wanted: (file: File) => boolean = () => true) {
   const take = (e: SyntheticEvent, data: DataTransfer) => {

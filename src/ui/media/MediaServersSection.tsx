@@ -56,7 +56,7 @@ export function MediaServersSection({ pubkey }: { pubkey: string }) {
     <section className="px-4 py-4 border-b border-zinc-100 dark:border-zinc-800">
       <h2 className="text-xs font-semibold text-zinc-400 uppercase tracking-wide mb-2">Picture servers</h2>
       <p className="text-xs text-zinc-400 mb-2 leading-relaxed">
-        Pictures that you post go to all of these (Blossom), so they stay online when one server goes away. Everyone can see them there.
+        Pictures and videos that you post go to all of these (Blossom), so they stay online when one server goes away. Everyone can see them there.
         Files in private messages are encrypted, and most of these refuse such files, so they go to {FILE_SERVERS.slice(0, 2).map(serverName).join(' and ')} instead. A server that you add yourself is asked first.
       </p>
       {!servers && <p className="text-xs text-zinc-400">Looking for your list...</p>}

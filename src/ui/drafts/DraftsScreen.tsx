@@ -12,31 +12,34 @@ import { useOpenDraft } from '../context/QuoteContext';
 import { TimePicker } from '../components/TimePicker';
 import { useArticles } from '../articles/hooks';
 import { useNav } from '../context/NavContext';
+import { addressOf, isVideo } from '../../core/media/prepareVideo';
 import { useDrafts, type DescribedPicture } from './hooks';
 
 const actionClass = 'text-accent hover:underline disabled:opacity-40';
 
 function Thumbnails({ draft, picturesOf }: { draft: Draft; picturesOf: (draft: Draft) => Promise<DescribedPicture[]> }) {
-  const [urls, setUrls] = useState<string[]>([]);
+  const [urls, setUrls] = useState<{ url: string; video: boolean }[]>([]);
   const { id } = draft;
   const wanted = draft.pictures.map(p => p.key).join(); // a picture that is saved again has another key
   useEffect(() => {
     if (!wanted) return;
-    let made: string[] = [];
+    let made: { url: string; video: boolean }[] = [];
     let gone = false;
     picturesOf(draft).then(found => {
       if (gone) return;
-      made = found.map(({ bytes, type }) => URL.createObjectURL(new Blob([bytes], { type })));
+      made = found.map(picture => ({ url: addressOf(picture), video: isVideo(picture.type) }));
       setUrls(made);
     }).catch(() => { /* the draft says so when it is opened */ });
     return () => {
       gone = true;
-      for (const url of made) URL.revokeObjectURL(url);
+      for (const { url } of made) URL.revokeObjectURL(url);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, wanted, picturesOf]);
   if (!urls.length) return null;
-  return <div className="flex flex-wrap gap-1.5">{urls.map(url => <img key={url} src={url} alt="" className="w-14 h-14 rounded object-cover bg-zinc-100 dark:bg-zinc-800" />)}</div>;
+  return <div className="flex flex-wrap gap-1.5">{urls.map(({ url, video }) => (video
+    ? <video key={url} src={`${url}#t=0.1`} muted preload="metadata" aria-label="A video" className="w-14 h-14 rounded object-cover bg-black" />
+    : <img key={url} src={url} alt="" className="w-14 h-14 rounded object-cover bg-zinc-100 dark:bg-zinc-800" />))}</div>;
 }
 
 function Card({ head, text, draft, picturesOf, children }: { head: ReactNode; text: string; draft?: Draft; picturesOf: (draft: Draft) => Promise<DescribedPicture[]>; children: ReactNode }) {

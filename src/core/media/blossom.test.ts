@@ -10,7 +10,7 @@ vi.mock('@nostr-dev-kit/ndk', () => ({
   },
 }));
 
-import { MAX_SERVERS, authHeader, pictureTag, safeServer, serversIn, uploadPicture, withPictures } from './blossom';
+import { MAX_SERVERS, authHeader, pictureTag, safeServer, serversIn, uploadPicture, uploadVideo, withPictures } from './blossom';
 import type { Picture } from './prepare';
 
 const ndk = {} as NDK;
@@ -113,5 +113,68 @@ describe('the post', () => {
     expect(withPictures('Hi', ['u1'], ['A cat'], page)).toBe('Hi\n\nA cat\n\nu1');
     expect(withPictures('A cat', ['u1'], ['A cat'])).toBe('A cat\n\nu1');
     expect(withPictures('Category', ['u1'], ['Cat'])).toBe('Category\n\nCat\n\nu1');
+  });
+});
+
+describe('uploadVideo', () => {
+  const C = 'https://c.test';
+  const video: Picture = { bytes: new Uint8Array([7, 8]), type: 'video/mp4', width: 640, height: 360, hash: HASH, seconds: 12.345 };
+  let says: Record<string, { status: number; response?: unknown } | 'waits'>;
+  let calls: { url: string; headers: Record<string, string>; body?: unknown }[];
+
+  class Call {
+    upload: { onprogress?: (e: { loaded: number; total: number }) => void } = {};
+    headers: Record<string, string> = {};
+    url = '';
+    status = 0;
+    response: unknown = null;
+    onload?: () => void;
+    onerror?: () => void;
+    onabort?: () => void;
+    open(_method: string, url: string) { this.url = url; }
+    setRequestHeader(name: string, value: string) { this.headers[name] = value; }
+    abort() { this.onabort?.(); }
+    send(body: unknown) {
+      calls.push({ url: this.url, headers: this.headers, body });
+      this.upload.onprogress?.({ loaded: 1, total: 2 });
+      const what = says[new URL(this.url).origin];
+      if (what === 'waits') return;
+      this.status = what.status;
+      this.response = what.response ?? null;
+      setTimeout(() => (what.status === 0 ? this.onerror : this.onload)?.(), 0);
+    }
+  }
+  beforeEach(() => { calls = []; vi.stubGlobal('XMLHttpRequest', Call); });
+  const go = (servers: string[], signal = new AbortController().signal, onProgress = vi.fn()) => uploadVideo(ndk, video, servers, { signal, onProgress });
+
+  it('sends it once, to the first server that takes it, and has the others copy it from there', async () => {
+    says = { [A]: { status: 413 }, [B]: { status: 200, response: { url: `https://cdn.b.test/${HASH}.mp4`, sha256: HASH } } };
+    fetchMock.mockImplementation(async (url: string) => (url.startsWith(C) ? taken(`${C}/${HASH}.mp4`) : answer(404)));
+    const onProgress = vi.fn();
+    expect(await go([A, B, C], undefined, onProgress)).toEqual({ urls: [`https://cdn.b.test/${HASH}.mp4`, `${C}/${HASH}.mp4`], failed: [] });
+    expect(calls.map(c => c.url)).toEqual([`${A}/upload`, `${B}/upload`]);
+    expect(calls[1]).toMatchObject({ body: video.bytes, headers: { 'Content-Type': 'video/mp4', 'X-SHA-256': HASH } });
+    expect(onProgress).toHaveBeenCalledWith(0.5);
+    expect(fetchMock.mock.calls.map(c => [c[0], c[1].body])).toEqual([A, C].map(s => [`${s}/mirror`, JSON.stringify({ url: `https://cdn.b.test/${HASH}.mp4` })]));
+    expect(made).toHaveLength(1);
+  });
+
+  it('names every server that did not take it', async () => {
+    says = { [A]: { status: 0 }, [B]: { status: 200, response: { url: `${B}/x.mp4`, sha256: 'd'.repeat(64) } }, [C]: { status: 403 } };
+    await expect(go([A, B, C])).rejects.toThrow('No server took the video: a.test did not answer, b.test changed the video, c.test does not take files from your account.');
+  });
+
+  it('ends at once when the user stops it, and asks no other server', async () => {
+    says = { [A]: 'waits', [B]: { status: 200 } };
+    const control = new AbortController();
+    const going = go([A, B], control.signal);
+    setTimeout(() => control.abort(), 5);
+    await expect(going).rejects.toThrow('Stopped. Nothing was posted.');
+    expect(calls.map(c => c.url)).toEqual([`${A}/upload`]);
+  });
+
+  it('says in the post how long it is and what shows before it plays', () => {
+    const tag = pictureTag(video, [`${A}/v.mp4`, `${B}/v.mp4`], '', [`${A}/p.jpg`]);
+    expect(tag).toEqual(['imeta', `url ${A}/v.mp4`, 'm video/mp4', `x ${HASH}`, 'dim 640x360', 'size 2', 'duration 12.3', `image ${A}/p.jpg`, `fallback ${B}/v.mp4`]);
   });
 });

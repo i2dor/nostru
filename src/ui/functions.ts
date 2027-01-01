@@ -29,7 +29,7 @@ export const SETTINGS: NostruFunction[] = [
   { label: 'Comments on web pages', about: 'Web pages', words: 'highlights page site', target: settings('web') },
   { label: 'Connected sites', about: 'Web pages', words: 'sign in login websites permissions nip-07 window.nostr', target: { to: 'screen', screen: 'permissions' } },
   { label: 'Relays', about: 'Relays and servers', words: 'servers wss connection nip-65', target: settings('servers') },
-  { label: 'Picture servers', about: 'Relays and servers', words: 'blossom upload media photos', target: settings('servers') },
+  { label: 'Picture servers', about: 'Relays and servers', words: 'blossom upload media photos videos', target: settings('servers') },
   { label: 'Blocked users', about: 'Blocked and muted', words: 'block people', target: { to: 'screen', screen: 'blocked' } },
   { label: 'Muted users', about: 'Blocked and muted', words: 'mute people silence', target: { to: 'screen', screen: 'muted' } },
 ];
@@ -44,6 +44,7 @@ export const FUNCTIONS: NostruFunction[] = [
   { label: 'Wallet', about: 'Lightning and Silent Payments', words: 'zap zaps sats bitcoin pay money lightning nwc balance silent payments', target: { to: 'place', place: 'wallet' } },
   { label: 'Saved posts', about: 'What you bookmarked', words: 'bookmark bookmarks', target: { to: 'place', place: 'saved' } },
   { label: 'Drafts', about: 'Also the posts that wait for their time', words: 'draft scheduled', target: { to: 'place', place: 'drafts' } },
+  { label: 'Post a picture or a video', about: 'In a new post', words: 'photo image clip movie upload attach file', target: { to: 'write' } },
   { label: 'Make a poll', about: 'In a new post', words: 'poll polls vote question survey', target: { to: 'write', wish: 'poll' } },
   { label: 'Write an article', about: 'A long text, with headings, pictures and links', words: 'long form blog markdown bold format essay editor', target: { to: 'write-article' } },
   { label: 'Post it later', about: 'A new post, at a time you choose', words: 'schedule scheduled time date', target: { to: 'write', wish: 'later' } },

@@ -2,7 +2,7 @@ import type NDK from '@nostr-dev-kit/ndk';
 import { NDKEvent } from '@nostr-dev-kit/ndk';
 import { safeUrl } from '../events/media';
 import type { EventTemplate, NostrEvent } from 'nostr-tools';
-import type { Bytes, PictureType } from './clean';
+import type { Bytes } from './clean';
 import type { Picture } from './prepare';
 
 export const SERVERS_KIND = 10063;
@@ -18,7 +18,7 @@ export const serversForFiles = (chosen: string[]): string[] => [...new Set([...c
 
 const UPLOAD_MS = 120_000;
 const OTHERS_MS = 15_000; // once one server has the picture, the post does not wait long for the others
-const ENDINGS: Partial<Record<PictureType, string>> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/gif': 'gif', 'image/webp': 'webp' };
+const ENDINGS: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/gif': 'gif', 'image/webp': 'webp', 'video/mp4': 'mp4', 'video/quicktime': 'mov', 'video/webm': 'webm' };
 
 // Only a real address on the internet, and only its server part
 export function safeServer(written: string): string | null {
@@ -53,6 +53,9 @@ function refusal(status: number, what: string): string {
   return `answered with error ${status}`;
 }
 
+const MIRROR_MS = 45_000;
+const SLOWEST = 50 * 1024; // bytes a second; a connection that is slower than this does not get a video through
+
 type Outcome = { url: string } | { why: string; unknown?: boolean }; // unknown: it wants to know who sends it
 
 async function uploadTo(server: string, picture: FileToKeep, authorization: string, what: string): Promise<Outcome> {
@@ -67,13 +70,79 @@ async function uploadTo(server: string, picture: FileToKeep, authorization: stri
       signal: AbortSignal.timeout(UPLOAD_MS),
     });
     if (!answer.ok) return { why: refusal(answer.status, what), unknown: answer.status === 401 || answer.status === 403 };
-    const saved = await answer.json().catch(() => null) as { url?: unknown; sha256?: unknown } | null;
-    if (saved?.sha256 !== picture.hash) return { why: `changed the ${what}` };
-    const url = safeUrl(typeof saved.url === 'string' ? saved.url : undefined);
-    // Every server also gives the file by its hash, so an odd answer is no reason to lose it
-    return { url: url && new URL(url).pathname.includes(picture.hash) ? url : `${server}/${picture.hash}.${ENDINGS[picture.type as PictureType] ?? 'bin'}` };
+    const url = addressIn(await answer.json().catch(() => null), server, picture);
+    return url ? { url } : { why: `changed the ${what}` };
   } catch {
     return { why: 'did not answer' };
+  }
+}
+
+interface Sending { onProgress: (part: number) => void; signal: AbortSignal }
+
+// A video takes its time, and fetch does not say how much of it is there
+function send(url: string, file: FileToKeep, authorization: string, { onProgress, signal }: Sending): Promise<{ status: number; answer: unknown }> {
+  return new Promise((resolve, reject) => {
+    const call = new XMLHttpRequest();
+    call.open('PUT', url);
+    call.responseType = 'json';
+    call.timeout = Math.max(UPLOAD_MS, (file.bytes.length / SLOWEST) * 1000);
+    for (const [name, value] of Object.entries({ 'Content-Type': file.type, 'X-SHA-256': file.hash, Authorization: authorization })) call.setRequestHeader(name, value);
+    call.upload.onprogress = e => { if (e.total) onProgress(e.loaded / e.total); };
+    call.onload = () => resolve({ status: call.status, answer: call.response });
+    call.onerror = call.ontimeout = call.onabort = () => reject(new Error('did not answer'));
+    signal.addEventListener('abort', () => call.abort(), { once: true });
+    call.send(file.bytes);
+  });
+}
+
+export class Stopped extends Error { constructor() { super('Stopped. Nothing was posted.'); } }
+
+const addressIn = (answer: unknown, server: string, { hash, type }: FileToKeep): string | null => {
+  const saved = answer as { url?: unknown; sha256?: unknown } | null;
+  if (saved?.sha256 !== hash) return null;
+  const url = safeUrl(typeof saved.url === 'string' ? saved.url : undefined);
+  // Every server also gives the file by its hash, so an odd answer is no reason to lose it
+  return url && new URL(url).pathname.includes(hash) ? url : `${server}/${hash}.${ENDINGS[type] ?? 'bin'}`;
+};
+
+// A video goes up once, to the first server that takes it. The others are asked to copy it from there (BUD-04), which
+// costs the user nothing. Not every server can, and one is enough.
+export async function uploadVideo(ndk: NDK, video: Picture, servers: string[], sending: Sending): Promise<Upload> {
+  const authorization = await permission(video, servers, signUploadWith(ndk), 'video', 60 * 60);
+  const failed: string[] = [], asksWho: string[] = [];
+  for (const server of servers) {
+    let why = 'did not answer';
+    try {
+      const { status, answer } = await send(`${server}/upload`, video, authorization, sending);
+      const url = status >= 200 && status < 300 ? addressIn(answer, server, video) : null;
+      if (url) {
+        const copies = await Promise.all(servers.filter(s => s !== server).map(other => mirror(other, url, video, authorization)));
+        return { urls: [url, ...copies.filter(copy => copy !== null)], failed: [] };
+      }
+      why = status >= 200 && status < 300 ? 'changed the video' : refusal(status, 'video');
+      if (status === 401 || status === 403) asksWho.push(server);
+    } catch { /* the next one */ }
+    if (sending.signal.aborted) throw new Stopped();
+    failed.push(`${serverName(server)} ${why}`);
+  }
+  if (!servers.length) throw new NoServerError('Choose a server for pictures in Settings first.');
+  throw new NoServerError(`No server took the video: ${failed.join(', ')}.`, failed, asksWho);
+}
+
+async function mirror(server: string, url: string, video: FileToKeep, authorization: string): Promise<string | null> {
+  try {
+    const answer = await fetch(`${server}/mirror`, {
+      method: 'PUT',
+      body: JSON.stringify({ url }),
+      headers: { 'Content-Type': 'application/json', Authorization: authorization },
+      credentials: 'omit',
+      referrerPolicy: 'no-referrer',
+      redirect: 'error',
+      signal: AbortSignal.timeout(MIRROR_MS),
+    });
+    return answer.ok ? addressIn(await answer.json(), server, video) : null;
+  } catch {
+    return null;
   }
 }
 
@@ -98,16 +167,20 @@ export const signUploadWith = (ndk: NDK): SignUpload => async template => {
 
 export const uploadPicture = (ndk: NDK, picture: Picture, servers: string[]) => uploadBlob(picture, servers, signUploadWith(ndk), 'picture');
 
-// Sends the file to every server. One that takes it is enough.
-export async function uploadBlob(picture: FileToKeep, servers: string[], sign: SignUpload, what: 'picture' | 'file'): Promise<Upload> {
+// What lets this one file onto these servers, and nothing else
+async function permission(file: FileToKeep, servers: string[], sign: SignUpload, what: string, seconds: number): Promise<string> {
   const now = Math.floor(Date.now() / 1000);
-  const event = await sign({
+  return authHeader(await sign({
     kind: 24242,
     content: `Upload a ${what}`,
     created_at: now - 30, // servers refuse a time that is not past yet, and clocks differ
-    tags: [['t', 'upload'], ['x', picture.hash], ['expiration', String(now + 15 * 60)], ...servers.map(s => ['server', serverName(s)])],
-  });
-  const authorization = authHeader(event);
+    tags: [['t', 'upload'], ['x', file.hash], ['expiration', String(now + seconds)], ...servers.map(s => ['server', serverName(s)])],
+  }));
+}
+
+// Sends the file to every server. One that takes it is enough.
+export async function uploadBlob(picture: FileToKeep, servers: string[], sign: SignUpload, what: 'picture' | 'file'): Promise<Upload> {
+  const authorization = await permission(picture, servers, sign, what, 15 * 60);
 
   const outcomes = new Map<string, Outcome>();
   await new Promise<void>(resolve => {
@@ -138,12 +211,13 @@ export async function uploadBlob(picture: FileToKeep, servers: string[], sign: S
 
 const oneLine = (text: string) => text.trim().replace(/\s+/g, ' ');
 
-// NIP-92: what the post says about the file, for apps and for people who cannot see it
-export function pictureTag(picture: Picture, urls: string[], alt: string): string[] {
+// NIP-92: what the post says about the file, for apps and for people who cannot see it. posters: of a video
+export function pictureTag(picture: Picture, urls: string[], alt: string, posters: string[] = []): string[] {
   const [url, ...copies] = urls;
   const words = oneLine(alt);
   return [
     'imeta', `url ${url}`, `m ${picture.type}`, `x ${picture.hash}`, `dim ${picture.width}x${picture.height}`, `size ${picture.bytes.length}`,
+    ...(picture.seconds ? [`duration ${Math.round(picture.seconds * 10) / 10}`] : []), ...posters.map(poster => `image ${poster}`),
     ...(words ? [`alt ${words}`] : []), ...copies.map(copy => `fallback ${copy}`),
   ];
 }

@@ -27,7 +27,7 @@ READ AND WRITE
 • Drafts, and posts that go out on the day and at the hour you choose
 • Polls: ask, vote, and see the results of everyone or of your network
 • Lives: watch, write in the chat and zap the host, or go live yourself for the people you follow, with no server in between
-• Post pictures without the place and time hidden in them, with copies on several servers
+• Post pictures and videos without the place and time hidden in them, with copies on several servers
 • Follow packs, and a feed of what your network liked most
 • Encrypted private messages, groups and files
 • Notes to yourself, encrypted too: labels, checklists, reminders and a search

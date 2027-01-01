@@ -1,3 +1,4 @@
+import type { VideoType } from './video';
 import { cleanMoving, hidesSomething, moves, pictureType, sizeOfMoving, type Bytes, type PictureType } from './clean';
 
 export const MAX_SIDE = 2560;
@@ -7,24 +8,27 @@ const HEAVY_PNG = 4 * 1024 * 1024;
 
 export interface Picture {
   bytes: Bytes;
-  type: PictureType;
+  type: PictureType | VideoType;
   width: number;
   height: number;
   hash: string; // SHA-256, the name of the file on every Blossom server
+  seconds?: number; // of a video
 }
 
-export function fit(width: number, height: number): { width: number; height: number } {
-  const scale = Math.min(1, MAX_SIDE / Math.max(width, height));
+export function fit(width: number, height: number, side = MAX_SIDE): { width: number; height: number } {
+  const scale = Math.min(1, side / Math.max(width, height));
   return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) };
 }
 
-const megabytes = (size: number) => Math.round(size / 1024 / 1024);
+export const megabytes = (size: number) => Math.round(size / 1024 / 1024);
 
 export async function sha256(bytes: Bytes): Promise<string> {
   return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), x => x.toString(16).padStart(2, '0')).join('');
 }
 
-async function draw(file: Blob, type: PictureType): Promise<Omit<Picture, 'hash'>> {
+type Made = Omit<Picture, 'hash' | 'type'> & { type: PictureType };
+
+async function draw(file: Blob, type: PictureType): Promise<Made> {
   let image: ImageBitmap;
   try {
     image = await createImageBitmap(file); // turned the right way up, as the camera noted
@@ -51,12 +55,12 @@ async function draw(file: Blob, type: PictureType): Promise<Omit<Picture, 'hash'
 
 // Makes a picture ready for everyone's eyes: nothing in the file but the picture
 export async function preparePicture(file: Blob): Promise<Picture> {
-  if (file.type.startsWith('video/')) throw new Error('Nostru cannot post videos yet, only pictures.');
+  if (file.type.startsWith('video/')) throw new Error('This is a video. Only pictures fit here.');
   if (file.size > MAX_FILE) throw new Error(`This file has ${megabytes(file.size)} MB. Nostru takes pictures of up to ${megabytes(MAX_FILE)} MB.`);
   const bytes = new Uint8Array(await file.arrayBuffer());
   const type = pictureType(bytes);
   if (!type) throw new Error('This is not a picture that Nostru knows. Use JPEG, PNG, WebP or GIF.');
-  let made: Omit<Picture, 'hash'>;
+  let made: Made;
   if (moves(bytes, type)) {
     const clean = cleanMoving(bytes, type);
     made = { bytes: clean, type, ...sizeOfMoving(clean, type) };

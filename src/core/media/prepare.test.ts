@@ -40,7 +40,7 @@ describe('preparePicture', () => {
   });
 
   it('says what is wrong with other files', async () => {
-    await expect(preparePicture(file([1, 2, 3], 'video/mp4'))).rejects.toThrow('cannot post videos yet');
+    await expect(preparePicture(file([1, 2, 3], 'video/mp4'))).rejects.toThrow('Only pictures fit here');
     await expect(preparePicture(file([1, 2, 3], 'image/svg+xml'))).rejects.toThrow('not a picture that Nostru knows');
     vi.stubGlobal('createImageBitmap', vi.fn(async () => { throw new Error('no'); }));
     await expect(preparePicture(file([0, 0, 0, 24, ...Array.from('ftypheic', c => c.charCodeAt(0))]))).rejects.toThrow('HEIC');

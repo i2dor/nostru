@@ -137,14 +137,19 @@ function StartSection({ onNavigate }: SectionProps) {
         To show a post to one person only, open its <strong>...</strong> menu and press <strong>Send in a private message</strong>.
       </P>
 
-      <H2>Posting pictures</H2>
+      <H2>Posting pictures and videos</H2>
       <P>
-        Press the picture button under a note or a reply, or paste a picture into the text. Nostru takes the place, the time and
+        Press the picture button under a note or a reply, or paste or drop a file into the text. Nostru takes the place, the time and
         the camera out of the file, and makes very large pictures smaller. Nothing leaves your device until you press <strong>Post</strong>.
       </P>
       <P>
         The picture then goes to all your picture servers, which you choose in <strong>Settings</strong>, <strong>Relays and servers</strong>.
         When one of them goes away, the others still have it. Everyone can see it there, and deleting the post does not delete the picture.
+      </P>
+      <P>
+        A video can be MP4, MOV or WebM, up to 100 MB. It goes up once, to the first server that takes it, and that one gives copies to the others. A bar
+        shows how far it is, and <strong>Stop</strong> ends it without a post. Keep Nostru open until then. Not every server takes large videos;
+        Nostru names the ones that refused. To make one smaller on a Mac, open it in QuickTime Player and choose File, Export As, 720p.
       </P>
 
       <H2>Posting from any page</H2>

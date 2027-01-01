@@ -141,7 +141,7 @@ export function ThreadView({ event }: { event: NDKEvent }) {
           ref={replyRef}
           onChange={e => setReplyContent(e.target.value)}
           onKeyDown={e => { if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') handleReply(); }}
-          {...takesPictures(pictures.add)}
+          {...takesPictures(pictures.add, true)}
           placeholder="Reply..."
           rows={3}
           className="w-full text-sm bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-700 rounded-lg px-3 py-2 outline-none resize-none placeholder:text-zinc-400 leading-relaxed"

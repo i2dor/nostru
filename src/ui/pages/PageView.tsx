@@ -221,7 +221,7 @@ function Comments({ pubkey }: { pubkey: string }) {
           </button>
         )}
         <textarea
-          {...takesPictures(files => { hold(); pictures.add(files); })}
+          {...takesPictures(files => { hold(); pictures.add(files); }, true)}
           ref={textRef}
           value={text}
           onChange={e => { hold(); setText(e.target.value); }}
