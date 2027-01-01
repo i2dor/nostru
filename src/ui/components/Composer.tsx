@@ -12,6 +12,8 @@ import { getSavedRelays } from '../../core/store/relays';
 import { newDraftId, type Draft } from '../../core/store/drafts';
 import { exactTime } from '../../core/time';
 import { useDrafts } from '../drafts/hooks';
+import { usePostOut, useUploads } from '../drafts/uploads';
+import { UploadBar } from '../drafts/UploadBar';
 import { clipText, fetchPicture, hasSource, sourceOf, swapLine, withoutQuote, withSource, type Clip } from '../../core/clip/clip';
 import { clock, startingAt } from '../../core/clip/video';
 import { getClipMark, getClipSource, getPageComments, setClipMark, setClipSource } from '../../core/store/settings';
@@ -81,6 +83,7 @@ export function Composer({ asked, wish, more, onState, onPublished, quoted, onQu
   const [plus, setPlus] = useState(false);
   const drafts = useDrafts();
   const { save: keepDraft, remove: dropDraft, picturesOf } = drafts;
+  const uploads = useUploads();
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const show = useCallback(() => { setOpen(true); setAside(false); setPosted(null); }, []);
@@ -180,6 +183,16 @@ export function Composer({ asked, wish, more, onState, onPublished, quoted, onQu
     // Only a new wish to write counts
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [asked]);
+
+  // One that had its time, or whose video was on its way
+  const tellOfPost = useRef(onPublished);
+  tellOfPost.current = onPublished;
+  usePostOut(useCallback((raw: NostrEvent) => {
+    const event = new NDKEvent(ndk ?? undefined, raw);
+    tellOfPost.current(event);
+    setNotice('');
+    setPosted(event);
+  }, [ndk]));
 
   useEffect(() => { setAside(true); setPosted(null); }, [current]); // the user went somewhere from here
 
@@ -380,9 +393,9 @@ export function Composer({ asked, wish, more, onState, onPublished, quoted, onQu
   const canPost = !!ndk && !empty && !missing && pictures.ready && !busy && !fetching;
 
   // Sends the pictures to their servers, and puts everything together
-  const makePost = async (at = Math.floor(Date.now() / 1000)): Promise<{ post: Post; failed: string[] }> => {
+  const makePost = async (at = Math.floor(Date.now() / 1000), uploaded?: Awaited<ReturnType<typeof pictures.upload>>): Promise<{ post: Post; failed: string[] }> => {
     const quote = about && quoteOf(about);
-    const uploaded = await pictures.upload();
+    uploaded ??= await pictures.upload();
     const words = ownLive ? [content.trim(), liveNow(ownLive.title)].filter(Boolean).join('\n\n') : content;
     const text = withPictures(words, uploaded.urls, uploaded.descriptions, passage ? null : source);
     const quoting = quote && !passage ? withQuote(text, quote) : text;
@@ -394,8 +407,32 @@ export function Composer({ asked, wish, more, onState, onPublished, quoted, onQu
     return { failed: uploaded.failed, post };
   };
 
+  // A video takes its time, so the post waits for it in the background, and the box is free again at once
+  const postWithVideo = async (at?: number) => {
+    setError('');
+    setNotice('');
+    setBusy(true);
+    try {
+      const plan = await pictures.plan();
+      const { post } = await makePost(at, plan);
+      const saved = inBox();
+      setDraftId(saved.id); // so that a second try does not make a second one
+      const kept = await keepDraft(saved, describedPictures());
+      await uploads.begin(saved.id, post, plan.files, plan.servers, plan.until, kept, at);
+      await forgetAutoSaved();
+      reset();
+      if (at) setNotice(`This post goes out on ${exactTime(at)}, once its video is there.`);
+    } catch (e) {
+      setAside(false);
+      setError(e instanceof Error ? e.message : 'Nostru could not send this video.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handlePost = async () => {
     if (!ndk || !canPost) return;
+    if (pictures.hasVideo && selfPubkey) { await postWithVideo(); return; }
     setError('');
     setNotice('');
     setBusy(true);
@@ -420,6 +457,7 @@ export function Composer({ asked, wish, more, onState, onPublished, quoted, onQu
   // Signed now, with the date of then, so that it can go out while the account is locked
   const postLater = async (at: number) => {
     if (!ndk || !canPost) return;
+    if (pictures.hasVideo && selfPubkey) { await postWithVideo(at); return; }
     setError('');
     setNotice('');
     setBusy(true);
@@ -448,15 +486,35 @@ export function Composer({ asked, wish, more, onState, onPublished, quoted, onQu
     </button>
   );
 
+  const box = 'pointer-events-auto rounded-xl border border-zinc-200 bg-white px-3 py-2.5 text-xs shadow-lg dark:border-zinc-700 dark:bg-zinc-900';
+  const onTheirWay = uploads.going.map(u => (
+    <div key={u.id} role="status" className={`${box} space-y-1.5`}>
+      <p className="font-medium">Your video goes up</p>
+      <UploadBar part={uploads.partOf(u)} onStop={() => { void uploads.drop(u.id).then(() => setNotice('Stopped. It is among your drafts.')); }} />
+      <p className="text-zinc-400">You can close Nostru: the post goes out by itself{u.at ? ` on ${exactTime(u.at)}` : ' once the video is there'}.</p>
+    </div>
+  ));
+  const wentWrong = uploads.failed.map(u => (
+    <div key={u.id} role="alert" className={`${box} flex items-start gap-2`}>
+      <span className="flex-1">A post did not go out. {u.why} It is among your drafts.</span>
+      <button type="button" onClick={() => { void uploads.drop(u.id); push({ view: 'drafts' }); }} className="shrink-0 font-medium text-accent hover:underline">Drafts</button>
+      <button type="button" onClick={() => void uploads.drop(u.id)} aria-label="Close" className="shrink-0 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"><IconX size={14} /></button>
+    </div>
+  ));
   const waiting = drafts.drafts.filter(d => !d.scheduled).length + drafts.scheduled.length;
   const word = (notice || posted) && (
-    <div role="status" data-find-ignore className="fixed inset-x-4 bottom-5 z-[45] mx-auto flex max-w-sm items-start gap-2 rounded-xl border border-zinc-200 bg-white px-3 py-2.5 text-xs shadow-lg dark:border-zinc-700 dark:bg-zinc-900">
+    <div role="status" className={`${box} flex items-start gap-2`}>
       <span className="flex-1">{notice || 'Posted.'}</span>
       {posted && <button type="button" onClick={() => push({ view: 'thread', event: posted })} className="shrink-0 font-medium text-accent hover:underline">See it</button>}
       <button type="button" onClick={() => { setNotice(''); setPosted(null); }} aria-label="Close" className="shrink-0 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"><IconX size={14} /></button>
     </div>
   );
-  if (!open || aside) return word || null;
+  if (!open || aside) {
+    return !word && !uploads.uploads.length ? null : (
+      // A video takes minutes, and the button for a new post stays free meanwhile
+      <div data-find-ignore className={`pointer-events-none fixed inset-x-4 z-[45] mx-auto max-w-sm space-y-2 ${uploads.uploads.length ? 'bottom-[5.5rem]' : 'bottom-5'}`}>{onTheirWay}{wentWrong}{word}</div>
+    );
+  }
 
   return (
     <div data-find-ignore className="fixed inset-0 z-[45] flex items-start justify-center bg-black/50 px-3 pb-3 pt-12" onMouseDown={e => { if (e.target === e.currentTarget) close(); }}>
@@ -555,7 +613,7 @@ export function Composer({ asked, wish, more, onState, onPublished, quoted, onQu
           <span>{fetching ? 'Getting the picture...' : 'Add its picture'}</span>
         </label>
       )}
-      <PictureTray pictures={pictures} busy={busy} />
+      <PictureTray pictures={pictures} busy={busy} later={!!selfPubkey} />
       {asPoll && <PollEditor poll={asPoll} onChange={setPoll} onRemove={() => setPoll(null)} missing={missing} busy={busy} />}
       {more && selfPubkey && canBeArticle && content.length > LONG && (
         <p className="text-xs text-zinc-500 dark:text-zinc-400">
@@ -605,7 +663,7 @@ export function Composer({ asked, wish, more, onState, onPublished, quoted, onQu
                 className="flex items-center gap-1.5 px-3 py-1.5 text-xs bg-accent text-white rounded-lg hover:bg-accent/90 disabled:opacity-50 transition-colors font-medium"
               >
                 <IconSend size={13} />
-                {busy ? 'Posting...' : 'Post'}
+                {busy ? (pictures.hasVideo ? 'Preparing...' : 'Posting...') : 'Post'}
               </button>
             </div>
           </div>

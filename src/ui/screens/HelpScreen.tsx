@@ -162,7 +162,8 @@ function StartSection({ onNavigate }: SectionProps) {
       </P>
       <P>
         A video can be MP4, MOV or WebM, up to 100 MB. It goes up once, to the first server that takes it, and that one gives copies to the others. A bar
-        shows how far it is, and <strong>Stop</strong> ends it without a post. Keep Nostru open until then. Not every server takes large videos;
+        shows how far it is, and <strong>Stop</strong> ends it without a post. You can close Nostru meanwhile: the post goes out by itself once the video is there. Until then, and if no server
+        takes it, it stays under <strong>Drafts</strong>. With a video in an answer or a comment, keep Nostru open. Not every server takes large videos;
         Nostru names the ones that refused. To make one smaller on a Mac, open it in QuickTime Player and choose File, Export As, 720p.
       </P>
 
@@ -285,7 +286,7 @@ function StartSection({ onNavigate }: SectionProps) {
         Under the first post in another language stands <strong>Translate from</strong> with its name. Press it: Chrome downloads that language, once, and translates on your
         computer, so the post goes nowhere. From then on posts in that language are translated by themselves, and <strong>Show the original</strong> is under each. Whether
         that happens by itself, when you ask or never, into which language, and which ones you read anyway, is in{' '}
-        <strong>Settings</strong>, <strong>Feed, filters, translation</strong>, <strong>Translation</strong>. For a very short post Nostru goes by the language in which its author mostly writes. Private messages from others are translated in the same way, and never leave your computer for it.
+        <strong>Settings</strong>, <strong>Feed, filters, translation</strong>, <strong>Translation</strong>. For a very short post Nostru goes by the language in which its author mostly writes. Private messages from others and articles are translated in the same way, and never leave your computer for it. Of an article you see the title and the summary translated in the feed, and the whole text once you open it; code in it stays as it is.
       </P>
       <P>
         <strong>Search</strong> finds people while you type: by name, by address, such as name@nostru.net, or by npub and nprofile. Those you

@@ -48,7 +48,7 @@ export function MessageBubble({ msg, me, nameOf, colourOf, first = true, onPerso
   const words = said.trim();
   const placeRef = useRef<HTMLDivElement>(null);
   const near = useNear(placeRef);
-  const { text, language, line } = useTranslated(isMine ? '' : words, msg.from, { near: near && !isMine });
+  const { text, language, line } = useTranslated(isMine ? '' : words, msg.from, { near: near && !isMine, short: true });
   const bubble = words !== '' || (items.length === 0 && !msg.file) || answered !== undefined;
   const reactions = groupReactions(msg.reactions, me);
 

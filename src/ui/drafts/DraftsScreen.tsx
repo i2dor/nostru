@@ -14,6 +14,8 @@ import { useArticles } from '../articles/hooks';
 import { useNav } from '../context/NavContext';
 import { addressOf, isVideo } from '../../core/media/prepareVideo';
 import { useDrafts, type DescribedPicture } from './hooks';
+import { useUploads } from './uploads';
+import { UploadBar } from './UploadBar';
 
 const actionClass = 'text-accent hover:underline disabled:opacity-40';
 
@@ -74,12 +76,13 @@ export function DraftsScreen() {
   const { ndk } = useNDK();
   const open = useOpenDraft();
   const { drafts, scheduled, remove, picturesOf, changeTime, stop } = useDrafts();
+  const uploads = useUploads();
   const { articles, remove: removeArticle } = useArticles();
   const { push } = useNav();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [timing, setTiming] = useState<string | null>(null);
-  const waiting = drafts.filter(d => !d.scheduled && !scheduled.some(s => s.id === d.id));
+  const waiting = drafts.filter(d => !d.scheduled && !uploads.going.some(u => u.id === d.id) && !scheduled.some(s => s.id === d.id));
 
   const work = async (what: () => Promise<boolean | void>) => {
     if (busy) return;
@@ -115,6 +118,15 @@ export function DraftsScreen() {
   return (
     <div className="h-full overflow-y-auto">
       {error && <p role="alert" className="px-4 py-2 text-xs text-red-500 border-b border-zinc-100 dark:border-zinc-800">{error}</p>}
+      {uploads.going.length > 0 && <h2 className="px-4 pt-3 pb-1 text-sm font-medium">Waiting for their video</h2>}
+      {uploads.going.map(upload => {
+        const draft = drafts.find(d => d.id === upload.id);
+        return (
+          <Card key={upload.id} draft={draft} text={draft?.text ?? ''} picturesOf={picturesOf} head={upload.at ? `Then it goes out on ${exactTime(upload.at)}` : 'Then it goes out by itself, also with Nostru closed'}>
+            <UploadBar part={uploads.partOf(upload)} onStop={() => void work(() => uploads.drop(upload.id))} />
+          </Card>
+        );
+      })}
       <h2 className="px-4 pt-3 pb-1 text-sm font-medium">Waiting for their time</h2>
       {scheduled.length === 0 && <p className="px-4 pb-3 text-xs text-zinc-400 border-b border-zinc-100 dark:border-zinc-800">Nothing yet. In a new post, press the calendar to choose a day and an hour.</p>}
       {scheduled.map(post => {

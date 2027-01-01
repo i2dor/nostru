@@ -5,11 +5,13 @@ import { Lightbox, type Shown } from '../components/Lightbox';
 
 // The text of an article with its formatting, the same for readers and for the one who is writing it
 // here: pictures that are only on this computer yet
-export function ArticleBody({ content, here }: { content: string; here?: ReadonlyMap<string, string> }) {
+// laidOut: done already, such as a translation
+export function ArticleBody({ content, here, laidOut }: { content: string; here?: ReadonlyMap<string, string>; laidOut?: string | null }) {
   const html = useMemo(() => {
+    if (laidOut !== undefined) return laidOut;
     const made = articleHtml(here ? forPreview(content, here) : content);
     return made !== null && here ? putPreviews(made, here) : made;
-  }, [content, here]);
+  }, [content, here, laidOut]);
   const [lightbox, setLightbox] = useState<{ pictures: Shown[]; at: number } | null>(null);
   const closePicture = useCallback(() => setLightbox(null), []);
   // A picture that is a link stays a link

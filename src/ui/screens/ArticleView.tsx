@@ -1,14 +1,18 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { IconAlertTriangle } from '@tabler/icons-react';
 import type { NDKEvent } from '@nostr-dev-kit/ndk';
 import { clientOf } from '../../core/events/client';
+import { articleHtml, plainArticle } from '../../core/events/article';
 import { warningOf } from '../../core/events/media';
+import { asArticle, readArticle, translateArticle } from '../../core/translate/translateArticle';
+import { useTranslated } from '../translate/useTranslated';
 import { ArticleBody } from '../articles/ArticleBody';
 import { OwnArticle } from '../articles/OwnArticle';
 import { useAccount } from '../context/AccountContext';
 import { useProfile } from '../feed/hooks';
 import { useFeedRules } from '../feed/rules';
 import { encodePubkey, truncateNpub } from '../../core/keys';
+import { withoutMarks } from '../../core/text/simple';
 import { exactTime } from '../../core/time';
 
 function getTag(event: NDKEvent, name: string): string {
@@ -22,13 +26,19 @@ export function ArticleView({ event }: { event: NDKEvent }) {
   const name = profile?.displayName ?? profile?.name ?? truncateNpub(encodePubkey(event.pubkey));
   const picture = profile?.picture;
 
-  const title = getTag(event, 'title') || 'Untitled';
+  const titled = getTag(event, 'title');
+  const content = event.content ?? '';
+  const html = useMemo(() => articleHtml(content), [content]);
+  const words = useMemo(() => `${titled}\n${withoutMarks(plainArticle(content.slice(0, 4000)))}`, [titled, content]);
   const { sensitive } = useFeedRules();
   const [revealed, setRevealed] = useState(false);
   const warning = sensitive === 'show' || revealed ? null : warningOf(event.tags, event.content);
   const image = warning ? '' : getTag(event, 'image');
   const publishedAt = getTag(event, 'published_at');
   const client = clientOf(event);
+  // One that cannot be laid out stays as it is, and so does what waits behind a warning
+  const { text, language, line } = useTranslated(asArticle(titled, html ?? ''), event.pubkey, { near: !own && html !== null && !warning, words, how: translateArticle });
+  const shown = text === null ? { title: titled, html } : readArticle(text);
   const ts = publishedAt ? parseInt(publishedAt, 10) : (event.created_at ?? 0);
 
   return (
@@ -43,7 +53,7 @@ export function ArticleView({ event }: { event: NDKEvent }) {
       )}
 
       <div className="px-4 py-4 space-y-3 border-b border-zinc-100 dark:border-zinc-800">
-        <h1 className="text-lg font-bold text-zinc-900 dark:text-zinc-50 leading-tight">{title}</h1>
+        <h1 className="text-lg font-bold text-zinc-900 dark:text-zinc-50 leading-tight" lang={text === null ? undefined : language}>{shown.title || 'Untitled'}</h1>
 
         <div className="flex items-center gap-2">
           {picture && (
@@ -54,6 +64,7 @@ export function ArticleView({ event }: { event: NDKEvent }) {
           <span className="text-xs text-zinc-300 dark:text-zinc-600">·</span>
           <span className="text-xs text-zinc-400">{exactTime(ts)}{client && ` · via ${client}`}</span>
         </div>
+        {line}
         {own && <OwnArticle key={event.id} event={event} />}
       </div>
 
@@ -64,7 +75,7 @@ export function ArticleView({ event }: { event: NDKEvent }) {
           </p>
           <button type="button" onClick={() => setRevealed(true)} className="text-xs text-accent hover:underline">Show anyway</button>
         </div>
-      ) : <ArticleBody content={event.content ?? ''} />}
+      ) : <div lang={text === null ? undefined : language}><ArticleBody content={content} laidOut={shown.html} /></div>}
     </div>
   );
 }

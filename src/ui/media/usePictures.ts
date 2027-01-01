@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState, type ClipboardEvent, type Dra
 import type NDK from '@nostr-dev-kit/ndk';
 import { useNDK } from '../../core/ndk';
 import { fetchLatestEvent, onPublished } from '../../core/events/fetch';
-import { DEFAULT_SERVERS, SERVERS_KIND, Stopped, pictureTag, serversIn, uploadPicture, uploadVideo, type Upload } from '../../core/media/blossom';
+import { DEFAULT_SERVERS, SERVERS_KIND, VIDEO_SECONDS, permission, pictureTag, serversIn, signUploadWith, uploadPicture, uploadVideo, type Upload } from '../../core/media/blossom';
+import { standIn } from '../../core/media/standIn';
 import { preparePicture, type Picture } from '../../core/media/prepare';
 import { addressOf, isVideo, looksLikeVideo, posterOf, prepareVideo } from '../../core/media/prepareVideo';
 import { fetchPicture } from '../../core/clip/clip';
@@ -56,6 +57,9 @@ export interface Attached {
   hint?: string;
   error?: string;
 }
+
+// A file that goes up in the background, with what lets it onto the servers
+export interface PlannedFile { file: Picture; video: boolean; optional?: boolean; authorization: string }
 
 const prepare = async (file: File): Promise<{ picture: Picture; hint?: string }> => (
   await looksLikeVideo(file) ? prepareVideo(file) : { picture: await preparePicture(file) }
@@ -151,10 +155,33 @@ export function usePictures(pubkey: string | null, active: boolean) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [items, ndk, servers, showAlt]);
 
+  // The same for a post that goes out once its video is there: its addresses come later, so others stand in for them
+  const plan = useCallback(async () => {
+    if (!ndk || !servers) throw new Error('Try again in a moment.');
+    const sign = signUploadWith(ndk);
+    const until = Math.floor(Date.now() / 1000) + VIDEO_SECONDS - 120;
+    const out = { urls: [] as string[], tags: [] as string[][] };
+    const files: PlannedFile[] = [];
+    const take = async (file: Picture, what: 'picture' | 'video', optional = false) => {
+      files.push({ file, video: what === 'video', optional, authorization: await permission(file, servers, sign, what, VIDEO_SECONDS) });
+    };
+    for (const { picture, alt } of items) {
+      if (!picture || files.some(({ file }) => file.hash === picture.hash)) continue;
+      const video = isVideo(picture.type);
+      const poster = video ? await posterOf(picture) : null;
+      if (poster) await take(poster, 'picture', true);
+      await take(picture, video ? 'video' : 'picture');
+      out.urls.push(standIn(picture.hash));
+      out.tags.push(pictureTag(picture, [standIn(picture.hash)], alt, poster ? [standIn(poster.hash)] : []));
+    }
+    return { ...out, failed: [] as string[], descriptions: showAlt ? items.map(item => item.alt) : [], files, servers, until };
+  }, [items, ndk, servers, showAlt]);
+
   const count = items.filter(item => item.picture).length;
+  const hasVideo = items.some(item => item.picture && isVideo(item.picture.type));
   // A picture that could not be used blocks the post until it is taken out, so that nobody posts without it by mistake
   const ready = items.length === 0 || (count === items.length && servers !== null);
-  return { items, note, servers, count, ready, progress, stop, add, restore, remove, describe, showAlt, setShowAlt, upload, clear };
+  return { items, note, servers, count, hasVideo, ready, plan, progress, stop, add, restore, remove, describe, showAlt, setShowAlt, upload, clear };
 }
 
 export type Pictures = ReturnType<typeof usePictures>;

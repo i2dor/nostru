@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { bytesToHex } from '../../core/keys';
-import { dropDrafts, draftsKey, getDrafts, markScheduled, putDraft, type Draft } from '../../core/store/drafts';
+import { dropDrafts, draftsKey, getDrafts, markScheduled, putDraft, type Draft, type DraftPicture } from '../../core/store/drafts';
 import { dropPictures, getPicture, putPicture } from '../../core/store/draftPictures';
 import { getScheduled, schedule, scheduledKey, unschedule, type Scheduled } from '../../core/store/scheduled';
 import type { Picture } from '../../core/media/prepare';
@@ -39,11 +39,12 @@ export function useDrafts() {
   }, [me, secret]);
 
   // With the pictures as they are now; those that the draft had before and has no more go away
-  const save = useCallback(async (draft: Omit<Draft, 'pictures' | 'at'>, pictures: DescribedPicture[]): Promise<void> => {
+  const save = useCallback(async (draft: Omit<Draft, 'pictures' | 'at'>, pictures: DescribedPicture[]): Promise<DraftPicture[]> => {
     await dropPictures(me, draft.id);
-    const kept = [];
+    const kept: DraftPicture[] = [];
     for (const { bytes, ...about } of pictures) kept.push({ ...about, ...await putPicture(me, draft.id, { bytes, hash: about.hash }) });
     await putDraft(me, secret, { ...draft, at: Math.floor(Date.now() / 1000), pictures: kept });
+    return kept;
   }, [me, secret]);
 
   const remove = useCallback(async (id: string) => {

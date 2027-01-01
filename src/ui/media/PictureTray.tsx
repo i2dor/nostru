@@ -2,6 +2,7 @@ import { useRef } from 'react';
 import { IconPhotoPlus, IconX } from '@tabler/icons-react';
 import { serverName } from '../../core/media/blossom';
 import { isVideo } from '../../core/media/prepareVideo';
+import { UploadBar } from '../drafts/UploadBar';
 import type { Pictures } from './usePictures';
 
 export function AttachButton({ pictures, disabled }: { pictures: Pictures; disabled?: boolean }) {
@@ -33,12 +34,12 @@ export function AttachButton({ pictures, disabled }: { pictures: Pictures; disab
   );
 }
 
-export function PictureTray({ pictures, busy }: { pictures: Pictures; busy: boolean }) {
-  const { items, note, servers, progress } = pictures;
+// later: the post waits for its videos by itself, also with Nostru closed
+export function PictureTray({ pictures, busy, later = false }: { pictures: Pictures; busy: boolean; later?: boolean }) {
+  const { items, note, servers, progress, hasVideo } = pictures;
   if (items.length === 0) return null;
-  const videos = items.some(item => item.picture && isVideo(item.picture.type));
   const many = items.length > 1;
-  const it = !videos ? (many ? 'the pictures go' : 'the picture goes') : !many ? 'the video goes' : 'the files go';
+  const it = !hasVideo ? (many ? 'the pictures go' : 'the picture goes') : !many ? 'the video goes' : 'the files go';
   return (
     <div className="space-y-2">
       {items.map(item => (
@@ -74,13 +75,7 @@ export function PictureTray({ pictures, busy }: { pictures: Pictures; busy: bool
         </div>
         {item.hint && <p className="text-xs leading-relaxed text-amber-600 dark:text-amber-400">{item.hint}</p>}
         {progress?.id === item.id && (
-          <div className="flex items-center gap-2 text-xs text-zinc-500">
-            <div role="progressbar" aria-label={`Sending ${item.name}`} aria-valuenow={Math.round(progress.part * 100)} className="h-1.5 flex-1 overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-700">
-              <div className="h-full bg-accent transition-[width]" style={{ width: `${progress.part * 100}%` }} />
-            </div>
-            <span className="tabular-nums">{progress.part < 1 ? `${Math.round(progress.part * 100)}%` : 'Almost there...'}</span>
-            {progress.part < 1 && <button type="button" onClick={pictures.stop} className="text-accent hover:underline">Stop</button>}
-          </div>
+          <UploadBar part={progress.part} onStop={pictures.stop} />
         )}
         </div>
       ))}
@@ -97,13 +92,13 @@ export function PictureTray({ pictures, busy }: { pictures: Pictures; busy: bool
         </label>
       )}
       {note && <p className="text-xs text-amber-600 dark:text-amber-400">{note}</p>}
-      <p className="text-xs text-zinc-400 leading-relaxed">
+      {items.some(item => !item.error) && <p className="text-xs text-zinc-400 leading-relaxed">
         {servers
           ? `When you post, ${it} to ${servers.map(serverName).join(', ')}, where everyone can see ${many ? 'them' : 'it'}. `
           : 'Looking for your picture servers... '}
         The place, the time and the camera are taken out of the file.
-        {videos && ' Keep Nostru open until the video is there.'}
-      </p>
+        {hasVideo && (later ? ' You can close Nostru then: the post goes out by itself once the video is there.' : ' Keep Nostru open until the video is there.')}
+      </p>}
     </div>
   );
 }

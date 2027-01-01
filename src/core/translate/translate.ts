@@ -49,7 +49,7 @@ export function knowsPair(from: string, to: string): Promise<boolean> {
 
 // Only the words: links, names and hashtags are the same in every language
 const wordsIn = (text: string) => text.replace(TOKENS, ' ').trim();
-const lettersIn = (text: string) => text.match(/\p{L}/gu)?.length ?? 0;
+export const lettersIn = (text: string) => text.match(/\p{L}/gu)?.length ?? 0;
 
 const FEWEST_LETTERS = 12; // below this one text alone says little
 const MOSTLY = 60; // percent of the text
@@ -212,9 +212,8 @@ export function forgetTranslations() {
   for (const author of authors.values()) { author.texts.clear(); author.length = 0; } // what was learned from them stays
 }
 
-export async function translatePost(text: string, from: string, to: string, onDownload: (part: number) => void): Promise<string> {
-  const known = translatedBefore(text, to);
-  if (known) return known.text;
+// Gives the work something that translates a few words, and a new translator when the old one is gone
+async function withTranslator(from: string, to: string, onDownload: (part: number) => void, work: (say: (words: string) => Promise<string>) => Promise<string>): Promise<string> {
   const key = `${from} ${to}`;
   let opening = translatorFor(from, to, onDownload);
   let renewed = false;
@@ -235,12 +234,22 @@ export async function translatePost(text: string, from: string, to: string, onDo
   working.set(key, (working.get(key) ?? 0) + 1);
   try {
     await opening;
-    const result = await translateAround(text, say);
-    done.set(`${to} ${text}`, { from, text: result });
-    if (done.size > KEPT) done.delete(done.keys().next().value!);
-    return result;
+    return await work(say);
   } finally {
     working.set(key, working.get(key)! - 1);
     closeOthers(key);
   }
 }
+
+export type Translate = (text: string, from: string, to: string, onDownload: (part: number) => void, onPart?: (part: number) => void) => Promise<string>;
+
+export const remembered = (how: (text: string, say: (words: string) => Promise<string>, onPart?: (part: number) => void) => Promise<string>): Translate => async (text, from, to, onDownload, onPart) => {
+  const known = translatedBefore(text, to);
+  if (known) return known.text;
+  const result = await withTranslator(from, to, onDownload, say => how(text, say, onPart));
+  done.set(`${to} ${text}`, { from, text: result });
+  if (done.size > KEPT) done.delete(done.keys().next().value!);
+  return result;
+};
+
+export const translatePost: Translate = remembered(translateAround);

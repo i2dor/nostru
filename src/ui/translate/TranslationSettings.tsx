@@ -27,7 +27,7 @@ export function TranslationSettings() {
       ) : (
         <>
           <Row className="space-y-1.5">
-            <span className="text-sm">Translate posts in other languages, and private messages</span>
+            <span className="text-sm">Translate posts and articles in other languages, and private messages</span>
             <p className="text-xs text-zinc-400">{ABOUT[rules.how]}</p>
             <div className="flex"><Segmented label="Translate posts in other languages" options={[['auto', 'By itself'], ['ask', 'When I ask'], ['off', 'Never']] as const} value={rules.how} onChange={how => void setTranslation({ how })} /></div>
           </Row>

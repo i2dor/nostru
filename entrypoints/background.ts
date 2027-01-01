@@ -1,4 +1,4 @@
-import { verifyEvent, type NostrEvent } from 'nostr-tools';
+import { finalizeEvent, verifyEvent, type NostrEvent } from 'nostr-tools';
 import { executeNip07 } from '../src/core/nip07/execute';
 import { ApprovalQueue } from '../src/core/nip07/approvalQueue';
 import { actionFor, previewFor, siteOrigin } from '../src/core/nip07/policy';
@@ -10,7 +10,7 @@ import { DEFAULT_RELAYS } from '../src/core/ndk/config';
 import { getSavedRelays } from '../src/core/store/relays';
 import { sessionKeyForActive, requireConsistentSession } from '../src/core/keys/session';
 import { bytesToHex, hexToBytes } from '../src/core/keys/crypto';
-import { executeRemote, type RemoteSession } from '../src/core/remote/signer';
+import { executeRemote, signRemote, type RemoteSession } from '../src/core/remote/signer';
 import { whileSiteWaits } from '../src/core/remote/waiting';
 import type { RemoteInfo } from '../src/core/store/accounts';
 import { getNotifyNumber, getNotifyPopups, getOpenIn, getPageComments, getSitesOn } from '../src/core/store/settings';
@@ -21,7 +21,7 @@ import { howItWent } from '../src/core/update/install';
 import { openInTab, openUpdate, openWelcome } from '../src/core/openPages';
 import { startSimple } from '../src/core/store/level';
 import { applyClipMenu, clipClicked } from '../src/core/clip/menu';
-import { recount, refreshPages } from '../src/core/pages/refresh';
+import { keepOnPages, recount, refreshPages } from '../src/core/pages/refresh';
 import { showBadge, showBadges } from '../src/core/pages/badge';
 import { markTab, markTabs } from '../src/core/pages/marks';
 import { forgetPages } from '../src/core/pages/cache';
@@ -35,6 +35,12 @@ import { REMINDER_ALARM, REMINDER_ID, remindersKey, tellReminders } from '../src
 import { isOnAir } from '../src/core/store/onAir';
 import { askForNotes } from '../src/core/clip/goNotes';
 import { scheduledKey, SCHEDULED_ALARM, sendScheduled, setScheduledAlarm } from '../src/core/store/scheduled';
+import { markScheduled } from '../src/core/store/drafts';
+import { isUploadsKey } from '../src/core/store/uploads';
+import { anyGoing, lookAtUploads, takeNews as takeUploadNews } from '../src/core/media/uploadsAtWork';
+import type { UploadNews } from '../src/core/media/uploader';
+import { HIGHLIGHT_KIND } from '../src/core/pages/highlights';
+import { POST_OUT } from '../src/core/notify/postOut';
 import { deliver, listen, listenForWraps } from '../src/core/dm/socket';
 import { popupsFor } from '../src/core/notify/popups';
 import { newsSince, takeNews } from '../src/core/notify/take';
@@ -62,7 +68,7 @@ interface SpRequest {
   paymentIndex?: number;
 }
 
-type IncomingMessage = BridgeNip07Request | ApprovalResult | SpRequest | { type: typeof LOOK };
+type IncomingMessage = BridgeNip07Request | ApprovalResult | SpRequest | UploadNews | { type: typeof LOOK };
 
 // --- notification system ---
 
@@ -258,18 +264,52 @@ async function sendWhatIsDue(): Promise<void> {
     const outcome = await sendScheduled(await allPubkeys(), async (pubkey, event) => {
       const urls = (await getSavedRelays(pubkey)).filter(r => r.write).map(r => r.url);
       const hex = await getActivePubkey() === pubkey ? await getActivePrivHex() : null;
-      return deliver(urls, event, hex ? hexToBytes(hex) : undefined);
+      const took = await deliver(urls, event, hex ? hexToBytes(hex) : undefined);
+      if (took > 0) {
+        chrome.runtime.sendMessage({ type: POST_OUT, pubkey, event }).catch(() => { /* no page of Nostru is open */ });
+        if (event.kind === HIGHLIGHT_KIND && await getPageComments()) await keepOnPages(pubkey, [event]).catch(() => { /* found at the next look */ });
+      }
+      return took;
     });
     const say = (title: string, message: string) => chrome.notifications.create(`scheduled-${Date.now()}-${title.length}`, { type: 'basic', iconUrl: ICON_URL, title, message });
     // That something did not go out matters also to those who want no pop-ups
     if (outcome.missed) say('A post did not go out', 'Chrome was closed at that time. Open Drafts in Nostru to post it now, or choose another time.');
     if (outcome.refused) say('A post is still waiting', 'None of your relays took it. Nostru tries again every few minutes.');
-    if (outcome.sent && await getNotifyPopups()) say(outcome.sent === 1 ? 'Your post is out' : `${outcome.sent} posts are out`, 'Nostru sent it at the time that you chose.');
+    if (outcome.sent && await getNotifyPopups()) say(outcome.sent === 1 ? 'Your post is out' : `${outcome.sent} posts are out`, 'Nostru sent it to your relays.');
   } finally {
     sending = false;
   }
   await setScheduledAlarm(await allPubkeys());
 }
+
+// Posts with a video. It goes up in a page that nobody sees, and the post goes out after it, also with the panel closed.
+function tellOfVideo(what: 'waits' | 'failed', why = ''): void {
+  const [title, message] = what === 'waits'
+    ? ['Your video is there', 'The post goes out as soon as you open your account in Nostru.']
+    : ['A post did not go out', `${why} It is among your drafts.`.trim()];
+  chrome.notifications.create(`upload-${Date.now()}`, { type: 'basic', iconUrl: ICON_URL, title, message });
+}
+
+const sendVideos = oneAtATime(async () => {
+  const ready = await lookAtUploads({
+    pubkeys: allPubkeys,
+    sign: async (pubkey, event) => {
+      if (await getActivePubkey() !== pubkey) return null;
+      const [hex, remote] = await Promise.all([getActivePrivHex(), getActiveRemote()]);
+      if (hex) return finalizeEvent(event, hexToBytes(hex));
+      if (!remote) return null;
+      const keepalive = setInterval(() => { chrome.storage.session.set({ _ka: Date.now() }).catch(() => { /* ignore */ }); }, 20_000);
+      try { return await signRemote(remote, event); } finally { clearInterval(keepalive); }
+    },
+    marked: async (pubkey, id) => {
+      const secret = await getActivePrivHex() ?? await getActiveRemote().then(remote => remote && bytesToHex(remote.clientKey));
+      if (secret && await getActivePubkey() === pubkey) await markScheduled(pubkey, secret, id, true);
+    },
+    tell: tellOfVideo,
+  });
+  if (ready) await sendWhatIsDue();
+});
+const lookForVideos = () => { sendVideos().catch(() => { /* tried again at the next alarm */ }); };
 
 // What a click on the icon opens. With the side panel, Chrome opens it and onClicked does not fire.
 async function applyOpenIn(): Promise<void> {
@@ -313,7 +353,7 @@ let lastScanEnd = 0;
 
 async function lockWhenIdle(): Promise<void> {
   // A long scan runs in parts. The minute after each part belongs to it too.
-  const busy = scansRunning > 0 || Date.now() - lastScanEnd < 60_000;
+  const busy = scansRunning > 0 || Date.now() - lastScanEnd < 60_000 || await anyGoing(await allPubkeys());
   if (await lockIfIdle(busy, isOnAir) === 'later') await chrome.alarms.create(LOCK_ALARM, { delayInMinutes: 1 });
 }
 
@@ -339,17 +379,19 @@ export default defineBackground(() => {
   lookForPageComments().catch(() => { /* tried again at the next alarm */ });
   lookAtReminders().catch(() => { /* tried again at the next alarm */ });
   sendWhatIsDue().catch(() => { /* tried again at the next alarm */ });
+  lookForVideos();
   chrome.tabs.onActivated.addListener(({ tabId }) => { badgeFor(tabId).catch(() => { /* the tab was closed */ }); });
   chrome.tabs.onUpdated.addListener((tabId, change) => {
     if (change.url || change.status === 'complete') badgeFor(tabId).catch(() => { /* the tab was closed */ });
   });
   chrome.storage.session.onChanged.addListener(changes => {
-    if ('nostru:session' in changes) hearNews(); // locked, it may not use the key any more
+    if ('nostru:session' in changes) { hearNews(); lookForVideos(); } // locked, it may not use the key any more
     if (!Object.keys(changes).some(key => key.startsWith('nostru:pageCounts:'))) return;
     getPageComments().then(on => (on ? getActivePubkey() : null)).then(async pubkey => { await numberTabs(); await markTabs(pubkey); }).catch(() => { /* shown at the next page */ });
   });
   chrome.storage.local.onChanged.addListener(changes => {
     if (Object.keys(changes).some(key => key.startsWith(scheduledKey('')))) allPubkeys().then(setScheduledAlarm).catch(() => { /* tried again at the next alarm */ });
+    if (Object.keys(changes).some(isUploadsKey)) lookForVideos();
     if (Object.keys(changes).some(key => key.startsWith(remindersKey('')))) lookAtReminders().catch(() => { /* tried again at the next alarm */ });
     if (Object.keys(changes).some(key => key.startsWith('notif_unread:'))) numberTabs().catch(() => { /* shown at the next page */ });
     if (Object.keys(changes).some(key => /^(?:wot|blocks|mutes):/.test(key))) {
@@ -390,6 +432,11 @@ export default defineBackground(() => {
       if (msg.type === LOOK) {
         checkNotifications().catch(() => { /* tried again at the next alarm */ });
         return;
+      }
+
+      if (msg.type === 'uploads:done' || msg.type === 'uploads:failed') {
+        takeUploadNews(msg, tellOfVideo).then(() => sendResponse({ result: true }), () => sendResponse({ result: false }));
+        return true;
       }
 
       if (msg.type === 'nip07-approval-result') {
@@ -443,6 +490,7 @@ export default defineBackground(() => {
       checkNotifications().catch(() => { /* silent failure */ });
       lookForPageComments().catch(() => { /* tried again at the next alarm */ });
     }
+    if (alarm.name === ALARM_NAME) lookForVideos();
     if (alarm.name === SCHEDULED_ALARM || alarm.name === ALARM_NAME) sendWhatIsDue().catch(() => { /* tried again at the next alarm */ });
     if (alarm.name === REMINDER_ALARM || alarm.name === ALARM_NAME) lookAtReminders().catch(() => { /* tried again at the next alarm */ });
     if (alarm.name === LOCK_ALARM) lockWhenIdle().catch(() => { /* tried again when the state changes */ });

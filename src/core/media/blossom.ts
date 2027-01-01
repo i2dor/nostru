@@ -54,6 +54,7 @@ function refusal(status: number, what: string): string {
 }
 
 const MIRROR_MS = 45_000;
+export const VIDEO_SECONDS = 60 * 60; // how long a video may take to begin
 const SLOWEST = 50 * 1024; // bytes a second; a connection that is slower than this does not get a video through
 
 type Outcome = { url: string } | { why: string; unknown?: boolean }; // unknown: it wants to know who sends it
@@ -107,8 +108,10 @@ const addressIn = (answer: unknown, server: string, { hash, type }: FileToKeep):
 
 // A video goes up once, to the first server that takes it. The others are asked to copy it from there (BUD-04), which
 // costs the user nothing. Not every server can, and one is enough.
-export async function uploadVideo(ndk: NDK, video: Picture, servers: string[], sending: Sending): Promise<Upload> {
-  const authorization = await permission(video, servers, signUploadWith(ndk), 'video', 60 * 60);
+export const uploadVideo = async (ndk: NDK, video: Picture, servers: string[], sending: Sending): Promise<Upload> =>
+  sendVideo(video, servers, await permission(video, servers, signUploadWith(ndk), 'video', VIDEO_SECONDS), sending);
+
+export async function sendVideo(video: FileToKeep, servers: string[], authorization: string, sending: Sending): Promise<Upload> {
   const failed: string[] = [], asksWho: string[] = [];
   for (const server of servers) {
     let why = 'did not answer';
@@ -156,7 +159,7 @@ export class NoServerError extends Error {
   constructor(message: string, readonly failed: string[] = [], readonly asksWho: string[] = []) { super(message); }
 }
 
-type FileToKeep = { bytes: Bytes; type: string; hash: string };
+export type FileToKeep = { bytes: Bytes; type: string; hash: string };
 export type SignUpload = (event: EventTemplate) => Promise<NostrEvent>;
 
 export const signUploadWith = (ndk: NDK): SignUpload => async template => {
@@ -168,7 +171,7 @@ export const signUploadWith = (ndk: NDK): SignUpload => async template => {
 export const uploadPicture = (ndk: NDK, picture: Picture, servers: string[]) => uploadBlob(picture, servers, signUploadWith(ndk), 'picture');
 
 // What lets this one file onto these servers, and nothing else
-async function permission(file: FileToKeep, servers: string[], sign: SignUpload, what: string, seconds: number): Promise<string> {
+export async function permission(file: FileToKeep, servers: string[], sign: SignUpload, what: string, seconds: number): Promise<string> {
   const now = Math.floor(Date.now() / 1000);
   return authHeader(await sign({
     kind: 24242,
@@ -179,9 +182,10 @@ async function permission(file: FileToKeep, servers: string[], sign: SignUpload,
 }
 
 // Sends the file to every server. One that takes it is enough.
-export async function uploadBlob(picture: FileToKeep, servers: string[], sign: SignUpload, what: 'picture' | 'file'): Promise<Upload> {
-  const authorization = await permission(picture, servers, sign, what, 15 * 60);
+export const uploadBlob = async (picture: FileToKeep, servers: string[], sign: SignUpload, what: 'picture' | 'file'): Promise<Upload> =>
+  sendBlob(picture, servers, await permission(picture, servers, sign, what, 15 * 60), what);
 
+export async function sendBlob(picture: FileToKeep, servers: string[], authorization: string, what: 'picture' | 'file'): Promise<Upload> {
   const outcomes = new Map<string, Outcome>();
   await new Promise<void>(resolve => {
     let timer: ReturnType<typeof setTimeout> | undefined;
