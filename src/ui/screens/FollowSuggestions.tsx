@@ -120,8 +120,8 @@ export function FollowSuggestions({ pubkey, isNew, onDone }: { pubkey: string; i
     <div className="flex h-full flex-col">
       <div className="flex-1 space-y-3 overflow-y-auto px-4 py-4">
         <div>
-          <h1 className="text-base font-medium">Who do you want to follow?</h1>
-          <p className="mt-1 text-xs leading-relaxed text-zinc-500">
+          <h1 className="text-sm font-medium">Who do you want to follow?</h1>
+          <p className="mt-0.5 text-xs text-zinc-400">
             Your feed shows what these people post. Pick a few to start with. You can unfollow anyone later.
           </p>
         </div>

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { bytesToHex } from '../../core/keys';
-import { acceptPeople, dmPeopleKey, getDmPeople, hideRoom, isHidden, isRoomWelcome, isTrusted, keepFollows, pinPerson, showHiddenRooms, type DmPeople } from '../../core/store/dmPeople';
+import { acceptPeople, dmPeopleKey, getDmPeople, hideRoom, isHidden, isRoomWelcome, isTrusted, keepFollows, pinRoom, showHiddenRooms, type DmPeople } from '../../core/store/dmPeople';
 import type { Conversation } from '../../core/dm/types';
 import { useAccount } from '../context/AccountContext';
 import { useFollows } from '../feed/hooks';
@@ -27,18 +27,19 @@ export function useDmPeople(conversations: Conversation[]) {
 
   // The background asks this list before it says that a message came
   useEffect(() => { if (me && follows) void keepFollows(me, secret, follows); }, [me, secret, follows]);
-  const answered = conversations.filter(c => c.messages.some(m => m.from === me)).map(c => c.id).sort().join(' ');
+  const answered = conversations.filter(c => c.messages.some(m => m.from === me)).flatMap(c => c.ids).sort().join(' ');
   useEffect(() => { if (me && answered) void acceptPeople(me, secret, answered.split(' ')); }, [me, secret, answered]);
 
   const wrote = new Set(answered.split(' '));
   return {
     pinned: people.pinned,
-    isStranger: ({ id, messages }: Pick<Conversation, 'id' | 'messages'>) => id !== me && !wrote.has(id) && !isRoomWelcome(people, id, messages.map(m => m.from)),
-    isHidden: (id: string) => isHidden(people, id),
+    isStranger: ({ id, ids, messages }: Pick<Conversation, 'id' | 'ids' | 'messages'>) => id !== me && !wrote.has(id) && !isRoomWelcome(people, ids, messages.map(m => m.from)),
+    isHidden: (ids: string[]) => isHidden(people, ids),
+    isPinned: (ids: string[]) => ids.some(id => people.pinned.includes(id)),
     isTrusted: (person: string) => person === me || wrote.has(person) || isTrusted(people, person),
-    accept: useCallback((id: string) => acceptPeople(me, secret, [id]), [me, secret]),
-    pin: useCallback((id: string, on: boolean) => pinPerson(me, secret, id, on), [me, secret]),
-    hide: useCallback((id: string) => hideRoom(me, secret, id), [me, secret]),
+    accept: useCallback((ids: string[]) => acceptPeople(me, secret, ids), [me, secret]),
+    pin: useCallback((ids: string[], on: boolean) => pinRoom(me, secret, ids, on), [me, secret]),
+    hide: useCallback((ids: string[]) => hideRoom(me, secret, ids), [me, secret]),
     showHidden: useCallback(() => showHiddenRooms(me, secret), [me, secret]),
   };
 }

@@ -13,11 +13,11 @@ import { useView } from '../context/GoContext';
 import { ALL_NOTES, NOTE_FORMATS, continuesTasks, NotesBar, NotesList, type NoteFilter } from '../messages/NotesList';
 import { WithExtras, putIn } from '../media/Extras';
 import { findMediaServers, takesFiles, useMediaServers } from '../media/usePictures';
-import { useNav, type ToKeep } from '../context/NavContext';
+import { useNav, type RoomOf, type ToKeep } from '../context/NavContext';
 import { useWrite } from '../context/QuoteContext';
 import { addBlock } from '../../core/store/blocks';
 import { Guard } from '../components/Guard';
-import { beginsLink, putName, suggestNames } from '../../core/dm/links';
+import { beginsLink, followName, putName, suggestNames } from '../../core/dm/links';
 import { notesOf } from '../../core/dm/notes';
 import { VoiceButton } from '../messages/VoiceButton';
 import { COLOURS } from '../messages/colours';
@@ -28,7 +28,11 @@ import { QuotedPost } from '../components/QuotedPost';
 import { previewOf } from '../../core/dm/shared';
 import { quoteOf, withQuote } from '../../core/events/quote';
 import { choosePath } from '../../core/dm/relays';
-import { MAX_GROUP, roomId, withoutBlocked } from '../../core/dm/rooms';
+import { MAX_GROUP, roomId, roomWith, withoutBlocked } from '../../core/dm/rooms';
+import { linkTo, newSign, signTag } from '../../core/dm/groups';
+import { LINK_DAYS, linkOf } from '../../core/store/groupLinks';
+import { AskBox } from '../messages/AskBox';
+import { listed, useGroupLinks } from '../messages/groups';
 import { uploadFile } from '../../core/dm/files';
 import { MAX_SUBJECT, writeRumor, type Outgoing, type Rumor } from '../../core/dm/nip17';
 import { ARCHIVED, keptText, PIN, rumorOf, type Note } from '../../core/dm/notes';
@@ -39,14 +43,13 @@ import { useAccount, useRemoteSession } from '../context/AccountContext';
 import { useBlocks } from '../feed/hooks';
 import { encodePubkey } from '../../core/keys';
 import { useNDK } from '../../core/ndk';
+import { exactTime } from '../../core/time';
 import type { DmProtocol, SentFile, TalkMessage } from '../../core/dm/types';
-
-const listed = (names: string[]) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0] ?? '');
 
 const NO_MESSAGES: TalkMessage[] = [];
 const NOBODY: string[] = [];
 
-export function ConversationView({ people, post, subject: firstSubject = '', keep }: { people: string[]; post?: NDKEvent; subject?: string; keep?: ToKeep }) {
+export function ConversationView({ people: first, room: place, post, subject: firstSubject = '', keep }: { people: string[]; room?: RoomOf; post?: NDKEvent; subject?: string; keep?: ToKeep }) {
   const { session } = useAccount();
   const remote = useRemoteSession();
   const blocks = useBlocks();
@@ -57,7 +60,15 @@ export function ConversationView({ people, post, subject: firstSubject = '', kee
   const sign = useSignEvent();
   const { push, pop } = useNav();
   const self = session.status === 'unlocked' ? session.account.pubkey : '';
-  const room = roomId(people);
+  const room = place?.id ?? roomId(first);
+  // A group can get more people while it is open, so once it is found it is known by its own id
+  const [fresh] = useState(() => newSign()); // of a group that begins here
+  const [stay, setStay] = useState(place?.id ?? null);
+  const conversation = stay ? conversations.find(c => c.ids.includes(stay)) : roomWith(conversations, first) ?? conversations.find(c => c.group?.id === fresh.id);
+  const foundId = conversation?.id;
+  useEffect(() => { if (foundId) setStay(foundId); }, [foundId]);
+  const everyone = (conversation?.people ?? first).join();
+  const people = useMemo(() => everyone.split(','), [everyone]);
   const [text, setText] = useState(() => keep?.content ?? unsentIn(self, room));
   useEffect(() => { if (!keep && self) keepUnsent(self, room, text); }, [keep, self, room, text]);
   const [kept, setKept] = useState(keep?.file ?? null); // a file from another conversation, which is on its server already
@@ -83,14 +94,15 @@ export function ConversationView({ people, post, subject: firstSubject = '', kee
   const atEnd = useRef(true);
 
   const me = self;
-  const id = room;
   const inGroup = people.length > 1;
-  const toMyself = id === me;
-  const conversation = conversations.find(c => c.id === id);
+  const toMyself = everyone === me;
   const messages = conversation?.messages ?? NO_MESSAGES;
   const { isStranger, isTrusted, accept, hide } = useDmPeople(conversations);
   const notes = useMemo(() => (replaced.length ? messages.filter(m => !replaced.includes(m.id)) : messages), [messages, replaced]);
   const keptNotes = useKeptNotes();
+  const { given, asks, give, stop, no } = useGroupLinks(conversations);
+  const link = conversation && inGroup ? linkOf(given, conversation.ids) : undefined;
+  const [copied, setCopied] = useState(false);
   const write = useWrite();
   const stranger = !!conversation && isStranger(conversation);
   const nameOf = useNames(people);
@@ -152,7 +164,9 @@ export function ConversationView({ people, post, subject: firstSubject = '', kee
 
   const deliver = async (out: Outgoing | Rumor, only?: string[]): Promise<Sent> => {
     if (!path || path === 'ask') throw new Error('Nostru does not know yet where to send it.');
-    const sent = await sendDM(people, out, path, relays ?? new Map(), only);
+    const sign = conversation || place ? (conversation ?? place)!.group : fresh;
+    const signed = inGroup && sign && ('content' in out || 'file' in out) && !('kind' in out) ? { ...out, signs: [signTag(sign)] } : out;
+    const sent = await sendDM(people, signed, path, relays ?? new Map(), only);
     const { missed: whom, rumor } = sent;
     if (whom.length && rumor) setMissed(list => [...list, { people: whom, rumor }]);
     if (sent.copy !== 'kept') {
@@ -216,12 +230,18 @@ export function ConversationView({ people, post, subject: firstSubject = '', kee
 
   // Nobody can change a message that went out, so the note is written again with its old date, and the old one is taken
   // back. In this order nothing is lost when a relay fails in between.
-  const changeNote = async ({ message, files: attachments, label, pins, archived, reminder }: Note, change: { content?: string; label?: string; name?: string }) => {
+  const changeNote = async (note: Note, change: { content?: string; label?: string; name?: string }) => {
+    const follow = change.content ? followName(notesOf(notes), note.message.id, change.content) : []; // the links to it keep leading to it
+    await writeAgain(note, change);
+    for (const other of follow) await writeAgain(other.note, { content: other.content });
+  };
+  const writeAgain = async ({ message, files: attachments, label, pins, archived, reminder }: Note, change: { content?: string; label?: string; name?: string }) => {
     const subject = (change.label ?? label) || undefined;
     const again = (out: Outgoing, at: number) => deliver(writeRumor(out, [me], me, at));
-    const { rumor } = await again(message.file ? { file: change.name ? { ...message.file, name: change.name } : message.file, subject } : { content: change.content ?? message.content, subject }, message.timestamp);
-    for (const m of attachments) if (m.file) await again({ file: m.file, answerTo: rumor!.id }, m.timestamp);
-    const to = { ...message, id: rumor!.id };
+    const wrote = message.file && change.content; // words for what was only a file: they come first, and the file answers them
+    const { rumor } = await again(wrote ? { content: wrote, subject } : message.file ? { file: change.name ? { ...message.file, name: change.name } : message.file, subject } : { content: change.content ?? message.content, subject }, message.timestamp);
+    for (const m of wrote ? [message, ...attachments] : attachments) if (m.file) await again({ file: m.file, answerTo: rumor!.id }, m.timestamp);
+    const to = { ...message, id: rumor!.id, ...(wrote ? { file: undefined } : {}) };
     if (pins.length) await deliver({ reaction: PIN, to });
     if (archived.length) await deliver({ reaction: ARCHIVED, to });
     if (reminder) await deliver({ reaction: reminderAt(reminder.at), to });
@@ -291,6 +311,18 @@ export function ConversationView({ people, post, subject: firstSubject = '', kee
     });
   };
 
+  const copyLink = async () => {
+    if (!conversation) return;
+    try {
+      const { token } = await give(conversation.ids);
+      await navigator.clipboard.writeText(linkTo({ host: me, token }));
+      setCopied(true);
+      setTimeout(() => setCopied(false), 3000);
+    } catch {
+      setError('The link could not be copied.');
+    }
+  };
+
   const addFiles = path === 'nip17' ? files.add : () => setBlocked(true);
   return (
     <div className="flex flex-col h-full">
@@ -320,8 +352,22 @@ export function ConversationView({ people, post, subject: firstSubject = '', kee
                 {without.includes(p) && <span className="text-amber-600 dark:text-amber-400">cannot get messages here</span>}
               </p>
             ))}
-            <p className="pt-1 text-zinc-400">Everyone sees who is in the group. Nobody can be added or taken out: other people make another group.</p>
-            {conversation && <button type="button" onClick={() => { void hide(id).then(pop); }} className="text-red-500 hover:underline">Hide this group</button>}
+            <p className="pt-1 text-zinc-400">Everyone sees who is in the group, and can add people. Those see only what is written from then on. Nobody can be taken out: for that, make another group.</p>
+            {conversation && (
+              <p className="flex flex-wrap gap-x-3 gap-y-1">
+                {people.length < MAX_GROUP && path === 'nip17' && <>
+                  <button type="button" onClick={() => push({ view: 'write-to', addTo: conversation })} className="text-accent hover:underline">Add people</button>
+                  <button type="button" onClick={() => void copyLink()} className="text-accent hover:underline">{copied ? 'Copied' : 'Copy a link to join'}</button>
+                </>}
+                <button type="button" onClick={() => { void hide(conversation.ids).then(pop); }} className="text-red-500 hover:underline">Hide this group</button>
+              </p>
+            )}
+            {link && conversation && (
+              <p className="text-zinc-400">
+                Whoever has the link can ask to join, until {exactTime(link.at + LINK_DAYS * 24 * 3600)}. You let them in or not.{' '}
+                <button type="button" onClick={() => { setCopied(false); void stop(conversation.ids); }} className="text-accent hover:underline">Turn the link off</button>
+              </p>
+            )}
           </div>
         )}
         {newSubject && conversation && newSubject !== conversation.subject && !renaming && <p className="text-xs text-zinc-400">The new name goes out with your next message.</p>}
@@ -345,6 +391,7 @@ export function ConversationView({ people, post, subject: firstSubject = '', kee
       {toMyself && (messages.length > 0 || post || keep) && <div className="px-4 pb-2 border-b border-zinc-100 dark:border-zinc-800 shrink-0"><NotesBar messages={notes} filter={filter} onFilter={setFilter} busy={sending} state={resent} onSendAgain={remote ? undefined : () => void work(sendAgain)} /></div>}
       {path === 'nip17' && <MessageRelaysBox onlyWhenMissing />}
       <PhoneBox />
+      {conversation && asks.filter(ask => ask.room.id === conversation.id).map(ask => <AskBox key={ask.message.id} ask={ask} onNo={() => void no(ask.message.id)} />)}
 
       <div ref={listRef} onScroll={e => { const { scrollHeight, scrollTop, clientHeight } = e.currentTarget; atEnd.current = !toMyself && scrollHeight - scrollTop - clientHeight < 40; }}
         className={`flex-1 overflow-y-auto ${toMyself ? 'order-2' : ''}`}>
@@ -364,7 +411,8 @@ export function ConversationView({ people, post, subject: firstSubject = '', kee
           <p className="text-center text-xs text-zinc-400 mt-8">No messages yet. Say hello!</p>
         ) : (
           messages.map((msg, i) => (
-            <Guard key={msg.id} small what="This message"><MessageBubble msg={msg} me={me} nameOf={nameOf} colourOf={inGroup ? colourOf : undefined} first={messages[i - 1]?.from !== msg.from} onPerson={pubkey => push({ view: 'profile', pubkey })} trusted={isTrusted(msg.from)}
+            msg.added ? <p key={msg.id} title={exactTime(msg.timestamp)} className="py-1 text-center text-xs text-zinc-400">{msg.from === me ? 'You' : nameOf(msg.from)} added {listed(msg.added.map(p => (p === me ? 'you' : nameOf(p))))}</p>
+            : <Guard key={msg.id} small what="This message"><MessageBubble msg={msg} me={me} nameOf={nameOf} colourOf={inGroup ? colourOf : undefined} first={messages[i - 1]?.from !== msg.from} onPerson={pubkey => push({ view: 'profile', pubkey })} trusted={isTrusted(msg.from)}
               answered={msg.about && (messages.find(m => m.id === msg.about?.[0]) ?? null)}
               onAnswer={() => { setAnswerTo(msg); textRef.current?.focus(); }}
               onReact={emoji => { void work(() => deliver({ reaction: emoji, to: msg })); }}
@@ -426,16 +474,16 @@ export function ConversationView({ people, post, subject: firstSubject = '', kee
             <button type="button" onClick={() => setAnswerTo(null)} aria-label="Do not answer it" title="Do not answer it" className="shrink-0 text-zinc-400 hover:text-red-500"><IconX size={13} /></button>
           </div>
         )}
-        {stranger && (
+        {stranger && conversation && (
           <div className="mb-2 p-2.5 rounded-lg border border-zinc-200 dark:border-zinc-700 text-xs text-zinc-500">
             <p className="leading-relaxed">
               {inGroup ? 'You do not know who writes in this group. If you answer, everyone in it sees that you read this.'
                 : 'You do not follow this person and never wrote to them. If you answer, they know that you read this.'}
             </p>
             <div className="flex gap-3 mt-1.5">
-              <button type="button" onClick={() => void accept(id)} className="text-accent hover:underline">Accept</button>
+              <button type="button" onClick={() => void accept(conversation.ids)} className="text-accent hover:underline">Accept</button>
               {inGroup
-                ? <button type="button" onClick={() => { void hide(id).then(pop); }} className="text-red-500 hover:underline">Hide this group</button>
+                ? <button type="button" onClick={() => { void hide(conversation.ids).then(pop); }} className="text-red-500 hover:underline">Hide this group</button>
                 : <button type="button" onClick={() => { void addBlock(me, people[0]).then(pop); }} className="text-red-500 hover:underline">Block</button>}
             </div>
           </div>

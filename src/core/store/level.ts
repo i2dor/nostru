@@ -6,15 +6,15 @@ export type Level = (typeof LEVELS)[number];
 export const LEVEL_NAMES: Record<Level, string> = { simple: 'Simple', standard: 'Standard', genius: 'Nostr genius' };
 
 // In the order of the menu
-export const PLACES = ['feed', 'notifications', 'messages', 'live', 'notes', 'search', 'wallet', 'saved', 'drafts'] as const;
+export const PLACES = ['feed', 'notifications', 'messages', 'notes', 'pages', 'search', 'wallet', 'live', 'saved', 'drafts'] as const;
 export type Place = (typeof PLACES)[number];
 
 const FROM: Record<Place, Level> = {
   feed: 'simple', notifications: 'simple', messages: 'simple', search: 'simple',
-  live: 'standard', notes: 'standard', wallet: 'standard', saved: 'genius', drafts: 'genius',
+  live: 'standard', notes: 'standard', pages: 'standard', wallet: 'standard', saved: 'genius', drafts: 'genius',
 };
 // Which stay when there is not enough room for all
-const FIRST_IN: Place[] = ['feed', 'notifications', 'messages', 'search', 'live', 'notes', 'wallet', 'saved', 'drafts'];
+const FIRST_IN: Place[] = ['feed', 'notifications', 'messages', 'search', 'notes', 'pages', 'wallet', 'live', 'saved', 'drafts'];
 
 export const NEWS_ID = '0.1.32';
 export const NEW_PLACES: Place[] = ['live', 'notes']; // with a dot until they are opened

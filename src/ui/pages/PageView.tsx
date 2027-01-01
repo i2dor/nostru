@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import type { NDKEvent } from '@nostr-dev-kit/ndk';
-import { IconClockPlay, IconHighlight, IconNotes, IconSend } from '@tabler/icons-react';
+import { IconClockPlay, IconHighlight, IconNotes, IconSend, IconX } from '@tabler/icons-react';
 import { useNDK } from '../../core/ndk';
-import { publishNote, publishPageComment } from '../../core/events/publish';
+import { publishHighlight, publishNote, publishPageComment } from '../../core/events/publish';
 import { withPictures } from '../../core/media/blossom';
 import { pageKey, shortAddress } from '../../core/pages/address';
 import { momentText } from '../../core/pages/moments';
+import type { Chosen } from '../../core/pages/chosen';
 import { postOf, withAnswered } from '../../core/pages/comments';
 import { HIGHLIGHT_KIND, markOf } from '../../core/pages/highlights';
 import { paint } from '../../core/pages/marks';
@@ -21,11 +22,13 @@ import { AttachButton, PictureTray } from '../media/PictureTray';
 import { addGifTo, takesPictures, usePictures } from '../media/usePictures';
 import { useNav } from '../context/NavContext';
 import { cutAtLinks } from '../../core/dm/notes';
+import { openPanel } from '../../core/openPages';
 import { exactTime, relativeTime } from '../../core/time';
 import { PageAuthor } from './PageAuthor';
 import { MomentContext, useVideoOn } from './moments';
 import { TalkedPages } from './TalkedPages';
 import { TurnOn } from './TurnOn';
+import { useChosen } from './useChosen';
 import { useNotesAbout, useOpenPage, usePageComments, usePageCommentsOn, type OpenPage } from './hooks';
 
 function Highlights({ events, answers, tabId }: { events: NDKEvent[]; answers: NDKEvent[]; tabId?: number }) {
@@ -59,14 +62,10 @@ function Highlights({ events, answers, tabId }: { events: NDKEvent[]; answers: N
 
 // In a tab there is no page next to Nostru
 function OpenPanel() {
-  const [windowId, setWindowId] = useState<number | null>(null);
-  useEffect(() => { void chrome.windows.getCurrent().then(w => setWindowId(w.id ?? null)); }, []);
   return (
     <div className="space-y-4 px-6 py-10 text-center text-sm text-zinc-500 dark:text-zinc-400">
-      <p>Comments stand in the side panel, next to the page that they are about. Open the panel, then go to any web page.</p>
-      <button type="button" disabled={windowId === null}
-        onClick={() => { if (windowId !== null) chrome.sidePanel.open({ windowId }).catch(() => { /* the Nostru icon opens it too */ }); }}
-        className="rounded-lg bg-accent px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-accent/90 disabled:opacity-50">
+      <p>Comments stand in the side panel, next to the page that they are about. Open the panel, then go to any web page. Or right-click the Nostru icon on that page and choose <strong>Comment on this page</strong>.</p>
+      <button type="button" onClick={() => void openPanel()} className="rounded-lg bg-accent px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-accent/90">
         Open the side panel
       </button>
     </div>
@@ -103,6 +102,15 @@ function Comments({ pubkey }: { pubkey: string }) {
   const showOthers = wished ?? alone;
   const here = !!page && open?.address === page.address;
   const video = useVideoOn(here ? open?.tabId : undefined, page?.address);
+  // Words that are marked on the page come along by themselves, unless the user is writing already
+  const chosen = useChosen(here ? open?.tabId : undefined, page?.address);
+  const [quote, setQuote] = useState<Chosen | null>(null);
+  const [leftOut, setLeftOut] = useState(''); // words that the user does not want, or that are out already
+  useEffect(() => {
+    if (!writing && !busy) setQuote(chosen && chosen.text !== leftOut ? chosen : null);
+    if (!chosen) setLeftOut('');
+  }, [chosen, writing, busy, leftOut]);
+  const other = writing && chosen && chosen.text !== quote?.text && chosen.text !== leftOut ? chosen : null; // marked while writing
   const relays = useConfiguredRelays()?.join(' ') ?? '';
   // Whoever opens this wants the newest too. The question is the same as always: what is new on all pages.
   useEffect(() => { if (relays) void refreshPages(pubkey, relays.split(' '), 30_000).catch(() => { /* what is there stays */ }); }, [pubkey, relays, page?.address]);
@@ -136,13 +144,21 @@ function Comments({ pubkey }: { pubkey: string }) {
     }
   };
   const publish = async () => {
-    if (!ndk || busy || !writing || !pictures.ready) return;
+    if (!ndk || busy || (!writing && !quote) || !pictures.ready) return;
     setBusy(true);
     setError('');
     try {
       const uploaded = await pictures.upload();
-      add(await publishPageComment(ndk, page.address, withPictures(text, uploaded.urls, uploaded.descriptions), uploaded.tags));
-      const note = share ? shareNote(page.address, text, uploaded, invite) : null;
+      const words = withPictures(text, uploaded.urls, uploaded.descriptions);
+      if (quote) {
+        const event = await publishHighlight(ndk, { text: quote.text, page: page.address, context: quote.context }, words, uploaded.tags);
+        add(event);
+        if (here && open?.tabId !== undefined) void paint(open.tabId, [...highlights.map(markOf), markOf(event)], event.id);
+      } else {
+        add(await publishPageComment(ndk, page.address, words, uploaded.tags));
+      }
+      const note = share ? shareNote(page.address, quote ? [`"${quote.text}"`, text.trim()].filter(Boolean).join('\n\n') : text, uploaded, invite) : null;
+      if (quote) { setLeftOut(quote.text); setQuote(null); }
       setText('');
       pictures.clear();
       setShare(false);
@@ -193,13 +209,24 @@ function Comments({ pubkey }: { pubkey: string }) {
       </div>
 
       <div className="border-b border-zinc-100 dark:border-zinc-800 p-3 space-y-2 bg-zinc-50 dark:bg-zinc-900/50">
+        {quote && (
+          <div className="flex items-start gap-2">
+            <blockquote className="min-w-0 flex-1 whitespace-pre-line break-words rounded-r-lg border-l-4 border-accent/60 bg-accent/10 px-3 py-2 text-sm text-zinc-700 line-clamp-5 dark:text-zinc-300">{quote.text}</blockquote>
+            <button type="button" onClick={() => { setLeftOut(quote.text); setQuote(null); }} disabled={busy} aria-label="Leave out the marked words" title="Leave out the marked words" className="shrink-0 pt-1 text-zinc-400 hover:text-red-500 disabled:opacity-40"><IconX size={14} /></button>
+          </div>
+        )}
+        {other && (
+          <button type="button" onClick={() => setQuote(other)} disabled={busy} className="flex w-full items-center gap-1.5 text-left text-xs text-accent hover:underline">
+            <IconHighlight size={13} className="shrink-0" /> <span className="truncate">{quote ? 'Take these words instead' : 'Highlight what you marked'}: {other.text.replace(/\s+/g, ' ')}</span>
+          </button>
+        )}
         <textarea
           {...takesPictures(files => { hold(); pictures.add(files); })}
           ref={textRef}
           value={text}
           onChange={e => { hold(); setText(e.target.value); }}
           onKeyDown={e => { if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') void publish(); }}
-          placeholder="Say something about this page..."
+          placeholder={quote ? 'Say something about it, or leave this empty' : 'Say something about this page. Or mark words on it, and they come here.'}
           rows={3}
           className="w-full text-sm bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-700 rounded-lg px-3 py-2 outline-none resize-none placeholder:text-zinc-400 leading-relaxed"
         />
@@ -207,7 +234,7 @@ function Comments({ pubkey }: { pubkey: string }) {
         {error && <p role="alert" className="text-xs text-red-500">{error}</p>}
         {unsent && (
           <p role="alert" className="text-xs text-red-500">
-            Your comment is posted, but the note is not.{' '}
+            It is posted, but the note is not.{' '}
             <button
               type="button"
               disabled={busy}
@@ -239,15 +266,15 @@ function Comments({ pubkey }: { pubkey: string }) {
                   <IconClockPlay size={17} />
                 </button>
               )}
-              <span className="flex-1 text-xs text-zinc-400">Everyone can see your comment and the address above.</span>
+              <span className="flex-1 text-xs text-zinc-400">{quote ? 'Everyone can see the marked words, what you say, and the address above.' : 'Everyone can see your comment and the address above.'}</span>
               <button
                 type="button"
                 onClick={() => void publish()}
-                disabled={busy || !writing || !pictures.ready || !ndk}
+                disabled={busy || (!writing && !quote) || !pictures.ready || !ndk}
                 className="flex items-center gap-1.5 px-3 py-1.5 text-xs bg-accent text-white rounded-lg hover:bg-accent/90 disabled:opacity-50 transition-colors font-medium shrink-0"
               >
-                <IconSend size={13} />
-                {busy ? 'Posting...' : 'Comment'}
+                {quote ? <IconHighlight size={13} /> : <IconSend size={13} />}
+                {busy ? 'Posting...' : quote ? 'Highlight' : 'Comment'}
               </button>
             </div>
           )}

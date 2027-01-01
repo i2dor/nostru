@@ -53,6 +53,9 @@ export function publishPageComment(ndk: NDK, page: string, content: string, tags
 export const highlightOf = (passage: Passage, comment: string, tags: string[][] = []): Post =>
   ({ kind: HIGHLIGHT_KIND, content: passage.text, tags: [...highlightTags(passage, comment), ...tags] });
 
+export const publishHighlight = (ndk: NDK, passage: Passage, comment: string, tags: string[][] = []): Promise<NDKEvent> =>
+  publishPost(ndk, highlightOf(passage, comment, tags));
+
 // Every relay in use, plus the ones that handed us the post: each keeps its own copy
 export function relaysHolding(ndk: NDK, event: NDKEvent): string[] {
   const urls = new Set(Array.from(ndk.pool.relays.values(), r => r.url));

@@ -2,14 +2,15 @@ import { nip59, verifyEvent, getEventHash, type NostrEvent } from 'nostr-tools';
 import { deliver } from './socket';
 import type { DmSigner } from './signer';
 import { fileTags, readFile } from './files';
+import { readGroupTags } from './groups';
 import type { DecryptedMessage, SentFile } from './types';
 
 export const MAX_SUBJECT = 60;
 
 // What goes out: words or a file, maybe as an answer; an emoji on a message; or taking back what one sent before
 export type Outgoing =
-  | { content: string; answerTo?: string; subject?: string }
-  | { file: SentFile; answerTo?: string; subject?: string }
+  | { content: string; answerTo?: string; subject?: string; signs?: string[][] } // signs: tags that only Nostru reads, see groups.ts
+  | { file: SentFile; answerTo?: string; subject?: string; signs?: string[][] }
   | { reaction: string; to: Pick<DecryptedMessage, 'id' | 'from' | 'protocol' | 'file'> }
   | { takeBack: string[] };
 
@@ -23,7 +24,7 @@ function draftOf(out: Outgoing, people: string[]): Pick<Rumor, 'kind' | 'content
     return { kind: 7, content: out.reaction, tags: [['e', out.to.id], ...p.filter(t => t[1] !== out.to.from), ['p', out.to.from], ['k', kind]] };
   }
   if ('takeBack' in out) return { kind: 5, content: '', tags: [...out.takeBack.map(id => ['e', id]), ...p] };
-  const tags = [...p, ...(out.answerTo ? [['e', out.answerTo]] : []), ...(out.subject ? [['subject', out.subject]] : [])];
+  const tags = [...p, ...(out.answerTo ? [['e', out.answerTo]] : []), ...(out.subject ? [['subject', out.subject]] : []), ...out.signs ?? []];
   return 'file' in out ? { kind: 15, content: out.file.urls[0], tags: [...tags, ...fileTags(out.file)] } : { kind: 14, content: out.content, tags };
 }
 
@@ -96,6 +97,7 @@ function messageOf(rumor: Omit<Rumor, 'id'>, id: string, me: string): DecryptedM
     ...(file ? { file } : {}),
     ...(rumor.kind === 7 ? { type: 'reaction' as const } : rumor.kind === 5 ? { type: 'deletion' as const } : {}),
     ...(about.length > 0 ? { about } : {}),
+    ...(rumor.kind === 14 || rumor.kind === 15 ? readGroupTags(rumor.tags) : {}),
   };
 }
 

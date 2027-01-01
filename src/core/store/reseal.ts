@@ -4,6 +4,7 @@ import { ARTICLES_LABEL, articlesKey } from './articles';
 import { BOX_LABEL, boxKey } from './draft';
 import { DM_PEOPLE_LABEL, dmPeopleKey } from './dmPeople';
 import { DRAFTS_LABEL, draftsKey } from './drafts';
+import { GROUP_LINKS_LABEL, groupLinksKey } from './groupLinks';
 import { KEPT_NOTES_LABEL, keptNotesKey } from './keptNotes';
 import { SCAN_KEY_LABEL, scanWalletKey } from './scanWallet';
 
@@ -13,6 +14,7 @@ const sealed = (): { keyOf: (pubkey: string) => string; label: string; start?: s
   { keyOf: articlesKey, label: ARTICLES_LABEL },
   { keyOf: keptNotesKey, label: KEPT_NOTES_LABEL },
   { keyOf: dmPeopleKey, label: DM_PEOPLE_LABEL },
+  { keyOf: groupLinksKey, label: GROUP_LINKS_LABEL },
   { keyOf: scanWalletKey, label: SCAN_KEY_LABEL },
   { keyOf: walletLinkKey, label: WALLET_LINK, start: SEALED },
   { keyOf: boxKey, label: BOX_LABEL, start: SEALED },

@@ -24,6 +24,7 @@ vi.mock('../store/mutes', () => ({ getMutes: async () => [] }));
 
 let session: Record<string, unknown> = {};
 const setBadgeText = vi.fn(async (_badge: { tabId?: number; text: string }) => {});
+const setBadgeBackgroundColor = vi.fn(async (_badge: { tabId?: number; color: string }) => {});
 const setIcon = vi.fn(async (_icon: { tabId?: number; path: Record<number, string> }) => {});
 const setTitle = vi.fn(async (_words: { tabId?: number; title: string }) => {});
 vi.stubGlobal('chrome', {
@@ -34,11 +35,12 @@ vi.stubGlobal('chrome', {
       remove: async (keys: string[]) => { for (const key of keys) delete session[key]; },
     },
   },
-  action: { setBadgeText, setBadgeBackgroundColor: async () => {}, setTitle, setIcon },
+  action: { setBadgeText, setBadgeBackgroundColor, setBadgeTextColor: async () => {}, setTitle, setIcon },
 });
 
 import { pageAddress, pageKey, writtenForms } from './address';
-import { showBadge } from './badge';
+import { existsSync } from 'node:fs';
+import { iconFor, showBadge } from './badge';
 import { forgetPages, getPageCache, getPageCounts, getPageMarks, savePageCache, savePageFollows } from './cache';
 import { countByPage, isPageComment, pageCommentTags, pageOf, postOf, withAnswered } from './comments';
 import { everyoneFirst } from './newcomer';
@@ -216,8 +218,8 @@ describe('someone without a network', () => {
   });
 });
 
-describe('the number on the icon', () => {
-  it('shows on a page with comments, and goes away elsewhere, when turned off and when forgotten', async () => {
+describe('the icon', () => {
+  it('has a green edge and no number on a page with comments, and none elsewhere, when turned off and when forgotten', async () => {
     answers.events = [comment()];
     await refreshPages('me', ['wss://a']);
     await showBadge({ id: 1, url: `${PAGE}/?utm_source=x` }, 'me');
@@ -225,23 +227,35 @@ describe('the number on the icon', () => {
     await showBadge({ id: 1, url: PAGE }, null);
     await forgetPages('me');
     await showBadge({ id: 1, url: PAGE }, 'me');
-    expect(setBadgeText.mock.calls.map(([badge]) => badge.text)).toEqual(['1', '', '', '']);
+    expect(setBadgeText.mock.calls.map(([badge]) => badge.text)).toEqual(['', '', '', '']);
+    expect(setIcon.mock.calls.slice(-4).map(([icon]) => icon.path[32])).toEqual(['/icon/news/page.png', '/icon/32.png', '/icon/32.png', '/icon/32.png']);
   });
 
-  it('gives way to what is new for the user, with a sign for its kind, and the words name both', async () => {
+  it('has the number of what is new for the user, in the color of its kind, and the words name both', async () => {
     answers.events = [comment()];
     await refreshPages('me', ['wss://a']);
-    const news = { count: 3, sign: 'message' as const, words: ['3 new messages'] };
+    const news = { count: 3, kinds: ['message' as const], words: ['3 new messages'] };
     await showBadge({ id: 1, url: PAGE }, 'me', news);
     await showBadge({ id: 1, url: PAGE }, null, { ...news, count: 120 });
     await showBadge({ id: 1, url: PAGE }, 'me');
     await showBadge({ id: 1, url: PAGE }, null);
-    expect(setBadgeText.mock.calls.map(([badge]) => badge.text)).toEqual(['3', '99+', '1', '']);
-    expect(setIcon.mock.calls.slice(-4).map(([icon]) => icon.path[16])).toEqual([
-      '/icon/sign/message-on-page-16.png', '/icon/sign/message-16.png', '/icon/sign/comments-16.png', '/icon/16.png',
-    ]);
+    expect(setBadgeText.mock.calls.map(([badge]) => badge.text)).toEqual(['3', '99+', '', '']);
+    expect(setIcon.mock.calls.slice(-4).map(([icon]) => icon.path[32])).toEqual(['/icon/news/page.png', '/icon/32.png', '/icon/news/page.png', '/icon/32.png']);
+    const colors = setBadgeBackgroundColor.mock.calls.slice(-4).map(([badge]) => badge.color);
+    expect(colors[0]).toBe(colors[1]);
     expect(setTitle.mock.calls.slice(-4).map(([words]) => words.title)).toEqual([
       'Nostru\n3 new messages\n1 comment on this page', 'Nostru\n3 new messages', 'Nostru\n1 comment on this page', 'Nostru',
     ]);
+  });
+
+  it('colors the strokes of the N for news of several kinds, and has every picture that it can ask for', () => {
+    expect(iconFor(['message', 'zap', 'reaction'], false)).toEqual({ 32: '/icon/news/message-zap-reaction.png' });
+    expect(iconFor(['message', 'zap', 'answer', 'reaction'], true)).toEqual({ 32: '/icon/news/message-zap-answer-page.png' });
+    const kinds = ['message', 'zap', 'answer', 'reaction', 'repost'] as const;
+    for (let some = 0; some < 2 ** kinds.length; some++) {
+      for (const page of [false, true]) {
+        for (const path of Object.values(iconFor(kinds.filter((_, i) => some & (1 << i)), page))) expect(existsSync(`public${path}`), path).toBe(true);
+      }
+    }
   });
 });

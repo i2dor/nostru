@@ -6,7 +6,7 @@ const { listenForWraps, decrypt } = vi.hoisted(() => ({ listenForWraps: vi.fn(),
 vi.mock('./socket', () => ({ listenForWraps }));
 vi.mock('./nip17', () => ({ decryptNip17GiftWrap: decrypt }));
 
-import { countNewMessages } from './notify';
+import { countAmong, countNewMessages } from './notify';
 
 const ME = 'a'.repeat(64);
 const KEY = '1'.repeat(64);
@@ -76,5 +76,13 @@ describe('countNewMessages', () => {
     onRelays['wss://a.test'] = ['mine1', 'm9'];
     expect(await count(null)).toBe(1);
     expect(decrypt).not.toHaveBeenCalled();
+  });
+
+  it('counts envelopes that came by themselves, once, but learns nothing from them before the first look', async () => {
+    const among = () => countAmong([{ id: 'm9' } as NostrEvent], ME, KEY, new Set());
+    expect(await among()).toBe(0);
+    expect(store[`dmSeen:${ME}`]).toBeUndefined();
+    await count();
+    expect(await Promise.all([among(), among(), count()])).toEqual([1, 0, 0]);
   });
 });

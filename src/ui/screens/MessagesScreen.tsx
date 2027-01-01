@@ -8,6 +8,9 @@ import { useNav } from '../context/NavContext';
 import { useAccount } from '../context/AccountContext';
 import { useBlocks } from '../feed/hooks';
 import { useNames } from '../messages/names';
+import { AskBox } from '../messages/AskBox';
+import { useGroupLinks } from '../messages/groups';
+import { isAsking } from '../../core/store/groupLinks';
 import { withoutBlocked } from '../../core/dm/rooms';
 import type { Conversation } from '../../core/dm/types';
 import { previewOf } from '../../core/dm/shared';
@@ -27,7 +30,7 @@ function ConversationRow({ room, me, pinned, onPin }: { room: Conversation; me: 
   return (
     <div className="group relative border-b border-zinc-100 dark:border-zinc-800">
     <button
-      onClick={() => push({ view: 'conversation', people })}
+      onClick={() => push({ view: 'conversation', people, room: inGroup ? { id: room.id, group: room.group } : undefined })}
       className="w-full flex items-center gap-3 px-4 py-3 hover:bg-zinc-50 dark:hover:bg-zinc-900/50 transition-colors text-left"
     >
       <div
@@ -61,13 +64,16 @@ export function MessagesScreen() {
   const { push } = useNav();
   const all = useConversations();
   const found = useMemo(() => withoutBlocked(all, blocks), [all, blocks]);
-  const { pinned, isStranger, isHidden, showHidden, pin } = useDmPeople(found);
-  const conversations = found.filter(c => !isHidden(c.id));
-  const hidden = found.length - conversations.length;
+  const { pinned, isPinned, isStranger, isHidden, showHidden, pin } = useDmPeople(found);
+  const { given, asks, no } = useGroupLinks(found);
+  const open = found.filter(c => !isHidden(c.ids));
+  const hidden = found.length - open.length;
+  // Who only asked to be let into a group stands above, and has no conversation yet
+  const conversations = open.filter(c => c.people.length > 1 || !c.messages.every(m => isAsking(given, m, me)));
   const [asking, setAsking] = useState(false); // the list of those who wait to be let in
   const requests = conversations.filter(isStranger);
   const known = conversations.filter(c => !requests.includes(c));
-  const shown = [...pinned.flatMap(p => known.filter(c => c.id === p)), ...known.filter(c => !pinned.includes(c.id))];
+  const shown = [...pinned.flatMap(p => known.filter(c => c.ids.includes(p))), ...known.filter(c => !isPinned(c.ids))];
 
   const write = (
     <button type="button" onClick={() => push({ view: 'write-to' })} className="flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-lg bg-accent text-white hover:bg-accent/90 font-medium">
@@ -98,7 +104,7 @@ export function MessagesScreen() {
 
   const row = (room: Conversation, canPin: boolean) => (
     <ConversationRow key={room.id} room={room} me={me}
-      {...(canPin ? { pinned: pinned.includes(room.id), onPin: () => void pin(room.id, !pinned.includes(room.id)) } : {})} />
+      {...(canPin ? { pinned: isPinned(room.ids), onPin: () => void pin(room.ids, !isPinned(room.ids)) } : {})} />
   );
 
   if (asking && requests.length > 0) {
@@ -120,6 +126,7 @@ export function MessagesScreen() {
       <MessageRelaysBox />
       <PhoneBox />
       <div className="flex justify-end px-4 py-2 border-b border-zinc-100 dark:border-zinc-800">{write}</div>
+      {asks.map(ask => <AskBox key={ask.message.id} ask={ask} named onNo={() => void no(ask.message.id)} />)}
       {requests.length > 0 && (
         <button onClick={() => setAsking(true)} className="flex items-center gap-3 px-4 py-3 border-b border-zinc-100 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-900/50 transition-colors text-left">
           <IconUserQuestion size={18} className="text-zinc-400 shrink-0" />

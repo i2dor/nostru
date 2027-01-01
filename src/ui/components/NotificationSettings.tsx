@@ -21,10 +21,10 @@ export function NotificationSettings() {
   return (
     <section className="px-4 py-4">
       <Switch on={number} label="Number on the Nostru icon" onChange={on => void setNotifyNumber(on)}>
-        How many answers, mentions, reactions, zaps and private messages are new. It goes away when you open them. Nostru looks every 5 minutes, and at once while it is open. A sign says what kind they are: an envelope, a zap, an @, a heart, a repost, or a bell for several. Comments on the web page you are on have a green number, or a green dot next to other news
+        How many answers, mentions, reactions, zaps and private messages are new. They come at once while Chrome is open, and the number goes away when you open them. Its color says what kind they are: a message, a zap, an answer, a reaction or a repost, and red for several kinds. Comments on the web page you are on have no number: a green edge around the N shows them
       </Switch>
       <Switch on={popups} label="Pop-ups on the screen" onChange={on => void setNotifyPopups(on)}>
-        The same news in a corner of the screen. More than three at once come as one
+        The same news in a corner of the screen. More than three at once come as one. With both turned off, Nostru keeps no connection to your relays while it is closed
       </Switch>
       {popups && <button onClick={tryOne} className="text-xs text-accent hover:underline">Show one now</button>}
       {popups && tried && (

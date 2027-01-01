@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { acceptPeople, getDmPeople, hideRoom, isHidden, isRoomWelcome, isTrusted, isWelcome, keepFollows, pinPerson, showHiddenRooms } from './dmPeople';
+import { acceptPeople, getDmPeople, hideRoom, isHidden, isRoomWelcome, isTrusted, isWelcome, keepFollows, pinRoom, showHiddenRooms } from './dmPeople';
 import { moveSealed } from './reseal';
 
 const store: Record<string, unknown> = {};
@@ -31,38 +31,38 @@ describe('whose messages are welcome', () => {
     const group = [ana, eve].sort().join();
     await keepFollows(ME, KEY, [bob]);
     const before = await getDmPeople(ME, KEY);
-    expect(isRoomWelcome(before, group, [eve])).toBe(false);
-    expect(isRoomWelcome(before, group, [eve, bob])).toBe(true);
+    expect(isRoomWelcome(before, [group], [eve])).toBe(false);
+    expect(isRoomWelcome(before, [group], [eve, bob])).toBe(true);
     await acceptPeople(ME, KEY, [group]);
     const after = await getDmPeople(ME, KEY);
-    expect(isRoomWelcome(after, group, [eve])).toBe(true);
+    expect(isRoomWelcome(after, [group], [eve])).toBe(true);
     expect([ana, eve].some(p => isTrusted(after, p))).toBe(false); // to let in a group is not to trust its people
   });
 
   it('hides a group until the user wants it back', async () => {
     const group = [ana, bob].join();
     await acceptPeople(ME, KEY, [group]);
-    await pinPerson(ME, KEY, group, true);
-    await hideRoom(ME, KEY, group);
+    await pinRoom(ME, KEY, [group], true);
+    await hideRoom(ME, KEY, [group]);
     const people = await getDmPeople(ME, KEY);
-    expect([isHidden(people, group), isRoomWelcome(people, group, [ana]), people.pinned]).toEqual([true, false, []]);
-    expect(isHidden(people, ana)).toBe(false);
+    expect([isHidden(people, [group]), isRoomWelcome(people, [group], [ana]), people.pinned]).toEqual([true, false, []]);
+    expect(isHidden(people, [ana])).toBe(false);
     await showHiddenRooms(ME, KEY);
-    expect(isHidden(await getDmPeople(ME, KEY), group)).toBe(false);
+    expect(isHidden(await getDmPeople(ME, KEY), [group])).toBe(false);
   });
 
   it('never saves in the open who they are', async () => {
     await keepFollows(ME, KEY, [ana]);
-    await pinPerson(ME, KEY, bob, true);
+    await pinRoom(ME, KEY, [bob], true);
     expect(JSON.stringify(store)).not.toContain(ana.slice(0, 16));
     expect(JSON.stringify(store)).not.toContain(bob.slice(0, 16));
     expect((await getDmPeople(ME, APP)).pinned).toEqual([]);
   });
 
   it('pins and unpins, and writes nothing when nothing changed', async () => {
-    await pinPerson(ME, KEY, ana, true);
-    await pinPerson(ME, KEY, bob, true);
-    await pinPerson(ME, KEY, ana, false);
+    await pinRoom(ME, KEY, [ana], true);
+    await pinRoom(ME, KEY, [bob], true);
+    await pinRoom(ME, KEY, [ana], false);
     expect((await getDmPeople(ME, KEY)).pinned).toEqual([bob]);
     await acceptPeople(ME, KEY, [eve]);
     set.mockClear();
@@ -71,7 +71,7 @@ describe('whose messages are welcome', () => {
   });
 
   it('stays readable when the account moves to a signer app', async () => {
-    await pinPerson(ME, KEY, ana, true);
+    await pinRoom(ME, KEY, [ana], true);
     await moveSealed(ME, KEY, APP);
     expect((await getDmPeople(ME, APP)).pinned).toEqual([ana]);
     await moveSealed(bob, KEY, APP); // an account without a list

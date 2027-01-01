@@ -1,14 +1,13 @@
 import type { Unread } from '../store/unread';
 
-// The names are those of the pictures in public/icon/sign
-export type Sign = 'message' | 'zap' | 'answer' | 'reaction' | 'repost' | 'news';
-type NoteSign = Exclude<Sign, 'message' | 'news'>;
+export type Sign = 'message' | 'zap' | 'answer' | 'reaction' | 'repost';
+type NoteSign = Exclude<Sign, 'message'>;
 
-export interface News { count: number; sign: Sign | null; words: string[] }
+export interface News { count: number; kinds: Sign[]; words: string[] } // kinds: in the order of NAMES, each once
 
-export const NO_NEWS: News = { count: 0, sign: null, words: [] };
+export const NO_NEWS: News = { count: 0, kinds: [], words: [] };
 
-const NAMES: Record<Exclude<Sign, 'news'>, [one: string, many: string]> = {
+const NAMES: Record<Sign, [one: string, many: string]> = {
   message: ['new message', 'new messages'],
   zap: ['zap', 'zaps'],
   answer: ['answer or mention', 'answers or mentions'],
@@ -23,14 +22,14 @@ export function signOf(kind: number): NoteSign {
   return 'answer';
 }
 
-// What is new, for the icon. It has room for one sign, so news of several kinds share a bell.
+// What is new, for the icon
 export function newsOf({ notes, messages }: Unread): News {
-  const counts = new Map<Exclude<Sign, 'news'>, number>(messages > 0 ? [['message', messages]] : []);
+  const counts = new Map<Sign, number>(messages > 0 ? [['message', messages]] : []);
   for (const { sign } of notes) counts.set(sign, (counts.get(sign) ?? 0) + 1);
-  const kinds = (Object.keys(NAMES) as (keyof typeof NAMES)[]).filter(kind => counts.has(kind));
+  const kinds = (Object.keys(NAMES) as Sign[]).filter(kind => counts.has(kind));
   return {
     count: notes.length + messages,
-    sign: kinds.length > 1 ? 'news' : kinds[0] ?? null,
+    kinds,
     words: kinds.map(kind => `${counts.get(kind)} ${NAMES[kind][counts.get(kind) === 1 ? 0 : 1]}`),
   };
 }

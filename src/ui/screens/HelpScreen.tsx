@@ -167,7 +167,11 @@ function StartSection({ onNavigate }: SectionProps) {
         Open the side panel next to a web page. Above the feed press <strong>Comment on the open web page</strong>, or find it under{' '}
         <strong>More</strong>. The first time, press <strong>Turn it on</strong> and let Chrome give Nostru access to websites; to turn it
         off again, go to <strong>Settings</strong>, <strong>Web pages</strong>. There you read the comments, answer, or write one yourself.
-        Comments made in other Nostr apps are there too. When someone from your network commented on the page you are on, the Nostru icon shows how many comments there are.
+        Comments made in other Nostr apps are there too. When someone from your network commented on the page you are on, the N on the Nostru icon gets a green edge. Rest the mouse on it to read how many comments there are.
+      </P>
+      <P>
+        From anywhere, and also when you use Nostru in a tab: right-click the Nostru icon, or an empty place of the page, and choose{' '}
+        <strong>Comment on this page</strong>. The side panel opens next to it.
       </P>
       <P>
         Comments of your network come first. While nobody from it wrote about a page, you see those of everyone;{' '}
@@ -180,7 +184,7 @@ function StartSection({ onNavigate }: SectionProps) {
         Your own comment is public, with the address of the page.
       </P>
       <P>
-        <strong>Pages people talk about</strong>, under the comments or when no page is open, lists the pages with the newest words. Press one to open it.{' '}
+        <strong>Web talk</strong>, in the menu and under the comments, lists the pages with the newest words. Press one to open it with its comments.{' '}
         <strong>Where you wrote</strong> keeps yours, with how many came after you. When someone else writes on such a page, you find it in your notifications.
       </P>
       <P>
@@ -197,7 +201,8 @@ function StartSection({ onNavigate }: SectionProps) {
         <strong>Look for the author on Nostr</strong> asks the website which account it has.
       </P>
       <P>
-        To highlight words on a page, mark them, right-click, choose <strong>Post on Nostr with Nostru</strong> and tick{' '}
+        To highlight words on a page, mark them while its comments are open: they come above the box by themselves. Press <strong>Highlight</strong>, with
+        something about them or without. Or right-click the marked words anywhere, choose <strong>Post on Nostr with Nostru</strong> and tick{' '}
         <strong>Highlight it</strong>. You can say something about them, or just press <strong>Post</strong>. What your network
         highlighted on a page is listed with its comments (your network is the people you follow, and those close to them); <strong>Show on the page</strong> colors it there and scrolls to it.
         To have it colored at once on every page, turn on <strong>Show highlights on the page</strong> in <strong>Settings</strong>, <strong>Web pages</strong>.
@@ -356,14 +361,21 @@ function StartSection({ onNavigate }: SectionProps) {
       </P>
       <P>
         <strong>New message</strong> in <strong>Messages</strong> starts a conversation with one person, a group of up to ten people, or notes to
-        yourself. Everyone in a group sees who else is in it, and nobody can be added later: other people make another group. Each
+        yourself. Everyone in a group sees who else is in it. Each
         person has a colour there, the same one for everybody. The paperclip sends
         files of up to 20 MB. Nostru encrypts them on your computer first, so the server that keeps them cannot open them. Pictures lose the place
         and the camera; other files go out as they are.
       </P>
       <P>
+        To bring more people into a group, press the line with how many you are, under its name, then <strong>Add people</strong>. Or press{' '}
+        <strong>Copy a link to join</strong> and give the link to someone: they paste it in <strong>New message</strong> and press <strong>Ask to join</strong>,
+        and you answer with <strong>Let them in</strong>. The link is good for 7 days, on the computer where you made it. New people see only what is written from then on.
+        Nobody can be taken out of a group; make another one for that.
+      </P>
+      <P>
         The microphone next to it records your voice, for up to ten minutes. The recording waits above the box: listen to it, and give it a name if you like. The arrow sends it.
         In your notes the search finds it by its name, or by the words that you write with it, and <strong>Files</strong> shows them all.
+        For words that come to you later, put the mouse on the note and press <strong>Write something with it</strong>.
         Chrome asks for your permission only when Nostru is open in a tab. Allow it there once, and it works in the side panel too.
       </P>
       <P>
@@ -383,7 +395,7 @@ function StartSection({ onNavigate }: SectionProps) {
       </P>
 
       <P>
-        A note can lead to another one. Type <strong>[[</strong> and choose the note, whose first line is its name. Press the link in a note to open the other,
+        A note can lead to another one. Type <strong>[[</strong> and choose the note, whose first line is its name. Change that line later, and the links follow. Press the link in a note to open the other,
         with all the notes that name it. A link to a name that no note has yet starts that note.
       </P>
 
@@ -417,9 +429,22 @@ function StartSection({ onNavigate }: SectionProps) {
         <strong>Settings</strong>, <strong>Appearance</strong>, <strong>Two columns</strong> goes back to one.
       </P>
 
+      <H2>The number on the icon</H2>
+      <P>
+        It says how much is new, in the color of its kind: violet for messages, orange for zaps, blue for answers and mentions, pink for reactions, turquoise for reposts.
+        When several kinds are new, the number is red, and the strokes of the N take their colors. It goes away when you
+        open <strong>Notifications</strong> and <strong>Messages</strong>. A green edge around the N is something else: the page that you are on has comments.
+        Rest the mouse on the icon to read it all in words.
+      </P>
+      <P>
+        News come at once while Chrome is open, also with Nostru closed: it stays connected to your relays. To end that, turn off both switches in{' '}
+        <strong>Settings</strong>, <strong>Notifications</strong>.
+      </P>
+
       <H2>Side panel or tab</H2>
       <P>
-        The Nostru icon opens the side panel. To open a tab instead, go to <strong>Settings</strong>,{' '}
+        The Nostru icon opens the side panel. To change that quickly, right-click the icon and choose <strong>Open Nostru in a tab from now on</strong> or{' '}
+        <strong>Open Nostru in the side panel from now on</strong>. It is also in <strong>Settings</strong>,{' '}
         <strong>Appearance</strong>, <strong>Open Nostru in</strong>.
       </P>
       <P>

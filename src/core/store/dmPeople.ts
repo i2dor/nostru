@@ -46,15 +46,16 @@ export const acceptPeople = (pubkey: string, secretHex: string, people: string[]
 export const keepFollows = (pubkey: string, secretHex: string, follows: string[]) =>
   change(pubkey, secretHex, before => ({ ...before, follows: added([], follows).sort() }));
 
-export const pinPerson = (pubkey: string, secretHex: string, person: string, on: boolean) =>
-  change(pubkey, secretHex, before => ({ ...before, pinned: [...before.pinned.filter(p => p !== person), ...(on ? [person] : [])] }));
+// ids: all that a conversation is known by, its own one first (see rooms.ts)
+export const pinRoom = (pubkey: string, secretHex: string, ids: string[], on: boolean) =>
+  change(pubkey, secretHex, before => ({ ...before, pinned: [...before.pinned.filter(p => !ids.includes(p)), ...(on ? [ids[0]] : [])] }));
 
-export const hideRoom = (pubkey: string, secretHex: string, id: string) =>
-  change(pubkey, secretHex, before => ({ ...before, hidden: added(before.hidden, [id]), pinned: before.pinned.filter(p => p !== id) }));
+export const hideRoom = (pubkey: string, secretHex: string, ids: string[]) =>
+  change(pubkey, secretHex, before => ({ ...before, hidden: added(before.hidden, ids), pinned: before.pinned.filter(p => !ids.includes(p)) }));
 
 export const showHiddenRooms = (pubkey: string, secretHex: string) => change(pubkey, secretHex, before => ({ ...before, hidden: [] }));
 
-export const isHidden = (people: DmPeople, id: string) => people.hidden.includes(short(id));
+export const isHidden = (people: DmPeople, ids: string[]) => ids.some(id => people.hidden.includes(short(id)));
 
 // Someone the user surely knows, whose pictures may load at once
 export function isTrusted(people: DmPeople, person: string): boolean {
@@ -65,5 +66,5 @@ export function isTrusted(people: DmPeople, person: string): boolean {
 export const isWelcome = (people: DmPeople, person: string) => people.follows === null || isTrusted(people, person);
 
 // A group is welcome when the user wrote in it, let it in, or knows somebody who writes in it
-export const isRoomWelcome = (people: DmPeople, id: string, writers: string[]) =>
-  !isHidden(people, id) && (isWelcome(people, id) || writers.some(writer => isTrusted(people, writer)));
+export const isRoomWelcome = (people: DmPeople, ids: string[], writers: string[]) =>
+  !isHidden(people, ids) && (ids.some(id => isWelcome(people, id)) || writers.some(writer => isTrusted(people, writer)));

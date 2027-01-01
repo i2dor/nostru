@@ -6,6 +6,7 @@ import { SHOWN_KINDS } from '../../core/events/media';
 import { addressOfEvent, newestVersions, rankLiked, type FeedItems, type FeedService } from '../../core/feed/explore';
 import { askFeedService, type ServiceAnswer } from '../../core/feed/feedService';
 import { getWotEnabled } from '../../core/store/settings';
+import { ScreenHead } from '../components/ScreenHead';
 import { EmptyState, EventCard, Spinner } from '../feed/EventCard';
 import { HidesContext, useHides } from '../feed/rules';
 import { useCollect, useConfiguredRelays, useFollows, useStoredFlag, useWot } from '../feed/hooks';
@@ -47,15 +48,6 @@ function ItemList({ items, notes }: { items: FeedItems; notes?: Map<string, stri
   );
 }
 
-function Head({ title, about }: { title: string; about: string }) {
-  return (
-    <div className="border-b border-zinc-100 dark:border-zinc-800 px-4 py-3">
-      <h1 className="text-base font-medium">{title}</h1>
-      {about && <p className="mt-1 line-clamp-3 break-words text-xs leading-relaxed text-zinc-500">{about}</p>}
-    </div>
-  );
-}
-
 // The most liked posts of the last day, counted here from the likes and reposts of people close to the user
 export function PopularView({ pubkey }: { pubkey: string }) {
   const [since] = useState(() => Math.floor(Date.now() / 1000) - DAY);
@@ -81,7 +73,7 @@ export function PopularView({ pubkey }: { pubkey: string }) {
   );
   return (
     <div className="h-full overflow-y-auto">
-      <Head title="Popular in your network" about="What the people close to you liked and reposted most in the last day. Nostru counts it here, no server is asked for a ranking." />
+      <ScreenHead title="Popular in your network">What the people close to you liked and reposted most in the last day. Nostru counts it here, no server is asked for a ranking.</ScreenHead>
       {uncertain ? (
         <div className="px-4 py-10 text-center text-sm text-zinc-500">
           Not enough relays answered to load your follow list.{' '}
@@ -115,7 +107,7 @@ export function ServiceFeedView({ service, pubkey }: { service: FeedService; pub
 
   return (
     <div className="h-full overflow-y-auto">
-      <Head title={service.name} about={service.about} />
+      <ScreenHead title={service.name}>{service.about}</ScreenHead>
       {!allowed ? (
         <div className="space-y-3 px-4 py-6 text-sm text-zinc-500">
           <p>This feed is made for one person, so the service needs your public key. It then knows that you asked for the feed, and relays can see it too.</p>

@@ -7,9 +7,12 @@ import { useBlocks, useCollect, useConfiguredRelays, useFollows, useProfile } fr
 import { useConversations } from '../messages/hooks';
 import { useNames } from '../messages/names';
 import { useDmPeople } from '../messages/people';
+import { GroupInvite } from '../messages/GroupInvite';
+import { useAddToGroup } from '../messages/groups';
 import { encodePubkey, truncateNpub } from '../../core/keys';
 import { MAX_SUBJECT } from '../../core/dm/nip17';
-import { MAX_GROUP, withoutBlocked } from '../../core/dm/rooms';
+import { readGroupLink } from '../../core/dm/groups';
+import { MAX_GROUP, roomWith, withoutBlocked } from '../../core/dm/rooms';
 import type { Conversation } from '../../core/dm/types';
 import { namesOf, peopleCalled } from '../../core/people/names';
 import { whatIs } from '../../core/search/people';
@@ -66,7 +69,8 @@ function Picked({ people, onDrop }: { people: string[]; onDrop: (pubkey: string)
 
 // Whom to write to: the people of the conversations first, then those the user follows, then anyone on Nostr.
 // With a post one click is enough; without it one can pick several, and they make a group.
-export function WriteToScreen({ post }: { post?: NDKEvent }) {
+// With addTo the people that one picks join that group.
+export function WriteToScreen({ post, addTo }: { post?: NDKEvent; addTo?: Conversation }) {
   const { push, pop } = useNav();
   const { session } = useAccount();
   const me = session.status === 'unlocked' ? session.account.pubkey : '';
@@ -82,8 +86,8 @@ export function WriteToScreen({ post }: { post?: NDKEvent }) {
 
   const rooms = useMemo(() => withoutBlocked(all, blocks), [all, blocks]);
   const known = useMemo(
-    () => [...new Set([...rooms.filter(r => r.people.length === 1).map(r => r.id), ...(follows ?? [])])].filter(p => p !== me && !blocks.has(p)),
-    [rooms, follows, me, blocks],
+    () => [...new Set([...rooms.filter(r => r.people.length === 1).map(r => r.id), ...(follows ?? [])])].filter(p => p !== me && !blocks.has(p) && !addTo?.people.includes(p)),
+    [rooms, follows, me, blocks, addTo],
   );
   const wanted = useMemo(() => {
     if (!known.length) return null;
@@ -97,7 +101,8 @@ export function WriteToScreen({ post }: { post?: NDKEvent }) {
   const what = whatIs(typed);
   const exact = what.is === 'code' && what.opens.action === 'open-profile' ? what.opens.pubkey : null;
   const near = exact ? [] : peopleCalled(typed, known, names);
-  const groups = typed ? [] : rooms.filter(r => r.people.length > 1 && !isHidden(r.id) && !isStranger(r));
+  const link = addTo || post ? null : readGroupLink(typed);
+  const groups = typed || addTo ? [] : rooms.filter(r => r.people.length > 1 && !isHidden(r.ids) && !isStranger(r));
 
   // The servers learn a name only when the user asks for it
   const searching = !!asked && asked === typed && !exact;
@@ -105,7 +110,28 @@ export function WriteToScreen({ post }: { post?: NDKEvent }) {
   const others = searching ? search.people.filter(p => p !== me && !near.includes(p)) : [];
 
   // The way back from the conversation leads to where one came from, not to this list
-  const open = (people: string[], name?: string) => { pop(); push({ view: 'conversation', people, post, subject: name }); };
+  const open = (people: string[], name?: string) => {
+    const room = people.length > 1 ? roomWith(all, people) : undefined;
+    pop();
+    push({ view: 'conversation', people, room: room && { id: room.id, group: room.group }, post, subject: name });
+  };
+  const most = MAX_GROUP - (addTo?.people.length ?? 0);
+  const add = useAddToGroup();
+  const pickedName = useNames(picked);
+  const [adding, setAdding] = useState(false);
+  const [error, setError] = useState('');
+  const addThem = async () => {
+    setAdding(true);
+    setError('');
+    try {
+      // The newest state of the group, since somebody else may have added people meanwhile
+      await add(all.find(r => r.ids.includes(addTo!.id)) ?? addTo!, picked, pickedName);
+      pop();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'It did not work. Try again.');
+      setAdding(false);
+    }
+  };
   const pick = (pubkey: string) => {
     if (post) { open([pubkey]); return; }
     setPicked(before => (before.includes(pubkey) ? before.filter(p => p !== pubkey) : [...before, pubkey]));
@@ -116,7 +142,7 @@ export function WriteToScreen({ post }: { post?: NDKEvent }) {
   return (
     <div className="flex flex-col h-full">
       <div className="px-4 py-3 border-b border-zinc-100 dark:border-zinc-800 shrink-0 space-y-2">
-        <p className="text-sm font-medium">{post ? 'Send this post to' : 'New message'}</p>
+        <p className="text-sm font-medium">{post ? 'Send this post to' : addTo ? 'Add people to the group' : 'New message'}</p>
         {picked.length > 0 && <Picked people={picked} onDrop={pick} />}
         <form onSubmit={e => { e.preventDefault(); if (typed && !exact && what.is !== 'secret') setAsked(typed); }}
           className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-zinc-100 dark:bg-zinc-800">
@@ -126,11 +152,13 @@ export function WriteToScreen({ post }: { post?: NDKEvent }) {
         </form>
         <p className="text-xs text-zinc-400">
           {post ? 'You see the message before it goes. It is private, but the post itself stays public.'
-            : `Pick one person, or up to ${MAX_GROUP} for a group.`}
+            : addTo ? 'They see who is in the group, and only what is written from now on.'
+            : `Pick one person, or up to ${MAX_GROUP} for a group. To join a group, paste its link here.`}
         </p>
       </div>
       <div className="flex-1 overflow-y-auto">
-        {!typed && picked.length === 0 && me && (
+        {link && <div className="p-4"><GroupInvite key={link.token} link={link} /></div>}
+        {!typed && picked.length === 0 && me && !addTo && (
           <button type="button" onClick={() => open([me])} className={rowClass}>
             <span className={roundClass}><IconNotes size={16} /></span>
             <span className="flex-1 min-w-0">
@@ -152,7 +180,7 @@ export function WriteToScreen({ post }: { post?: NDKEvent }) {
         {!exact && !typed && !uncertain && follows === null && <p className="px-4 py-3 text-xs text-zinc-400">Loading the people you follow...</p>}
         {!exact && !typed && follows !== null && known.length === 0 && <p className="px-4 py-3 text-xs text-zinc-400">Type a name, or paste an npub.</p>}
         {what.is === 'secret' && <p role="alert" className="px-4 py-3 text-xs text-red-500">This is a private key. Nostru did not send it anywhere. Clear the field.</p>}
-        {!exact && typed && !searching && what.is !== 'secret' && (
+        {!exact && !link && typed && !searching && what.is !== 'secret' && (
           <button type="button" onClick={() => setAsked(typed)} className="w-full px-4 py-3 text-left text-xs text-accent hover:underline">
             Look for "{typed}" on all of Nostr
           </button>
@@ -165,16 +193,16 @@ export function WriteToScreen({ post }: { post?: NDKEvent }) {
         )}
       </div>
       {picked.length > 0 && (
-        <form onSubmit={e => { e.preventDefault(); if (picked.length <= MAX_GROUP) open(picked, picked.length > 1 ? subject : undefined); }}
+        <form onSubmit={e => { e.preventDefault(); if (picked.length > most || adding) return; if (addTo) void addThem(); else open(picked, picked.length > 1 ? subject : undefined); }}
           className="shrink-0 flex items-center gap-2 px-4 py-3 border-t border-zinc-100 dark:border-zinc-800">
-          {picked.length > MAX_GROUP ? (
+          {picked.length > most ? (
             <p role="alert" className="flex-1 text-xs text-red-500">A group takes up to {MAX_GROUP} people besides you.</p>
-          ) : picked.length > 1 ? (
+          ) : error ? <p role="alert" className="flex-1 text-xs text-red-500">{error}</p> : picked.length > 1 && !addTo ? (
             <input value={subject} onChange={e => setSubject(e.target.value)} maxLength={MAX_SUBJECT} placeholder="Name of the group, if you like" aria-label="Name of the group"
               className="flex-1 min-w-0 px-2 py-1.5 text-sm rounded-lg border border-zinc-200 dark:border-zinc-700 bg-transparent focus:outline-none focus:ring-1 focus:ring-accent" />
           ) : <span className="flex-1" />}
-          <button type="submit" disabled={picked.length > MAX_GROUP} className="px-3 py-1.5 text-xs rounded-lg bg-accent text-white hover:bg-accent/90 disabled:opacity-40 font-medium shrink-0">
-            {picked.length > 1 ? 'Write to the group' : 'Write'}
+          <button type="submit" disabled={picked.length > most || adding} className="px-3 py-1.5 text-xs rounded-lg bg-accent text-white hover:bg-accent/90 disabled:opacity-40 font-medium shrink-0">
+            {addTo ? (adding ? 'Adding...' : 'Add to the group') : picked.length > 1 ? 'Write to the group' : 'Write'}
           </button>
         </form>
       )}

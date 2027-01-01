@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { IconAlarm, IconArchive, IconArchiveOff, IconArticle, IconCheck, IconCopy, IconDots, IconEdit, IconPencil, IconPin, IconPinnedOff, IconPlus, IconSearch, IconTag, IconTrash } from '@tabler/icons-react';
+import { IconAlarm, IconArchive, IconArchiveOff, IconArticle, IconCheck, IconCopy, IconDots, IconEdit, IconPencil, IconPin, IconPinnedOff, IconPlus, IconSearch, IconTag, IconTextPlus, IconTrash } from '@tabler/icons-react';
 import { cleanLabel, findNotes, isDue, labelsOf, MAX_LABEL, notesAsText, notesOf, sameLabel, type Note, type NoteKind } from '../../core/dm/notes';
 import { forField } from '../../core/dm/reminders';
 import { countTasks, enterInTasks, tick, withoutEmptyTasks } from '../../core/dm/tasks';
@@ -238,6 +238,7 @@ function NoteCard({ note, now, labels, named, onNamed, onLabel, busy, onPin, onA
           <Tool disabled={ticking} label={reminder ? 'Change the reminder' : 'Remind me'} onClick={() => setDoing('remind')}><IconAlarm size={14} /></Tool>
           <Tool disabled={ticking} label="Change the label" onClick={() => setDoing('label')}><IconTag size={14} /></Tool>
           {message.content && <Tool disabled={ticking} label="Change the text" onClick={() => { setText(message.content); setDoing('edit'); }}><IconPencil size={14} /></Tool>}
+          {message.file && <Tool disabled={ticking} label="Write something with it" onClick={() => { setText(''); setDoing('edit'); }}><IconTextPlus size={14} /></Tool>}
           {voice && <Tool disabled={ticking} label="Change the name" onClick={() => { setText(voice.title); setDoing('name'); }}><IconPencil size={14} /></Tool>}
           {message.content && <Tool disabled={ticking} label="Copy" onClick={copy}>{copied ? <IconCheck size={14} className="text-green-500" /> : <IconCopy size={14} />}</Tool>}
           {message.content && onPost && <Tool disabled={ticking} label="Write a post with it" onClick={() => onPost(withoutMarks(message.content))}><IconEdit size={14} /></Tool>}

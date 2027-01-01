@@ -98,8 +98,10 @@ export function deliver(urls: string[], event: NostrEvent, key: SignInKey = gene
 export const CHECK_MARK = 'relay-check';
 export const isRelayCheck = (event: Pick<NostrEvent, 'tags'>) => event.tags.some(t => t[0] === 't' && t[1] === CHECK_MARK);
 
-interface Listener {
+export interface Listener {
   onEvent: (event: NostrEvent) => void;
+  onOpen?: (send: (message: unknown[]) => void) => void;
+  onAnswer?: () => void; // the relay said something, whatever it was
   onStored?: () => void; // everything the relay had was handed over
   onGone?: () => void;   // the connection failed or ended
 }
@@ -132,9 +134,14 @@ export function listen(url: string, filter: Record<string, unknown>, key: SignIn
     on.onGone?.();
   };
   const ask = () => ws.send(JSON.stringify(['REQ', 'dm', filter]));
-  ws.onopen = () => { if (!over) ask(); };
+  ws.onopen = () => {
+    if (over) return;
+    on.onOpen?.(words => { if (!over && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(words)); });
+    ask();
+  };
   ws.onmessage = message => {
     if (over) return;
+    on.onAnswer?.();
     try {
       const [type, id, body] = JSON.parse(message.data as string) as [string, string, unknown];
       if (type === 'AUTH' && key) {

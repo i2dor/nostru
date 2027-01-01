@@ -29,6 +29,17 @@ export function namedIn(notes: Note[], note: Note): Note[] {
   return notes.filter(other => other !== note && linksIn(other.message.content).some(name => noteNamed(notes, name) === note));
 }
 
+// What the notes that name this one say once its text, and with it its first line, is another
+export function followName(notes: Note[], id: string, content: string): { note: Note; content: string }[] {
+  const note = notes.find(n => n.message.id === id);
+  const name = nameOfNote({ message: { content } as Note['message'] });
+  if (!note || !name || name === nameOfNote(note)) return [];
+  return namedIn(notes, note).map(other => ({
+    note: other,
+    content: cutAtNoteLinks(other.message.content).map((piece, i) => i % 2 ? `[[${noteNamed(notes, piece) === note ? name : piece}]]` : piece).join(''),
+  }));
+}
+
 // What is typed after [[ up to the cursor, or null
 export function beginsLink(text: string, caret: number): string | null {
   return /\[\[([^[\]\n]{0,80})$/.exec(text.slice(0, caret))?.[1] ?? null;

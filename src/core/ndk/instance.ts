@@ -2,6 +2,7 @@ import NDK, { NDKPrivateKeySigner, NDKRelayAuthPolicies, type NDKSigner } from '
 import { safeRelay } from '../relays/safe';
 import { checkAll } from './checked';
 import { DEFAULT_RELAYS } from './config';
+import { keepListening } from './reconnect';
 
 const plain = (url: string) => url.replace(/\/+$/, '').toLowerCase();
 
@@ -27,6 +28,7 @@ export function createNDK(key: string | NDKSigner, relayUrls: string[] = [...DEF
     initialValidationRatio: 1,
     lowestValidationRatio: 1,
     validationRatioFn: () => 1,
+    netDebug: keepListening,
     // Lists of other people name relays too. Those may not lead into the user's own computer or network.
     relayConnectionFilter: url => own.has(plain(url)) || safeRelay(url) !== null,
   });
@@ -46,6 +48,7 @@ export function createWalletNDK(secretHex: string, relayUrl: string): NDK {
     initialValidationRatio: 1,
     lowestValidationRatio: 1,
     validationRatioFn: () => 1,
+    netDebug: keepListening,
   }));
 }
 

@@ -4,6 +4,8 @@ let contexts: { documentUrl?: string; tabId: number; windowId: number }[] = [];
 const create = vi.fn(async () => ({}));
 const updateTab = vi.fn(async () => ({}));
 const updateWindow = vi.fn(async () => ({}));
+const openSide = vi.fn(async () => {});
+const keep = vi.fn(async (_what: Record<string, unknown>) => {});
 
 vi.stubGlobal('chrome', {
   runtime: {
@@ -12,10 +14,12 @@ vi.stubGlobal('chrome', {
     getContexts: vi.fn(async () => contexts),
   },
   tabs: { create, update: updateTab },
-  windows: { update: updateWindow },
+  windows: { update: updateWindow, getCurrent: async () => ({ id: 7 }) },
+  sidePanel: { open: openSide },
+  storage: { session: { set: keep } },
 });
 
-import { openInTab } from './openPages';
+import { openInTab, openWithComments } from './openPages';
 
 beforeEach(() => { contexts = []; vi.clearAllMocks(); });
 
@@ -33,5 +37,15 @@ describe('openInTab', () => {
     expect(create).not.toHaveBeenCalled();
     expect(updateTab).toHaveBeenCalledWith(7, { active: true });
     expect(updateWindow).toHaveBeenCalledWith(2, { focused: true });
+  });
+});
+
+describe('openWithComments', () => {
+  it('opens the side panel before the page, as Chrome allows it only at once after a click', async () => {
+    await openWithComments('https://a.test/');
+    expect(openSide).toHaveBeenCalledWith({ windowId: 7 });
+    expect(create).toHaveBeenCalledWith({ url: 'https://a.test/', windowId: 7 });
+    expect(openSide.mock.invocationCallOrder[0]).toBeLessThan(create.mock.invocationCallOrder[0]);
+    expect(keep.mock.calls[0][0]['nostru:goPage']).toMatchObject({ windowId: 7 });
   });
 });

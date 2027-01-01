@@ -108,7 +108,7 @@ export function useConversations(): Conversation[] {
   const rooms = useMemo(() => {
     if (!myPubkey) return [];
     const ids = new Set(found.map(m => m.id));
-    return roomsOf(talkOf([...found, ...(kept ?? []).filter(m => !ids.has(m.id))], myPubkey));
+    return roomsOf(talkOf([...found, ...(kept ?? []).filter(m => !ids.has(m.id))], myPubkey), myPubkey);
   }, [found, kept, myPubkey]);
 
   // Chrome's alarms for the reminders on them

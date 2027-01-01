@@ -1,3 +1,5 @@
+import type { GroupSign } from './groups';
+
 export type DmProtocol = 'nip17' | 'nip04';
 
 export interface DecryptedMessage {
@@ -11,6 +13,9 @@ export interface DecryptedMessage {
   file?: SentFile;
   type?: 'reaction' | 'deletion'; // nothing here: a message
   about?: string[]; // the message it answers or reacts to, or what it takes back
+  group?: GroupSign; // which group it belongs to, when Nostru wrote it
+  added?: string[]; // the people whom it brings into the group
+  join?: string;    // asks to be let into a group, with the word from a link
 }
 
 // A file that lies encrypted on a server, with what opens it
@@ -34,7 +39,9 @@ export interface TalkMessage extends DecryptedMessage {
 }
 
 export interface Conversation {
-  id: string; // the people in it, see roomId
+  id: string;       // the people in it, or the sign of the group, see rooms.ts
+  ids: string[];    // all that it is known by, this one first
+  group?: GroupSign;
   people: string[];
   subject: string;
   messages: TalkMessage[];

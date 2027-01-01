@@ -84,10 +84,10 @@ export function PackView({ pack, pubkey }: { pack: Pack; pubkey: string }) {
   const name = maker?.displayName ?? maker?.name ?? truncateNpub(encodePubkey(pack.maker));
   return (
     <div className="flex h-full flex-col">
-      <div className="shrink-0 px-4 pt-3 pb-2">
-        <h1 className="text-base font-medium">{pack.title}</h1>
-        {pack.about && <p className="mt-1 line-clamp-3 break-words text-xs leading-relaxed text-zinc-500">{pack.about}</p>}
-        <p className="mt-1 text-xs text-zinc-400">
+      <div className="shrink-0 px-4 py-2">
+        <h1 className="text-sm font-medium">{pack.title}</h1>
+        {pack.about && <p className="mt-0.5 line-clamp-3 break-words text-xs text-zinc-400">{pack.about}</p>}
+        <p className="mt-0.5 text-xs text-zinc-400">
           Made by <button type="button" onClick={() => push({ view: 'profile', pubkey: pack.maker })} className="text-accent hover:underline">{name}</button>
         </p>
       </div>

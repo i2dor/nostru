@@ -79,7 +79,7 @@ export function GoLive({ pubkey, narrow }: { pubkey: string; narrow: boolean }) 
   const { onAir } = useStudio();
   return (
     <div className="h-full overflow-y-auto px-4 py-4">
-      <h1 className="pb-3 text-sm font-semibold">Go live</h1>
+      <h1 className="pb-3 text-sm font-medium">Go live</h1>
       {narrow ? (
         <div className="space-y-3 text-sm">
           <p className="text-zinc-500">A live needs a tab: Chrome does not ask for the camera in the side panel.</p>

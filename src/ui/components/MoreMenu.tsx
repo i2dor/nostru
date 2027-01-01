@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import {
-  IconBell, IconBookmark, IconBroadcast, IconDots, IconFiles, IconLayoutGrid, IconMail, IconNotes, IconPin, IconSearch, IconWallet,
+  IconBell, IconBookmark, IconBroadcast, IconDots, IconFiles, IconLayoutGrid, IconMail, IconMessages, IconNotes, IconPin, IconSearch, IconWallet,
 } from '@tabler/icons-react';
 import type { Place } from '../../core/store/level';
 import type { Menu } from '../../core/store/theme';
@@ -11,6 +11,7 @@ export const PLACE_LOOKS: Record<Place, { icon: typeof IconBell; label: string }
   messages: { icon: IconMail, label: 'Messages' },
   live: { icon: IconBroadcast, label: 'Live' },
   notes: { icon: IconNotes, label: 'Notes' },
+  pages: { icon: IconMessages, label: 'Web talk' },
   search: { icon: IconSearch, label: 'Search' },
   wallet: { icon: IconWallet, label: 'Wallet' },
   saved: { icon: IconBookmark, label: 'Saved' },

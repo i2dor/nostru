@@ -38,6 +38,7 @@ export const FUNCTIONS: NostruFunction[] = [
   { label: 'Live', about: 'Who is live now, and what was announced', words: 'lives stream streaming watch video', target: { to: 'place', place: 'live' } },
   { label: 'Go live', about: 'With your camera, microphone or screen', words: 'stream broadcast camera guests start webrtc', target: { to: 'go-live' } },
   { label: 'Comment on a web page', about: 'What people say about the page next to Nostru', words: 'comments site website article page video highlight discuss talk moment', target: { to: 'page' } },
+  { label: 'Web talk', about: 'Web pages with the newest comments', words: 'comments web pages site list network people talk about', target: { to: 'place', place: 'pages' } },
   { label: 'Notes to yourself', about: 'Private, with labels and checklists', words: 'notes todo checklist private memo bold format headings lists voice record microphone link', target: { to: 'place', place: 'notes' } },
   { label: 'Reminders', about: 'In the notes to yourself', words: 'remind alarm later', target: { to: 'place', place: 'notes' } },
   { label: 'Wallet', about: 'Lightning and Silent Payments', words: 'zap zaps sats bitcoin pay money lightning nwc balance silent payments', target: { to: 'place', place: 'wallet' } },

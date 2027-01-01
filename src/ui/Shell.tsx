@@ -1,5 +1,5 @@
 import {
-  IconArticle, IconArrowAutofitWidth, IconArrowLeft, IconChevronDown, IconDeviceMobile, IconExternalLink, IconEye, IconEyeOff, IconFileSearch,
+  IconArticle, IconArrowAutofitWidth, IconLayoutSidebarRight, IconArrowLeft, IconChevronDown, IconDeviceMobile, IconExternalLink, IconEye, IconEyeOff, IconFileSearch,
   IconHelpCircle, IconLogout, IconMessages, IconSettings, IconTrash, IconUserCircle, IconUserPlus, IconUsers, IconWorld,
 } from '@tabler/icons-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -26,6 +26,7 @@ import { MessagesScreen } from './screens/MessagesScreen';
 import { ConversationView } from './screens/ConversationView';
 import { WriteToScreen } from './screens/WriteToScreen';
 import { roomId } from '../core/dm/rooms';
+import { PagesScreen } from './pages/PagesScreen';
 import { NotificationsScreen } from './screens/NotificationsScreen';
 import { SearchScreen } from './screens/SearchScreen';
 import { BookmarksScreen } from './screens/BookmarksScreen';
@@ -59,7 +60,7 @@ import { useLooks } from './components/LooksSettings';
 import { getTwoColumns, getWideLayout, setTwoColumns, setWideLayout } from '../core/store/settings';
 import { isNewAccount, clearNewAccount } from '../core/store/newAccount';
 import { RelayListBox } from './components/RelayListBox';
-import { openInTab } from '../core/openPages';
+import { openInTab, openPanel } from '../core/openPages';
 import { useClip } from './clip/useClip';
 import { Composer, type WritingState } from './components/Composer';
 import { WriteButton } from './components/WriteButton';
@@ -70,6 +71,7 @@ import { atLeast, countDay, isNews, keepInMenu, LEVEL_NAMES, menuOf, opened, tod
 import { LivesScreen } from './live/Lives';
 import { DraftsScreen } from './drafts/DraftsScreen';
 import type { Draft } from '../core/store/drafts';
+import { useAskForPage } from './pages/useAskForPage';
 import { useAskForNotes, useDueReminders } from './messages/reminders';
 import { endLive, useStudio } from './live/studio';
 import { Guard } from './components/Guard';
@@ -190,9 +192,9 @@ function Opened({ state, pubkey, narrow }: { state: Pushed; pubkey: string; narr
     ) : state.view === 'followers' ? (
       <FollowersView pubkey={state.pubkey} relays={state.relays} among={state.among} total={state.total} />
     ) : state.view === 'conversation' ? (
-      <ConversationView people={state.people} post={state.post} subject={state.subject} keep={state.keep} />
+      <ConversationView people={state.people} room={state.room} post={state.post} subject={state.subject} keep={state.keep} />
     ) : state.view === 'write-to' ? (
-      <WriteToScreen post={state.post} />
+      <WriteToScreen post={state.post} addTo={state.addTo} />
     ) : state.view === 'search' ? (
       <SearchScreen initialQuery={state.query} />
     ) : state.view === 'event-ref' ? (
@@ -236,7 +238,7 @@ const NOTHING = () => {};
 const HAS_ITS_OWN_BOX: string[] = ['conversation', 'write-to', 'live', 'go-live', 'page', 'write-article'];
 
 // How many places of the menu fit next to each other; at the side there is room for all
-const ROOM = { side: 9, narrow: 7, wide: 6 };
+const ROOM = { side: 10, narrow: 7, wide: 6 };
 
 function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
   const { current, push, pop, home } = useNav();
@@ -287,6 +289,9 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
   const due = useDueReminders(pubkey);
   const toGoLive = useCallback(() => { setMainView('app'); push({ view: 'go-live' }); }, [push]);
   useAskToGoLive(!narrow, toGoLive);
+  const onPage = showing.some(({ state }) => state.view === 'page');
+  const toPage = useCallback(() => { setMainView('app'); if (!onPage) push({ view: 'page' }); }, [onPage, push]);
+  useAskForPage(narrow, toPage);
   useLentAccount(pubkey);
   useBadgeUpdates();
 
@@ -483,7 +488,7 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
         { icon: IconMessages, label: 'Comment on the open web page', onPick: () => go({ to: 'page' }) },
         { icon: IconFileSearch, label: 'Find on this screen', onPick: () => setFindKey(k => k + 1) },
         { icon: IconExternalLink, label: 'Open in a tab', onPick: () => void openInTab() },
-      ] : [{ icon: IconArrowAutofitWidth, label: wideLayout ? 'Back to a narrow column' : 'Use the full width', onPick: () => void handleWideLayoutChange(!wideLayout) }]),
+      ] : [{ icon: IconLayoutSidebarRight, label: 'Open in the side panel', onPick: () => void openPanel() }, { icon: IconArrowAutofitWidth, label: wideLayout ? 'Back to a narrow column' : 'Use the full width', onPick: () => void handleWideLayoutChange(!wideLayout) }]),
     ],
     [
       ...(complete ? [{ icon: IconArticle, label: 'Write an article', onPick: () => go({ to: 'write-article' }) }] : []),
@@ -602,6 +607,7 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
         {visited.includes('saved') && <div className={`h-full ${activeTab !== 'saved' ? 'hidden' : ''}`}><Guard what="This screen"><BookmarksScreen /></Guard></div>}
         {visited.includes('wallet') && <div className={`h-full ${activeTab !== 'wallet' ? 'hidden' : ''}`}><Guard what="This screen"><WalletScreen /></Guard></div>}
         {visited.includes('search') && <div className={`h-full ${activeTab !== 'search' ? 'hidden' : ''}`}><Guard what="This screen"><SearchScreen /></Guard></div>}
+        {visited.includes('pages') && <div className={`h-full ${activeTab !== 'pages' ? 'hidden' : ''}`}><Guard what="This screen"><PagesScreen pubkey={pubkey} narrow={narrow} /></Guard></div>}
         {visited.includes('live') && <div className={`h-full ${activeTab !== 'live' ? 'hidden' : ''}`}><Guard what="This screen"><LivesScreen pubkey={pubkey} /></Guard></div>}
         {activeTab === 'drafts' && <Guard what="This screen"><DraftsScreen /></Guard>}
         </ColumnNav>

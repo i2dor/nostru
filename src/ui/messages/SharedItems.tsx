@@ -3,6 +3,7 @@ import { nameOf, type Shared } from '../../core/dm/shared';
 import { InvoiceCard } from '../components/InvoiceCard';
 import { Lightbox } from '../components/Lightbox';
 import { EmbeddedAddress, EmbeddedNote } from '../components/NoteCard';
+import { GroupInvite } from './GroupInvite';
 
 function SentPicture({ url }: { url: string }) {
   const [failed, setFailed] = useState(false);
@@ -21,7 +22,7 @@ function SentPicture({ url }: { url: string }) {
 // What came with a private message. Pictures tell their server who looks at them, so what a stranger sent waits for a click.
 export function SharedItems({ items, trusted }: { items: Shared[]; trusted: boolean }) {
   const [shown, setShown] = useState(false);
-  if (!trusted && !shown && items.some(item => item.type !== 'invoice')) {
+  if (!trusted && !shown && items.some(item => item.type !== 'invoice' && item.type !== 'group')) {
     return (
       <p className="rounded-xl border border-zinc-200 dark:border-zinc-700 px-3 py-2 text-xs text-zinc-500">
         This message came with {nameOf(items)}.{' '}
@@ -34,6 +35,7 @@ export function SharedItems({ items, trusted }: { items: Shared[]; trusted: bool
       {items.map((item, i) => item.type === 'event' ? <EmbeddedNote key={i} eventId={item.id} author={item.author} />
         : item.type === 'address' ? <EmbeddedAddress key={i} identifier={item.identifier} pubkey={item.pubkey} ndkKind={item.kind} />
         : item.type === 'invoice' ? <InvoiceCard key={i} code={item.code} />
+        : item.type === 'group' ? <GroupInvite key={i} link={item.link} />
         : <SentPicture key={i} url={item.url} />)}
     </>
   );

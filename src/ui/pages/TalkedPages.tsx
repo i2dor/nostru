@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { IconExternalLink, IconPencil } from '@tabler/icons-react';
 import type { NostrEvent } from 'nostr-tools';
 import { encodePubkey, truncateNpub } from '../../core/keys';
+import { openWithComments } from '../../core/openPages';
 import { refreshPages } from '../../core/pages/refresh';
 import { shortAddress } from '../../core/pages/address';
 import { HIGHLIGHT_KIND } from '../../core/pages/highlights';
@@ -10,7 +11,7 @@ import { exactTime, relativeTime } from '../../core/time';
 import { useBlocks, useConfiguredRelays, useMutes, useProfile } from '../feed/hooks';
 import { usePageCache } from './hooks';
 
-const FIRST = 8;
+const FIRST = 8; // on a screen of its own, more
 const tab = (on: boolean) => `rounded-full px-2.5 py-1 text-xs transition-colors ${on ? 'bg-accent text-white' : 'bg-zinc-100 text-zinc-500 hover:text-accent dark:bg-zinc-800'}`;
 
 function PageRow({ page }: { page: TalkedPage }) {
@@ -19,7 +20,7 @@ function PageRow({ page }: { page: TalkedPage }) {
   const name = profile?.displayName || profile?.name || truncateNpub(encodePubkey(last.pubkey));
   const [site, ...path] = shortAddress(page.address).split('/');
   return (
-    <button type="button" onClick={() => void chrome.tabs.create({ url: page.address })} title={`Open ${page.address}`}
+    <button type="button" onClick={() => void openWithComments(page.address)} title={`Open ${page.address} with its comments`}
       className="block w-full border-b border-zinc-100 px-4 py-2.5 text-left transition-colors hover:bg-zinc-50 dark:border-zinc-800 dark:hover:bg-zinc-900/50">
       <span className="flex items-center gap-1.5 text-sm">
         <span className="min-w-0 truncate"><span className="font-medium">{site}</span>{path.length > 0 && <span className="text-zinc-400">/{path.join('/')}</span>}</span>
@@ -39,7 +40,8 @@ function PageRow({ page }: { page: TalkedPage }) {
 }
 
 // The web pages that people talk about now. It comes from what is on this computer already, so no relay learns anything.
-export function TalkedPages({ pubkey, without }: { pubkey: string; without?: string | null }) { // without: the page that is open
+// without: the page that is open. alone: on a screen of its own, which has its name on top
+export function TalkedPages({ pubkey, without, alone }: { pubkey: string; without?: string | null; alone?: boolean }) {
   const { events, network } = usePageCache(pubkey);
   const blocks = useBlocks();
   const mutes = useMutes();
@@ -56,18 +58,19 @@ export function TalkedPages({ pubkey, without }: { pubkey: string; without?: str
   }, [events, network, blocks, mutes, pubkey, without]);
   const now = who ?? (lists.network.length > 0 ? 'network' : 'everyone');
   const pages = lists[now];
-  if (lists.everyone.length === 0) return null;
+  const first = alone ? 25 : FIRST;
+  if (lists.everyone.length === 0) return alone ? <p className="px-4 py-10 text-center text-sm text-zinc-400">Nobody wrote about a web page lately, or Nostru is still looking. Open a page next to Nostru and be the first.</p> : null;
   return (
     <section>
       <div className="flex flex-wrap items-center gap-1.5 border-b border-zinc-100 px-4 py-2.5 dark:border-zinc-800">
-        <h3 className="mr-auto text-sm font-medium">Pages people talk about</h3>
+        {!alone && <h3 className="mr-auto text-sm font-medium">Web talk</h3>}
         {lists.network.length > 0 && <button type="button" aria-pressed={now === 'network'} onClick={() => setWho('network')} className={tab(now === 'network')}>Your network</button>}
         <button type="button" aria-pressed={now === 'everyone'} onClick={() => setWho('everyone')} className={tab(now === 'everyone')}>Everyone</button>
         {lists.mine.length > 0 && <button type="button" aria-pressed={now === 'mine'} onClick={() => setWho('mine')} className={tab(now === 'mine')}>Where you wrote</button>}
       </div>
       {now === 'everyone' && <p className="px-4 pt-2 text-xs text-zinc-400">Also from people you do not know. Look at the address before you open one.</p>}
-      {pages.slice(0, all ? 50 : FIRST).map(page => <PageRow key={page.key} page={page} />)}
-      {pages.length > FIRST && !all && <button type="button" onClick={() => setAll(true)} className="block w-full px-4 py-2.5 text-xs text-accent hover:underline">Show more</button>}
+      {pages.slice(0, all ? 100 : first).map(page => <PageRow key={page.key} page={page} />)}
+      {pages.length > first && !all && <button type="button" onClick={() => setAll(true)} className="block w-full px-4 py-2.5 text-xs text-accent hover:underline">Show more</button>}
     </section>
   );
 }

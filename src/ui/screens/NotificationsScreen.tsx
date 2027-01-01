@@ -4,6 +4,7 @@ import { IconAward, IconBell, IconHeart, IconRepeat, IconBolt, IconAt } from '@t
 import { NDKSubscriptionCacheUsage, type NDKEvent } from '@nostr-dev-kit/ndk';
 import { useAccount } from '../context/AccountContext';
 import { useFeed, useProfile, useBlocks } from '../feed/hooks';
+import { useTold } from '../feed/useTold';
 import { encodePubkey, truncateNpub } from '../../core/keys';
 import { COMMENT_KIND } from '../../core/events/nip22';
 import { pageOf } from '../../core/pages/comments';
@@ -99,11 +100,13 @@ export function NotificationsScreen({ seen }: { seen: boolean }) {
     : '';
   const blocks = useBlocks();
   const [since] = useState(() => Math.floor(Date.now() / 1000) - 86400 * 30); // last 30 days
-  const { events: raw, eose } = useFeed(
+  const { events: heard, eose } = useFeed(
     { kinds: [1, 6, 7, 16, COMMENT_KIND, 9735] as number[], '#p': [myPubkey], since, limit: 100 },
     !!myPubkey,
     { cacheUsage: NDKSubscriptionCacheUsage.ONLY_RELAY },
   );
+  const told = useTold(myPubkey);
+  const raw = useMemo(() => [...heard, ...told.filter(ev => !heard.some(other => other.id === ev.id))], [heard, told]);
   // Only the maker of Nostru gives its badges, so nobody else is asked about them
   const { events: awards } = useFeed({ kinds: [AWARD_KIND] as number[], authors: [MAKER], '#p': [myPubkey], since, limit: 20 }, !!myPubkey, { cacheUsage: NDKSubscriptionCacheUsage.ONLY_RELAY });
   const receiptKey = useOwnReceiptKey(myPubkey);
@@ -117,7 +120,7 @@ export function NotificationsScreen({ seen }: { seen: boolean }) {
     .sort((a, b) => (b.created_at ?? 0) - (a.created_at ?? 0));
 
   // This screen hears everything also while another one is open, so the number on the bell need not wait
-  useEffect(() => { if (myPubkey) lookForNews(); }, [myPubkey, raw.length]);
+  useEffect(() => { if (myPubkey) lookForNews(); }, [myPubkey, heard.length]);
   const ids = [...raw, ...onPages].sort((a, b) => (b.created_at ?? 0) - (a.created_at ?? 0)).map(ev => ev.id).join();
   useEffect(() => { if (seen && myPubkey && ids) void setShown(myPubkey, ids.split(',')); }, [seen, myPubkey, ids]);
 

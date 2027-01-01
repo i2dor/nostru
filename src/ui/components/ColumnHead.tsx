@@ -18,7 +18,7 @@ export function nameOf(state: Pushed, me: string): { text: string; who?: string 
       const others = state.people.filter(p => p !== me);
       return others.length === 1 ? { text: 'Messages with {name}', who: others[0] } : { text: state.subject || 'Group' };
     }
-    case 'write-to': return { text: 'New message' };
+    case 'write-to': return { text: state.addTo ? 'Add people' : 'New message' };
     case 'search': return { text: state.query || 'Search' };
     case 'event-ref': case 'address-ref': return { text: 'Post' };
     case 'live': return { text: tag('title') || 'Live' };

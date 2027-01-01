@@ -29,9 +29,9 @@ describe('how much of Nostru is in sight', () => {
   });
 
   it('puts in the menu what the level has, and the rest under More', () => {
-    expect(menuOf({ level: 'simple', kept: [] }, 9)).toEqual({ menu: ['feed', 'notifications', 'messages', 'search'], more: ['live', 'notes', 'wallet', 'saved', 'drafts'] });
-    expect(menuOf({ level: 'standard', kept: [] }, 9).more).toEqual(['saved', 'drafts']);
-    expect(menuOf({ level: 'genius', kept: [] }, 9).more).toEqual([]);
+    expect(menuOf({ level: 'simple', kept: [] }, 10)).toEqual({ menu: ['feed', 'notifications', 'messages', 'search'], more: ['notes', 'pages', 'wallet', 'live', 'saved', 'drafts'] });
+    expect(menuOf({ level: 'standard', kept: [] }, 10).more).toEqual(['saved', 'drafts']);
+    expect(menuOf({ level: 'genius', kept: [] }, 10).more).toEqual([]);
     expect(menuOf({ level: 'simple', kept: ['notes'] }, 9).menu).toEqual(['feed', 'notifications', 'messages', 'notes', 'search']);
   });
 
@@ -39,7 +39,7 @@ describe('how much of Nostru is in sight', () => {
     for (const level of ['simple', 'standard', 'genius'] as const) for (const room of [4, 6, 7]) {
       const { menu, more } = menuOf({ level, kept: ['drafts'] }, room);
       expect(menu.length).toBeLessThanOrEqual(room);
-      expect([...menu, ...more].sort()).toEqual(['drafts', 'feed', 'live', 'messages', 'notes', 'notifications', 'saved', 'search', 'wallet']);
+      expect([...menu, ...more].sort()).toEqual(['drafts', 'feed', 'live', 'messages', 'notes', 'notifications', 'pages', 'saved', 'search', 'wallet']);
       expect(menu).toContain('messages');
     }
   });

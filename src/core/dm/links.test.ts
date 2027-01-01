@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { beginsLink, cutAtNoteLinks, namedIn, nameOfNote, noteNamed, putName, suggestNames } from './links';
+import { beginsLink, cutAtNoteLinks, followName, namedIn, nameOfNote, noteNamed, putName, suggestNames } from './links';
 import { notesOf } from './notes';
 import type { TalkMessage } from './types';
 
@@ -24,6 +24,17 @@ describe('notes that name each other', () => {
     expect(namedIn(notes, byId('trip')).map(n => n.message.id)).toEqual(['shop', 'list']);
     expect(namedIn(notes, byId('shop'))).toEqual([]);
     expect(cutAtNoteLinks('a [[b]] c [[]] [d]')).toEqual(['a ', 'b', ' c [[]] [d]']);
+  });
+
+  it('follow a new first line', () => {
+    const after = followName(notes, 'trip', 'Munte [iarna]\nbilete');
+    expect(after.map(a => [a.note.message.id, a.content])).toEqual([
+      ['shop', 'Shopping\nfor [[Munte iarna]] and [[nothing]]'],
+      ['list', '- [ ] passport\n- [ ] money, see [[Munte iarna]]'],
+    ]);
+    expect(followName(notes, 'trip', '# Vacanță la **mare**\nbilete, hotel')).toEqual([]);
+    expect(followName(notes, 'trip', '')).toEqual([]);
+    expect(followName(notes, 'shop', 'Other')).toEqual([]);
   });
 
   it('are offered while one types, and the name takes the place of what was typed', () => {

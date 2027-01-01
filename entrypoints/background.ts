@@ -26,16 +26,20 @@ import { showBadge, showBadges } from '../src/core/pages/badge';
 import { markTab, markTabs } from '../src/core/pages/marks';
 import { forgetPages } from '../src/core/pages/cache';
 import { runMigrationIfNeeded } from '../src/core/store/migration';
-import { countNewMessages } from '../src/core/dm/notify';
-import { roomId } from '../src/core/dm/rooms';
+import { countAmong, countNewMessages, messageRelays, messagesSince } from '../src/core/dm/notify';
+import type { DecryptedMessage } from '../src/core/dm/types';
+import { idsOfMessage } from '../src/core/dm/rooms';
+import { getGroupLinks, isAsking } from '../src/core/store/groupLinks';
 import { newsOf, NO_NEWS, type News } from '../src/core/notify/news';
 import { REMINDER_ALARM, REMINDER_ID, remindersKey, tellReminders } from '../src/core/notify/reminders';
 import { isOnAir } from '../src/core/store/onAir';
 import { askForNotes } from '../src/core/clip/goNotes';
 import { scheduledKey, SCHEDULED_ALARM, sendScheduled, setScheduledAlarm } from '../src/core/store/scheduled';
-import { deliver } from '../src/core/dm/socket';
+import { deliver, listen, listenForWraps } from '../src/core/dm/socket';
 import { popupsFor } from '../src/core/notify/popups';
-import { addKnown, askFrom, getKnown, getShown } from '../src/core/notify/known';
+import { newsSince, takeNews } from '../src/core/notify/take';
+import { addTold, forgetTold } from '../src/core/notify/told';
+import { stayOnLine, together, type Line } from '../src/core/notify/live';
 import { newOnPages } from '../src/core/notify/pages';
 import { LOOK, oneAtATime } from '../src/core/notify/look';
 import { addUnread, getUnread } from '../src/core/store/unread';
@@ -106,61 +110,16 @@ async function getBlockedPubkeys(activePubkey: string): Promise<Set<string>> {
   return new Set((result[k] as string[] | undefined) ?? []);
 }
 
-async function getLastSeen(activePubkey: string): Promise<number> {
-  const k = `notif_last_seen:${activePubkey}`;
-  const result = await chrome.storage.local.get(k);
-  return (result[k] as number | undefined) ?? 0;
-}
+const newsFilter = (pubkey: string, since: number) => ({ kinds: [1, 4, 6, 7, 16, 1111, 9735], '#p': [pubkey], since });
 
-async function setLastSeen(activePubkey: string, ts: number): Promise<void> {
-  await chrome.storage.local.set({ [`notif_last_seen:${activePubkey}`]: ts });
-}
-
-function fetchEventsFromRelay(
-  url: string,
-  pubkey: string,
-  since: number,
-  out: NostrEvent[],
-): Promise<void> {
+// What one relay has now. A relay that says nothing is left after eight seconds.
+function askRelayForNews(url: string, pubkey: string, since: number): Promise<NostrEvent[]> {
   return new Promise(resolve => {
-    let ws: WebSocket;
-    try {
-      ws = new WebSocket(url);
-    } catch {
-      resolve();
-      return;
-    }
-
-    const subId = 'n1';
-    const timer = setTimeout(() => {
-      try { ws.close(); } catch { /* ignore */ }
-      resolve();
-    }, 8000);
-
-    ws.onopen = () => {
-      ws.send(JSON.stringify(['REQ', subId, {
-        kinds: [1, 4, 6, 7, 16, 1111, 9735],
-        '#p': [pubkey],
-        since,
-        limit: 100,
-      }]));
-    };
-
-    ws.onmessage = e => {
-      try {
-        const msg = JSON.parse(e.data as string) as unknown[];
-        if (msg[0] === 'EVENT' && msg[1] === subId) {
-          out.push(msg[2] as NostrEvent);
-        } else if (msg[0] === 'EOSE') {
-          clearTimeout(timer);
-          try { ws.close(); } catch { /* ignore */ }
-          resolve();
-        }
-      } catch { /* ignore malformed */ }
-    };
-
-    ws.onerror = () => { clearTimeout(timer); resolve(); };
-    ws.onclose = () => { clearTimeout(timer); resolve(); };
+    const found: NostrEvent[] = [];
+    let stop = () => {};
+    const finish = () => { clearTimeout(timer); stop(); resolve(found); };
+    const timer = setTimeout(finish, 8000);
+    stop = listen(url, { ...newsFilter(pubkey, since), limit: 100 }, null, { onEvent: event => { found.push(event); }, onStored: finish, onGone: finish });
   });
 }
 
@@ -180,6 +139,39 @@ function tell(pubkey: string, posts: NostrEvent[], messages: number): Promise<vo
   return told;
 }
 
+// What the user wants to hear about. Strangers wait under Message requests, and with the account locked Nostru cannot
+// tell who wrote.
+async function whatIsNews(pubkey: string) {
+  const [blocked, muted, receiptKey, hex, remote] = await Promise.all([getBlockedPubkeys(pubkey), getMutes(pubkey), getReceiptKey(pubkey), getActivePrivHex(), getActiveRemote()]);
+  const secret = hex ?? (remote && bytesToHex(remote.clientKey));
+  const people = secret ? await getDmPeople(pubkey, secret) : null;
+  const given = secret ? await getGroupLinks(pubkey, secret).catch(() => null) : null;
+  const welcome = (ids: string[], writer: string) => !people || isRoomWelcome(people, ids, [writer]);
+  // Anyone can write a receipt, so a zap is news only when the user's own wallet service signed it, where that is known
+  const isZap = (event: NostrEvent) => {
+    const zap = readReceipt(event, pubkey, receiptKey, verifyEvent);
+    return !!zap && (zap.sure || !receiptKey) && !blocked.has(zap.by) && !muted.includes(zap.by);
+  };
+  return {
+    hex,
+    blocked,
+    welcome,
+    isMessage: (message: DecryptedMessage) => welcome(idsOfMessage(message), message.from) || (!!given && isAsking(given, message, pubkey)),
+    isNews: (event: NostrEvent) => event.tags.some(t => t[0] === 'p' && t[1] === pubkey) && (event.kind !== 9735 || isZap(event)) && event.pubkey !== pubkey && !blocked.has(event.pubkey) && !muted.includes(event.pubkey) && verifyEvent(event),
+  };
+}
+
+// Answers, mentions, reactions, reposts and zaps, and messages of the old kind, from a relay
+async function take(pubkey: string, events: NostrEvent[], since?: number): Promise<void> {
+  if (events.length === 0) return;
+  const { isNews, welcome } = await whatIsNews(pubkey);
+  await takeNews(pubkey, events, since ?? await newsSince(pubkey), isNews, async fresh => {
+    const posts = fresh.filter(event => event.kind !== 4);
+    await addTold(pubkey, posts);
+    await tell(pubkey, posts, fresh.filter(event => event.kind === 4 && welcome([event.pubkey], event.pubkey)).length);
+  });
+}
+
 const checkNotifications = oneAtATime(async () => {
   const pubkey = await getActivePubkey();
   if (!pubkey) return;
@@ -192,59 +184,58 @@ const checkNotifications = oneAtATime(async () => {
   try {
     // Run migration before reading per-account keys so they exist for this session.
     await runMigrationIfNeeded(pubkey);
-
-    let lastSeen = await getLastSeen(pubkey);
-    if (lastSeen === 0) {
-      // First run: only surface the past hour to avoid a notification flood
-      lastSeen = Math.floor(Date.now() / 1000) - 3600;
-      await setLastSeen(pubkey, lastSeen);
-      // Don't return - still fetch from there so first-run notifications work
-    }
-    const [told, shown] = await Promise.all([getKnown(pubkey), getShown(pubkey)]);
-    const known = told ?? { from: lastSeen, ids: [] };
-    const since = askFrom(known, lastSeen);
-
-    const [relays, blocked, muted, receiptKey] = await Promise.all([getReadRelays(pubkey), getBlockedPubkeys(pubkey), getMutes(pubkey), getReceiptKey(pubkey)]);
-    const collected: NostrEvent[] = [];
-    // Strangers wait under Message requests. With the account locked Nostru cannot tell who wrote.
-    const secret = await getActivePrivHex() ?? await getActiveRemote().then(remote => remote && bytesToHex(remote.clientKey));
-    const people = secret ? await getDmPeople(pubkey, secret) : null;
-    const welcome = (room: string, writer: string) => !people || isRoomWelcome(people, room, [writer]);
-
-    const [newMessages] = await Promise.all([
-      countNewMessages(pubkey, await getActivePrivHex(), relays, blocked, message => welcome(roomId(message.people), message.from)),
-      ...relays.slice(0, MAX_NEWS_RELAYS).map(url => fetchEventsFromRelay(url, pubkey, since, collected)),
-    ]);
-
-    // Deduplicate by id; skip own events, blocked and muted people, what is not signed by its author, and false dates:
-    // one in the future would hide everything that comes before it
-    const now = Math.floor(Date.now() / 1000);
-    const seen = new Set<string>([...known.ids, ...shown]);
-    // Anyone can write a receipt, so a zap is news only when the user's own wallet service signed it, where that is known
-    const isZap = (ev: NostrEvent) => {
-      const zap = readReceipt(ev, pubkey, receiptKey, verifyEvent);
-      return !!zap && (zap.sure || !receiptKey) && !blocked.has(zap.by) && !muted.includes(zap.by);
+    const since = await newsSince(pubkey);
+    const relays = await getReadRelays(pubkey);
+    const messages = async () => {
+      const { hex, blocked, isMessage } = await whatIsNews(pubkey);
+      await tell(pubkey, [], await countNewMessages(pubkey, hex, relays, blocked, isMessage));
     };
-    const fresh = collected.filter(ev => {
-      if (seen.has(ev.id)) return false;
-      const isNews = (ev.kind !== 9735 || isZap(ev)) && ev.pubkey !== pubkey && !blocked.has(ev.pubkey) && !muted.includes(ev.pubkey) && ev.created_at >= since && ev.created_at < now + 600 && verifyEvent(ev);
-      if (isNews) seen.add(ev.id); // only then: a false copy from one relay must not hide the true one
-      return isNews;
-    });
-    fresh.sort((a, b) => a.created_at - b.created_at);
-
-    const posts = fresh.filter(ev => ev.kind !== 4);
-    const messages = newMessages + fresh.filter(ev => ev.kind === 4 && welcome(ev.pubkey, ev.pubkey)).length;
-    await tell(pubkey, posts, messages);
-
-    if (fresh.length > 0 || !told) await addKnown(pubkey, known, fresh.map(ev => ev.id));
-    if (fresh.length > 0) {
-      await setLastSeen(pubkey, Math.max(lastSeen, ...fresh.map(ev => ev.created_at)));
-    }
+    // Each relay counts as soon as it has answered, and none waits for a slow one
+    await Promise.all([
+      messages(),
+      ...relays.slice(0, MAX_NEWS_RELAYS).map(async url => take(pubkey, await askRelayForNews(url, pubkey, since), since)),
+    ]);
   } finally {
     clearInterval(keepalive);
   }
 });
+
+// --- hearing news at once ---
+
+// While Chrome is open the user's relays say by themselves what is new. The look every few minutes stays for what they
+// leave out, and it opens the lines again when Chrome stopped the background.
+const OVERLAP_SECONDS = 600; // what came while a line was down comes with the next one. What is known is not told again.
+let online: { key: string; wake: () => void; stop: () => void } | null = null;
+
+const stayTuned = oneAtATime(async () => {
+  const pubkey = await getNotifyNumber() || await getNotifyPopups() ? await getActivePubkey() : null;
+  const [hex, all] = pubkey ? await Promise.all([getActivePrivHex(), getReadRelays(pubkey)]) : [null, []];
+  const relays = all.slice(0, MAX_NEWS_RELAYS);
+  const inboxes = pubkey ? await messageRelays(pubkey, all) : [];
+  const key = JSON.stringify([pubkey, !!hex, relays, inboxes]);
+  if (online?.key === key) {
+    online.wake();
+    return;
+  }
+  online?.stop();
+  online = null;
+  if (!pubkey) return;
+  const onNews = together<NostrEvent>(events => { take(pubkey, events).catch(() => { /* found again at the next look */ }); });
+  const onWraps = together<NostrEvent>(wraps => {
+    whatIsNews(pubkey)
+      .then(async ({ hex: now, blocked, isMessage }) => tell(pubkey, [], await countAmong(wraps, pubkey, now, blocked, isMessage)))
+      .catch(() => { /* they stay under Messages */ });
+  });
+  const own = hex ? hexToBytes(hex) : null;
+  online = {
+    key,
+    ...stayOnLine([
+      ...relays.map((url): Line => on => listen(url, newsFilter(pubkey, Math.floor(Date.now() / 1000) - OVERLAP_SECONDS), null, { ...on, onEvent: onNews })),
+      ...inboxes.map((url): Line => on => listenForWraps(url, pubkey, own, messagesSince(), { ...on, onEvent: onWraps })),
+    ]),
+  };
+});
+const hearNews = () => { stayTuned().catch(() => { /* tried again at the next alarm */ }); };
 
 // Reminders on notes to oneself. The user set each one, so they come also with the other pop-ups turned off.
 async function lookAtReminders(): Promise<void> {
@@ -342,7 +333,9 @@ export default defineBackground(() => {
   watchIdle().catch(() => { /* Chrome keeps the last interval */ });
   chrome.idle.onStateChanged.addListener(state => {
     if (state !== 'active') lockWhenIdle().catch(() => { /* tried again when the state changes */ });
+    else hearNews(); // after the computer slept every line is gone
   });
+  hearNews();
   lookForPageComments().catch(() => { /* tried again at the next alarm */ });
   lookAtReminders().catch(() => { /* tried again at the next alarm */ });
   sendWhatIsDue().catch(() => { /* tried again at the next alarm */ });
@@ -351,6 +344,7 @@ export default defineBackground(() => {
     if (change.url || change.status === 'complete') badgeFor(tabId).catch(() => { /* the tab was closed */ });
   });
   chrome.storage.session.onChanged.addListener(changes => {
+    if ('nostru:session' in changes) hearNews(); // locked, it may not use the key any more
     if (!Object.keys(changes).some(key => key.startsWith('nostru:pageCounts:'))) return;
     getPageComments().then(on => (on ? getActivePubkey() : null)).then(async pubkey => { await numberTabs(); await markTabs(pubkey); }).catch(() => { /* shown at the next page */ });
   });
@@ -361,10 +355,12 @@ export default defineBackground(() => {
     if (Object.keys(changes).some(key => /^(?:wot|blocks|mutes):/.test(key))) {
       getPageComments().then(on => (on ? getActivePubkey() : null)).then(pubkey => (pubkey ? recount(pubkey) : undefined)).catch(() => { /* counted again at the next look */ });
     }
+    if (ACCOUNTS_KEY in changes || 'settings' in changes || Object.keys(changes).some(key => /^(?:relays|dmRelays):/.test(key))) hearNews();
     const { oldValue: before, newValue: after } = changes[ACCOUNTS_KEY] ?? {};
     for (const { pubkey } of (before as AccountsStore | undefined)?.accounts ?? []) {
       if ((after as AccountsStore | undefined)?.accounts.some(a => a.pubkey === pubkey)) continue;
       forgetPages(pubkey).catch(() => { /* it is gone when the browser closes */ });
+      forgetTold(pubkey).catch(() => { /* it is gone when the browser closes */ });
     }
     // Someone who changes the account wants to see what is there for this one, not in ten minutes
     if ('settings' in changes || ACCOUNTS_KEY in changes) lookForPageComments(60_000).catch(() => { /* tried again at the next alarm */ });
@@ -443,6 +439,7 @@ export default defineBackground(() => {
 
   chrome.alarms.onAlarm.addListener(alarm => {
     if (alarm.name === ALARM_NAME) {
+      hearNews();
       checkNotifications().catch(() => { /* silent failure */ });
       lookForPageComments().catch(() => { /* tried again at the next alarm */ });
     }
