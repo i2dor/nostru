@@ -2,7 +2,7 @@ import { createContext, memo, useState, useCallback, useContext, useEffect, useM
 import { NDKEvent } from '@nostr-dev-kit/ndk';
 import { nip19 } from 'nostr-tools';
 import {
-  IconArrowForwardUp, IconRepeat, IconHeart, IconBolt,
+  IconMessageCircle, IconRepeat, IconHeart, IconBolt,
   IconRosetteDiscountCheckFilled, IconBookmark, IconBookmarkFilled,
   IconDots, IconPin, IconPencil, IconAlertTriangle, IconTrash,
   IconX, IconDownload, IconArrowUpRight, IconPlayerPlayFilled, IconMailForward, IconNotes
@@ -503,9 +503,11 @@ function WholeNoteCard({ event, pinned = false, showDeleted = false, hidePage = 
   const isMuted = mutes.has(event.pubkey);
   const isPinned = pins.has(event.id);
 
-  const [liked, setLiked] = useState(false);
+  const [likedNow, setLiked] = useState(false); // before a relay hands it back
+  const liked = likedNow || stats.mine.liked;
   const [liking, setLiking] = useState(false);
-  const [reposted, setReposted] = useState(false);
+  const [repostedNow, setReposted] = useState(false);
+  const reposted = repostedNow || stats.mine.reposted;
   const [zapOpen, setZapOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -665,8 +667,8 @@ function WholeNoteCard({ event, pinned = false, showDeleted = false, hidePage = 
     return showDeleted ? <p className="px-4 py-3 text-xs italic text-zinc-400">This post was deleted by its author.</p> : null;
   }
 
-  const totalLikes = stats.likes + (liked ? 1 : 0);
-  const totalReposts = stats.reposts + (reposted ? 1 : 0);
+  const totalLikes = stats.likes + (likedNow && !stats.mine.liked ? 1 : 0);
+  const totalReposts = stats.reposts + (repostedNow && !stats.mine.reposted ? 1 : 0);
 
   return (
     <NearContext.Provider value={near}>
@@ -719,8 +721,9 @@ function WholeNoteCard({ event, pinned = false, showDeleted = false, hidePage = 
 
           <div className="flex items-center gap-4 pt-1">
             <button onClick={e => { e.stopPropagation(); goThread(); }}
-              className="flex items-center gap-1 text-zinc-400 hover:text-accent transition-colors" aria-label="Reply">
-              <IconArrowForwardUp size={15} />
+              title={stats.answers > 0 ? `Open the ${stats.answers === 1 ? 'answer' : `${stats.answers.toLocaleString()} answers`}` : 'Reply'}
+              className={`flex items-center gap-1.5 transition-colors ${stats.mine.answered ? 'text-accent' : 'text-zinc-400 hover:text-accent'}`} aria-label="Reply">
+              <IconMessageCircle size={15} /><StatCount n={stats.answers} />
             </button>
             <RepostButton count={totalReposts} reposted={reposted} onRepost={() => void handleRepost()} onQuote={quote && (() => quote(event))} />
             <button onClick={handleLike}
@@ -728,8 +731,8 @@ function WholeNoteCard({ event, pinned = false, showDeleted = false, hidePage = 
               <IconHeart size={15} fill={liked ? 'currentColor' : 'none'} /><StatCount n={totalLikes} />
             </button>
             <button onClick={e => { e.stopPropagation(); setZapOpen(true); }}
-              className="flex items-center gap-1.5 text-zinc-400 hover:text-zap transition-colors" aria-label="Zap">
-              <IconBolt size={15} /><StatCount n={stats.zaps} />
+              className={`flex items-center gap-1.5 transition-colors ${stats.mine.zapped ? 'text-zap' : 'text-zinc-400 hover:text-zap'}`} aria-label="Zap">
+              <IconBolt size={15} fill={stats.mine.zapped ? 'currentColor' : 'none'} /><StatCount n={stats.zaps} />
             </button>
             <button onClick={handleBookmark}
               className={`flex items-center gap-1 transition-colors ${isBookmarked ? 'text-accent' : 'text-zinc-400 hover:text-accent'}`} aria-label="Bookmark">

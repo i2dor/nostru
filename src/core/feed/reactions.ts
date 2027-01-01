@@ -1,8 +1,12 @@
 import type NDK from '@nostr-dev-kit/ndk';
 import type { NDKEvent, NDKFilter, NDKSubscription } from '@nostr-dev-kit/ndk';
+import { COMMENT_KIND } from '../events/nip22';
+import { answeredIds, isId } from '../events/tree';
+import { isDeletedBy } from '../events/deletion';
 
-// What came back to a post: likes, reposts, zaps, and its deletion
+// What came back to a post: likes, reposts, zaps, its deletion, and answers
 const KINDS: number[] = [5, 6, 7, 16, 9735];
+const ANSWERS: number[] = [1, COMMENT_KIND];
 const TOGETHER_MS = 120;    // posts that come near at the same time are asked for in one go
 const AT_ONCE = 20;         // a relay sends a limited number of events for one question
 const WAIT_MS = 8000;
@@ -14,7 +18,27 @@ const SHOW_AFTER_MS = 50;   // drawn together: a popular post gets thousands of 
 
 export const NONE: NDKEvent[] = [];
 
-interface Post { found: Map<string, NDKEvent>; list: NDKEvent[]; asked: number; tells: Set<() => void> }
+interface Post {
+  found: Map<string, NDKEvent>; list: NDKEvent[];
+  answers: Map<string, NDKEvent>; talk: NDKEvent[]; stale: boolean; // stale: something changed since the talk was put together
+  asked: number; tells: Set<() => void>;
+}
+
+// A post that only quotes another one does not answer it. A comment names the post on top of the talk in a capital E.
+const answeredBy = (event: NDKEvent): string[] => [...answeredIds(event), ...(event.kind === COMMENT_KIND ? event.tags.filter(t => t[0] === 'E' && isId(t[1])).map(t => t[1]) : [])];
+
+// One question with three parts. A relay sends a limited number of events for each part, so likes do not push out answers.
+const about = (ids: string[], since?: number): NDKFilter[] => [
+  { kinds: KINDS as NDKFilter['kinds'], '#e': ids, ...(since ? { since } : {}) },
+  { kinds: ANSWERS as NDKFilter['kinds'], '#e': ids, ...(since ? { since } : {}) },
+  { kinds: [COMMENT_KIND] as NDKFilter['kinds'], '#E': ids, ...(since ? { since } : {}) } as NDKFilter,
+];
+
+// What the user did. Asked for by name, because a popular post has more likes than a relay sends for one question.
+const byUser = (ids: string[], me: string): NDKFilter[] => [
+  { kinds: [6, 7, 16, ...ANSWERS] as NDKFilter['kinds'], authors: [me], '#e': ids },
+  { kinds: [9735] as NDKFilter['kinds'], '#P': [me], '#e': ids } as NDKFilter,
+];
 
 // One list for all the cards on the screen. Each card by itself would keep a question open at every relay, and relays
 // drop the questions above some twenty.
@@ -27,14 +51,36 @@ export class Reactions {
   private liveTimer?: ReturnType<typeof setTimeout>;
   private showTimer?: ReturnType<typeof setTimeout>;
 
-  constructor(private ndk: NDK) {}
+  constructor(private ndk: NDK, readonly me = '') {}
 
   of(id: string): NDKEvent[] {
     return this.posts.get(id)?.list ?? NONE;
   }
 
+  // Everyone who answered, also the answers to answers. Whoever reads it leaves out the people it does not show.
+  answersTo(id: string): NDKEvent[] {
+    const post = this.posts.get(id);
+    if (!post) return NONE;
+    if (post.stale) {
+      post.stale = false;
+      const all = new Map<string, NDKEvent>();
+      const add = (from: Post) => {
+        for (const answer of from.answers.values()) {
+          if (answer.id === id || all.has(answer.id)) continue;
+          const own = this.posts.get(answer.id);
+          if (own && isDeletedBy(answer, own.list)) continue;
+          all.set(answer.id, answer);
+          if (own) add(own);
+        }
+      };
+      add(post);
+      if (all.size !== post.talk.length || post.talk.some(answer => !all.has(answer.id))) post.talk = all.size > 0 ? [...all.values()] : NONE; // or every card would be drawn again
+    }
+    return post.talk;
+  }
+
   watch(id: string, tell: () => void): () => void {
-    const post: Post = this.posts.get(id) ?? { found: new Map(), list: NONE, asked: 0, tells: new Set() };
+    const post: Post = this.posts.get(id) ?? { found: new Map(), list: NONE, answers: new Map(), talk: NONE, stale: false, asked: 0, tells: new Set() };
     this.posts.delete(id);
     this.posts.set(id, post); // the last one seen goes last
     post.tells.add(tell);
@@ -50,7 +96,7 @@ export class Reactions {
     };
   }
 
-  private subscribe(filter: NDKFilter): NDKSubscription {
+  private subscribe(filter: NDKFilter[]): NDKSubscription {
     const sub = this.ndk.subscribe(filter, { closeOnEose: false, groupable: false });
     sub.on('event', (event: NDKEvent) => this.take(event));
     return sub;
@@ -61,7 +107,8 @@ export class Reactions {
     const ids = [...this.waiting];
     this.waiting.clear();
     for (let i = 0; i < ids.length; i += AT_ONCE) {
-      const sub = this.subscribe({ kinds: KINDS as NDKFilter['kinds'], '#e': ids.slice(i, i + AT_ONCE) });
+      const some = ids.slice(i, i + AT_ONCE);
+      const sub = this.subscribe([...about(some), ...(this.me ? byUser(some, this.me) : [])]);
       setTimeout(() => sub.stop(), WAIT_MS);
     }
   }
@@ -73,16 +120,18 @@ export class Reactions {
     const before = this.live;
     this.live = ids.length === 0 ? null : {
       ids: new Set(ids),
-      sub: this.subscribe({ kinds: KINDS as NDKFilter['kinds'], '#e': ids, since: Math.floor((Date.now() - FRESH_MS) / 1000) - 30 }),
+      sub: this.subscribe(about(ids, Math.floor((Date.now() - FRESH_MS) / 1000) - 30)),
     };
     before?.sub.stop();
   }
 
   private take(event: NDKEvent): void {
-    for (const id of new Set(event.tags.filter(t => t[0] === 'e').map(t => t[1]))) {
+    const answers = ANSWERS.includes(event.kind ?? -1);
+    for (const id of new Set(answers ? answeredBy(event) : event.tags.filter(t => t[0] === 'e').map(t => t[1]))) {
       const post = this.posts.get(id);
-      if (!post || post.found.has(event.id)) continue;
-      post.found.set(event.id, event);
+      const into = answers ? post?.answers : post?.found;
+      if (!post || !into || into.has(event.id)) continue;
+      into.set(event.id, event);
       this.changed.add(post);
     }
     if (this.changed.size > 0) this.showTimer ??= setTimeout(() => this.show(), SHOW_AFTER_MS);
@@ -92,8 +141,11 @@ export class Reactions {
     this.showTimer = undefined;
     const posts = [...this.changed];
     this.changed.clear();
-    for (const post of posts) {
-      post.list = [...post.found.values()];
+    for (const post of this.posts.values()) post.stale = true;
+    for (const post of posts) if (post.list.length !== post.found.size) post.list = [...post.found.values()];
+    // An answer to an answer counts for the posts above it too, until its author deletes it
+    const further = posts.some(post => post.answers.size > 0 || post.list.some(event => event.kind === 5));
+    for (const post of further ? this.posts.values() : posts) {
       for (const tell of [...post.tells]) tell();
     }
   }
@@ -112,8 +164,10 @@ export class Reactions {
 
 const all = new WeakMap<NDK, Reactions>();
 
-export function reactionsTo(ndk: NDK): Reactions {
-  const known = all.get(ndk) ?? new Reactions(ndk);
-  all.set(ndk, known);
-  return known;
+export function reactionsTo(ndk: NDK, me: string): Reactions {
+  const known = all.get(ndk);
+  if (known?.me === me) return known;
+  const now = new Reactions(ndk, me); // another account looks for its own likes
+  all.set(ndk, now);
+  return now;
 }

@@ -4,6 +4,7 @@ import { useNDK } from '../../core/ndk';
 import { DEFAULT_SERVERS, FILE_SERVERS, MAX_SERVERS, MORE_SERVERS, safeServer, serverName } from '../../core/media/blossom';
 import { publishMediaServers, UncertainRelaysError } from '../../core/events/lists';
 import { saveMediaServers } from '../../core/store/mediaServers';
+import { Box, Button, Count, Row } from '../components/parts';
 import { useMediaServers } from './usePictures';
 
 // Settings: where the pictures of the open account go
@@ -53,16 +54,15 @@ export function MediaServersSection({ pubkey }: { pubkey: string }) {
   const full = (servers?.length ?? 0) >= MAX_SERVERS;
 
   return (
-    <section className="px-4 py-4 border-b border-zinc-100 dark:border-zinc-800">
-      <h2 className="text-xs font-semibold text-zinc-400 uppercase tracking-wide mb-2">Picture servers</h2>
-      <p className="text-xs text-zinc-400 mb-2 leading-relaxed">
+    <Box title={<>Picture servers {servers && <Count n={servers.length} />}</>}>
+      <Row><p className="text-xs text-zinc-400 leading-relaxed">
         Pictures and videos that you post go to all of these (Blossom), so they stay online when one server goes away. Everyone can see them there.
         Files in private messages are encrypted, and most of these refuse such files, so they go to {FILE_SERVERS.slice(0, 2).map(serverName).join(' and ')} instead. A server that you add yourself is asked first.
       </p>
-      {!servers && <p className="text-xs text-zinc-400">Looking for your list...</p>}
-      <ul className="mb-2">
-        {servers?.map(url => (
-          <li key={url} className="flex items-center gap-1.5 py-1">
+      {!servers && <p className="mt-2 text-xs text-zinc-400">Looking for your list...</p>}</Row>
+      {servers && <ul className="divide-y divide-zinc-200 dark:divide-zinc-800">
+        {servers.map(url => (
+          <li key={url} className="flex items-center gap-2 px-3 py-2">
             <span className="flex-1 text-xs font-mono text-zinc-600 dark:text-zinc-400 truncate">{serverName(url)}</span>
             {servers.length > 1 && (
               <button
@@ -75,7 +75,8 @@ export function MediaServersSection({ pubkey }: { pubkey: string }) {
             )}
           </li>
         ))}
-      </ul>
+      </ul>}
+      <Row>
       {servers && !full && (
         <>
           {others.length > 0 && (
@@ -93,14 +94,9 @@ export function MediaServersSection({ pubkey }: { pubkey: string }) {
               onKeyDown={e => { if (e.key === 'Enter') void add(written); }}
               placeholder="blossom.example.com"
               aria-label="Address of a picture server"
-              className="flex-1 min-w-0 px-2 py-1.5 text-xs font-mono rounded border border-zinc-200 dark:border-zinc-700 bg-transparent focus:outline-none focus:ring-1 focus:ring-accent"
+              className="flex-1 min-w-0 px-2 py-1.5 text-xs font-mono rounded-md border border-zinc-300 dark:border-zinc-700 bg-transparent focus:outline-none focus:border-accent"
             />
-            <button
-              onClick={() => void add(written)}
-              className="px-2 py-1.5 rounded bg-accent text-white text-xs flex items-center gap-1 hover:bg-accent/90 transition-colors"
-            >
-              <IconPlus size={13} /> Add
-            </button>
+            <Button look="main" onClick={() => void add(written)}><IconPlus size={13} /> Add</Button>
           </div>
         </>
       )}
@@ -114,6 +110,7 @@ export function MediaServersSection({ pubkey }: { pubkey: string }) {
           so that other apps find your pictures and use the same servers.
         </p>
       )}
-    </section>
+      </Row>
+    </Box>
   );
 }

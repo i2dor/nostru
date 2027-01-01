@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { IconCheck } from '@tabler/icons-react';
 import { ACCENTS, getLooks, getTheme, MENUS, setLooks, setTheme, TEXT_SIZES, THEMES, type Accent, type Looks, type Menu, type TextSize, type Theme } from '../../core/store/theme';
+import { Box, Row, Segmented } from './parts';
 import { Switch } from './Switch';
 
 export const THEME_NAMES: Record<Theme, string> = { system: 'System', light: 'Light', dark: 'Dark', black: 'Black' };
@@ -23,17 +24,10 @@ export function useLooks(): { theme: Theme; looks: Looks } | null {
 
 function Choice<T extends string>({ label, options, value, onChange }: { label: string; options: readonly (readonly [T, string])[]; value: T; onChange: (v: T) => void }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2 w-full py-2">
+    <Row className="flex flex-wrap items-center justify-between gap-2">
       <span className="text-sm">{label}</span>
-      <div className="flex rounded-lg border border-zinc-200 dark:border-zinc-700 p-0.5 gap-0.5 shrink-0">
-        {options.map(([option, name]) => (
-          <button key={option} type="button" aria-pressed={value === option} onClick={() => onChange(option)}
-            className={`px-2 py-1 rounded-md text-xs transition-colors ${value === option ? 'bg-accent text-white' : 'text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300'}`}>
-            {name}
-          </button>
-        ))}
-      </div>
-    </div>
+      <Segmented label={label} options={options} value={value} onChange={onChange} />
+    </Row>
   );
 }
 
@@ -42,9 +36,9 @@ export function LooksSettings() {
   if (!state) return null;
   const { theme, looks } = state;
   return (
-    <>
+    <Box title="Looks">
       <Choice label="Theme" options={THEMES.map(t => [t, THEME_NAMES[t]] as const)} value={theme} onChange={t => void setTheme(t)} />
-      <div className="flex items-center justify-between w-full py-2">
+      <Row className="flex items-center justify-between">
         <span className="text-sm">Color</span>
         <div className="flex gap-1.5">
           {(Object.keys(ACCENTS) as Accent[]).map(accent => (
@@ -54,15 +48,15 @@ export function LooksSettings() {
             </button>
           ))}
         </div>
-      </div>
+      </Row>
       <Choice label="Text size" options={(Object.keys(TEXT_SIZES) as TextSize[]).map(t => [t, TEXT_NAMES[t]] as const)} value={looks.text} onChange={text => void setLooks({ text })} />
       <Choice label="Menu" options={MENUS.map(m => [m, MENU_NAMES[m]] as const)} value={looks.menu} onChange={menu => void setLooks({ menu })} />
-      <Switch on={looks.compact} label="Compact" onChange={compact => void setLooks({ compact })}>
+      <Row><Switch on={looks.compact} label="Compact" onChange={compact => void setLooks({ compact })}>
         Less space between posts and smaller pictures, so that more fits on the screen
-      </Switch>
-      <Switch on={looks.discreet} label="Discreet mode" onChange={discreet => void setLooks({ discreet })}>
+      </Switch></Row>
+      <Row><Switch on={looks.discreet} label="Discreet mode" onChange={discreet => void setLooks({ discreet })}>
         Private messages and amounts in your wallet are blurred until the mouse is on them. <strong>More</strong> in the menu turns it on and off too
-      </Switch>
-    </>
+      </Switch></Row>
+    </Box>
   );
 }

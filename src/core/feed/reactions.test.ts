@@ -1,16 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type NDK from '@nostr-dev-kit/ndk';
 import type { NDKEvent } from '@nostr-dev-kit/ndk';
-import { Reactions } from './reactions';
+import { Reactions, reactionsTo } from './reactions';
 
-interface Sub { filter: { '#e': string[]; since?: number }; stopped: boolean; send: (event: unknown) => void }
+interface Sub { filter: { kinds: number[]; '#e': string[]; since?: number }; answers: Sub['filter']; comments: { kinds: number[]; '#E'?: string[] }; stopped: boolean; send: (event: unknown) => void }
 
 function start() {
   const subs: Sub[] = [];
   const ndk = {
-    subscribe: (filter: Sub['filter']) => {
+    subscribe: ([filter, answers, comments]: Sub['filter'][]) => {
       let hear: (event: unknown) => void = () => {};
-      const sub: Sub = { filter, stopped: false, send: event => hear(event) };
+      const sub: Sub = { filter, answers, comments, stopped: false, send: event => hear(event) };
       subs.push(sub);
       return { on: (_: string, tell: typeof hear) => { hear = tell; }, stop: () => { sub.stopped = true; } };
     },
@@ -77,5 +77,65 @@ describe('what comes back to the posts on the screen', () => {
     reactions.watch('a', () => {});
     vi.advanceTimersByTime(3000);
     expect(asked()).toBe(2);
+  });
+
+  const id = (c: string) => c.repeat(64);
+  const note = (own: string, by: string, tags: string[][], kind = 1, content = '') => ({ id: id(own), pubkey: by, kind, tags, content }) as unknown as NDKEvent;
+
+  it('counts the answers, also those to answers, and no quotes', () => {
+    const { subs, reactions } = start();
+    const tell = vi.fn();
+    reactions.watch(id('a'), tell);
+    vi.advanceTimersByTime(200);
+    expect(subs[0].answers).toEqual({ kinds: [1, 1111], '#e': [id('a')] });
+    expect(subs[0].comments).toEqual({ kinds: [1111], '#E': [id('a')] });
+    const first = note('1', 'x', [['e', id('a'), '', 'root']]);
+    subs[0].send(first);
+    subs[0].send(note('2', 'y', [['e', id('a'), '', 'root'], ['e', id('1'), '', 'reply']]));
+    subs[0].send(note('3', 'z', [['q', id('a')], ['e', id('a')]]));
+    subs[0].send(note('4', 'z', [['e', id('a'), '', 'mention']]));
+    subs[0].send(note('5', 'z', [['E', id('a')], ['K', '20'], ['e', id('1')], ['k', '1111']], 1111));
+    subs[0].send(first);
+    vi.advanceTimersByTime(100);
+    expect(reactions.answersTo(id('a')).map(e => e.id)).toEqual([id('1'), id('2'), id('5')]);
+    expect(reactions.of(id('a'))).toEqual([]);
+    expect(tell).toHaveBeenCalledTimes(1);
+  });
+
+  it('counts for a post in the middle what was said further down, and forgets what its author deleted', () => {
+    const { subs, reactions } = start();
+    const middle = vi.fn();
+    reactions.watch(id('a'), () => {});
+    reactions.watch(id('1'), middle);
+    reactions.watch(id('2'), () => {});
+    vi.advanceTimersByTime(200);
+    const say = (one: unknown) => { subs[0].send(one); vi.advanceTimersByTime(100); };
+    say(note('1', 'x', [['e', id('a'), '', 'root']]));
+    say(note('2', 'y', [['e', id('a'), '', 'root'], ['e', id('1'), '', 'reply']]));
+    middle.mockClear();
+    say(note('3', 'x', [['e', id('a'), '', 'root'], ['e', id('2'), '', 'reply']]));
+    expect(middle).toHaveBeenCalled();
+    expect([id('a'), id('1'), id('2')].map(one => reactions.answersTo(one).length)).toEqual([3, 2, 1]);
+    const before = reactions.answersTo(id('a'));
+    say(like('6', id('a')));
+    expect(reactions.answersTo(id('a'))).toBe(before);
+    say(note('7', 'w', [['e', id('2')]], 5));
+    expect(reactions.answersTo(id('a'))).toHaveLength(3);
+    middle.mockClear();
+    say(note('8', 'y', [['e', id('2')]], 5));
+    expect(middle).toHaveBeenCalled();
+    expect(reactions.answersTo(id('1')).map(e => e.id)).toEqual([]); // what stood under it stands alone now
+    expect(reactions.answersTo(id('a')).map(e => e.id)).toEqual([id('1'), id('3')]);
+  });
+
+  it('asks by name for what the user did, and starts again for another account', () => {
+    const asked: object[][] = [];
+    const ndk = { subscribe: (filters: object[]) => { asked.push(filters); return { on: () => {}, stop: () => {} }; } } as unknown as NDK;
+    const mine = reactionsTo(ndk, 'me');
+    mine.watch('a', () => {});
+    vi.advanceTimersByTime(200);
+    expect(asked[0].slice(3)).toEqual([{ kinds: [6, 7, 16, 1, 1111], authors: ['me'], '#e': ['a'] }, { kinds: [9735], '#P': ['me'], '#e': ['a'] }]);
+    expect(reactionsTo(ndk, 'me')).toBe(mine);
+    expect(reactionsTo(ndk, 'other')).not.toBe(mine);
   });
 });

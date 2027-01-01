@@ -3,6 +3,7 @@ import type { NDKEvent } from '@nostr-dev-kit/ndk';
 import { IconArticle, IconFilter, IconFilterFilled } from '@tabler/icons-react';
 import { useNav } from '../context/NavContext';
 import { FeedFilters, filtersOn } from '../components/FeedFilters';
+import { Segmented } from '../components/parts';
 import { EmptyState, EventCard, Spinner } from './EventCard';
 import { OlderPosts, useShown } from './OlderPosts';
 import {
@@ -221,9 +222,6 @@ const OLD_AFTER_MS = 3 * 60_000;
 type Tab = 'following' | Show;
 const TABS: Tab[] = ['following', 'global', 'reads', 'media'];
 
-const chip = (on: boolean) => `rounded-full px-3 py-1 text-xs transition-colors ${
-  on ? 'bg-accent text-white' : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300'}`;
-
 export function FeedView({ pubkey, level, onFindPeople, posted }: {
   pubkey: string;
   level: Level;
@@ -289,10 +287,7 @@ export function FeedView({ pubkey, level, onFindPeople, posted }: {
           {wotEnabled && (
             <div className="mb-4 space-y-1.5">
               <p className="text-xs font-medium text-zinc-600 dark:text-zinc-300">Who is in Global{complete ? ' and Reads' : ''}</p>
-              <div className="flex gap-1.5">
-                <button type="button" aria-pressed={!showAll} onClick={() => setShowAll(false)} className={chip(!showAll)}>Your network</button>
-                <button type="button" aria-pressed={showAll} onClick={() => setShowAll(true)} className={chip(showAll)}>Everyone</button>
-              </div>
+              <div className="flex"><Segmented label="Who is in Global" options={[['network', 'Your network'], ['everyone', 'Everyone']] as const} value={showAll ? 'everyone' : 'network'} onChange={who => setShowAll(who === 'everyone')} /></div>
             </div>
           )}
           <FeedFilters />

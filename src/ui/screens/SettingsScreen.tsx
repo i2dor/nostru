@@ -23,6 +23,7 @@ import { getTwoColumns, getWideLayout } from '../../core/store/settings';
 import type { SettingsFile } from '../../core/store/transfer';
 import { useBlocks, useMutes, useStoredFlag } from '../feed/hooks';
 import { Switch } from '../components/Switch';
+import { Box, Button, Count, Row, ROW_BUTTON, Segmented } from '../components/parts';
 import { publishRelayList, resetRelayList } from '../../core/events/lists';
 import { versionLabel } from '../../core/build';
 import { ALL_SITES, askAccess, giveBack } from '../../core/access';
@@ -82,6 +83,9 @@ function RwToggle({ active, label, onClick }: { active: boolean; label: string; 
 
 type SecMode = 'changePassword' | 'exportNcryptsec' | 'revealNsec' | 'moveToPhone';
 
+const MODE_NAMES: Record<SecMode, string> = { changePassword: 'Change password', exportNcryptsec: 'Export encrypted key', revealNsec: 'Reveal secret key', moveToPhone: 'Move this key to your phone' };
+const KEY_ROW = `${ROW_BUTTON} !flex items-center gap-2 text-sm`;
+
 function AccountSecuritySection() {
   const { session, changePassword, revealNsec, exportNcryptsec } = useAccount();
   const [mode, setMode] = useState<SecMode | null>(null);
@@ -135,68 +139,56 @@ function AccountSecuritySection() {
   };
 
   return (
-    <section className="px-4 py-4 border-b border-zinc-100 dark:border-zinc-800">
+    <>
       {mode === null ? (
-        <div className="space-y-0.5">
-          <button onClick={() => setMode('changePassword')} className="flex items-center gap-2 w-full py-2 text-sm text-left"><IconLock size={14} className="text-zinc-400 shrink-0" />Change password</button>
+        <><Box title="Password and keys">
+          <button onClick={() => setMode('changePassword')} className={KEY_ROW}><IconLock size={14} className="text-zinc-400 shrink-0" />Change password</button>
           {session.privkey ? <>
-          <button onClick={() => setMode('exportNcryptsec')} className="flex items-center gap-2 w-full py-2 text-sm text-left"><IconLock size={14} className="text-zinc-400 shrink-0" />Export encrypted key (ncryptsec)</button>
-          <button onClick={() => setMode('revealNsec')} className="flex items-center gap-2 w-full py-2 text-sm text-left"><IconEyeOff size={14} className="text-zinc-400 shrink-0" />Reveal secret key (nsec)</button>
-          <button onClick={() => setMode('moveToPhone')} className="flex items-center gap-2 w-full py-2 text-sm text-left"><IconDeviceMobile size={14} className="text-zinc-400 shrink-0" />Move this key to your phone (Amber)</button>
+          <button onClick={() => setMode('exportNcryptsec')} className={KEY_ROW}><IconLock size={14} className="text-zinc-400 shrink-0" />Export encrypted key (ncryptsec)</button>
+          <button onClick={() => setMode('revealNsec')} className={KEY_ROW}><IconEyeOff size={14} className="text-zinc-400 shrink-0" />Reveal secret key (nsec)</button>
+          <button onClick={() => setMode('moveToPhone')} className={KEY_ROW}><IconDeviceMobile size={14} className="text-zinc-400 shrink-0" />Move this key to your phone (Amber)</button>
           </> : (
-            <p className="py-2 text-xs text-zinc-400">The secret key of this account is in your signer app. To keep it in Nostru again, choose Add account, Import key.
+            <p className="px-3 py-2.5 text-xs text-zinc-400">The secret key of this account is in your signer app. To keep it in Nostru again, choose Add account, Import key.
               The app decides when it asks you: what you allowed there for good, it signs at once. In Amber you can change that under <strong>Applications</strong>, Nostru.</p>
           )}
-          <div className="pt-2">
-            <span className="text-sm">Lock Nostru after</span>
-            <p className="text-xs text-zinc-400 mt-0.5">When nobody uses the computer, or when its screen locks</p>
-            <div className="mt-2 flex rounded-lg border border-zinc-200 dark:border-zinc-700 p-0.5 gap-0.5">
-              {([[5, '5 min'], [15, '15 min'], [60, '1 hour'], [0, 'Never']] as const).map(([minutes, label]) => (
-                <button
-                  key={minutes}
-                  type="button"
-                  aria-pressed={lockAfter === minutes}
-                  onClick={() => { setLockAfterState(minutes); void setLockAfter(minutes); }}
-                  className={`flex-1 px-2 py-1 rounded-md text-xs transition-colors ${lockAfter === minutes ? 'bg-accent text-white' : 'text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300'}`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
+        </Box>
+        <Box title="Lock Nostru after">
+          <Row className="space-y-2">
+            <Segmented label="Lock Nostru after" wide options={[[5, '5 min'], [15, '15 min'], [60, '1 hour'], [0, 'Never']] as const} value={lockAfter} onChange={minutes => { setLockAfterState(minutes); void setLockAfter(minutes); }} />
+            <p className="text-xs text-zinc-400">When nobody uses the computer, or when its screen locks</p>
+          </Row>
+        </Box></>
       ) : (
-        <div className="space-y-3">
-          <button onClick={close} className="text-xs text-accent hover:underline">&larr; Back</button>
+        <Box title={MODE_NAMES[mode]} side={<button type="button" onClick={close} className="shrink-0 text-xs text-accent hover:underline">&larr; Back</button>}>
+          <Row className="space-y-3">
           {mode === 'moveToPhone' ? <MoveToPhone /> : mode === 'changePassword' ? (
             <>
               <PasswordInput label="Old password" value={oldPw} onChange={setOldPw} />
               <PasswordInput label="New password" value={newPw} onChange={setNewPw} placeholder="Min. 8 characters" />
               <PasswordInput label="Confirm new password" value={confirmPw} onChange={setConfirmPw} />
               {msg && <p className={`text-xs ${isError ? 'text-red-500' : 'text-green-600 dark:text-green-400'}`}>{msg}</p>}
-              <button onClick={() => void handleChangePassword()} disabled={busy} className="w-full py-2 rounded-lg bg-accent text-white text-xs font-medium hover:bg-accent/90 disabled:opacity-50 transition-colors">
-                {busy ? 'Encrypting...' : 'Change password'}
-              </button>
+              <Button look="main" onClick={() => void handleChangePassword()} disabled={busy} className="w-full">{busy ? 'Encrypting...' : 'Change password'}</Button>
             </>
           ) : result ? (
             <>
               <p className="text-xs font-mono break-all select-all border border-zinc-200 dark:border-zinc-700 rounded-lg px-3 py-2 bg-zinc-50 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300">{result}</p>
               {mode === 'revealNsec' && <p className="text-xs text-amber-600 dark:text-amber-400">Keep this secret. Anyone with this key controls your account.</p>}
-              <button onClick={() => { void navigator.clipboard.writeText(result); }} className="w-full py-2 rounded-lg border border-zinc-200 dark:border-zinc-700 text-xs hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors">Copy</button>
+              <Button onClick={() => { void navigator.clipboard.writeText(result); }} className="w-full">Copy</Button>
             </>
           ) : (
             <>
               {mode === 'revealNsec' && <p className="text-xs text-amber-600 dark:text-amber-400">Your secret key gives full control over your account. Never share it.</p>}
               <PasswordInput label="Password" value={verifyPw} onChange={setVerifyPw} placeholder="Your account password" />
               {msg && <p className="text-xs text-red-500">{msg}</p>}
-              <button onClick={() => void (mode === 'exportNcryptsec' ? handleExport() : handleReveal())} disabled={busy} className="w-full py-2 rounded-lg bg-accent text-white text-xs font-medium hover:bg-accent/90 disabled:opacity-50 transition-colors">
+              <Button look="main" onClick={() => void (mode === 'exportNcryptsec' ? handleExport() : handleReveal())} disabled={busy} className="w-full">
                 {busy ? 'Verifying...' : mode === 'exportNcryptsec' ? 'Show ncryptsec' : 'Show nsec'}
-              </button>
+              </Button>
             </>
           )}
-        </div>
+          </Row>
+        </Box>
       )}
-    </section>
+    </>
   );
 }
 
@@ -215,8 +207,8 @@ const howMany = (n: number, one: string, more = `${one}s`) => `${n.toLocaleStrin
 
 function SettingRow({ icon: Icon, name, now, onOpen }: { icon: typeof IconBell; name: string; now: string; onOpen: () => void }) {
   return (
-    <button type="button" onClick={onOpen} className="flex w-full items-center gap-3.5 border-b border-zinc-100 px-4 py-3 text-left transition-colors hover:bg-zinc-50 dark:border-zinc-800 dark:hover:bg-zinc-900">
-      <Icon size={19} className="shrink-0 text-zinc-400" />
+    <button type="button" onClick={onOpen} className={`${ROW_BUTTON} !flex items-center gap-3`}>
+      <Icon size={18} className="shrink-0 text-zinc-400" />
       <span className="min-w-0 flex-1">
         <span className="block text-sm">{name}</span>
         <span className="block truncate text-xs text-zinc-400">{now}</span>
@@ -459,26 +451,28 @@ export function SettingsScreen({ page, onPage, narrow, wideLayout, onWideLayoutC
     const searching = typed.trim() !== '';
     const found = searching ? findFunctions(typed, SETTINGS, 1) : [];
     return (
-      <div className="h-full overflow-y-auto">
-        <label className="mx-4 my-3 flex items-center gap-2 rounded-lg bg-zinc-100 px-3 py-1.5 dark:bg-zinc-800">
+      <div className="h-full space-y-3 overflow-y-auto p-3">
+        <label className="flex items-center gap-2 rounded-md border border-zinc-300 px-3 py-1.5 focus-within:border-accent dark:border-zinc-700">
           <IconSearch size={15} className="shrink-0 text-zinc-400" />
           <input type="search" value={typed} onChange={e => setTyped(e.target.value)} placeholder="Find a setting" aria-label="Find a setting" className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-zinc-400" />
         </label>
         {searching ? (
           <div role="status">
-            {found.map(f => <SettingRow key={f.label} icon={IconArrowUpRight} name={f.label} now={f.about} onOpen={() => { setTyped(''); go(f.target); }} />)}
+            {found.length > 0 && <Box>{found.map(f => <SettingRow key={f.label} icon={IconArrowUpRight} name={f.label} now={f.about} onOpen={() => { setTyped(''); go(f.target); }} />)}</Box>}
             {found.length === 0 && <p className="px-4 py-8 text-center text-sm text-zinc-400">No setting has this name. Try another word.</p>}
           </div>
         ) : (
           <>
-            {pages.map(p => <SettingRow key={p} icon={PAGE_ICONS[p]} name={PAGE_NAMES[p]} now={now[p]} onOpen={() => onPage(p)} />)}
-            {!complete && <button type="button" onClick={() => setAll(true)} className="px-4 py-3 text-xs text-accent hover:underline">Show {PAGES.length - FOR_ALL.length} more</button>}
-            <div className="space-y-1 px-4 py-4 text-sm">
-              <button type="button" onClick={() => go({ to: 'screen', screen: 'help' })} className="block py-1 transition-colors hover:text-accent">Help &amp; docs</button>
-              <a href="https://nostru.net" target="_blank" rel="noopener noreferrer" className="block py-1 transition-colors hover:text-accent">Get your name@nostru.net</a>
-              <p className="select-text pt-2 text-xs text-zinc-400">Nostru {versionLabel()}</p>
-              {!fromStore() && <button type="button" onClick={() => void openUpdate()} className="block py-1 text-xs text-accent hover:underline">Look for a new version</button>}
-            </div>
+            <Box>{pages.map(p => <SettingRow key={p} icon={PAGE_ICONS[p]} name={PAGE_NAMES[p]} now={now[p]} onOpen={() => onPage(p)} />)}
+            {!complete && <button type="button" onClick={() => setAll(true)} className={`${ROW_BUTTON} text-xs text-accent`}>Show {PAGES.length - FOR_ALL.length} more</button>}</Box>
+            <Box title="Nostru">
+              <button type="button" onClick={() => go({ to: 'screen', screen: 'help' })} className={`${ROW_BUTTON} text-sm`}>Help &amp; docs</button>
+              <a href="https://nostru.net" target="_blank" rel="noopener noreferrer" className={`${ROW_BUTTON} text-sm`}>Get your name@nostru.net</a>
+              <Row className="flex flex-wrap items-center justify-between gap-2">
+                <span className="select-text text-xs text-zinc-400">Nostru {versionLabel()}</span>
+                {!fromStore() && <Button onClick={() => void openUpdate()}>Look for a new version</Button>}
+              </Row>
+            </Box>
           </>
         )}
       </div>
@@ -486,92 +480,77 @@ export function SettingsScreen({ page, onPage, narrow, wideLayout, onWideLayoutC
   }
 
   return (
-    <div className="h-full overflow-y-auto">
+    <div className="h-full space-y-3 overflow-y-auto p-3">
       {page === 'level' && <LevelSettings />}
       {page === 'account' && <AccountSecuritySection />}
-      {page === 'looks' && <section className="px-4 py-4">
-        <LooksSettings />
+      {page === 'looks' && <><LooksSettings />
+      <Box title="Window">
         {!narrow && (
-          <Switch on={twoColumns} label="Two columns (in a tab)" onChange={v => void onTwoColumnsChange(v)}>
+          <Row><Switch on={twoColumns} label="Two columns (in a tab)" onChange={v => void onTwoColumnsChange(v)}>
             What you open stands next to the list that you came from, when the window is wide enough
-          </Switch>
+          </Switch></Row>
         )}
         {!narrow && (
-          <Switch on={wideLayout} label="Wide layout (in a tab)" onChange={v => void onWideLayoutChange(v)}>
+          <Row><Switch on={wideLayout} label="Wide layout (in a tab)" onChange={v => void onWideLayoutChange(v)}>
             Nostru takes the whole width of the window. <strong>More</strong> in the menu does the same
-          </Switch>
+          </Switch></Row>
         )}
-        <div className="flex items-center justify-between w-full py-2">
+        <Row className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <span className="text-sm">Open Nostru in</span>
             <p className="text-xs text-zinc-400 mt-0.5">What a click on the Nostru icon opens</p>
           </div>
-          <div className="flex rounded-lg border border-zinc-200 dark:border-zinc-700 p-0.5 gap-0.5 shrink-0 ml-4">
-            {([['panel', 'Side panel'], ['tab', 'Tab']] as const).map(([value, label]) => (
-              <button
-                key={value}
-                type="button"
-                aria-pressed={openIn === value}
-                onClick={() => void handleOpenInChange(value)}
-                className={`px-2.5 py-1 rounded-md text-xs transition-colors ${openIn === value ? 'bg-accent text-white' : 'text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300'}`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        </div>
-      </section>}
+          <Segmented label="Open Nostru in" options={[['panel', 'Side panel'], ['tab', 'Tab']] as const} value={openIn} onChange={v => void handleOpenInChange(v)} />
+        </Row>
+      </Box></>}
 
-      {page === 'web' && <section className="px-4 py-4">
-        <Switch on={rightClick} label="Post with a right click" onChange={v => void handleRightClickChange(v)}>
+      {page === 'web' && <Box>
+        <Row><Switch on={rightClick} label="Post with a right click" onChange={v => void handleRightClickChange(v)}>
           On web pages, the right-click menu has <strong>Post on Nostr with Nostru</strong>
-        </Switch>
-        <Switch on={pageComments} label="Comments on web pages" onChange={v => void handlePageCommentsChange(v)}>
+        </Switch></Row>
+        <Row><Switch on={pageComments} label="Comments on web pages" onChange={v => void handlePageCommentsChange(v)}>
           The Nostru icon, in green, and the side panel show what your network says about the page you are on, and what it highlighted there. Relays do not learn which pages you visit, only those whose comments you open. Chrome asks you for access to websites when you turn this on
         </Switch>
-        {noAccess && <p role="alert" className="pb-2 text-xs text-amber-600 dark:text-amber-400">Without access to websites this stays off.</p>}
+        {noAccess && <p role="alert" className="text-xs text-amber-600 dark:text-amber-400">Without access to websites this stays off.</p>}</Row>
         {pageComments && (
-          <div className="pl-4">
+          <Row className="pl-7">
             <Switch on={markPages} label="Show highlights on the page" onChange={v => void handleMarkPagesChange(v)}>
               Colors what your network highlighted as soon as you open a page. A site could find out that its text was colored. Off, you can still press <strong>Show on the page</strong> in the side panel
             </Switch>
-          </div>
+          </Row>
         )}
-        <button type="button" onClick={() => go({ to: 'screen', screen: 'permissions' })} className="flex w-full items-center justify-between py-2 text-left text-sm transition-colors hover:text-accent">
+        <button type="button" onClick={() => go({ to: 'screen', screen: 'permissions' })} className={`${ROW_BUTTON} !flex items-center justify-between text-sm`}>
           <span>Connected sites<span className="mt-0.5 block text-xs text-zinc-400">Sign in to websites with Nostru, and what each may do</span></span>
           <IconChevronRight size={16} className="shrink-0 text-zinc-400" />
         </button>
-      </section>}
+      </Box>}
 
       {page === 'notifications' && <NotificationSettings />}
 
-      {page === 'feed' && <section className="px-4 py-4">
-        <Switch on={wotEnabledState} label="Web of trust filter" onChange={v => void handleWotEnabledChange(v)}>
+      {page === 'feed' && <><Box title="Global">
+        <Row><Switch on={wotEnabledState} label="Web of trust filter" onChange={v => void handleWotEnabledChange(v)}>
           Shows people you follow, the people they follow, and one circle further
-        </Switch>
-        <Switch on={spamFilterState} label="Filter spam in Global feed" onChange={v => void handleSpamFilterChange(v)}>
+        </Switch></Row>
+        <Row><Switch on={spamFilterState} label="Filter spam in Global feed" onChange={v => void handleSpamFilterChange(v)}>
           Hides link-only posts and hashtag-stuffed notes
-        </Switch>
-        <div className="mt-3"><FeedFilters /></div>
-      </section>}
+        </Switch></Row>
+      </Box>
+      <Box title="Filters"><Row><FeedFilters /></Row></Box></>}
 
-      {page === 'servers' && <><section className="px-4 py-4 border-b border-zinc-100 dark:border-zinc-800">
-        <div className="flex items-center justify-between mb-3">
-          <h2 className="text-xs font-semibold text-zinc-400 uppercase tracking-wide">Relays</h2>
+      {page === 'servers' && <><Box title={<>Relays <Count n={relays.length} /></>} side={
           <button
             onClick={handleReset}
-            className="flex items-center gap-1 text-xs text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-300 transition-colors"
+            className="flex shrink-0 items-center gap-1 text-xs text-zinc-500 hover:text-accent dark:text-zinc-400 transition-colors"
           >
             <IconRefresh size={12} /> Reset
           </button>
-        </div>
-        <p className="text-xs text-zinc-400 mb-2">Each account has its own relays. These are for the open one.</p>
-
-        <ul className="space-y-1 mb-3">
+        }>
+        <Row><p className="text-xs text-zinc-400">Each account has its own relays. These are for the open one. <strong>R</strong> reads there, <strong>W</strong> writes there.</p></Row>
+        <ul className="divide-y divide-zinc-200 dark:divide-zinc-800">
           {relays.map(({ url, read, write }) => {
             const entry = relayStatuses.get(url);
             return (
-              <li key={url} className="flex items-center gap-1.5 py-1">
+              <li key={url} className="flex items-center gap-2 px-3 py-2">
                 <StatusDot
                   connected={entry?.connected ?? false}
                   connecting={entry?.connecting ?? false}
@@ -592,50 +571,47 @@ export function SettingsScreen({ page, onPage, narrow, wideLayout, onWideLayoutC
           })}
         </ul>
 
-        <div className="flex gap-2">
-          <input
-            value={newRelay}
-            onChange={e => { setNewRelay(e.target.value); setAddError(''); }}
-            onKeyDown={handleKeyDown}
-            placeholder="wss://relay.example.com"
-            className="flex-1 px-2 py-1.5 text-xs font-mono rounded border border-zinc-200 dark:border-zinc-700 bg-transparent focus:outline-none focus:ring-1 focus:ring-accent"
-          />
-          <button
-            onClick={() => void handleAdd()}
-            className="px-2 py-1.5 rounded bg-accent text-white text-xs flex items-center gap-1 hover:bg-accent/90 transition-colors"
-          >
-            <IconPlus size={13} /> Add
-          </button>
-        </div>
-        {addError && <p className="text-xs text-red-500 mt-1">{addError}</p>}
-        {relayListSent && !relayError && <p className="mt-1 text-xs text-green-600 dark:text-green-400">Relay list published</p>}
-        {relayError && (
-          <div className="mt-1 flex items-center gap-2">
-            <p className="text-xs text-amber-600 dark:text-amber-400">{relayError}</p>
-            <button
-              type="button"
-              onClick={() => void handlePublishRelayList()}
-              className="text-xs text-purple-600 underline dark:text-purple-400"
-            >
-              Publish relay list
-            </button>
+        <Row>
+          <div className="flex gap-2">
+            <input
+              value={newRelay}
+              onChange={e => { setNewRelay(e.target.value); setAddError(''); }}
+              onKeyDown={handleKeyDown}
+              placeholder="wss://relay.example.com"
+              className="min-w-0 flex-1 px-2 py-1.5 text-xs font-mono rounded-md border border-zinc-300 dark:border-zinc-700 bg-transparent focus:outline-none focus:border-accent"
+            />
+            <Button look="main" onClick={() => void handleAdd()}><IconPlus size={13} /> Add</Button>
           </div>
-        )}
-        {selfPubkey && <RelayListBox pubkey={selfPubkey} byButton onUsed={loadSaved} />}
-      </section>
+          {addError && <p className="text-xs text-red-500 mt-1">{addError}</p>}
+          {relayListSent && !relayError && <p className="mt-1 text-xs text-green-600 dark:text-green-400">Relay list published</p>}
+          {relayError && (
+            <div className="mt-1 flex items-center gap-2">
+              <p className="text-xs text-amber-600 dark:text-amber-400">{relayError}</p>
+              <button
+                type="button"
+                onClick={() => void handlePublishRelayList()}
+                className="text-xs text-accent hover:underline"
+              >
+                Publish relay list
+              </button>
+            </div>
+          )}
+          {selfPubkey && <RelayListBox pubkey={selfPubkey} byButton onUsed={loadSaved} />}
+        </Row>
+      </Box>
 
       {selfPubkey && <MediaServersSection pubkey={selfPubkey} />}</>}
 
       {page === 'account' && <SettingsTransfer pubkey={selfPubkey} onImported={handleImported} />}
 
-      {page === 'people' && <section className="px-4 py-4">
+      {page === 'people' && <Box>
         {([['Blocked users', blocks.size, 'blocked'], ['Muted users', mutes.size, 'muted']] as const).map(([label, count, screen]) => (
-          <button key={label} type="button" onClick={() => go({ to: 'screen', screen })} className="flex w-full items-center justify-between py-2 text-left text-sm transition-colors hover:text-accent">
+          <button key={label} type="button" onClick={() => go({ to: 'screen', screen })} className={`${ROW_BUTTON} !flex items-center justify-between text-sm`}>
             <span>{label}</span>
-            <span className="flex items-center gap-1 text-xs text-zinc-400">{count.toLocaleString()} <IconChevronRight size={14} /></span>
+            <span className="flex items-center gap-1.5 text-zinc-400"><Count n={count} /> <IconChevronRight size={14} /></span>
           </button>
         ))}
-      </section>}
+      </Box>}
     </div>
   );
 }

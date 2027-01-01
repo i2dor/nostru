@@ -3,6 +3,7 @@ import { IconPlus, IconX } from '@tabler/icons-react';
 import { readWord, SENSITIVE, SORTS, type FeedRules, type Sensitive, type Sort } from '../../core/feed/rules';
 import { setFeedRules } from '../../core/store/feedRules';
 import { useFeedRules } from '../feed/rules';
+import { Button, Pick, Segmented } from './parts';
 
 const SENSITIVE_TEXT: Record<Sensitive, { label: string; about: string }> = {
   cover: { label: 'Cover', about: 'They wait behind Show anyway, and their pictures are not loaded until then.' },
@@ -15,8 +16,6 @@ const SORT_TEXT: Record<Sort, string> = {
 };
 
 const HEAD = 'text-xs font-medium text-zinc-600 dark:text-zinc-300';
-const chip = (on: boolean) => `rounded-full px-3 py-1 text-xs transition-colors ${
-  on ? 'bg-accent text-white' : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300'}`;
 
 export const filtersOn = (rules: FeedRules) => rules.sensitive === 'hide' || rules.words.length > 0 || rules.off.length > 0;
 
@@ -55,9 +54,7 @@ export function FeedFilters() {
         <p className={HEAD}>Show in Following and Global</p>
         <div className="flex flex-wrap gap-1.5">
           {SORTS.map(sort => (
-            <button key={sort} type="button" aria-pressed={!rules.off.includes(sort)} onClick={() => toggle(sort)} className={chip(!rules.off.includes(sort))}>
-              {SORT_TEXT[sort]}
-            </button>
+            <Pick key={sort} on={!rules.off.includes(sort)} onClick={() => toggle(sort)}>{SORT_TEXT[sort]}</Pick>
           ))}
         </div>
       </div>
@@ -70,11 +67,9 @@ export function FeedFilters() {
             onChange={e => { setTyped(e.target.value); setError(''); }}
             placeholder="word, two words, #hashtag, politic*"
             aria-label="Words to hide"
-            className="min-w-0 flex-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 px-3 py-1.5 text-sm focus:outline-none placeholder:text-zinc-400"
+            className="min-w-0 flex-1 rounded-md border border-zinc-300 bg-transparent px-3 py-1.5 text-sm focus:border-accent focus:outline-none placeholder:text-zinc-400 dark:border-zinc-700"
           />
-          <button type="submit" disabled={!typed.trim()} className="flex items-center gap-1 rounded-lg bg-accent px-3 py-1.5 text-xs font-medium text-white hover:bg-accent/90 disabled:opacity-50">
-            <IconPlus size={13} /> Add
-          </button>
+          <Button type="submit" look="main" disabled={!typed.trim()}><IconPlus size={13} /> Add</Button>
         </form>
         {rules.words.length > 0 && (
           <div className="flex flex-wrap gap-1.5">
@@ -93,13 +88,7 @@ export function FeedFilters() {
 
       <div className="space-y-1.5">
         <p className={HEAD}>Sensitive posts (NSFW)</p>
-        <div className="flex gap-1.5">
-          {SENSITIVE.map(choice => (
-            <button key={choice} type="button" aria-pressed={rules.sensitive === choice} onClick={() => void save({ sensitive: choice })} className={chip(rules.sensitive === choice)}>
-              {SENSITIVE_TEXT[choice].label}
-            </button>
-          ))}
-        </div>
+        <div className="flex"><Segmented label="Sensitive posts" options={SENSITIVE.map(choice => [choice, SENSITIVE_TEXT[choice].label] as const)} value={rules.sensitive} onChange={choice => void save({ sensitive: choice })} /></div>
         <p className="text-xs text-zinc-400">
           {SENSITIVE_TEXT[rules.sensitive].about} Nostru goes by what the author says, with a content warning or a hashtag such as #nsfw. It does not look at the pictures.
         </p>

@@ -128,6 +128,13 @@ function StartSection({ onNavigate }: SectionProps) {
         link for people without Nostr, the nprofile, <strong>Mute</strong> and <strong>Block</strong>.
       </P>
 
+      <H2>Answers to a post</H2>
+      <P>
+        The speech bubble under a post opens it, with its answers and the box for your own. The number next to it counts the answers that your
+        relays know, also those to answers. People whom you blocked or muted are left out of both.
+        The bubble, the arrows, the heart and the lightning keep their color on posts that you answered, reposted, liked or zapped.
+      </P>
+
       <H2>Repost, quote or send a post</H2>
       <P>
         The button with the two arrows under a post offers both. <strong>Repost</strong> passes the post on as it is. <strong>Quote</strong>{' '}
@@ -190,6 +197,7 @@ function StartSection({ onNavigate }: SectionProps) {
       </P>
       <P>
         <strong>Web talk</strong>, in the menu and under the comments, lists the pages with the newest words. Press one to open it with its comments.{' '}
+        <strong>Newest</strong>, on top of the list, changes to <strong>Most comments</strong> when you press it.{' '}
         <strong>Where you wrote</strong> keeps yours, with how many came after you. When someone else writes on such a page, you find it in your notifications.
       </P>
       <P>
@@ -442,6 +450,7 @@ function StartSection({ onNavigate }: SectionProps) {
         Rest the mouse on the icon to read it all in words.
       </P>
       <P>
+        In <strong>Notifications</strong> they stand by day, and you can look at answers, reactions or zaps alone.
         News come at once while Chrome is open, also with Nostru closed: it stays connected to your relays. To end that, turn off both switches in{' '}
         <strong>Settings</strong>, <strong>Notifications</strong>.
       </P>

@@ -5,6 +5,7 @@ import { actionLabel, type SignerAction } from '../../core/nip07/policy';
 import { getSitesOn, setSitesOn } from '../../core/store/settings';
 import { askForSignIn, giveBack } from '../../core/access';
 import { useAccount } from '../context/AccountContext';
+import { Box, Count, Row } from '../components/parts';
 import { Switch } from '../components/Switch';
 
 export function PermissionsScreen() {
@@ -43,28 +44,26 @@ export function PermissionsScreen() {
   const sites = Object.entries(perms);
 
   return (
-    <div className="flex flex-col h-full">
-      <div className="border-b border-zinc-100 px-4 py-1 dark:border-zinc-800">
-        <Switch on={sitesOn} label="Sign in to websites with Nostru" onChange={() => void toggleSites()}>
-          {sitesOn ? 'Sites can ask, and you answer each time. Reload pages that are already open.' : 'Off: websites cannot see Nostru or ask it for anything. Chrome asks you for access to websites when you turn this on.'}
-        </Switch>
-        {refused && <p role="alert" className="pb-2 text-xs text-amber-600 dark:text-amber-400">Without access to websites this stays off.</p>}
-      </div>
-      <div className="px-4 py-3 border-b border-zinc-100 dark:border-zinc-800">
-        <p className="text-xs text-zinc-500 dark:text-zinc-400">
-          Answers remembered for this account. Anything not listed here is asked again.
-        </p>
-      </div>
-
+    <div className="h-full space-y-3 overflow-y-auto p-3">
+      <Box>
+        <Row>
+          <Switch on={sitesOn} label="Sign in to websites with Nostru" onChange={() => void toggleSites()}>
+            {sitesOn ? 'Sites can ask, and you answer each time. Reload pages that are already open.' : 'Off: websites cannot see Nostru or ask it for anything. Chrome asks you for access to websites when you turn this on.'}
+          </Switch>
+          {refused && <p role="alert" className="text-xs text-amber-600 dark:text-amber-400">Without access to websites this stays off.</p>}
+        </Row>
+      </Box>
+      <Box title={<>Remembered answers {sites.length > 0 && <Count n={sites.length} />}</>}>
+        <Row><p className="text-xs text-zinc-400">For this account. Anything not listed here is asked again.</p></Row>
       {sites.length === 0 ? (
-        <div className="flex flex-col items-center justify-center flex-1 gap-2 text-zinc-400">
+        <div className="flex flex-col items-center justify-center gap-2 py-10 text-zinc-400">
           <IconWorldWww size={28} />
           <p className="text-sm">No remembered sites yet</p>
         </div>
       ) : (
-        <ul className="flex-1 overflow-y-auto divide-y divide-zinc-100 dark:divide-zinc-800">
+        <ul className="divide-y divide-zinc-200 dark:divide-zinc-800">
           {sites.map(([origin, actions]) => (
-            <li key={origin} className="px-4 py-3 space-y-1.5">
+            <li key={origin} className="px-3 py-2.5 space-y-1.5">
               <div className="flex items-center justify-between gap-3">
                 <p className="text-sm break-all">{origin}</p>
                 <button
@@ -100,6 +99,7 @@ export function PermissionsScreen() {
           ))}
         </ul>
       )}
+      </Box>
     </div>
   );
 }

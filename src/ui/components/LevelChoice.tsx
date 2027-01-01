@@ -1,6 +1,7 @@
 import { chooseLevel, isInLevel, keepInMenu, LEVEL_NAMES, LEVELS, PLACES, type Level } from '../../core/store/level';
 import { useView } from '../context/GoContext';
 import { PLACE_LOOKS } from './MoreMenu';
+import { Box, Row } from './parts';
 import { Switch } from './Switch';
 
 export const LEVEL_ABOUT: Record<Level, string> = {
@@ -38,17 +39,16 @@ export function LevelSettings() {
   if (!view) return null;
   const others = PLACES.filter(p => !isInLevel(p, view.level));
   return (
-    <section className="space-y-4 px-4 py-4">
-      <p className="text-xs leading-relaxed text-zinc-500 dark:text-zinc-400">
+    <section className="space-y-3">
+      <p className="px-1 text-xs leading-relaxed text-zinc-500 dark:text-zinc-400">
         This changes what stands in sight, not what Nostru can do. The rest is under <strong>More</strong>, and <strong>Search</strong> finds
         every function by its name. What people send you always shows.
       </p>
       <LevelChoice />
       {others.length > 0 && (
-        <div>
-          <h2 className="mb-1 text-xs font-semibold uppercase tracking-wide text-zinc-400">Also in your menu</h2>
-          {others.map(p => <Switch key={p} on={view.kept.includes(p)} label={PLACE_LOOKS[p].label} onChange={on => void keepInMenu(p, on)} />)}
-        </div>
+        <Box title="Also in your menu">
+          {others.map(p => <Row key={p}><Switch on={view.kept.includes(p)} label={PLACE_LOOKS[p].label} onChange={on => void keepInMenu(p, on)} /></Row>)}
+        </Box>
       )}
     </section>
   );

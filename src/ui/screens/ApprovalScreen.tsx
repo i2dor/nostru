@@ -138,7 +138,7 @@ export function ApprovalScreen() {
           onClick={() => setRemember(r => !r)}
           className="flex items-center gap-2 text-xs text-zinc-600 dark:text-zinc-300"
         >
-          <span className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 ${remember ? 'bg-accent border-accent text-white' : 'border-zinc-300 dark:border-zinc-600'}`}>
+          <span className={`w-4 h-4 rounded-sm border flex items-center justify-center shrink-0 ${remember ? 'bg-accent border-accent text-white' : 'border-zinc-300 dark:border-zinc-600'}`}>
             {remember && <IconCheck size={12} />}
           </span>
           Remember this answer for this site and this action

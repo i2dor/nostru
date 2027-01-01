@@ -26,6 +26,8 @@ export default {
         boost: { '0%': { opacity: '0', scale: '0.6' }, '60%': { opacity: '1', scale: '1.06' }, '100%': { scale: '1' } },
       },
       animation: { boost: 'boost 0.45s ease-out' },
+      // One corner for everything, and a softer one for what floats above the page and for the bubbles of a talk
+      borderRadius: { DEFAULT: '6px', md: '6px', lg: '6px', xl: '6px', '2xl': '12px' },
       fontFamily: {
         sans: ['Inter', 'system-ui', 'sans-serif'],
       },

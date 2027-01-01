@@ -41,7 +41,7 @@ function PinPicture() {
           <span className="rounded-md p-0.5 text-accent ring-2 ring-accent dark:text-accent-light"><IconPin size={14} /></span>
         </span>
         <span className="flex items-center gap-2 opacity-40">
-          <span className="h-4 w-4 rounded bg-zinc-300 dark:bg-zinc-600" />
+          <span className="h-4 w-4 rounded-sm bg-zinc-300 dark:bg-zinc-600" />
           <span className="h-1.5 flex-1 rounded-full bg-zinc-300 dark:bg-zinc-600" />
           <IconPin size={14} />
         </span>

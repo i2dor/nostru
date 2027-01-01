@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 
 export function Switch({ on, label, children, onChange }: { on: boolean; label: string; children?: ReactNode; onChange: (on: boolean) => void }) {
   return (
-    <button type="button" onClick={() => onChange(!on)} role="switch" aria-checked={on} className="flex items-center justify-between w-full py-2 text-left">
+    <button type="button" onClick={() => onChange(!on)} role="switch" aria-checked={on} className="flex items-center justify-between w-full text-left">
       <span className="min-w-0">
         <span className="block text-sm">{label}</span>
         {children && <span className="block text-xs text-zinc-400 mt-0.5">{children}</span>}

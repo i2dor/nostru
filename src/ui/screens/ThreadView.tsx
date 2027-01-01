@@ -9,7 +9,7 @@ import { keepOnPages } from '../../core/pages/refresh';
 import { getPageComments } from '../../core/store/settings';
 import { AnswerTree } from '../components/AnswerTree';
 import { NoteCard } from '../components/NoteCard';
-import { useAnswers } from '../feed/hooks';
+import { useAnswers, useBlocks, useMutes } from '../feed/hooks';
 import { withPictures } from '../../core/media/blossom';
 import { useAccount } from '../context/AccountContext';
 import { WithExtras, putIn } from '../media/Extras';
@@ -85,13 +85,15 @@ export function ThreadView({ event }: { event: NDKEvent }) {
   }, [ndk, event.id, parentIdsKey]);
 
   const { events: found, eose } = useAnswers(event.id);
+  const blocks = useBlocks();
+  const mutes = useMutes();
 
   // One's own answer shows at once, also when no relay hands it back
   const [sent, setSent] = useState<NDKEvent[]>([]);
   const replies = [
     ...sent.filter(mine => mine.tags.some(t => t[0] === 'e' && t[1] === event.id) && !found.some(r => r.id === mine.id)),
     ...found,
-  ];
+  ].filter(answer => !blocks.has(answer.pubkey) && !mutes.has(answer.pubkey));
 
   const handleReply = useCallback(async () => {
     if (!ndk || (!replyContent.trim() && pictures.count === 0) || !pictures.ready || busy) return;

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { getReceiptKey, readReceipt, saveReceiptKey } from './receipt';
+import { getReceiptKey, readReceipt, zappedBy, saveReceiptKey } from './receipt';
 
 // 250,000 sats, from the BOLT11 text itself
 const COFFEE = 'lnbc2500u1pvjluezpp5qqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqypqdq5xysxxatsyp3k7enxv4jsxqzpuaztrnwngzn3kdzw5hydlzf03qdgm2hdq27cqv3agm2awhz5se903vruatfhq77w3ls4evs3ch9zw97j25emudupq63nyw24cg27h2rspfj9srp';
@@ -25,6 +25,21 @@ describe('readReceipt', () => {
     expect(readReceipt(receipt(request(), SHOP, 'lnbc1'), ME, SHOP, signed)).toBeNull();
     expect(readReceipt(receipt('no json'), ME, SHOP, signed)).toBeNull();
     expect(readReceipt({ pubkey: SHOP, tags: [] }, ME, SHOP, signed)).toBeNull();
+  });
+});
+
+describe('whether a zap is from the user', () => {
+  const POST = '9'.repeat(64);
+  const sent = (by: string, tags = [['p', EVE], ['e', POST]], kind = 9734) => ({ kind: 9735, tags: [['P', ME], ['description', JSON.stringify({ kind, pubkey: by, content: '', tags })]] });
+  it('goes by the signed request, not by what the receipt says', () => {
+    expect(zappedBy(sent(ME), ME, POST, () => true)).toBe(true);
+    expect(zappedBy(sent(ME), ME, POST, () => false)).toBe(false);
+    expect(zappedBy(sent(EVE), ME, POST, () => true)).toBe(false);
+    expect(zappedBy(sent(ME, [['e', '8'.repeat(64)]]), ME, POST, () => true)).toBe(false);
+    expect(zappedBy(sent(ME, [], 1), ME, POST, () => true)).toBe(false);
+    expect(zappedBy({ ...sent(ME), kind: 7 }, ME, POST, () => true)).toBe(false);
+    expect(zappedBy({ kind: 9735, tags: [['description', 'no json']] }, ME, POST, () => true)).toBe(false);
+    expect(zappedBy(sent(''), '', POST, () => true)).toBe(false);
   });
 });
 

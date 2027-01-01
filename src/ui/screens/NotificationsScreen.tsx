@@ -21,6 +21,7 @@ import { useNav } from '../context/NavContext';
 import { MAKER } from '../../core/feed/maker';
 import { AWARD_KIND, badgeById, readAward } from '../../core/badges/badges';
 import { Guard } from '../components/Guard';
+import { Box, ROW_BUTTON, Tabs } from '../components/parts';
 
 function notificationIcon(kind: number) {
   if (kind === AWARD_KIND) return <IconAward size={14} className="text-accent" />;
@@ -74,23 +75,36 @@ function NotificationRow({ event, myPubkey, zap, onPage, canCheck }: { event: ND
   return (
     <div
       onClick={handleClick}
-      className="w-full cursor-pointer flex items-start gap-3 px-4 py-3 hover:bg-zinc-50 dark:hover:bg-zinc-900/50 transition-colors border-b border-zinc-100 dark:border-zinc-800 text-left"
+      className={`${ROW_BUTTON} cursor-pointer`}
     >
-      <div className="mt-0.5 shrink-0">{notificationIcon(kind)}</div>
-      <div className="flex-1 min-w-0 space-y-0.5">
-        <p className="text-sm">
-          <button type="button" onClick={e => { e.stopPropagation(); push({ view: 'profile', pubkey: from }); }} className="font-medium hover:underline">{display}</button>{' '}
-          <button type="button" onClick={e => { e.stopPropagation(); handleClick(); }} className="text-zinc-500">{zap ? `zapped you ${satsText(zap.msats)}` : kind === 1 && quotes(event, myPubkey) ? 'quoted you' : onPage ? `also wrote on ${shortAddress(pageOf(event) ?? '').split('/')[0]}, where you commented` : notificationLabel(event)}</button>
-        </p>
-        {zap && !zap.sure && <p className="text-xs text-amber-600 dark:text-amber-400">{canCheck ? 'Your Lightning address did not confirm it.' : 'Nostru could not ask your Lightning address about it.'} Look in your wallet.</p>}
-        {zap?.words && <p className="truncate text-xs text-zinc-400">{zap.words}</p>}
-        {event.content && !zap && kind !== 6 && kind !== 16 && ( // a repost carries the whole post as code
-          <p className="text-xs text-zinc-400 truncate">{event.content}</p>
-        )}
+      <div className="flex items-start gap-3">
+        <div className="mt-0.5 shrink-0">{notificationIcon(kind)}</div>
+        <div className="flex-1 min-w-0 space-y-0.5">
+          <p className="text-sm">
+            <button type="button" onClick={e => { e.stopPropagation(); push({ view: 'profile', pubkey: from }); }} className="font-medium hover:underline">{display}</button>{' '}
+            <button type="button" onClick={e => { e.stopPropagation(); handleClick(); }} className="text-zinc-500">{zap ? `zapped you ${satsText(zap.msats)}` : kind === 1 && quotes(event, myPubkey) ? 'quoted you' : onPage ? `also wrote on ${shortAddress(pageOf(event) ?? '').split('/')[0]}, where you commented` : notificationLabel(event)}</button>
+          </p>
+          {zap && !zap.sure && <p className="text-xs text-amber-600 dark:text-amber-400">{canCheck ? 'Your Lightning address did not confirm it.' : 'Nostru could not ask your Lightning address about it.'} Look in your wallet.</p>}
+          {zap?.words && <p className="truncate text-xs text-zinc-400">{zap.words}</p>}
+          {event.content && !zap && kind !== 6 && kind !== 16 && ( // a repost carries the whole post as code
+            <p className="text-xs text-zinc-400 truncate">{event.content}</p>
+          )}
+        </div>
+        {event.created_at && <span title={exactTime(event.created_at)} className="text-xs text-zinc-400 shrink-0">{relativeTime(event.created_at)}</span>}
       </div>
-      {event.created_at && <span title={exactTime(event.created_at)} className="text-xs text-zinc-400 shrink-0">{relativeTime(event.created_at)}</span>}
     </div>
   );
+}
+
+type Part = 'all' | 'words' | 'reactions' | 'zaps';
+const PARTS: Record<Part, string> = { all: 'All', words: 'Answers', reactions: 'Reactions', zaps: 'Zaps' };
+export const partOf = (kind: number | undefined): Part => (kind === 9735 ? 'zaps' : kind === 7 || kind === 6 || kind === 16 ? 'reactions' : kind === AWARD_KIND ? 'all' : 'words');
+
+// Today, the days before, and the rest
+export function byDay<T extends { created_at?: number }>(events: T[], now = new Date()): { name: string; events: T[] }[] {
+  const startOf = (daysAgo: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate() - daysAgo).getTime() / 1000;
+  const from: [string, number][] = [['Today', startOf(0)], ['Yesterday', startOf(1)], ['This week', startOf(6)], ['Earlier', -Infinity]];
+  return from.map(([name, start], i) => ({ name, events: events.filter(({ created_at: at = 0 }) => at >= start && (i === 0 || at < from[i - 1][1])) })).filter(day => day.events.length > 0);
 }
 
 export function NotificationsScreen({ seen }: { seen: boolean }) {
@@ -99,6 +113,7 @@ export function NotificationsScreen({ seen }: { seen: boolean }) {
     ? session.account.pubkey
     : '';
   const blocks = useBlocks();
+  const [chosen, setPart] = useState<Part>('all');
   const [since] = useState(() => Math.floor(Date.now() / 1000) - 86400 * 30); // last 30 days
   const { events: heard, eose } = useFeed(
     { kinds: [1, 6, 7, 16, COMMENT_KIND, 9735] as number[], '#p': [myPubkey], since, limit: 100 },
@@ -143,9 +158,18 @@ export function NotificationsScreen({ seen }: { seen: boolean }) {
     );
   }
 
+  const tabs = (Object.keys(PARTS) as Part[]).map(id => ({ id, name: PARTS[id], count: id === 'all' ? events.length : events.filter(ev => partOf(ev.kind) === id).length })).filter(tab => tab.count > 0);
+  const part = tabs.some(tab => tab.id === chosen) ? chosen : 'all';
   return (
-    <div className="flex flex-col h-full overflow-y-auto">
-      {events.map(ev => <Guard key={ev.id} small what="This notification"><NotificationRow event={ev} myPubkey={myPubkey} zap={zaps.get(ev.id)} onPage={pageNews.has(ev.id)} canCheck={receiptKey !== null} /></Guard>)}
+    <div className="flex h-full flex-col">
+      <Tabs label="What kind of news" tabs={tabs} now={part} onChange={setPart} />
+      <div className="flex-1 space-y-3 overflow-y-auto p-3">
+        {byDay(part === 'all' ? events : events.filter(ev => partOf(ev.kind) === part)).map(day => (
+          <Box key={day.name} title={day.name}>
+            {day.events.map(ev => <Guard key={ev.id} small what="This notification"><NotificationRow event={ev} myPubkey={myPubkey} zap={zaps.get(ev.id)} onPage={pageNews.has(ev.id)} canCheck={receiptKey !== null} /></Guard>)}
+          </Box>
+        ))}
+      </div>
     </div>
   );
 }

@@ -7,6 +7,7 @@ import { fetchLatestEvent, onPublished } from '../../core/events/fetch';
 import { addressOf, isDeletedBy } from '../../core/events/deletion';
 import { collect, type CollectUpdate } from '../../core/events/collect';
 import { readOwnList } from '../../core/events/lists';
+import { zappedBy } from '../../core/events/receipt';
 import { answeredIds } from '../../core/events/tree';
 import {
   cleanPubkeys, collectFollowLists, computeWot, isWotDefinitive,
@@ -32,7 +33,7 @@ import { bytesToHex } from '../../core/keys';
 import { getLastFeed, saveLastFeed } from '../../core/store/lastFeed';
 import { getOwnNewest } from '../../core/store/ownNewest';
 import { sharedSet, watchSet } from '../../core/store/sharedSet';
-import type { NostrEvent } from 'nostr-tools';
+import { verifyEvent, type NostrEvent } from 'nostr-tools';
 import { getUnread, unreadKey, type Unread } from '../../core/store/unread';
 import { useAccount } from '../context/AccountContext';
 
@@ -493,16 +494,32 @@ export function useNip05(identifier: string | undefined, pubkey: string, on = tr
 }
 
 // on: a card that is far down the page does not ask yet
-export function useNoteStats(note: NDKEvent, on = true): { likes: number; reposts: number; zaps: number; deleted: boolean } {
+export interface NoteStats {
+  answers: number; likes: number; reposts: number; zaps: number; deleted: boolean;
+  mine: { answered: boolean; liked: boolean; reposted: boolean; zapped: boolean }; // what the user did, also in another app
+}
+export function useNoteStats(note: NDKEvent, on = true): NoteStats {
   const { ndk } = useNDK();
-  const watch = useCallback((tell: () => void) => (ndk && on && note.id ? reactionsTo(ndk).watch(note.id, tell) : () => {}), [ndk, on, note.id]);
-  const events = useSyncExternalStore(watch, () => (ndk ? reactionsTo(ndk).of(note.id) : NONE));
+  const me = useActivePubkey() ?? '';
+  const blocks = useBlocks();
+  const mutes = useMutes();
+  const gone = useDeletedNotes();
+  const watch = useCallback((tell: () => void) => (ndk && on && note.id ? reactionsTo(ndk, me).watch(note.id, tell) : () => {}), [ndk, on, note.id, me]);
+  const events = useSyncExternalStore(watch, () => (ndk ? reactionsTo(ndk, me).of(note.id) : NONE));
+  const talk = useSyncExternalStore(watch, () => (ndk ? reactionsTo(ndk, me).answersTo(note.id) : NONE));
   return useMemo(() => ({
+    answers: talk.filter(e => !blocks.has(e.pubkey) && !mutes.has(e.pubkey) && !gone.has(e.id)).length,
     likes: events.filter(e => e.kind === 7).length,
     reposts: events.filter(e => e.kind === 6 || e.kind === 16).length,
     zaps: events.filter(e => e.kind === 9735).length,
     deleted: isDeletedBy(note, events),
-  }), [events, note]);
+    mine: {
+      answered: !!me && talk.some(e => e.pubkey === me && !gone.has(e.id)),
+      liked: !!me && events.some(e => e.kind === 7 && e.pubkey === me),
+      reposted: !!me && events.some(e => (e.kind === 6 || e.kind === 16) && e.pubkey === me),
+      zapped: events.some(e => zappedBy(e, me, note.id, verifyEvent)),
+    },
+  }), [events, talk, note, blocks, mutes, gone, me]);
 }
 
 // For posts shown without their likes: quotes and articles

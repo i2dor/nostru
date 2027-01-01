@@ -25,6 +25,17 @@ export function readReceipt(receipt: { pubkey: string; tags: string[][] }, to: s
   }
 }
 
+// Whether this person sent the zap to this post. Only a request that they signed says so.
+export function zappedBy(receipt: { kind?: number; tags: string[][] }, who: string, post: string, isSigned: (event: NostrEvent) => boolean): boolean {
+  if (receipt.kind !== 9735 || !who) return false;
+  try {
+    const request = JSON.parse(tagOf(receipt, 'description') ?? '') as NostrEvent;
+    return request.kind === 9734 && request.pubkey === who && Array.isArray(request.tags) && tagOf(request, 'e') === post && isSigned(request);
+  } catch {
+    return false;
+  }
+}
+
 const receiptKeyKey = (pubkey: string) => `nostru:receiptKey:${pubkey}`;
 
 // The user's own, for the background, which looks for news while Nostru is closed

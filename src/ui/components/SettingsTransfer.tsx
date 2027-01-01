@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { IconDownload, IconUpload } from '@tabler/icons-react';
 import { countNew, exportSettings, importSettings, parseSettingsFile, type SettingsFile } from '../../core/store/transfer';
+import { Box, Button, Row } from './parts';
 
 function save(name: string, text: string) {
   const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
@@ -58,19 +59,15 @@ export function SettingsTransfer({ pubkey, onImported }: { pubkey: string | null
   };
 
   return (
-    <section className="px-4 py-4 border-b border-zinc-100 dark:border-zinc-800">
-      <h2 className="text-xs font-semibold text-zinc-400 uppercase tracking-wide mb-1">Move your settings</h2>
+    <Box title="Move your settings">
+      <Row>
       <p className="text-xs text-zinc-400 leading-relaxed mb-3">
         The file holds your switches, feed filters, relays, and blocked, muted, saved and pinned lists. It never holds your keys,
         passwords or wallet link: save those separately.
       </p>
       <div className="flex gap-2">
-        <button type="button" onClick={() => void doExport()} className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 py-2 text-xs hover:bg-zinc-50 dark:hover:bg-zinc-900">
-          <IconDownload size={14} /> Export settings
-        </button>
-        <button type="button" onClick={() => input.current?.click()} className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 py-2 text-xs hover:bg-zinc-50 dark:hover:bg-zinc-900">
-          <IconUpload size={14} /> Import settings
-        </button>
+        <Button onClick={() => void doExport()} className="flex-1"><IconDownload size={14} /> Export settings</Button>
+        <Button onClick={() => input.current?.click()} className="flex-1"><IconUpload size={14} /> Import settings</Button>
         <input
           ref={input}
           type="file"
@@ -83,12 +80,13 @@ export function SettingsTransfer({ pubkey, onImported }: { pubkey: string | null
         <div className="mt-3 space-y-2 rounded-lg border border-zinc-200 dark:border-zinc-700 p-3">
           <p className="text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">{found.text}</p>
           <div className="flex gap-3">
-            <button type="button" onClick={() => void doImport()} className="rounded bg-accent px-3 py-1.5 text-xs font-medium text-white hover:bg-accent/90">Import</button>
-            <button type="button" onClick={() => setFound(null)} className="text-xs text-zinc-500 hover:underline">Cancel</button>
+            <Button look="main" onClick={() => void doImport()}>Import</Button>
+            <Button onClick={() => setFound(null)}>Cancel</Button>
           </div>
         </div>
       )}
       {message && <p className={`mt-2 text-xs ${message.bad ? 'text-red-500' : 'text-green-600 dark:text-green-400'}`}>{message.text}</p>}
-    </section>
+      </Row>
+    </Box>
   );
 }
