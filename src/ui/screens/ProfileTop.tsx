@@ -18,9 +18,9 @@ import { Lightbox } from '../components/Lightbox';
 import { BadgeRow } from '../badges/Badges';
 import { MakerMark, MakerPill, MakerRing } from '../components/MakerBadge';
 import { ChatText } from '../components/NoteCard';
+import { Button, Label } from '../components/parts';
 
-const PILL = 'flex h-9 items-center justify-center gap-1.5 rounded-full text-xs font-medium transition-colors disabled:opacity-50';
-const ROUND = `${PILL} w-9 shrink-0 bg-zinc-100 text-zinc-600 hover:bg-zinc-200 hover:text-zinc-900 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700 dark:hover:text-white`;
+const SQUARE = 'h-8 w-8 shrink-0 !px-0';
 
 // The picture at the top. Three times as wide as high, the shape that people cut it to, however wide the window is:
 // where that would take too much of the screen, it keeps its shape in the middle and its own colors fill the sides.
@@ -196,7 +196,7 @@ export function ProfileTop({ pubkey, profile, verified, isSelf, me, following, f
   const openKnown = () => push({ view: 'followers', pubkey, relays, total: known, among: following.follows?.filter(p => p !== pubkey && p !== me) ?? [] });
 
   return (
-    <div className="border-b border-zinc-100 dark:border-zinc-800">
+    <div>
       <Banner key={profile?.banner} url={profile?.banner} onOpen={setLarge} />
       {large && <Lightbox pictures={[{ urls: [large] }]} at={0} onClose={() => setLarge(null)} />}
       {qr && <QrCard codes={codes} first={qr} onClose={() => setQr(null)} />}
@@ -210,7 +210,7 @@ export function ProfileTop({ pubkey, profile, verified, isSelf, me, following, f
           </div>
           <div className="relative flex min-w-0 flex-1 flex-wrap items-center justify-end gap-1.5 pt-3">
             <>
-              <button type="button" onClick={() => setMenu(m => !m)} aria-label="More" title="More" aria-expanded={menu} className={ROUND}><IconDots size={18} /></button>
+              <Button onClick={() => setMenu(m => !m)} aria-label="More" title="More" aria-expanded={menu} className={SQUARE}><IconDots size={16} /></Button>
               {menu && (
                 <>
                   <div className="fixed inset-0 z-40" onClick={() => setMenu(false)} />
@@ -226,24 +226,22 @@ export function ProfileTop({ pubkey, profile, verified, isSelf, me, following, f
                 </>
               )}
             </>
-            <button type="button" onClick={() => setQr('nostr')} aria-label="QR codes" title="QR codes" className={ROUND}><IconQrcode size={18} /></button>
+            <Button onClick={() => setQr('nostr')} aria-label="QR codes" title="QR codes" className={SQUARE}><IconQrcode size={16} /></Button>
             {!isSelf && (
               <>
-                {profile?.lud16 && <button type="button" onClick={onZap} aria-label="Zap" title="Zap" className={`${ROUND} hover:!text-zap`}><IconBolt size={18} /></button>}
-                <button type="button" onClick={() => push({ view: 'conversation', people: [pubkey] })} aria-label="Private message" title="Private message" className={ROUND}><IconMail size={18} /></button>
+                {profile?.lud16 && <Button onClick={onZap} aria-label="Zap" title="Zap" className={`${SQUARE} hover:!text-zap`}><IconBolt size={16} /></Button>}
+                <Button onClick={() => push({ view: 'conversation', people: [pubkey] })} aria-label="Private message" title="Private message" className={SQUARE}><IconMail size={16} /></Button>
                 {following.uncertain
-                  ? <button type="button" onClick={following.retry} title="Too few relays answered to know whether you follow them" className={`${PILL} bg-zinc-100 px-4 text-zinc-500 dark:bg-zinc-800`}>Retry</button>
+                  ? <Button onClick={following.retry} title="Too few relays answered to know whether you follow them" className="h-8">Retry</Button>
                   : (
-                    <button type="button" onClick={() => void following.toggle()} disabled={following.busy || following.isFollowing === null}
-                      className={`${PILL} px-5 ${following.isFollowing
-                        ? 'border border-zinc-300 text-zinc-600 hover:border-red-400 hover:text-red-500 dark:border-zinc-600 dark:text-zinc-300'
-                        : 'bg-accent text-white hover:bg-accent/90'}`}>
+                    <Button look={following.isFollowing ? 'plain' : 'main'} onClick={() => void following.toggle()} disabled={following.busy || following.isFollowing === null}
+                      className={`h-8 px-4 ${following.isFollowing ? 'hover:!border-red-400 hover:!text-red-500' : ''}`}>
                       {following.isFollowing ? 'Following' : 'Follow'}
-                    </button>
+                    </Button>
                   )}
               </>
             )}
-            {isSelf && !editor && <button type="button" onClick={onEdit} disabled={busy.edit} className={`${PILL} bg-zinc-100 px-4 text-zinc-600 hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700`}><IconPencil size={14} /> {busy.edit ? 'One moment...' : 'Edit profile'}</button>}
+            {isSelf && !editor && <Button onClick={onEdit} disabled={busy.edit} className="h-8"><IconPencil size={14} /> {busy.edit ? 'One moment...' : 'Edit profile'}</Button>}
           </div>
         </div>
         {notice}
@@ -256,22 +254,14 @@ export function ProfileTop({ pubkey, profile, verified, isSelf, me, following, f
                 <MakerMark pubkey={pubkey} size={18} />
                 <MakerPill pubkey={pubkey} />
                 {verified && !hasOwnMark(pubkey) && <IconRosetteDiscountCheckFilled size={18} className="shrink-0 text-accent" aria-label="NIP-05 verified" />}
-                {followsMe && <span className="rounded bg-zinc-100 px-1.5 py-0.5 text-[10px] font-medium text-zinc-500 dark:bg-zinc-800">Follows you</span>}
-                {muted && <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 dark:bg-amber-900/40 dark:text-amber-300">Muted</span>}
-                {blocked && <span className="rounded bg-red-100 px-1.5 py-0.5 text-[10px] font-medium text-red-700 dark:bg-red-900/40 dark:text-red-300">Blocked</span>}
+                {followsMe && <Label>Follows you</Label>}
+                {muted && <Label>Muted</Label>}
+                {blocked && <Label>Blocked</Label>}
               </h1>
               {profile?.nip05 && <p className="break-all text-xs text-zinc-500">{profile.nip05.replace(/^_@/, '')}</p>}
               <BadgeRow pubkey={pubkey} isSelf={isSelf} />
             </div>
             {profile?.about && <div className="whitespace-pre-line break-words text-sm leading-relaxed text-zinc-700 dark:text-zinc-300"><ChatText content={profile.about.trim()} showPictures={false} /></div>}
-            <div className="space-y-1">
-              {website && (
-                <a href={website} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5 text-xs text-accent hover:underline"><IconWorld size={13} className="shrink-0" /> <span className="truncate">{website.replace(/^https?:\/\//, '').replace(/\/$/, '')}</span></a>
-              )}
-              {valid && <CopyLine icon={<IconAt size={13} />} text={npub} shown={`${npub.slice(0, 14)}...${npub.slice(-8)}`} title="Copy npub" onQr={() => setQr('nostr')} copied={copied === 'npub'} onCopy={() => copy('npub', npub)} />}
-              {lightning && <CopyLine icon={<IconBolt size={13} className="text-zap" />} text={lightning} title="Copy the Lightning address" onQr={code ? () => setQr('lightning') : undefined} copied={copied === 'lightning'} onCopy={() => copy('lightning', lightning)} />}
-              {sp && <CopyLine icon={<IconCurrencyBitcoin size={13} className="text-amber-500" />} text={sp} shown={`${sp.slice(0, 14)}...${sp.slice(-8)}`} title="Copy the Silent Payments address" onQr={() => setQr('sp')} copied={copied === 'sp'} onCopy={() => copy('sp', sp)} />}
-            </div>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
               {count(follows?.length ?? null, 'following', follows?.length ? () => push({ view: 'follow-list', pubkeys: follows, title: 'Following' }) : null)}
               {count(total, 'followers', total || (followers.done && total === null) ? openFollowers : null, total === null && followers.done ? 'Your relays do not count them. Click to see some.' : 'As many as your relays know')}
@@ -283,6 +273,14 @@ export function ProfileTop({ pubkey, profile, verified, isSelf, me, following, f
                   </button>
                 </span>
               )}
+            </div>
+            <div className="space-y-1">
+              {website && (
+                <a href={website} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5 text-xs text-accent hover:underline"><IconWorld size={13} className="shrink-0" /> <span className="truncate">{website.replace(/^https?:\/\//, '').replace(/\/$/, '')}</span></a>
+              )}
+              {valid && <CopyLine icon={<IconAt size={13} />} text={npub} shown={`${npub.slice(0, 14)}...${npub.slice(-8)}`} title="Copy npub" onQr={() => setQr('nostr')} copied={copied === 'npub'} onCopy={() => copy('npub', npub)} />}
+              {lightning && <CopyLine icon={<IconBolt size={13} className="text-zap" />} text={lightning} title="Copy the Lightning address" onQr={code ? () => setQr('lightning') : undefined} copied={copied === 'lightning'} onCopy={() => copy('lightning', lightning)} />}
+              {sp && <CopyLine icon={<IconCurrencyBitcoin size={13} className="text-amber-500" />} text={sp} shown={`${sp.slice(0, 14)}...${sp.slice(-8)}`} title="Copy the Silent Payments address" onQr={() => setQr('sp')} copied={copied === 'sp'} onCopy={() => copy('sp', sp)} />}
             </div>
           </div>
         )}

@@ -17,12 +17,13 @@ interface AppSettings {
   pagesOffered: boolean; // the card about them was answered with Not now
   markPages: boolean; // highlights colored on the page without a click
   clipMark: boolean; // marked words go out as a highlight
+  nameApp: boolean; // posts say that they were written in Nostru
   notifyNumber: boolean; // how much is new, on the Nostru icon
   notifyPopups: boolean; // Chrome also says it on the screen
   showMovedPayments: boolean; // the payment search lists those already moved too, which takes longer
 }
 
-const DEFAULTS: AppSettings = { wideLayout: false, twoColumns: true, openIn: 'panel', wotEnabled: true, sitesOn: false, lockAfter: 15, rightClick: true, clipSource: true, showAlt: true, pageComments: false, pagesOffered: false, markPages: false, clipMark: false, notifyNumber: true, notifyPopups: true, showMovedPayments: false };
+const DEFAULTS: AppSettings = { wideLayout: false, twoColumns: true, openIn: 'panel', wotEnabled: true, sitesOn: false, lockAfter: 15, rightClick: true, clipSource: true, showAlt: true, pageComments: false, pagesOffered: false, markPages: false, clipMark: false, nameApp: true, notifyNumber: true, notifyPopups: true, showMovedPayments: false };
 
 async function load(): Promise<AppSettings> {
   const result = await chrome.storage.local.get(KEY);
@@ -108,6 +109,14 @@ export async function setShowAlt(value: boolean): Promise<void> {
   await save({ showAlt: value });
 }
 
+export async function getNameApp(): Promise<boolean> {
+  return (await load()).nameApp;
+}
+
+export async function setNameApp(value: boolean): Promise<void> {
+  await save({ nameApp: value });
+}
+
 export async function getMarkPages(): Promise<boolean> {
   return (await load()).markPages === true;
 }
@@ -167,7 +176,7 @@ export async function setLockAfter(value: LockAfter): Promise<void> {
 
 // The switches that move to another computer with the settings file. What sites may do and when Nostru locks itself
 // are left out on purpose: a file from somebody else must not loosen them.
-const MOVABLE = ['rightClick', 'showAlt', 'clipSource', 'pageComments', 'markPages', 'clipMark', 'notifyNumber', 'notifyPopups', 'showMovedPayments'] as const;
+const MOVABLE = ['rightClick', 'showAlt', 'clipSource', 'pageComments', 'markPages', 'clipMark', 'nameApp', 'notifyNumber', 'notifyPopups', 'showMovedPayments'] as const;
 export type Switches = Pick<AppSettings, (typeof MOVABLE)[number]>;
 
 export function readSwitches(raw: unknown): Partial<Switches> {

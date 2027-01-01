@@ -5,7 +5,7 @@ import {
   IconMessageCircle, IconRepeat, IconHeart, IconBolt,
   IconRosetteDiscountCheckFilled, IconBookmark, IconBookmarkFilled,
   IconDots, IconPin, IconPencil, IconAlertTriangle, IconTrash,
-  IconX, IconDownload, IconArrowUpRight, IconPlayerPlayFilled, IconMailForward, IconNotes
+  IconX, IconDownload, IconArrowUpRight, IconMailForward, IconNotes
 } from '@tabler/icons-react';
 import { encodePubkey, truncateNpub } from '../../core/keys';
 import { exactTime, relativeTime } from '../../core/time';
@@ -37,18 +37,20 @@ import { PollBox } from '../polls/PollBox';
 import { InvoiceCard } from './InvoiceCard';
 import { ZapModal } from './ZapModal';
 import { Lightbox, type OpenPictures, type Shown } from './Lightbox';
+import { clientOf } from '../../core/events/client';
 import { MakerMark, MakerRing } from './MakerBadge';
 import { fileKind } from '../../core/events/files';
 import { isId } from '../../core/events/tree';
 import { Guard } from './Guard';
 import { BadgeMark } from '../badges/Badges';
-import { MediaFiles, Pictures, Video } from './MediaFiles';
+import { MediaFiles, Pictures, Video, YouTubeCard } from './MediaFiles';
 import { RepostButton } from './RepostButton';
 import { RewriteNote } from './RewriteNote';
 import { pageOf } from '../../core/pages/comments';
 import { commentOf, HIGHLIGHT_KIND } from '../../core/pages/highlights';
 import { shortAddress } from '../../core/pages/address';
-import { clock, startOf, youtubeId } from '../../core/clip/video';
+import type { Size } from '../../core/media/zoom';
+import { youtubeId } from '../../core/clip/video';
 import { cutAtMoments, secondsOf } from '../../core/pages/moments';
 import { MomentContext } from '../pages/moments';
 
@@ -299,46 +301,14 @@ export function EmbeddedAddress({ identifier, pubkey, ndkKind }: NaddrData) {
   return <Guard small what="The quoted post"><QuotedCard event={ev} /></Guard>;
 }
 
-// The small picture of a YouTube video. The video itself plays on YouTube.
-function YouTubeCard({ url }: { url: string }) {
-  const start = startOf(url);
-  return (
-    <a href={url} target="_blank" rel="noopener noreferrer" aria-label="Watch on YouTube" title="Watch on YouTube"
-      onClick={e => e.stopPropagation()} className="relative block aspect-video max-w-md rounded-lg overflow-hidden bg-zinc-100 dark:bg-zinc-800">
-      <img src={`https://i.ytimg.com/vi/${youtubeId(url)}/hqdefault.jpg`} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer"
-        className="w-full h-full object-cover" onError={e => { (e.currentTarget as HTMLImageElement).parentElement!.style.display = 'none'; }} />
-      <span className="absolute inset-0 flex items-center justify-center">
-        <span className="flex items-center justify-center w-12 h-12 rounded-full bg-black/70 text-white"><IconPlayerPlayFilled size={22} /></span>
-      </span>
-      {start > 0 && <span className="absolute bottom-2 right-2 px-1.5 py-0.5 rounded bg-black/80 text-white text-xs tabular-nums">from {clock(start)}</span>}
-    </a>
-  );
-}
-
 // Speculatively tries to load any URL as an image.
 // Shows when loaded (with lightbox); stays invisible on error so text link remains.
 function TryImage({ url, onImageClick }: { url: string; onImageClick?: OpenPictures }) {
-  const [loaded, setLoaded] = useState(false);
-  if (onImageClick) {
-    return (
-      <button
-        onClick={e => { e.stopPropagation(); if (loaded) onImageClick([{ urls: [url] }], 0); }}
-        className={`${loaded ? 'block' : 'hidden'} max-w-full`}
-      >
-        <img src={url} alt="" loading="lazy" decoding="async"
-          className="rounded-xl max-h-[min(var(--tall),80vh)] max-w-full object-contain cursor-zoom-in"
-          onLoad={() => setLoaded(true)}
-          onError={e => { (e.currentTarget as HTMLImageElement).parentElement!.style.display = 'none'; }}
-        />
-      </button>
-    );
-  }
+  const [size, setSize] = useState<Size | null>(null);
+  if (size) return <Pictures files={[{ type: 'image', urls: [url], ...size }]} onOpen={onImageClick} />;
   return (
-    <img src={url} alt="" loading="lazy" decoding="async"
-      className={`rounded-xl max-h-[min(var(--tall),80vh)] max-w-full object-contain ${loaded ? 'block' : 'hidden'}`}
-      onLoad={() => setLoaded(true)}
-      onError={e => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }}
-    />
+    <img src={url} alt="" loading="lazy" decoding="async" className="hidden"
+      onLoad={e => setSize({ width: e.currentTarget.naturalWidth, height: e.currentTarget.naturalHeight })} />
   );
 }
 
@@ -474,9 +444,8 @@ export function NoteCard(props: Parameters<typeof WholeNoteCard>[0]) {
 // Drawn again only when something about this post changed, not each time the list around it grows
 const CalmNoteCard = memo(WholeNoteCard);
 
-function WholeNoteCard({ event, pinned = false, showDeleted = false, hidePage = false, opened = false }: {
+function WholeNoteCard({ event, showDeleted = false, hidePage = false, opened = false }: {
   event: NDKEvent;
-  pinned?: boolean;
   showDeleted?: boolean; // says that the post is gone, where a gap would puzzle the reader
   opened?: boolean; // the post that the screen is about, which says when exactly it was written
   hidePage?: boolean; // the web page that a comment is about, where the screen already names it
@@ -525,6 +494,7 @@ function WholeNoteCard({ event, pinned = false, showDeleted = false, hidePage = 
 
   const { sensitive } = useFeedRules();
   const contentWarning = sensitive === 'show' ? null : warningOf(event.tags, event.content);
+  const client = clientOf(event);
   const page = hidePage ? null : pageOf(event);
   const name = profile?.displayName ?? profile?.name;
   const picture = profile?.picture ?? undefined;
@@ -674,14 +644,9 @@ function WholeNoteCard({ event, pinned = false, showDeleted = false, hidePage = 
     <NearContext.Provider value={near}>
     <article
       ref={cardRef}
-      className="px-4 py-3 border-b border-zinc-100 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-900/50 transition-colors cursor-pointer"
+      className="px-4 py-3 border-b border-zinc-200 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-900/50 transition-colors cursor-pointer"
       onClick={goThread}
     >
-      {pinned && (
-        <div className="flex items-center gap-1 text-xs text-zinc-400 mb-1 ml-12">
-          <IconPin size={11} /> Pinned
-        </div>
-      )}
       <div className="flex gap-3">
         <span className="relative h-9 w-9 shrink-0">
           <Avatar pubkey={event.pubkey} name={name} picture={picture} onClick={goProfile} />
@@ -717,7 +682,7 @@ function WholeNoteCard({ event, pinned = false, showDeleted = false, hidePage = 
             <PostBody event={event} onImageClick={openPictures} />
           )}
 
-          {opened && <p className="text-xs text-zinc-400 pt-1">{exactTime(ts)}</p>}
+          {opened && <p className="text-xs text-zinc-400 pt-1">{exactTime(ts)}{client && ` · via ${client}`}</p>}
 
           <div className="flex items-center gap-4 pt-1">
             <button onClick={e => { e.stopPropagation(); goThread(); }}
@@ -747,7 +712,7 @@ function WholeNoteCard({ event, pinned = false, showDeleted = false, hidePage = 
                 <>
                   <div className="fixed inset-0 z-40" onClick={e => { e.stopPropagation(); setMenuOpen(false); setConfirmDelete(false); }} />
                   <div className="absolute right-0 top-full mt-1 w-52 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-lg shadow-lg py-1 z-50">
-                    <p onClick={e => e.stopPropagation()} className="px-3 pt-1 pb-1.5 mb-1 text-[11px] text-zinc-400 border-b border-zinc-100 dark:border-zinc-800 cursor-default">{exactTime(ts)}</p>
+                    <p onClick={e => e.stopPropagation()} className="px-3 pt-1 pb-1.5 mb-1 text-[11px] text-zinc-400 border-b border-zinc-100 dark:border-zinc-800 cursor-default">{exactTime(ts)}{client && <span className="block truncate">via {client}</span>}</p>
                     {!isSelfNote && (
                       <button onClick={e => { e.stopPropagation(); void handleMuteToggle(); }}
                         className="w-full text-left px-3 py-1.5 text-xs hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors">

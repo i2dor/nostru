@@ -76,7 +76,7 @@ Every service that Nostru contacts sees your IP address. Beyond that:
 | **Silent Payments index server** (silentpayments.dev, or the one you set) | The range of blocks that you scan and the blocks where a payment to you may be, never a key | When you scan, through the helper program |
 | **mempool.space** (or the explorer you set) | The transaction or block that you ask about; the signed transaction when you press **Broadcast** | When you scan, look up or send a Silent Payment |
 
-What you publish on Nostr is public, and relays may keep it even after you ask them to delete it. Deleting a post does not delete its pictures and videos from their servers.
+What you publish on Nostr is public, and relays may keep it even after you ask them to delete it. Your posts, comments and articles also say that they were written in Nostru, until you turn off **Say that they come from Nostru** in **Settings**, **Feed and filters**. Private messages never say it. Deleting a post does not delete its pictures and videos from their servers.
 
 ---
 

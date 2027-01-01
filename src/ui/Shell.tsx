@@ -13,7 +13,7 @@ import { clearUnread, countText } from '../core/store/unread';
 import { saveAccountName, normalizeAccountName } from '../core/store';
 import { NDKProvider } from '../core/ndk';
 import { ColumnNav, NavProvider, useNav, useWay, type Pushed } from './context/NavContext';
-import { columns, fitsTwo } from './context/way';
+import { columns, fitsBeside, fitsTwo, SIDES_REM } from './context/way';
 import { ColumnHead } from './components/ColumnHead';
 import { DraftContext, QuoteContext, WriteContext } from './context/QuoteContext';
 import { OnboardingScreen } from './screens/OnboardingScreen';
@@ -275,7 +275,9 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
   const looks = useLooks()?.looks;
   const menu = looks?.menu ?? 'top';
   const beside = menu !== 'top';
-  const two = !narrow && twoWanted && !!looks && fitsTwo(width, TEXT_SIZES[looks.text], beside);
+  const rem = TEXT_SIZES[looks?.text ?? 'normal'];
+  const outside = !narrow && !beside && fitsBeside(width, rem); // the round button stands next to the columns
+  const two = !narrow && twoWanted && !!looks && fitsTwo(outside ? width - SIDES_REM * rem : width, rem, beside);
   const { left, right } = columns(way, two);
   const isOverlay = mainView !== 'app';
   const showing = [isOverlay ? null : left, right].filter(e => e !== null).sort((a, b) => a.id - b.id); // in this order React moves nothing, and a video goes on
@@ -427,7 +429,7 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
     <span className="text-accent font-medium text-sm">Nostru</span>
   );
 
-  const widthCls = narrow || wideLayout ? 'w-full' : `w-full mx-auto ${right ? (beside ? 'max-w-[94rem]' : 'max-w-[84rem]') : beside ? 'max-w-[52rem]' : 'max-w-2xl'}`;
+  const widthCls = narrow || (wideLayout && !outside) ? 'w-full' : `mx-auto ${outside ? 'w-[calc(100%-11rem)]' : 'w-full'} ${wideLayout ? '' : right ? (beside ? 'max-w-[94rem]' : 'max-w-[84rem]') : beside ? 'max-w-[52rem]' : 'max-w-2xl'}`;
 
   const toPlace = (place: Place) => {
     void opened(place);
@@ -511,7 +513,8 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
       onKeep={place => void keepInMenu(place, true)}
     />
   );
-  const corner = !beside && <WriteButton state={writing} place="corner" onPress={() => askToWrite()} />;
+  const round = !beside && (onList || (!isOverlay && left !== null && !HAS_ITS_OWN_BOX.includes(left.state.view)));
+  const corner = <WriteButton state={writing} place={outside ? 'outside' : 'corner'} onPress={() => askToWrite()} />;
   const account = <AccountSwitcher onNavigate={screen => { if (screen !== 'app') openMain(screen); else if (isOverlay) closeOverlay(); }} menu={menu} narrow={narrow} />;
 
   return (
@@ -519,7 +522,7 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
     <QuoteContext.Provider value={quote}>
     <WriteContext.Provider value={write}>
     <DraftContext.Provider value={openDraft}>
-    <div ref={rootRef} className={`flex h-full ${menu === 'right' ? 'flex-row-reverse' : ''} ${looks && view ? '' : 'invisible'} ${widthCls}`}>
+    <div ref={rootRef} className={`relative flex h-full ${menu === 'right' ? 'flex-row-reverse' : ''} ${looks && view ? '' : 'invisible'} ${widthCls}`}>
       {beside && (
         <aside data-find-ignore className={`flex shrink-0 flex-col border-zinc-100 py-3 dark:border-zinc-800 ${menu === 'left' ? 'border-r' : 'border-l'} ${narrow ? 'w-12 px-1.5' : 'w-40 px-2'}`}>
           {!narrow && <span className="px-3 pb-3 text-sm font-medium text-accent">Nostru</span>}
@@ -585,7 +588,7 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
           <div className="min-h-0 flex-1 overflow-hidden">
             <ColumnNav entry={entry}><Guard what="This screen"><Opened state={entry.state} pubkey={pubkey} narrow={narrow} /></Guard></ColumnNav>
           </div>
-          {entry === left && !isOverlay && !HAS_ITS_OWN_BOX.includes(entry.state.view) && corner}
+          {entry === left && round && !outside && corner}
         </section>
       ))}
 
@@ -611,10 +614,11 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
         {visited.includes('live') && <div className={`h-full ${activeTab !== 'live' ? 'hidden' : ''}`}><Guard what="This screen"><LivesScreen pubkey={pubkey} /></Guard></div>}
         {activeTab === 'drafts' && <Guard what="This screen"><DraftsScreen /></Guard>}
         </ColumnNav>
-        {onList && corner}
+        {onList && round && !outside && corner}
       </main>
       </div>
       </div>
+      {round && outside && corner}
       <Composer asked={asked.times} wish={asked.wish} more={!view || atLeast(view.level, 'standard')} onState={setWriting} onPublished={onPublished} quoted={quoted} onQuoteDone={quoteDone} words={words} onWordsDone={wordsDone}
         draft={draft} onDraftDone={draftDone} clip={clip} onClipDone={clipDone} />
     </div>

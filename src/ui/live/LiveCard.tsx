@@ -71,7 +71,7 @@ function Card({ event, framed, open }: { event: NDKEvent; framed?: boolean; open
       onClick={e => { e.stopPropagation(); push({ view: 'live', event }); }}
       className={`flex w-full items-start gap-3 text-left transition-colors ${open ? 'px-3 py-2 hover:bg-zinc-50 dark:hover:bg-zinc-900' : framed
         ? 'mt-1 rounded-xl border border-zinc-200 dark:border-zinc-700 px-3 py-2 hover:border-zinc-300 dark:hover:border-zinc-600'
-        : 'border-b border-zinc-100 dark:border-zinc-800 px-4 py-3 hover:bg-zinc-50 dark:hover:bg-zinc-900'}`}
+        : 'border-b border-zinc-200 dark:border-zinc-800 px-4 py-3 hover:bg-zinc-50 dark:hover:bg-zinc-900'}`}
     >
       <span className="flex h-14 w-24 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-accent/10 text-accent">
         {live.picture && !noPicture && !warning

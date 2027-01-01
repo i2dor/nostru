@@ -15,6 +15,7 @@ import { useBlocks, useCollect, useConfiguredRelays, useFollows, useMutes, usePo
 import { HidesContext, useFeedRules, useHides } from '../feed/rules';
 import { useFollowing } from '../feed/useFollowing';
 import { encodePubkey, truncateNpub } from '../../core/keys';
+import { PostList } from '../components/parts';
 
 const LABEL: Record<Wanted, string> = { anything: 'Anything', posts: 'Posts', articles: 'Articles', people: 'People' };
 const ROUNDS = 4;
@@ -41,7 +42,7 @@ function LatestPosts({ pubkey }: { pubkey: string }) {
     .sort((a, b) => (b.created_at ?? 0) - (a.created_at ?? 0))
     .slice(0, PERSON_POSTS);
   if (posts.length === 0) return update?.done ? <EmptyState text="No recent posts on your relays." /> : <Spinner />;
-  return <>{posts.map(ev => <EventCard key={ev.id} event={ev} />)}</>;
+  return <PostList>{posts.map(ev => <EventCard key={ev.id} event={ev} />)}</PostList>;
 }
 
 function PersonCard({ me, person }: { me: string; person: Person }) {

@@ -6,6 +6,7 @@ import { useBookmarks } from '../feed/hooks';
 import { useAccount } from '../context/AccountContext';
 import { OpenItems } from '../components/OpenItems';
 import { NoteCard } from '../components/NoteCard';
+import { PostList } from '../components/parts';
 
 function Spinner() {
   return (
@@ -48,7 +49,7 @@ export function BookmarksScreen() {
   return (
     <div className="flex flex-col h-full overflow-y-auto">
       <div className="px-4 pt-3"><OpenItems pubkey={me} list="bookmarks" /></div>
-      {events.map(ev => <NoteCard key={ev.id} event={ev} />)}
+      <PostList>{events.map(ev => <NoteCard key={ev.id} event={ev} />)}</PostList>
     </div>
   );
 }

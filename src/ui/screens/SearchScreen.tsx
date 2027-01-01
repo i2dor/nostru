@@ -4,6 +4,7 @@ import type { NDKFilter } from '@nostr-dev-kit/ndk';
 import { useBlocks, useCollect, useConfiguredRelays, useFollows, useMutes, useWot } from '../feed/hooks';
 import { useAccount } from '../context/AccountContext';
 import { NoteCard } from '../components/NoteCard';
+import { PostList } from '../components/parts';
 import { ArticleCard } from '../components/ArticleCard';
 import { useNav } from '../context/NavContext';
 import { useGo, useView } from '../context/GoContext';
@@ -379,10 +380,8 @@ export function SearchScreen({ initialQuery = '' }: { initialQuery?: string }) {
         {enabled && state === 'results' && kind === 'profiles' && uniqueProfileEvents.map(ev => (
           <PersonRow key={ev.pubkey} pubkey={ev.pubkey} />
         ))}
-        {enabled && state === 'results' && kind === 'articles' && events.map(ev => (
-          <ArticleCard key={ev.id} event={ev} />
-        ))}
-        {enabled && state === 'results' && (kind === 'notes' || kind === 'media') && events.map(ev => <NoteCard key={ev.id} event={ev} />)}
+        {enabled && state === 'results' && kind === 'articles' && <PostList>{events.map(ev => <ArticleCard key={ev.id} event={ev} />)}</PostList>}
+        {enabled && state === 'results' && (kind === 'notes' || kind === 'media') && <PostList>{events.map(ev => <NoteCard key={ev.id} event={ev} />)}</PostList>}
       </div>
     </div>
   );

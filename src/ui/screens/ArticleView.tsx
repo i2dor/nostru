@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { IconAlertTriangle } from '@tabler/icons-react';
 import type { NDKEvent } from '@nostr-dev-kit/ndk';
+import { clientOf } from '../../core/events/client';
 import { warningOf } from '../../core/events/media';
 import { ArticleBody } from '../articles/ArticleBody';
 import { OwnArticle } from '../articles/OwnArticle';
@@ -27,6 +28,7 @@ export function ArticleView({ event }: { event: NDKEvent }) {
   const warning = sensitive === 'show' || revealed ? null : warningOf(event.tags, event.content);
   const image = warning ? '' : getTag(event, 'image');
   const publishedAt = getTag(event, 'published_at');
+  const client = clientOf(event);
   const ts = publishedAt ? parseInt(publishedAt, 10) : (event.created_at ?? 0);
 
   return (
@@ -50,7 +52,7 @@ export function ArticleView({ event }: { event: NDKEvent }) {
           )}
           <span className="text-xs text-zinc-500 dark:text-zinc-400 font-medium">{name}</span>
           <span className="text-xs text-zinc-300 dark:text-zinc-600">·</span>
-          <span className="text-xs text-zinc-400">{exactTime(ts)}</span>
+          <span className="text-xs text-zinc-400">{exactTime(ts)}{client && ` · via ${client}`}</span>
         </div>
         {own && <OwnArticle key={event.id} event={event} />}
       </div>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { back, close, columns, fitsTwo, goTo, home, keep, open, release, START, type Way } from './way';
+import { back, close, columns, fitsBeside, fitsTwo, SIDES_REM, goTo, home, keep, open, release, START, type Way } from './way';
 
 const same = (a: string, b: string) => a === b;
 const start: Way<string> = START;
@@ -84,5 +84,13 @@ describe('fitsTwo', () => {
     expect(fitsTwo(704, 16, true)).toBe(false);
     expect(fitsTwo(1440, 20, true)).toBe(true);
     expect(fitsTwo(1000, 20, true)).toBe(false);
+  });
+});
+
+describe('fitsBeside', () => {
+  it('leaves room at both sides, and two columns between', () => {
+    expect(fitsBeside(880, 16)).toBe(true);
+    expect(fitsBeside(879, 16)).toBe(false);
+    expect(fitsTwo(880 - SIDES_REM * 16, 16, false)).toBe(true);
   });
 });

@@ -71,7 +71,7 @@ function RepostCard({ event }: { event: NDKEvent }) {
   if (!mine && originalEvent && hides?.(originalEvent)) return null;
 
   return (
-    <div className="border-b border-zinc-100 dark:border-zinc-800">
+    <div className="border-b border-zinc-200 dark:border-zinc-800">
       <div className="flex items-center gap-1.5 px-4 pt-2 pb-0 text-xs text-zinc-400">
         <IconRepeat size={11} className="text-green-400 shrink-0" />
         <span className="truncate">{reposterName} reposted</span>

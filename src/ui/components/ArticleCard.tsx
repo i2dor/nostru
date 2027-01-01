@@ -30,7 +30,7 @@ export function ArticleCard({ event }: { event: NDKEvent }) {
 
   return (
     <article
-      className="px-4 py-3 border-b border-zinc-100 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-900/50 transition-colors cursor-pointer space-y-2"
+      className="px-4 py-3 border-b border-zinc-200 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-900/50 transition-colors cursor-pointer space-y-2"
       onClick={() => push({ view: 'article', event })}
     >
       <div className="flex items-center gap-1.5 text-xs text-zinc-400">

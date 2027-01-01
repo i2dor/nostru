@@ -116,7 +116,7 @@ function StartSection({ onNavigate }: SectionProps) {
 
       <H2>Writing a post</H2>
       <P>
-        The round button with the feather opens the box for a new post on nearly every screen, over what you are looking at. With the menu at
+        The round button with the feather opens the box for a new post on nearly every screen: next to the posts when the window has room, otherwise over them. With the menu at
         the side, it stands in the menu, as <strong>New post</strong>. A click next to the box, or the cross, puts it aside with everything in it, so that you can look something
         up; the feather then has a yellow dot, and brings it back. A red dot means that a post did not go out at its hour.
       </P>
@@ -126,6 +126,13 @@ function StartSection({ onNavigate }: SectionProps) {
         The <strong>QR</strong> button on a profile shows codes to scan: one opens the profile in another Nostr app, one pays its Lightning address, and one its
         Silent Payments address, where the owner published them. A click on the npub or on an address copies it whole. The button with three dots has the
         link for people without Nostr, the nprofile, <strong>Mute</strong> and <strong>Block</strong>.
+      </P>
+
+      <H2>Which app a post comes from</H2>
+      <P>
+        Open a post and look at its date: <strong>via</strong> and a name tell you the app, when that app says it. Your own posts, comments and articles say{' '}
+        <strong>via Nostru</strong>. To stop that, turn off <strong>Say that they come from Nostru</strong> in <strong>Settings</strong>, <strong>Feed and filters</strong>.
+        What you posted before keeps what it says.
       </P>
 
       <H2>Answers to a post</H2>
@@ -271,7 +278,8 @@ function StartSection({ onNavigate }: SectionProps) {
         words and hashtags that hide a post, and what happens with sensitive posts (NSFW). Nostru covers a post when its author marked it,
         with a content warning or a hashtag such as #nsfw; it does not look at the pictures. Words hide posts in the feeds and in{' '}
         <strong>Live</strong>, not on a profile, in an open post or in what you search. The filters are the same for all accounts
-        on this computer, and stand in <strong>Settings</strong>, <strong>Feed and filters</strong> too.
+        on this computer, and stand in <strong>Settings</strong>, <strong>Feed and filters</strong> too. The words are in{' '}
+        <strong>Blocked and muted</strong> there, next to the people whom you do not want to see.
       </P>
       <P>
         <strong>Search</strong> finds people while you type: by name, by address, such as name@nostru.net, or by npub and nprofile. Those you
@@ -431,7 +439,7 @@ function StartSection({ onNavigate }: SectionProps) {
       <P>
         Press <strong>More</strong>, <strong>Blur messages and amounts</strong> when others can see your screen. Private messages and the amounts in your wallet are blurred, and show when the
         mouse is on them. Theme, color, text size and the compact view are in <strong>Settings</strong>, <strong>Appearance</strong>.
-        There, <strong>Menu</strong> moves the menu to the left or to the right. In a tab, <strong>More</strong>, <strong>Use the full width</strong> fills the window.
+        There, <strong>Menu</strong> moves the menu to the left or to the right. In a tab, <strong>More</strong>, <strong>Use the full width</strong> fills the window, up to the room that the round button needs.
       </P>
 
       <H2>Two columns</H2>

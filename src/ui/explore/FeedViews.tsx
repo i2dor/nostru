@@ -7,6 +7,7 @@ import { addressOfEvent, newestVersions, rankLiked, type FeedItems, type FeedSer
 import { askFeedService, type ServiceAnswer } from '../../core/feed/feedService';
 import { getWotEnabled } from '../../core/store/settings';
 import { ScreenHead } from '../components/ScreenHead';
+import { PostList } from '../components/parts';
 import { EmptyState, EventCard, Spinner } from '../feed/EventCard';
 import { HidesContext, useHides } from '../feed/rules';
 import { useCollect, useConfiguredRelays, useFollows, useStoredFlag, useWot } from '../feed/hooks';
@@ -38,12 +39,14 @@ function ItemList({ items, notes }: { items: FeedItems; notes?: Map<string, stri
   if (events.length === 0) return update?.done ? <EmptyState text={update.events.length > 0 ? 'Your filters hide these posts.' : 'Your relays do not have these posts.'} /> : <Spinner />;
   return (
     <HidesContext.Provider value={hides}>
-      {events.map(ev => (
-        <div key={ev.id}>
-          {notes?.get(ev.id) && <p className="px-4 pt-2 text-xs text-zinc-400">{notes.get(ev.id)}</p>}
-          <EventCard event={ev} />
-        </div>
-      ))}
+      <PostList>
+        {events.map(ev => (
+          <div key={ev.id} className="border-b border-zinc-200 dark:border-zinc-800">
+            {notes?.get(ev.id) && <p className="px-4 pt-2 text-xs text-zinc-400">{notes.get(ev.id)}</p>}
+            <EventCard event={ev} />
+          </div>
+        ))}
+      </PostList>
     </HidesContext.Provider>
   );
 }

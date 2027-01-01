@@ -171,12 +171,15 @@ export function warningOf(tags: string[][], content = ''): { reason: string } | 
   return hashtag ? { reason: `#${hashtag.replace(/^#/, '').toLowerCase()}` } : null;
 }
 
-// The place of a file in its own proportions, also while it loads, so the posts below it do not jump.
-// --tall: how high it may get, see tailwind.css
-export function shape({ width: w, height: h }: Pick<MediaFile, 'width' | 'height'>): { width: string; aspectRatio: string } | undefined {
+// Every picture and video stands in a frame as wide as the text, in one of two shapes: lying or upright.
+// Nothing is cut off: see Framed in MediaFiles.tsx. --tall: how high it may get, see tailwind.css
+const LYING = 1.2;
+export const frameOf = ({ width: w, height: h }: Pick<MediaFile, 'width' | 'height'>): 'lying' | 'upright' => (w && h && w / h < LYING ? 'upright' : 'lying');
+
+const LARGER = 3; // small pictures grow to this many times their size, a sticker does not become a wall
+export function mostOf({ width: w, height: h }: Pick<MediaFile, 'width' | 'height'>): { maxWidth: string; maxHeight: string } | undefined {
   if (!w || !h) return undefined;
-  const ratio = Math.round((w * 1000) / h) / 1000;
-  return { width: `min(100%, ${w}px, calc(var(--tall) * ${ratio}), ${Math.round(ratio * 80)}vh)`, aspectRatio: `${w} / ${h}` };
+  return { maxWidth: `min(100%, ${w * LARGER}px)`, maxHeight: `min(100%, ${h * LARGER}px)` };
 }
 
 const NARROWEST = 0.5;
@@ -203,7 +206,7 @@ function faults(rows: Placed[][]): number {
 }
 
 // How several pictures of a post share the place: in rows of equal width, side by side, each as high as its neighbours
-// and in its own proportions. Only very tall ones lose their edges.
+// and in its own proportions. Only very tall ones get a place wider than they are.
 export function rowsOf(files: Pick<MediaFile, 'width' | 'height'>[]): Placed[][] {
   const pictures = files.map(({ width, height }, at) => ({ at, ratio: Math.max(NARROWEST, width && height ? width / height : 1) }));
   const [first, ...others] = ways(pictures).map(rows => ({ rows, bad: faults(rows) })).sort((a, b) => a.rows.length - b.rows.length);

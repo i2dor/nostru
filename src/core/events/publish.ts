@@ -4,6 +4,7 @@ import { fetchLatestEvent, recordPublished } from './fetch';
 import { ListNotFoundError, UncertainRelaysError } from './lists';
 import { buildReplyTags } from './nip10';
 import { buildCommentTags, COMMENT_KIND } from './nip22';
+import { withClient } from './client';
 import { pageCommentTags } from '../pages/comments';
 import { HIGHLIGHT_KIND, highlightTags, type Passage } from '../pages/highlights';
 
@@ -20,7 +21,7 @@ export async function signPost(ndk: NDK, { kind, content, tags }: Post, at?: num
   const event = new NDKEvent(ndk, {
     kind,
     content: content.trim(),
-    tags,
+    tags: await withClient(kind, tags),
     ...(at === undefined ? {} : { created_at: at }),
   });
   await event.sign();

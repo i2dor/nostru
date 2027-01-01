@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { captionOf, linkedFiles, mediaOf, rowsOf, shape, warningOf, hasMedia } from './media';
+import { captionOf, linkedFiles, mediaOf, rowsOf, frameOf, mostOf, warningOf, hasMedia } from './media';
 
 const video = (tags: string[][], content = '', kind = 21) => ({ kind, content, tags });
 
@@ -93,11 +93,20 @@ describe('warningOf', () => {
   });
 });
 
-describe('shape', () => {
-  it('keeps the place of a file whose size is known, in its own proportions', () => {
-    expect(shape({ width: 1000, height: 500 })).toEqual({ width: 'min(100%, 1000px, calc(var(--tall) * 2), 160vh)', aspectRatio: '1000 / 500' });
-    expect(shape({ width: 720, height: 1280 })).toEqual({ width: 'min(100%, 720px, calc(var(--tall) * 0.563), 45vh)', aspectRatio: '720 / 1280' });
-    expect(shape({})).toBeUndefined();
+describe('frameOf', () => {
+  it('knows two shapes, and takes the lying one until the size is known', () => {
+    expect(frameOf({ width: 1920, height: 1080 })).toBe('lying');
+    expect(frameOf({ width: 1200, height: 900 })).toBe('lying');
+    expect(frameOf({ width: 800, height: 800 })).toBe('upright');
+    expect(frameOf({ width: 720, height: 1280 })).toBe('upright');
+    expect(frameOf({})).toBe('lying');
+  });
+});
+
+describe('mostOf', () => {
+  it('lets a small picture grow, but not without end', () => {
+    expect(mostOf({ width: 100, height: 50 })).toEqual({ maxWidth: 'min(100%, 300px)', maxHeight: 'min(100%, 150px)' });
+    expect(mostOf({})).toBeUndefined();
   });
 });
 

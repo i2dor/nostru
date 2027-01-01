@@ -33,6 +33,7 @@ import { runListAction } from '../../core/events/listAction';
 import { UncertainRelaysNotice } from '../components/ListNotFoundConfirm';
 import { useListActionConfirm } from '../context/ListActionContext';
 import { NoteCard } from '../components/NoteCard';
+import { Box, Button, FIELD, PostList, ROW_BUTTON, Tabs } from '../components/parts';
 import { ZapModal } from '../components/ZapModal';
 import { encodePubkey, truncateNpub } from '../../core/keys';
 import { useAccount } from '../context/AccountContext';
@@ -68,7 +69,7 @@ function LikeCard({ event }: { event: NDKEvent }) {
   const eTag = event.tags.filter(t => t[0] === 'e').at(-1)?.[1]; // with several, the last one is the post itself (NIP-25)
 
   return (
-    <article className="px-4 py-3 border-b border-zinc-100 dark:border-zinc-800 flex items-start gap-3">
+    <article className="px-4 py-3 border-b border-zinc-200 dark:border-zinc-800 flex items-start gap-3">
       <span className="text-lg mt-0.5">{reaction === '+' ? '❤' : reaction}</span>
       <div className="flex-1 min-w-0">
         <p className="text-sm text-zinc-600 dark:text-zinc-400">
@@ -95,7 +96,7 @@ function ZapCard({ event, zap }: { event: NDKEvent; zap: Receipt }) {
   const ts = event.created_at ?? 0;
 
   return (
-    <article className="px-4 py-3 border-b border-zinc-100 dark:border-zinc-800 flex items-start gap-3">
+    <article className="px-4 py-3 border-b border-zinc-200 dark:border-zinc-800 flex items-start gap-3">
       <IconBolt size={16} className="text-zap shrink-0 mt-0.5" />
       <div className="flex-1 min-w-0">
         <p className="text-sm text-zinc-700 dark:text-zinc-300">
@@ -203,7 +204,7 @@ function Nip05ClaimWidget({ pubkey, onClaim }: { pubkey: string; onClaim: (ident
           <button
             onClick={() => void handleRelease()}
             disabled={releasing}
-            className="px-3 py-1.5 text-xs font-medium rounded bg-red-500 text-white disabled:opacity-40 transition-colors"
+            className="px-3 py-1.5 text-xs font-medium rounded-md bg-red-500 text-white disabled:opacity-40 transition-colors"
           >
             {releasing ? <span className="w-3 h-3 border-2 border-white/30 border-t-white rounded-full animate-spin inline-block" /> : 'Release'}
           </button>
@@ -254,7 +255,7 @@ function Nip05ClaimWidget({ pubkey, onClaim }: { pubkey: string; onClaim: (ident
           onChange={e => setName(e.target.value.toLowerCase())}
           placeholder="yourname"
           maxLength={30}
-          className="flex-1 min-w-0 px-2 py-1.5 text-sm rounded border border-zinc-200 dark:border-zinc-700 bg-transparent focus:outline-none focus:ring-1 focus:ring-accent font-mono"
+          className={`${FIELD} min-w-0 flex-1 font-mono`}
         />
         <span className="text-xs text-zinc-400 shrink-0">@nostru.net</span>
         <button
@@ -274,7 +275,6 @@ function Nip05ClaimWidget({ pubkey, onClaim }: { pubkey: string; onClaim: (ident
   );
 }
 
-const FIELD = 'w-full px-2 py-1.5 text-sm rounded border border-zinc-200 dark:border-zinc-700 bg-transparent focus:outline-none focus:ring-1 focus:ring-accent';
 const EDIT_FIELDS = [
   { key: 'displayName', label: 'Display name', placeholder: 'Your display name' },
   { key: 'name', label: 'Username', placeholder: 'username' },
@@ -326,13 +326,13 @@ export function ProfileView({ pubkey }: { pubkey: string }) {
     name: '', displayName: '', about: '', website: '', lud16: '', picture: '', banner: '', nip05: '',
   });
 
-  const TABS: { id: ProfileTab; label: string }[] = [
-    { id: 'posts', label: 'Posts' },
-    { id: 'replies', label: 'Replies' },
-    { id: 'media', label: 'Media' },
-    { id: 'likes', label: 'Likes' },
-    { id: 'zaps', label: 'Zaps' },
-    ...(!isSelf && selfPubkey ? [{ id: 'you' as ProfileTab, label: 'You' }] : []),
+  const TABS: { id: ProfileTab; name: string }[] = [
+    { id: 'posts', name: 'Posts' },
+    { id: 'replies', name: 'Replies' },
+    { id: 'media', name: 'Media' },
+    { id: 'likes', name: 'Likes' },
+    { id: 'zaps', name: 'Zaps' },
+    ...(!isSelf && selfPubkey ? [{ id: 'you' as ProfileTab, name: 'You' }] : []),
   ];
 
   const confirm = useListActionConfirm();
@@ -567,7 +567,7 @@ export function ProfileView({ pubkey }: { pubkey: string }) {
                   value={editState.nip05}
                   onChange={e => setEditState(prev => ({ ...prev, nip05: e.target.value }))}
                   placeholder="you@nostru.net"
-                  className="w-full px-2 py-1.5 text-sm rounded border border-zinc-200 dark:border-zinc-700 bg-transparent focus:outline-none focus:ring-1 focus:ring-accent"
+                  className={FIELD}
                 />
                 <Nip05ClaimWidget
                   pubkey={pubkey}
@@ -575,61 +575,32 @@ export function ProfileView({ pubkey }: { pubkey: string }) {
                 />
               </div>
               <div className="flex gap-2 pt-1">
-                <button
-                  onClick={() => void handleSave()}
-                  disabled={saving || sending}
-                  className="flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-full bg-accent text-white hover:bg-accent/90 disabled:opacity-50 transition-colors"
-                >
+                <Button look="main" onClick={() => void handleSave()} disabled={saving || sending}>
                   {saving
                     ? <span className="w-3 h-3 border-2 border-white/30 border-t-white rounded-full animate-spin" />
                     : <IconCheck size={12} />
                   }
                   Save
-                </button>
-                <button
-                  onClick={() => setEditing(false)}
-                  className="flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-full border border-zinc-300 dark:border-zinc-600 text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300 transition-colors"
-                >
-                  <IconX size={12} /> Cancel
-                </button>
+                </Button>
+                <Button onClick={() => setEditing(false)}><IconX size={12} /> Cancel</Button>
               </div>
               {saveError && <p className="text-xs text-red-500 mt-1">{saveError}</p>}
             </div>
           )}
         />
 
-        <nav className="flex border-b border-zinc-100 dark:border-zinc-800 overflow-x-auto shrink-0">
-          {TABS.map(({ id, label }) => (
-            <button
-              key={id}
-              onClick={() => { setActiveTab(id); showFirst(); }}
-              className={`px-4 py-2.5 text-xs font-medium whitespace-nowrap border-b-2 transition-colors ${
-                activeTab === id
-                  ? 'border-accent text-accent'
-                  : 'border-transparent text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-300'
-              }`}
-            >
-              {label}
-            </button>
-          ))}
-        </nav>
+        <Tabs label="What to see" tabs={TABS} now={activeTab} onChange={id => { setActiveTab(id); showFirst(); }} />
 
         <div>
           {activeTab === 'posts' && pinnedEvents.length > 0 && (
-            <div className="border-b border-zinc-100 dark:border-zinc-800">
-              {pinnedEvents.map(ev => (
-                <div key={`pin-${ev.id}`} className="relative">
-                  <div className="flex items-center gap-1 px-4 pt-2 text-xs text-zinc-400">
-                    <IconPin size={11} /> Pinned
-                  </div>
-                  <NoteCard event={ev} pinned />
-                </div>
-              ))}
-            </div>
+            <>
+              <h2 className="flex items-center gap-1.5 px-4 pt-3 text-xs font-semibold text-zinc-600 dark:text-zinc-300"><IconPin size={13} /> Pinned</h2>
+              <PostList>{pinnedEvents.map(ev => <NoteCard key={`pin-${ev.id}`} event={ev} />)}</PostList>
+            </>
           )}
           {mine && (
             <>
-              {mine.slice(0, shown).map(ev => <EventCard key={ev.id} event={ev} />)}
+              <PostList>{mine.slice(0, shown).map(ev => <EventCard key={ev.id} event={ev} />)}</PostList>
               <OlderPosts key={activeTab} have={mine.length} shown={shown} busy={all.busy} over={all.over} empty="Nothing here yet." onShow={showMore} onLoad={all.older} />
             </>
           )}
@@ -637,12 +608,14 @@ export function ProfileView({ pubkey }: { pubkey: string }) {
           {!mine && eose && events !== null && events.length === 0 && (
             <p className="text-center text-zinc-400 text-sm py-8">Nothing here yet.</p>
           )}
-          {!mine && events !== null && events.map(ev => {
-            if (component === 'like') return <LikeCard key={ev.id} event={ev} />;
-            if (component === 'zap') return <ZapCard key={ev.id} event={ev} zap={zaps.get(ev.id)!} />;
-            if (ev.kind === 7) return <LikeCard key={ev.id} event={ev} />;
-            return <NoteCard key={ev.id} event={ev} />;
-          })}
+          {!mine && events !== null && (
+            <PostList>
+              {events.map(ev => {
+                if (component === 'zap') return <ZapCard key={ev.id} event={ev} zap={zaps.get(ev.id)!} />;
+                return component === 'like' || ev.kind === 7 ? <LikeCard key={ev.id} event={ev} /> : <NoteCard key={ev.id} event={ev} />;
+              })}
+            </PostList>
+          )}
         </div>
       </div>
 
@@ -666,7 +639,7 @@ function FollowListRow({ pubkey }: { pubkey: string }) {
   return (
     <button
       onClick={() => push({ view: 'profile', pubkey })}
-      className="flex items-center gap-3 px-4 py-3 hover:bg-zinc-50 dark:hover:bg-zinc-900 transition-colors w-full text-left border-b border-zinc-100 dark:border-zinc-800"
+      className={`${ROW_BUTTON} !flex items-center gap-3`}
     >
       {profile?.picture
         ? <img src={profile.picture} alt="" className="w-8 h-8 rounded-full object-cover shrink-0" onError={e => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }} />
@@ -685,18 +658,17 @@ const ROWS = 100; // each row asks for a name and a picture
 export function FollowListView({ pubkeys, title }: { pubkeys: string[]; title: string }) {
   const [shown, setShown] = useState(ROWS);
   return (
-    <div className="flex flex-col h-full overflow-y-auto">
-      <p className="text-xs text-zinc-400 px-4 py-2 border-b border-zinc-100 dark:border-zinc-800">
-        {pubkeys.length.toLocaleString()} {title.toLowerCase()}
-      </p>
-      {pubkeys.slice(0, shown).map(pk => <FollowListRow key={pk} pubkey={pk} />)}
+    <div className="h-full overflow-y-auto p-3">
+      <Box title={`${pubkeys.length.toLocaleString()} ${title.toLowerCase()}`}>
+        {pubkeys.slice(0, shown).map(pk => <FollowListRow key={pk} pubkey={pk} />)}
+      </Box>
       {shown < pubkeys.length && <ShowMore onClick={() => setShown(n => n + ROWS)} />}
     </div>
   );
 }
 
 function ShowMore({ onClick }: { onClick: () => void }) {
-  return <button type="button" onClick={onClick} className="mx-auto my-6 shrink-0 text-sm text-accent hover:underline">Show more</button>;
+  return <button type="button" onClick={onClick} className="mx-auto my-6 block text-sm text-accent hover:underline">Show more</button>;
 }
 
 const REDRAW_MS = 200;
@@ -718,11 +690,10 @@ export function FollowersView({ pubkey, relays, among, total }: { pubkey: string
 
   const what = among ? 'people you follow' : 'followers';
   return (
-    <div className="flex flex-col h-full overflow-y-auto">
-      <p className="text-xs text-zinc-400 px-4 py-2 border-b border-zinc-100 dark:border-zinc-800">
-        {total === null || total <= found.length ? `${found.length.toLocaleString()} ${what}` : `${found.length.toLocaleString()} of ${total.toLocaleString()} ${what}, the latest first`}
-      </p>
-      {found.map(pk => <FollowListRow key={pk} pubkey={pk} />)}
+    <div className="h-full overflow-y-auto p-3">
+      <Box title={total === null || total <= found.length ? `${found.length.toLocaleString()} ${what}` : `${found.length.toLocaleString()} of ${total.toLocaleString()} ${what}, the latest first`}>
+        {found.map(pk => <FollowListRow key={pk} pubkey={pk} />)}
+      </Box>
       {busy ? <Spinner /> : pages.over
         ? <p className="text-center text-zinc-400 text-sm py-8">{found.length ? 'Your relays know no more.' : 'Your relays sent none. Try again later.'}</p>
         : <ShowMore onClick={() => setRound(n => n + 1)} />}

@@ -55,3 +55,10 @@ const MENU_REM = 10;
 export function fitsTwo(width: number, rem: number, menuBeside: boolean): boolean {
   return width >= (2 * COLUMN_REM + (menuBeside ? MENU_REM : 0)) * rem;
 }
+
+export const SIDES_REM = 11; // empty room at both sides of the columns, where the round button to write covers nothing
+
+// Whether the window has that room, and two columns still fit between
+export function fitsBeside(width: number, rem: number): boolean {
+  return width >= (2 * COLUMN_REM + SIDES_REM) * rem;
+}

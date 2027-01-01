@@ -7,6 +7,7 @@ import { HidesContext, useHides } from '../feed/rules';
 import { useCollect, useConfiguredRelays, useFollows, useProfile } from '../feed/hooks';
 import { useNav } from '../context/NavContext';
 import { encodePubkey, truncateNpub } from '../../core/keys';
+import { PostList, Tabs } from '../components/parts';
 import { PersonRow, useFollowMany } from '../screens/FollowSuggestions';
 
 function Posts({ pack }: { pack: Pack }) {
@@ -18,7 +19,7 @@ function Posts({ pack }: { pack: Pack }) {
     [update, hides],
   );
   if (events.length === 0) return update?.done ? <EmptyState text="No recent posts from these people." /> : <Spinner />;
-  return <HidesContext.Provider value={hides}>{events.map(ev => <EventCard key={ev.id} event={ev} />)}</HidesContext.Provider>;
+  return <HidesContext.Provider value={hides}><PostList>{events.map(ev => <EventCard key={ev.id} event={ev} />)}</PostList></HidesContext.Provider>;
 }
 
 function People({ pack, pubkey }: { pack: Pack; pubkey: string }) {
@@ -91,20 +92,7 @@ export function PackView({ pack, pubkey }: { pack: Pack; pubkey: string }) {
           Made by <button type="button" onClick={() => push({ view: 'profile', pubkey: pack.maker })} className="text-accent hover:underline">{name}</button>
         </p>
       </div>
-      <div className="flex shrink-0 border-b border-zinc-100 dark:border-zinc-800">
-        {(['posts', 'people'] as const).map(t => (
-          <button
-            key={t}
-            type="button"
-            onClick={() => setPart(t)}
-            className={`flex-1 border-b-2 py-2 text-xs font-medium transition-colors ${
-              part === t ? 'border-accent text-accent' : 'border-transparent text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-300'
-            }`}
-          >
-            {t === 'posts' ? 'Posts' : `People (${pack.people.length})`}
-          </button>
-        ))}
-      </div>
+      <Tabs label="Parts of this pack" tabs={[{ id: 'posts', name: 'Posts' }, { id: 'people', name: 'People', count: pack.people.length }]} now={part} onChange={setPart} />
       <div className="flex-1 overflow-y-auto">
         {part === 'posts' ? <Posts pack={pack} /> : <People pack={pack} pubkey={pubkey} />}
       </div>

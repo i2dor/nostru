@@ -29,8 +29,8 @@ import { versionLabel } from '../../core/build';
 import { ALL_SITES, askAccess, giveBack } from '../../core/access';
 import { openUpdate } from '../../core/openPages';
 import { fromStore } from '../../core/update/release';
-import { getNotifyNumber, getNotifyPopups, getLockAfter, setLockAfter, type LockAfter, getOpenIn, setOpenIn, getRightClick, setRightClick, getPageComments, setPageComments, getMarkPages, setMarkPages, getWotEnabled, setWotEnabled, type OpenIn } from '../../core/store/settings';
-import { FeedFilters } from '../components/FeedFilters';
+import { getNameApp, getNotifyNumber, getNotifyPopups, setNameApp, getLockAfter, setLockAfter, type LockAfter, getOpenIn, setOpenIn, getRightClick, setRightClick, getPageComments, setPageComments, getMarkPages, setMarkPages, getWotEnabled, setWotEnabled, type OpenIn } from '../../core/store/settings';
+import { FeedFilters, HiddenWords } from '../components/FeedFilters';
 import { getSpamFilterEnabled, setSpamFilterEnabled } from '../../core/store/spamFilter';
 
 interface RelayStatus {
@@ -252,6 +252,7 @@ export function SettingsScreen({ page, onPage, narrow, wideLayout, onWideLayoutC
   const rules = useFeedRules();
   const number = useStoredFlag('settings', getNotifyNumber);
   const popups = useStoredFlag('settings', getNotifyPopups);
+  const nameApp = useStoredFlag('settings', getNameApp);
   const [lockAfter, setLockAfterState] = useState<LockAfter>(15);
   useEffect(() => { void getLockAfter().then(setLockAfterState); }, [page]);
   const [typed, setTyped] = useState('');
@@ -441,10 +442,10 @@ export function SettingsScreen({ page, onPage, narrow, wideLayout, onWideLayoutC
       looks: looksNow && looks ? `${THEME_NAMES[looksNow.theme]}, ${TEXT_NAMES[looks.text].toLowerCase()} text, menu ${MENU_AT[looks.menu]}${looks.compact ? ', compact' : ''}` : '',
       account: LOCKS[lockAfter],
       notifications: `Number on the icon ${number ? 'on' : 'off'}, pop-ups ${popups ? 'on' : 'off'}`,
-      feed: [wotEnabledState ? 'Your network' : 'Everyone', `spam ${spamFilterState ? 'hidden' : 'shown'}`, ...(rules.words.length > 0 ? [howMany(rules.words.length, 'hidden word')] : [])].join(', '),
+      feed: [wotEnabledState ? 'Your network' : 'Everyone', `spam ${spamFilterState ? 'hidden' : 'shown'}`].join(', '),
       web: `Right click ${rightClick ? 'on' : 'off'}, comments ${pageComments ? 'on' : 'off'}`,
       servers: `${howMany(relays.length, 'relay')}, ${connected.toLocaleString()} connected`,
-      people: `${blocks.size.toLocaleString()} blocked, ${mutes.size.toLocaleString()} muted`,
+      people: `${blocks.size.toLocaleString()} blocked, ${mutes.size.toLocaleString()} muted, ${howMany(rules.words.length, 'hidden word')}`,
     };
     const complete = all || !view || atLeast(view.level, 'standard');
     const pages = complete ? PAGES : FOR_ALL;
@@ -535,7 +536,17 @@ export function SettingsScreen({ page, onPage, narrow, wideLayout, onWideLayoutC
           Hides link-only posts and hashtag-stuffed notes
         </Switch></Row>
       </Box>
-      <Box title="Filters"><Row><FeedFilters /></Row></Box></>}
+      <Box title="Filters"><Row><FeedFilters words={false} /></Row>
+        <button type="button" onClick={() => onPage('people')} className={`${ROW_BUTTON} !flex items-center justify-between text-sm`}>
+          <span>Hidden words and #hashtags<span className="mt-0.5 block text-xs text-zinc-400">In Blocked and muted</span></span>
+          <span className="flex items-center gap-1.5 text-zinc-400"><Count n={rules.words.length} /> <IconChevronRight size={14} /></span>
+        </button>
+      </Box>
+      <Box title="Your posts">
+        <Row><Switch on={nameApp} label="Say that they come from Nostru" onChange={v => void setNameApp(v)}>
+          Your posts, comments and articles carry the name of the app, and some apps show it under them, as Nostru does. Everyone can then see what you use
+        </Switch></Row>
+      </Box></>}
 
       {page === 'servers' && <><Box title={<>Relays <Count n={relays.length} /></>} side={
           <button
@@ -604,14 +615,15 @@ export function SettingsScreen({ page, onPage, narrow, wideLayout, onWideLayoutC
 
       {page === 'account' && <SettingsTransfer pubkey={selfPubkey} onImported={handleImported} />}
 
-      {page === 'people' && <Box>
+      {page === 'people' && <><Box title="People">
         {([['Blocked users', blocks.size, 'blocked'], ['Muted users', mutes.size, 'muted']] as const).map(([label, count, screen]) => (
           <button key={label} type="button" onClick={() => go({ to: 'screen', screen })} className={`${ROW_BUTTON} !flex items-center justify-between text-sm`}>
             <span>{label}</span>
             <span className="flex items-center gap-1.5 text-zinc-400"><Count n={count} /> <IconChevronRight size={14} /></span>
           </button>
         ))}
-      </Box>}
+      </Box>
+      <Box title={<>Words and #hashtags {rules.words.length > 0 && <Count n={rules.words.length} />}</>}><Row><HiddenWords /></Row></Box></>}
     </div>
   );
 }
