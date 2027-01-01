@@ -43,6 +43,7 @@ By hand, or from 0.1.39 and older: put the new files in the folder that you load
 | **Social feed** | Home feed via Nostr outbox model (NDK), with replies, reactions, reposts, quotes, zaps |
 | **Profiles** | View any Nostr profile, follow/unfollow, see follower counts and who of the people you follow is among them. In **Edit profile** you upload your avatar and banner from the computer. QR codes for the npub, the Lightning address and the Silent Payments address |
 | **Answers at a glance** | A speech bubble under every post, with the number of answers, also those to answers |
+| **Translation** | Chrome translates posts on your computer (Chrome 138 or newer), by itself after one click for each language, or only when you ask. The original is a click away; links, names and hashtags stay as they are. You choose into which language, and which ones you read anyway |
 | **Which app a post comes from** | An open post says **via** and the name of its app, when the app tells it (NIP-89). Your own posts say **via Nostru**, until you turn that off in **Settings**, **Feed and filters** |
 | **Write from anywhere** | A colored button opens the box for a new post over nearly every screen. Put it aside with a click and take it up again where you were |
 | **Pictures and videos** | Shows picture posts (NIP-68) and video posts (NIP-71) in the feed, on profiles, in search and inside quotes, with their title, description and content warning. Tries the other servers when a file is gone. Your replies to them are comments (NIP-22) |

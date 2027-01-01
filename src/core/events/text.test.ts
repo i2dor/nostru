@@ -1,10 +1,22 @@
 import { describe, expect, it } from 'vitest';
-import { wordsOf } from './text';
+import { TOKENS, wordsOf } from './text';
 
 const text = (value: string) => ({ kind: 'text', value });
 const image = { kind: 'image', url: 'https://example.com/a.png' };
 const tag = { kind: 'hashtag', tag: 'nostr' };
 const words = (...parts: { kind: string }[]) => wordsOf(parts, p => p.kind === 'image');
+
+describe('TOKENS', () => {
+  const found = (content: string) => [...content.matchAll(TOKENS)].map(m => m[0]);
+
+  it('finds whole hashtags in every alphabet', () => {
+    expect(found('#România, #Știri! #ビットコイン #Москва_24 (#a-b) # no')).toEqual(['#România', '#Știri', '#ビットコイン', '#Москва_24', '#a-b']);
+  });
+
+  it('leaves the # of a link to the link', () => {
+    expect(found('https://a.test/x#y and nostr:npub1abc.')).toEqual(['https://a.test/x#y', 'nostr:npub1abc']);
+  });
+});
 
 describe('wordsOf', () => {
   it('leaves no gap where a picture stood at the end', () => {

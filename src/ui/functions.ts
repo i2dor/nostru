@@ -24,6 +24,7 @@ export const SETTINGS: NostruFunction[] = [
   { label: 'Web of trust', about: 'Feed and filters', words: 'network wot strangers', target: settings('feed') },
   { label: 'Spam filter', about: 'Feed and filters', words: 'spam junk', target: settings('feed') },
   { label: 'Hidden words', about: 'Blocked and muted', words: 'mute hashtag filter keyword', target: settings('people') },
+  { label: 'Translation', about: 'Feed and filters', words: 'translate translator language languages foreign', target: settings('feed') },
   { label: 'The name of Nostru on your posts', about: 'Feed and filters', words: 'via client app tag', target: settings('feed') },
   { label: 'Sensitive posts', about: 'Feed and filters', words: 'nsfw cover warning', target: settings('feed') },
   { label: 'Post with a right click', about: 'Web pages', words: 'context menu', target: settings('web') },

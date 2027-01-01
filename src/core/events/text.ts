@@ -1,3 +1,6 @@
+// What is not words in a post: links, hashtags, names and quotes, Lightning invoices
+export const TOKENS = /(https?:\/\/\S+)|(#[\p{L}\p{M}\p{N}_-]+)|(nostr:[a-z0-9]+)|((?:lightning:)?\blnbc[a-z0-9]{100,})/giu;
+
 type Part = { kind: string };
 type Text = { kind: 'text'; value: string };
 

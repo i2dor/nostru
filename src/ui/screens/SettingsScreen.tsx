@@ -31,6 +31,7 @@ import { openUpdate } from '../../core/openPages';
 import { fromStore } from '../../core/update/release';
 import { getNameApp, getNotifyNumber, getNotifyPopups, setNameApp, getLockAfter, setLockAfter, type LockAfter, getOpenIn, setOpenIn, getRightClick, setRightClick, getPageComments, setPageComments, getMarkPages, setMarkPages, getWotEnabled, setWotEnabled, type OpenIn } from '../../core/store/settings';
 import { FeedFilters, HiddenWords } from '../components/FeedFilters';
+import { TranslationSettings } from '../translate/TranslationSettings';
 import { getSpamFilterEnabled, setSpamFilterEnabled } from '../../core/store/spamFilter';
 
 interface RelayStatus {
@@ -542,6 +543,7 @@ export function SettingsScreen({ page, onPage, narrow, wideLayout, onWideLayoutC
           <span className="flex items-center gap-1.5 text-zinc-400"><Count n={rules.words.length} /> <IconChevronRight size={14} /></span>
         </button>
       </Box>
+      <TranslationSettings />
       <Box title="Your posts">
         <Row><Switch on={nameApp} label="Say that they come from Nostru" onChange={v => void setNameApp(v)}>
           Your posts, comments and articles carry the name of the app, and some apps show it under them, as Nostru does. Everyone can then see what you use

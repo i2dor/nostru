@@ -66,6 +66,15 @@ describe('importSettings', () => {
   });
 });
 
+describe('translation', () => {
+  it('goes along, without what Nostru does not know', async () => {
+    const text = (translation: unknown) => JSON.stringify({ app: 'nostru', type: 'settings', version: 1, settings: { translation } });
+    await importSettings(parseSettingsFile(text({ how: 'ask', to: 'ro', reads: ['de', 'xx'], more: 1 })), ME);
+    expect((await exportSettings(ME)).settings.translation).toEqual({ how: 'ask', to: 'ro', reads: ['de'] });
+    expect(parseSettingsFile(text('ro')).settings.translation).toBeUndefined();
+  });
+});
+
 describe('feed filters', () => {
   const RULES = 'nostru:feedRules';
   const fileWith = (feedRules: unknown) => parseSettingsFile(JSON.stringify({ app: 'nostru', type: 'settings', version: 1, settings: { feedRules } }));

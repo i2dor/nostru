@@ -3,6 +3,8 @@ import { getLooks, getTheme, readLooks, setLooks, setTheme, THEMES, type Looks, 
 import { getOpenIn, setOpenIn, getWideLayout, setWideLayout, getTwoColumns, setTwoColumns, getWotEnabled, setWotEnabled, getSwitches, readSwitches, setSwitches, type OpenIn, type Switches } from './settings';
 import { readRules, type FeedRules } from '../feed/rules';
 import { getFeedRules, setFeedRules } from './feedRules';
+import { readTranslation, type Translation } from '../translate/languages';
+import { getTranslation, setTranslation } from './translation';
 import { chooseLevel, getView, LEVELS, type Level } from './level';
 import { getSpamFilterEnabled, setSpamFilterEnabled } from './spamFilter';
 import { getSavedRelays, saveRelays, type RelayConfig } from './relays';
@@ -18,7 +20,7 @@ export interface SettingsFile {
   app: 'nostru';
   type: 'settings';
   version: 1;
-  settings: { theme?: Theme; openIn?: OpenIn; wideLayout?: boolean; twoColumns?: boolean; webOfTrust?: boolean; spamFilter?: boolean; looks?: Partial<Looks>; switches?: Partial<Switches>; feedRules?: Partial<FeedRules>; level?: Level };
+  settings: { theme?: Theme; openIn?: OpenIn; wideLayout?: boolean; twoColumns?: boolean; webOfTrust?: boolean; spamFilter?: boolean; looks?: Partial<Looks>; switches?: Partial<Switches>; feedRules?: Partial<FeedRules>; translation?: Translation; level?: Level };
   gifs?: string[];
   relays: RelayConfig[];
   account?: { pubkey: string; lists: Partial<Record<ListName, string[]>> };
@@ -46,6 +48,7 @@ export async function exportSettings(pubkey: string | null): Promise<SettingsFil
       looks: await getLooks(),
       switches: await getSwitches(),
       feedRules: await getFeedRules(),
+      translation: await getTranslation(),
       level: (await getView()).level,
     },
     gifs: await getGifs(),
@@ -95,6 +98,7 @@ export function parseSettingsFile(text: string): SettingsFile {
       looks: readLooks(s.looks),
       switches: readSwitches(s.switches),
       feedRules: isObject(s.feedRules) ? readFeedRules(s.feedRules) : undefined,
+      translation: isObject(s.translation) ? readTranslation(s.translation) : undefined,
       level: oneOf(s.level, LEVELS),
     },
     gifs: (Array.isArray(raw.gifs) ? raw.gifs : []).filter((g): g is string => typeof g === 'string' && gifAddress(g) !== null),
@@ -126,7 +130,7 @@ export async function countNew(file: SettingsFile, pubkey: string | null): Promi
 
 // Switches and relays are replaced. Lists only gain entries, and only in the account they came from.
 export async function importSettings(file: SettingsFile, pubkey: string | null): Promise<void> {
-  const { theme, openIn, wideLayout, twoColumns, webOfTrust, spamFilter, looks, switches, feedRules, level } = file.settings;
+  const { theme, openIn, wideLayout, twoColumns, webOfTrust, spamFilter, looks, switches, feedRules, translation, level } = file.settings;
   if (theme !== undefined) await setTheme(theme);
   if (openIn !== undefined) await setOpenIn(openIn);
   if (wideLayout !== undefined) await setWideLayout(wideLayout);
@@ -135,6 +139,7 @@ export async function importSettings(file: SettingsFile, pubkey: string | null):
   if (spamFilter !== undefined) await setSpamFilterEnabled(spamFilter);
   if (looks && Object.keys(looks).length > 0) await setLooks(looks);
   if (switches) await setSwitches(switches);
+  if (translation) await setTranslation(translation);
   if (feedRules) await setFeedRules({ ...feedRules, words: [...(await getFeedRules()).words, ...(feedRules.words ?? [])] });
   if (level && level !== (await getView()).level) await chooseLevel(level);
   if (file.gifs?.length) await addGifs(file.gifs);

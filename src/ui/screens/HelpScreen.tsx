@@ -282,6 +282,12 @@ function StartSection({ onNavigate }: SectionProps) {
         <strong>Blocked and muted</strong> there, next to the people whom you do not want to see.
       </P>
       <P>
+        Under the first post in another language stands <strong>Translate from</strong> with its name. Press it: Chrome downloads that language, once, and translates on your
+        computer, so the post goes nowhere. From then on posts in that language are translated by themselves, and <strong>Show the original</strong> is under each. Whether
+        that happens by itself, when you ask or never, into which language, and which ones you read anyway, is in{' '}
+        <strong>Settings</strong>, <strong>Feed and filters</strong>, <strong>Translation</strong>. Very short posts stay as they are, because their language cannot be told for sure.
+      </P>
+      <P>
         <strong>Search</strong> finds people while you type: by name, by address, such as name@nostru.net, or by npub and nprofile. Those you
         follow come first, then your network, then those whom many follow. Many people share a name, so look at the address under it too. Press Enter to
         search posts, or choose <strong>People</strong>, <strong>Articles</strong> or <strong>Pictures and videos</strong>.

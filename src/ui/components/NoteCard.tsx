@@ -22,7 +22,7 @@ import { runListAction } from '../../core/events/listAction';
 import { addBookmark, removeBookmark } from '../../core/store/bookmarks';
 import { addMute, removeMute } from '../../core/store/mutes';
 import { addressOf } from '../../core/events/deletion';
-import { wordsOf } from '../../core/events/text';
+import { TOKENS, wordsOf } from '../../core/events/text';
 import { LIVE_KIND, withoutInvitation } from '../../core/events/live';
 import { POLL_KIND } from '../../core/events/poll';
 import { captionOf, isMediaKind, linkedFiles, mediaOf, warningOf, type MediaFile } from '../../core/events/media';
@@ -53,6 +53,7 @@ import type { Size } from '../../core/media/zoom';
 import { youtubeId } from '../../core/clip/video';
 import { cutAtMoments, secondsOf } from '../../core/pages/moments';
 import { MomentContext } from '../pages/moments';
+import { useTranslated } from '../translate/useTranslated';
 
 // Nostr media hosts that serve images at extension-less paths
 const IMAGE_HOSTS = /^https:\/\/(void\.cat\/d\/|nostr\.build\/i\/|image\.nostr\.build\/|cdn\.nostr\.build\/i\/|nostrimg\.com\/[^/]+\/|files\.sovbit\.host\/|cdn\.satellite\.earth\/|i\.imgur\.com\/|i\.ibb\.co\/[^/]+\/)/i;
@@ -77,14 +78,11 @@ const FIRST_LETTERS = 6000;
 const MOST = { quotes: 5, inQuote: 1, tries: 6, videos: 4, invoices: 4, pictures: 40 };
 const MOST_LINKS = 10; // to quotes that are not drawn
 
-const TOKEN_RE = /(https?:\/\/\S+)|(#[\w-￿]+)|(nostr:[a-z0-9]+)|((?:lightning:)?\blnbc[a-z0-9]{100,})/gi;
-
 function parseSegments(content: string, files?: Map<string, MediaFile>): Segment[] {
   const segments: Segment[] = [];
   let last = 0;
-  let m: RegExpExecArray | null;
 
-  while ((m = TOKEN_RE.exec(content)) !== null) {
+  for (const m of content.matchAll(TOKENS)) {
     if (m.index > last) segments.push({ kind: 'text', value: content.slice(last, m.index) });
     const token = m[0];
 
@@ -186,6 +184,12 @@ function Shortened({ children }: { children: ReactNode }) {
   );
 }
 
+// What somebody wrote, with the offer to translate it
+function Words(post: Parameters<typeof ContentRenderer>[0]) {
+  const { text, language, line } = useTranslated(post.content);
+  return <>{text === null ? <ContentRenderer {...post} /> : <div lang={language}><ContentRenderer {...post} content={text} /></div>}{line}</>;
+}
+
 // What a post says, drawn the same way in its own card and where someone quotes it
 function PostBody({ event, onImageClick }: { event: NDKEvent; onImageClick?: OpenPictures }) {
   if (event.kind === HIGHLIGHT_KIND) return <Highlight event={event} onImageClick={onImageClick} />;
@@ -193,11 +197,7 @@ function PostBody({ event, onImageClick }: { event: NDKEvent; onImageClick?: Ope
   return (
     <>
       <MediaFiles event={event} onImageClick={onImageClick} />
-      <ContentRenderer
-        content={media ? captionOf(event, media) : event.content}
-        tags={media ? undefined : event.tags}
-        onImageClick={onImageClick}
-      />
+      <Words content={media ? captionOf(event, media) : event.content} tags={media ? undefined : event.tags} onImageClick={onImageClick} />
       {event.kind === POLL_KIND && <PollBox event={event} />}
     </>
   );
@@ -416,16 +416,18 @@ export function ChatText({ content: written, showPictures }: { content: string; 
 // Words that someone marked, on a web page or in a post, with what they say about them
 function Highlight({ event, onImageClick }: { event: NDKEvent; onImageClick?: OpenPictures }) {
   const comment = commentOf(event);
+  const marked = useTranslated(event.content);
   const post = event.tags.find(t => t[0] === 'e' && t[3] !== 'mention' && isId(t[1]))?.[1];
   const [kind, author, ...d] = (event.tags.find(t => t[0] === 'a' && t[3] !== 'mention')?.[1] ?? '').split(':');
   return (
     <div className="space-y-2">
-      {comment && <ContentRenderer content={comment} tags={event.tags} onImageClick={onImageClick} />}
+      {comment && <Words content={comment} tags={event.tags} onImageClick={onImageClick} />}
       {event.content.trim() && (
         <blockquote className="border-l-4 border-accent/60 bg-accent/10 rounded-r-lg px-3 py-2 text-sm text-zinc-700 dark:text-zinc-300 whitespace-pre-wrap break-words leading-relaxed">
-          {event.content.slice(0, FIRST_LETTERS)}
+          {(marked.text ?? event.content).slice(0, FIRST_LETTERS)}
         </blockquote>
       )}
+      {marked.line}
       {author ? <EmbeddedAddress identifier={d.join(':')} pubkey={author} ndkKind={Number(kind)} /> : post ? <EmbeddedNote eventId={post} /> : null}
     </div>
   );
