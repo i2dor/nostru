@@ -1,11 +1,15 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { IconAlarm, IconArchive, IconArchiveOff, IconCheck, IconCopy, IconDots, IconEdit, IconPencil, IconPin, IconPinnedOff, IconPlus, IconSearch, IconTag, IconTrash } from '@tabler/icons-react';
-import { cleanLabel, cutAtLinks, findNotes, isDue, labelsOf, MAX_LABEL, notesAsText, notesOf, sameLabel, type Note, type NoteKind } from '../../core/dm/notes';
+import { IconAlarm, IconArchive, IconArchiveOff, IconArticle, IconCheck, IconCopy, IconDots, IconEdit, IconPencil, IconPin, IconPinnedOff, IconPlus, IconSearch, IconTag, IconTrash } from '@tabler/icons-react';
+import { cleanLabel, findNotes, isDue, labelsOf, MAX_LABEL, notesAsText, notesOf, sameLabel, type Note, type NoteKind } from '../../core/dm/notes';
 import { forField } from '../../core/dm/reminders';
-import { countTasks, enterInTasks, linesOf, tick, withoutEmptyTasks } from '../../core/dm/tasks';
+import { countTasks, enterInTasks, tick, withoutEmptyTasks } from '../../core/dm/tasks';
 import { readShared } from '../../core/dm/shared';
+import type { Format } from '../../core/text/format';
 import type { TalkMessage } from '../../core/dm/types';
+import { withoutMarks } from '../../core/text/simple';
 import { exactTime, relativeTime } from '../../core/time';
+import { FormatBar, onFormatKey } from '../format/FormatBar';
+import { SimpleText } from '../format/SimpleText';
 import { SentFileView } from './SentFileView';
 import { SharedItems } from './SharedItems';
 import { TimePicker } from '../components/TimePicker';
@@ -19,6 +23,7 @@ const chipClass = (on: boolean) => `shrink-0 max-w-[12rem] truncate px-2.5 py-1 
 const KINDS: { kind: NoteKind; name: string }[] = [
   { kind: 'todo', name: 'To do' }, { kind: 'reminders', name: 'Reminders' }, { kind: 'links', name: 'Links' }, { kind: 'files', name: 'Files' }, { kind: 'archive', name: 'Archive' },
 ];
+export const NOTE_FORMATS: Format[] = ['heading', 'bold', 'italic', 'strike', 'link', 'list', 'numbers', 'quote', 'code'];
 const TICK_MS = 1500; // several ticks go out together
 
 export interface NoteFilter { text: string; label: string | null; kind: NoteKind } // label null: all of them
@@ -121,32 +126,18 @@ export function NotesBar({ messages, filter, onFilter, busy, state, onSendAgain 
   );
 }
 
-const withLinks = (text: string) => cutAtLinks(text).map((piece, i) => (
-  i % 2 ? <a key={i} href={piece} target="_blank" rel="noopener noreferrer" className="text-accent hover:underline break-all">{piece}</a> : piece
-));
-
 function NoteText({ text, onTick }: { text: string; onTick?: (task: number) => void }) { // without onTick: nobody can tick here
   const [whole, setWhole] = useState(false);
-  const lines = linesOf(text);
+  const lines = text.split('\n').length;
   const { done, all } = countTasks(text);
-  const long = all ? lines.length > MOST_LINES + 2 : text.length > LONG || lines.length > 8;
+  const long = all ? lines > MOST_LINES + 2 : text.length > LONG || lines > 8;
+  const cut = long && !whole;
   return (
     <>
-      {all ? (
-        <div className="text-sm leading-relaxed break-words">
-          {(long && !whole ? lines.slice(0, MOST_LINES) : lines).map((line, i) => (line.done === null
-            ? <p key={i} className="min-h-[1em] whitespace-pre-wrap">{withLinks(line.text)}</p>
-            : (
-              <div key={i} className="flex items-start gap-2">
-                <input type="checkbox" checked={line.done} disabled={!onTick} onChange={() => onTick?.(lines.slice(0, i).filter(l => l.done !== null).length)} aria-label={line.text} className="mt-1.5 accent-accent shrink-0" />
-                <span className={`flex-1 min-w-0 ${line.done ? 'line-through text-zinc-400' : ''}`}>{withLinks(line.text)}</span>
-              </div>
-            )))}
-          <p className="mt-0.5 text-xs text-zinc-400">{done} of {all} done</p>
-        </div>
-      ) : (
-        <p className={`text-sm leading-relaxed whitespace-pre-wrap break-words ${long && !whole ? 'line-clamp-6' : ''}`}>{withLinks(text)}</p>
-      )}
+      <div className={cut && !all ? 'max-h-[8.6rem] overflow-hidden [mask-image:linear-gradient(to_bottom,black_80%,transparent)]' : ''}>
+        <SimpleText text={text} most={cut && all ? MOST_LINES : undefined} onTick={onTick} />
+      </div>
+      {all > 0 && <p className="text-xs text-zinc-400">{done} of {all} done</p>}
       {long && <button type="button" onClick={() => setWhole(w => !w)} className="text-xs text-accent hover:underline">{whole ? 'Show less' : 'Show all'}</button>}
     </>
   );
@@ -177,6 +168,8 @@ interface Doing {
   onArchive: (note: Note) => void;
   onRemind: (note: Note, at: number | null) => void;
   onPost?: (text: string) => void; // opens the box for a new post with it
+  onArticle?: (text: string) => void; // writes an article with it
+  formats: boolean; // the buttons for formatting; what is formatted already shows so without them too
   onChange: (note: Note, change: { content?: string; label?: string }) => Promise<void>;
   onDelete: (note: Note) => void;
 }
@@ -207,10 +200,11 @@ function useTicks(note: Note, busy: boolean, onChange: Doing['onChange']) {
   return { content, ticking: ticked !== null, onTick: busy ? undefined : onTick };
 }
 
-function NoteCard({ note, now, labels, onLabel, busy, onPin, onArchive, onRemind, onPost, onChange, onDelete }: { note: Note; now: number; labels: string[]; onLabel: (label: string) => void } & Doing) {
+function NoteCard({ note, now, labels, onLabel, busy, onPin, onArchive, onRemind, onPost, onArticle, formats, onChange, onDelete }: { note: Note; now: number; labels: string[]; onLabel: (label: string) => void } & Doing) {
   const { message, files, label, pins, archived, reminder } = note;
   const [doing, setDoing] = useState<'edit' | 'label' | 'delete' | 'remind' | null>(null);
   const [text, setText] = useState('');
+  const editor = useRef<HTMLTextAreaElement>(null);
   const [copied, setCopied] = useState(false);
   // Ticks write the note again, so everything else waits until they went out
   const { content, ticking, onTick } = useTicks(note, busy || doing !== null, onChange);
@@ -241,7 +235,8 @@ function NoteCard({ note, now, labels, onLabel, busy, onPin, onArchive, onRemind
           <Tool disabled={ticking} label="Change the label" onClick={() => setDoing('label')}><IconTag size={14} /></Tool>
           {message.content && <Tool disabled={ticking} label="Change the text" onClick={() => { setText(message.content); setDoing('edit'); }}><IconPencil size={14} /></Tool>}
           {message.content && <Tool disabled={ticking} label="Copy" onClick={copy}>{copied ? <IconCheck size={14} className="text-green-500" /> : <IconCopy size={14} />}</Tool>}
-          {message.content && onPost && <Tool disabled={ticking} label="Write a post with it" onClick={() => onPost(message.content)}><IconEdit size={14} /></Tool>}
+          {message.content && onPost && <Tool disabled={ticking} label="Write a post with it" onClick={() => onPost(withoutMarks(message.content))}><IconEdit size={14} /></Tool>}
+          {message.content && onArticle && <Tool disabled={ticking} label="Write an article with it" onClick={() => onArticle(message.content)}><IconArticle size={14} /></Tool>}
           <Tool disabled={ticking} label={archived.length ? 'Back to the list' : 'Put it in the archive'} onClick={() => onArchive(note)}>{archived.length ? <IconArchiveOff size={14} /> : <IconArchive size={14} />}</Tool>
           <Tool disabled={ticking} label="Delete" onClick={() => setDoing('delete')}><IconTrash size={14} /></Tool>
         </span>
@@ -255,9 +250,10 @@ function NoteCard({ note, now, labels, onLabel, busy, onPin, onArchive, onRemind
       )}
       {doing === 'edit' ? (
         <div className="space-y-1.5">
-          <textarea autoFocus value={text} onChange={e => setText(e.target.value)} rows={Math.min(12, text.split('\n').length + 2)} aria-label="Text of the note"
+          {formats && <FormatBar box={editor} onText={setText} formats={NOTE_FORMATS} />}
+          <textarea ref={editor} autoFocus value={text} onChange={e => setText(e.target.value)} rows={Math.min(12, text.split('\n').length + 2)} aria-label="Text of the note"
             onKeyDown={e => {
-              if (continuesTasks(e, text, setText)) return;
+              if (continuesTasks(e, text, setText) || (formats && onFormatKey(e, setText))) return;
               if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); save(); }
               if (e.key === 'Escape') { e.stopPropagation(); setDoing(null); }
             }}

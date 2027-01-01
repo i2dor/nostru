@@ -9,7 +9,7 @@ const WAY_BACK = 2; // earlier ones named in the head; the arrow goes further
 
 // A short name for what is open. {name} is where the person stands.
 export function nameOf(state: Pushed, me: string): { text: string; who?: string } {
-  const tag = (name: string) => ('event' in state ? state.event.tags.find(t => t[0] === name)?.[1]?.trim() : '') || '';
+  const tag = (name: string) => ('event' in state ? state.event?.tags.find(t => t[0] === name)?.[1]?.trim() : '') || '';
   switch (state.view) {
     case 'thread': return { text: 'Post by {name}', who: state.event.pubkey };
     case 'profile': return { text: '{name}', who: state.pubkey };
@@ -29,6 +29,7 @@ export function nameOf(state: Pushed, me: string): { text: string; who?: string 
     case 'follow-list': return { text: state.title };
     case 'followers': return { text: 'Followers' };
     case 'article': return { text: tag('title') || 'Article' };
+    case 'write-article': return { text: state.event || state.draft?.of ? 'Change the article' : 'New article' };
     case 'pack': return { text: state.pack.title };
     case 'service-feed': return { text: state.service.name };
     case 'popular': return { text: 'Popular' };

@@ -1,6 +1,7 @@
 import { useState, useMemo, useRef } from 'react';
 import type { NDKEvent } from '@nostr-dev-kit/ndk';
-import { IconFilter, IconFilterFilled } from '@tabler/icons-react';
+import { IconArticle, IconFilter, IconFilterFilled } from '@tabler/icons-react';
+import { useNav } from '../context/NavContext';
 import { FeedFilters, filtersOn } from '../components/FeedFilters';
 import { EmptyState, EventCard, Spinner } from './EventCard';
 import { OlderPosts, useShown } from './OlderPosts';
@@ -211,6 +212,7 @@ export function FeedView({ pubkey, level, onFindPeople, posted }: {
   onFindPeople: () => void;
   posted: NDKEvent[]; // what the user just posted, before a relay sends it back
 }) {
+  const { push } = useNav();
   const [chosen, setTab] = useState<Tab>('following');
   const [showAll, setShowAll] = useState(false);
   const [filtering, setFiltering] = useState(false);
@@ -268,6 +270,11 @@ export function FeedView({ pubkey, level, onFindPeople, posted }: {
 
       <HidesContext.Provider value={hidesReposted}>
         <div className="flex-1 overflow-y-auto">
+          {tab === 'reads' && (
+            <button type="button" onClick={() => push({ view: 'write-article' })} className="flex w-full items-center gap-2 border-b border-zinc-100 px-4 py-2 text-left text-xs text-zinc-500 transition-colors hover:text-accent dark:border-zinc-800 dark:text-zinc-400">
+              <IconArticle size={15} /> Write an article
+            </button>
+          )}
           {tab === 'following'
             ? <FollowingFeed
                 onFindPeople={onFindPeople}

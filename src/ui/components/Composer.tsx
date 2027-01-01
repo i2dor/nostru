@@ -1,5 +1,5 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
-import { IconCalendarTime, IconChartBar, IconDeviceFloppy, IconFiles, IconGif, IconNotes, IconPlus, IconSend, IconX } from '@tabler/icons-react';
+import { IconArticle, IconCalendarTime, IconChartBar, IconDeviceFloppy, IconFiles, IconGif, IconNotes, IconPlus, IconSend, IconX } from '@tabler/icons-react';
 import { NDKEvent } from '@nostr-dev-kit/ndk';
 import type { NostrEvent } from 'nostr-tools';
 import { useNDK } from '../../core/ndk';
@@ -27,6 +27,8 @@ import { addGifTo, takesPictures, usePictures } from '../media/usePictures';
 import { PollEditor } from '../polls/PollEditor';
 import { QuotedPost } from './QuotedPost';
 import { TimePicker } from './TimePicker';
+
+const LONG = 1500; // letters, from which an article is offered
 
 // What waits behind the button for a new post: something begun, or a post whose hour went by
 export type WritingState = 'nothing' | 'begun' | 'missed';
@@ -312,6 +314,14 @@ export function Composer({ asked, wish, more, onState, onPublished, quoted, onQu
     });
   };
 
+  // Nothing but words can go along. They are saved as an article as soon as it opens.
+  const canBeArticle = !about && !marked && !poll && pictures.count === 0;
+  const toArticle = () => {
+    const words = content.trim();
+    push({ view: 'write-article', text: words || undefined });
+    if (words) void handleDiscard();
+  };
+
   const handleContentChange = useCallback((text: string) => {
     setContent(text);
     scheduleAutoSave(text);
@@ -531,6 +541,12 @@ export function Composer({ asked, wish, more, onState, onPublished, quoted, onQu
       )}
       <PictureTray pictures={pictures} busy={busy} />
       {asPoll && <PollEditor poll={asPoll} onChange={setPoll} onRemove={() => setPoll(null)} missing={missing} busy={busy} />}
+      {more && selfPubkey && canBeArticle && content.length > LONG && (
+        <p className="text-xs text-zinc-500 dark:text-zinc-400">
+          A long text is easier to read as an article, with headings and pictures.{' '}
+          <button type="button" onClick={toArticle} disabled={busy} className="text-accent hover:underline">Make it an article</button>
+        </p>
+      )}
       {error && <p className="text-xs text-red-500">{error}</p>}
       {timing && (
         <div className="p-2.5 rounded-lg border border-zinc-200 dark:border-zinc-700 space-y-1.5">
@@ -548,6 +564,7 @@ export function Composer({ asked, wish, more, onState, onPublished, quoted, onQu
             <div role="group" aria-label="More for this post" className="grid gap-0.5 rounded-xl border border-zinc-200 p-1 dark:border-zinc-700 sm:grid-cols-2">
               {extra(IconGif, 'Add a GIF', openGifs)}
               {!passage && !poll && extra(IconChartBar, 'Make it a poll', () => setPoll(EMPTY_POLL))}
+              {selfPubkey && canBeArticle && extra(IconArticle, content.trim() ? 'Make it an article' : 'Write an article', toArticle)}
               {selfPubkey && extra(IconCalendarTime, 'Post it later', () => setTiming(true))}
               {selfPubkey && extra(IconDeviceFloppy, 'Save as a draft', () => void toDrafts(), nothingInBox || pictures.items.some(item => !item.picture))}
               {selfPubkey && extra(IconNotes, 'Save to your notes instead', toNotes, empty)}
@@ -558,7 +575,7 @@ export function Composer({ asked, wish, more, onState, onPublished, quoted, onQu
               <AttachButton pictures={pictures} disabled={busy} />
               {extras}
               {more && (
-                <button type="button" onClick={() => setPlus(p => !p)} disabled={busy} aria-expanded={plus} aria-label="More for this post" title="GIF, poll, post it later, draft, notes"
+                <button type="button" onClick={() => setPlus(p => !p)} disabled={busy} aria-expanded={plus} aria-label="More for this post" title="GIF, poll, article, post it later, draft, notes"
                   className={`rounded-md p-0.5 transition-colors ${plus ? 'bg-accent/10 text-accent' : 'text-zinc-400 hover:text-accent'}`}>
                   <IconPlus size={18} />
                 </button>

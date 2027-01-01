@@ -1,5 +1,5 @@
 import {
-  IconArrowAutofitWidth, IconArrowLeft, IconChevronDown, IconDeviceMobile, IconExternalLink, IconEye, IconEyeOff, IconFileSearch,
+  IconArticle, IconArrowAutofitWidth, IconArrowLeft, IconChevronDown, IconDeviceMobile, IconExternalLink, IconEye, IconEyeOff, IconFileSearch,
   IconHelpCircle, IconLogout, IconMessages, IconSettings, IconTrash, IconUserCircle, IconUserPlus, IconUsers, IconWorld,
 } from '@tabler/icons-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -34,6 +34,7 @@ import { PAGE_NAMES, SettingsScreen } from './screens/SettingsScreen';
 import { FollowSuggestions } from './screens/FollowSuggestions';
 import { HelpScreen } from './screens/HelpScreen';
 import { EventRefView } from './screens/EventRefView';
+import { ArticleEditor } from './articles/ArticleEditor';
 import { ArticleView } from './screens/ArticleView';
 import { WalletProvider } from './context/WalletContext';
 import { ListActionProvider } from './context/ListActionContext';
@@ -210,6 +211,8 @@ function Opened({ state, pubkey, narrow }: { state: Pushed; pubkey: string; narr
       <BookmarksScreen />
     ) : state.view === 'article' ? (
       <ArticleView event={state.event} />
+    ) : state.view === 'write-article' ? (
+      <ArticleEditor pubkey={pubkey} draft={state.draft} event={state.event} text={state.text} unsure={state.unsure} />
     ) : state.view === 'pack' ? (
       <PackView pack={state.pack} pubkey={pubkey} />
     ) : state.view === 'service-feed' ? (
@@ -230,7 +233,7 @@ const MENU_AT: Record<Menu, string> = { top: 'right-0 top-full mt-1', left: 'lef
 
 const NOTHING = () => {};
 // Where the user already writes something, or is live, no button lies over it
-const HAS_ITS_OWN_BOX: string[] = ['conversation', 'write-to', 'live', 'go-live', 'page'];
+const HAS_ITS_OWN_BOX: string[] = ['conversation', 'write-to', 'live', 'go-live', 'page', 'write-article'];
 
 // How many places of the menu fit next to each other; at the side there is room for all
 const ROOM = { side: 9, narrow: 7, wide: 6 };
@@ -483,6 +486,7 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
       ] : [{ icon: IconArrowAutofitWidth, label: wideLayout ? 'Back to a narrow column' : 'Use the full width', onPick: () => void handleWideLayoutChange(!wideLayout) }]),
     ],
     [
+      ...(complete ? [{ icon: IconArticle, label: 'Write an article', onPick: () => go({ to: 'write-article' }) }] : []),
       { icon: IconUsers, label: 'People to follow', onPick: () => openMain('suggestions') },
       ...(complete ? [{ icon: IconWorld, label: 'Connected sites', onPick: () => openMain('permissions') }] : []),
       { icon: IconSettings, label: 'Settings', onPick: () => go({ to: 'settings' }) },

@@ -5,10 +5,13 @@ import { publishPost, signPost } from '../../core/events/publish';
 import { hasAnswers, movedTo } from '../../core/events/poll';
 import type { Draft } from '../../core/store/drafts';
 import type { Scheduled } from '../../core/store/scheduled';
+import { withoutMarks } from '../../core/text/simple';
 import { exactTime, relativeTime } from '../../core/time';
 import type { NostrEvent } from 'nostr-tools';
 import { useOpenDraft } from '../context/QuoteContext';
 import { TimePicker } from '../components/TimePicker';
+import { useArticles } from '../articles/hooks';
+import { useNav } from '../context/NavContext';
 import { useDrafts, type DescribedPicture } from './hooks';
 
 const actionClass = 'text-accent hover:underline disabled:opacity-40';
@@ -68,6 +71,8 @@ export function DraftsScreen() {
   const { ndk } = useNDK();
   const open = useOpenDraft();
   const { drafts, scheduled, remove, picturesOf, changeTime, stop } = useDrafts();
+  const { articles, remove: removeArticle } = useArticles();
+  const { push } = useNav();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [timing, setTiming] = useState<string | null>(null);
@@ -150,6 +155,22 @@ export function DraftsScreen() {
             <Delete question="Delete this draft?" busy={busy} onDelete={() => void work(() => remove(draft.id))} />
           </div>
         </Card>
+      ))}
+      <div className="flex items-baseline justify-between gap-3 px-4 pb-1 pt-3">
+        <h2 className="text-sm font-medium">Articles</h2>
+        <button type="button" onClick={() => push({ view: 'write-article' })} className="text-xs text-accent hover:underline">Write an article</button>
+      </div>
+      {articles.length === 0 && <p className="px-4 pb-3 text-xs text-zinc-400">Nothing yet. What you write is saved here by itself.</p>}
+      {articles.map(article => (
+        <article key={article.id} className="space-y-1.5 border-b border-zinc-100 px-4 py-3 dark:border-zinc-800">
+          <p title={exactTime(article.at)} className="text-xs text-zinc-400">Saved {relativeTime(article.at)}{article.of && ', changes to a published article'}</p>
+          <h3 className="break-words text-sm font-semibold">{article.title.trim() || 'Untitled'}</h3>
+          <p className="line-clamp-2 break-words text-xs text-zinc-500 dark:text-zinc-400">{article.summary.trim() || withoutMarks(article.text.slice(0, 400))}</p>
+          <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
+            <button type="button" disabled={busy} onClick={() => push({ view: 'write-article', draft: article })} className={actionClass}>Open</button>
+            <Delete question={article.of ? 'Forget these changes?' : 'Delete this draft?'} busy={busy} onDelete={() => void work(() => removeArticle(article.id))} />
+          </div>
+        </article>
       ))}
       <p className="px-4 py-3 text-xs text-zinc-400 leading-relaxed">
         Drafts stay on this computer, encrypted. A post that waits for its time is signed and ready, but no relay has it yet. Chrome has to be running for it to go out.

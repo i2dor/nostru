@@ -15,7 +15,7 @@ const WHY: Partial<Record<Level, string>> = {
   genius: 'You use Nostru a lot. Nostr genius puts everything in sight: saved posts, drafts, feeds made by services and all the settings.',
 };
 const ADDED: Partial<Record<Level, string>> = {
-  standard: 'Live, Notes and Wallet are in the menu now. The plus in a new post has polls and posts for later.',
+  standard: 'Live, Notes and Wallet are in the menu now. The plus in a new post has polls, articles and posts for later.',
   genius: 'Saved and Drafts are in the menu now, and Search has feeds made by services.',
 };
 

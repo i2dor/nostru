@@ -1,5 +1,6 @@
 import { seal, unseal } from '../keys/seal';
 import { LABEL as WALLET_LINK, SEALED, walletLinkKey } from '../wallet/storage';
+import { ARTICLES_LABEL, articlesKey } from './articles';
 import { BOX_LABEL, boxKey } from './draft';
 import { DM_PEOPLE_LABEL, dmPeopleKey } from './dmPeople';
 import { DRAFTS_LABEL, draftsKey } from './drafts';
@@ -9,6 +10,7 @@ import { SCAN_KEY_LABEL, scanWalletKey } from './scanWallet';
 // All that Nostru encrypts with the key it holds for an account, except the payment keys: those open with the nsec only
 const sealed = (): { keyOf: (pubkey: string) => string; label: string; start?: string }[] => [
   { keyOf: draftsKey, label: DRAFTS_LABEL },
+  { keyOf: articlesKey, label: ARTICLES_LABEL },
   { keyOf: keptNotesKey, label: KEPT_NOTES_LABEL },
   { keyOf: dmPeopleKey, label: DM_PEOPLE_LABEL },
   { keyOf: scanWalletKey, label: SCAN_KEY_LABEL },

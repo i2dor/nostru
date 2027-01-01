@@ -207,6 +207,20 @@ function StartSection({ onNavigate }: SectionProps) {
         first. Until then you can change the time, edit the post, post it at once or delete it under <strong>Drafts</strong>.
       </P>
 
+      <H2>Articles</H2>
+      <P>
+        <strong>Write an article</strong> is under <strong>More</strong>, in <strong>Reads</strong>, in <strong>Drafts</strong> and under the plus of a new post.
+        Mark words and press a button to make them bold, a heading, a list or a link. What you get is Markdown, so you can type its signs too.{' '}
+        <strong>Preview</strong> shows how others see it. Pictures go to your picture servers as soon as you add them.
+      </P>
+      <P>
+        Nostru saves the article on this computer while you write, encrypted. You find it under <strong>Drafts</strong>. After it is out, open it to{' '}
+        <strong>Edit</strong> or <strong>Delete</strong> it, or to <strong>Write a post about it</strong> for the people who follow you.
+      </P>
+      <P>
+        Notes to yourself have formatting too: press the <strong>Aa</strong> sign next to the box. Short posts have none, because other Nostr apps would show the signs.
+      </P>
+
       <H2>Polls</H2>
       <P>
         In a new post, press the plus and <strong>Make it a poll</strong>: the text is the question, and you add up to ten answers. Choose how long it stays

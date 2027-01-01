@@ -1,13 +1,16 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import type { NDKEvent } from '@nostr-dev-kit/ndk';
-import { IconArrowBackUp, IconChevronDown, IconFile, IconListCheck, IconPencil, IconSend, IconX } from '@tabler/icons-react';
+import { IconArrowBackUp, IconChevronDown, IconFile, IconListCheck, IconPencil, IconSend, IconTypography, IconX } from '@tabler/icons-react';
 import { useConversations, useKeptNotes, useRelaysOf, useSendDM, useSignEvent, type Sent } from '../messages/hooks';
 import { MessageRelaysBox } from '../messages/MessageRelaysBox';
 import { PhoneBox } from '../messages/PhoneBox';
 import { useDmPeople } from '../messages/people';
 import { useNames } from '../messages/names';
 import { FileButton, FileTray, useFilesToSend } from '../messages/FilesToSend';
-import { ALL_NOTES, continuesTasks, NotesBar, NotesList, type NoteFilter } from '../messages/NotesList';
+import { FormatBar, onFormatKey } from '../format/FormatBar';
+import { atLeast } from '../../core/store/level';
+import { useView } from '../context/GoContext';
+import { ALL_NOTES, NOTE_FORMATS, continuesTasks, NotesBar, NotesList, type NoteFilter } from '../messages/NotesList';
 import { WithExtras, putIn } from '../media/Extras';
 import { takesFiles, useMediaServers } from '../media/usePictures';
 import { useNav, type ToKeep } from '../context/NavContext';
@@ -60,6 +63,9 @@ export function ConversationView({ people, post, subject: firstSubject = '', kee
   const [filter, setFilter] = useState<NoteFilter>(ALL_NOTES); // for the notes to oneself
   const [replaced, setReplaced] = useState<string[]>([]); // notes that were written again, until the old ones are taken back
   const uploaded = useRef(new Map<number, SentFile>()); // so that a second try does not send them to the server again
+  const view = useView();
+  const formats = !!view && atLeast(view.level, 'standard'); // at Simple there is less to see
+  const [formatting, setFormatting] = useState(false); // writing a note with the buttons for it
   const textRef = useRef<HTMLTextAreaElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const insideRef = useRef<HTMLDivElement>(null);
@@ -91,6 +97,7 @@ export function ConversationView({ people, post, subject: firstSubject = '', kee
     : inGroup ? (!relays ? null : without.length === people.length ? 'ask' : 'nip17')
     : peer && (chosen ?? choosePath(messages, people[0], peer.list));
   const subject = newSubject || conversation?.subject || '';
+  const styled = toMyself && formats && formatting;
   const title = toMyself ? 'Notes to yourself' : subject || listed(people.map(nameOf));
 
   const toEnd = useCallback(() => {
@@ -318,6 +325,8 @@ export function ConversationView({ people, post, subject: firstSubject = '', kee
         {toMyself ? (
           <NotesList messages={notes} filter={filter} onFilter={setFilter} busy={sending}
             onPost={write ?? undefined}
+            onArticle={formats ? words => push({ view: 'write-article', text: words }) : undefined}
+            formats={formats}
             onArchive={note => { void work(() => archive(note)); }}
             onRemind={(note, at) => { void work(() => remind(note, at)); }}
             onPin={({ message, pins }) => { void work(() => deliver(pins.length ? { takeBack: pins } : { reaction: PIN, to: message })); }}
@@ -411,6 +420,12 @@ export function ConversationView({ people, post, subject: firstSubject = '', kee
           </p>
         )}
         <FileTray files={files} servers={servers} busy={sending} onlyMe={toMyself} />
+        {styled && (
+          <div className="mb-1.5 space-y-1">
+            <FormatBar box={textRef} onText={setText} formats={NOTE_FORMATS} disabled={sending} />
+            <p className="text-xs text-zinc-400">Enter starts a new line. The arrow saves the note, or Ctrl or Cmd with Enter.</p>
+          </div>
+        )}
         <WithExtras above onGif={gif => { setText(t => `${t.trimEnd()} ${gif}`.trim()); textRef.current?.focus(); }}
           onEmoji={emoji => putIn(textRef.current, text, emoji, setText)} disabled={sending}>
           {extras => (
@@ -422,6 +437,10 @@ export function ConversationView({ people, post, subject: firstSubject = '', kee
                   <button type="button" onClick={() => { setText(toggleTasks); textRef.current?.focus(); }} disabled={sending} aria-label="Make it a checklist" title="Make it a checklist"
                     className="text-zinc-400 hover:text-accent disabled:opacity-40 transition-colors"><IconListCheck size={17} /></button>
                 )}
+                {toMyself && formats && (
+                  <button type="button" onClick={() => { setFormatting(f => !f); textRef.current?.focus(); }} disabled={sending} aria-pressed={formatting} aria-label="Formatting" title="Formatting: bold, headings, lists"
+                    className={`${formatting ? 'text-accent' : 'text-zinc-400'} hover:text-accent disabled:opacity-40 transition-colors`}><IconTypography size={17} /></button>
+                )}
               </div>
               <textarea
                 ref={textRef}
@@ -430,12 +449,13 @@ export function ConversationView({ people, post, subject: firstSubject = '', kee
                 onChange={e => setText(e.target.value)}
                 onKeyDown={e => {
                   if (toMyself && continuesTasks(e, text, setText)) return;
-                  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSend(); }
+                  if (styled && onFormatKey(e, setText)) return;
+                  if (e.key === 'Enter' && (styled ? e.metaKey || e.ctrlKey : !e.shiftKey)) { e.preventDefault(); handleSend(); }
                 }}
                 {...takesFiles(addFiles)}
-                rows={toMyself ? Math.min(5, text.split('\n').length) : 1}
+                rows={styled ? Math.min(12, Math.max(5, text.split('\n').length)) : toMyself ? Math.min(5, text.split('\n').length) : 1}
                 placeholder={attached || kept || files.items.length > 0 ? 'Add a few words...' : toMyself ? 'Write a note...' : 'Message...'}
-                className="flex-1 min-w-0 px-3 py-2 text-sm rounded-2xl border border-zinc-200 dark:border-zinc-700 bg-transparent focus:outline-none focus:ring-1 focus:ring-accent resize-none max-h-28 overflow-y-auto"
+                className={`flex-1 min-w-0 px-3 py-2 text-sm rounded-2xl border border-zinc-200 dark:border-zinc-700 bg-transparent focus:outline-none focus:ring-1 focus:ring-accent resize-none overflow-y-auto ${styled ? 'max-h-72' : 'max-h-28'}`}
               />
               <button
                 onClick={handleSend}

@@ -4,6 +4,7 @@ import type { FeedService, Pack } from '../../core/feed/explore';
 import type { SentFile } from '../../core/dm/types';
 import { roomId } from '../../core/dm/rooms';
 import { addressOf } from '../../core/events/deletion';
+import type { ArticleStart } from '../articles/ArticleEditor';
 import * as steps from './way';
 import { START, type Entry, type From, type Way } from './way';
 
@@ -30,13 +31,14 @@ type BookmarksNav = { view: 'bookmarks' };
 type FollowListNav = { view: 'follow-list'; pubkeys: string[]; title: string };
 type FollowersNav = { view: 'followers'; pubkey: string; relays: string[]; total: number | null; among?: string[] };
 type ArticleNav = { view: 'article'; event: NDKEvent };
+type WriteArticleNav = { view: 'write-article' } & ArticleStart;
 type PackNav = { view: 'pack'; pack: Pack };
 type ServiceFeedNav = { view: 'service-feed'; service: FeedService };
 type PopularNav = { view: 'popular' };
 type LuckyNav = { view: 'lucky' };
 type DraftsNav = { view: 'drafts' };
 type PageNav = { view: 'page' }; // the web page next to the side panel
-export type Pushed = ThreadNav | ProfileNav | ConversationNav | WriteToNav | SearchNav | EventRefNav | BookmarksNav | FollowListNav | FollowersNav | ArticleNav | PackNav | ServiceFeedNav | PopularNav | PageNav | DraftsNav | LuckyNav | AddressRefNav | LiveNav | GoLiveNav | GiveBadgesNav | TellReleaseNav;
+export type Pushed = ThreadNav | ProfileNav | ConversationNav | WriteToNav | SearchNav | EventRefNav | BookmarksNav | FollowListNav | FollowersNav | ArticleNav | WriteArticleNav | PackNav | ServiceFeedNav | PopularNav | PageNav | DraftsNav | LuckyNav | AddressRefNav | LiveNav | GoLiveNav | GiveBadgesNav | TellReleaseNav;
 export type NavState = { view: 'feed' } | Pushed;
 
 interface NavContextValue {
@@ -68,6 +70,8 @@ export function sameState(a: Pushed, b: Pushed): boolean {
   if (a.view === 'live' && b.view === 'live') return addressOf(a.event) === addressOf(b.event);
   if (a.view === 'event-ref' && b.view === 'event-ref') return a.eventId === b.eventId;
   if (a.view === 'article' && b.view === 'article') return a.event.id === b.event.id;
+  // A new one, asked for twice. One that brings something along is another one.
+  if (a.view === 'write-article' && b.view === 'write-article') return b.draft ? a.draft?.id === b.draft.id : !b.event && !b.text && !a.event && !a.draft;
   if (a.view === 'conversation' && b.view === 'conversation') {
     return !b.post && !b.keep && b.subject === undefined && roomId(a.people) === roomId(b.people);
   }

@@ -54,7 +54,7 @@ export async function deleteAccountEffects(pubkey: string, isActive: boolean): P
   await removeAccount(pubkey);
   await deleteAccountName(pubkey);
   const perAccountKeys = [
-    'mutes', 'blocks', 'bookmarks', 'pins', 'nwcUri', 'notif_last_seen', 'notif_unread', 'notif_known', 'notif_shown', 'composer_draft', 'wot', 'nip07Permissions', 'deletedNotes', 'dmRelays', 'dmSeen', 'relays', 'mediaServers', 'nostru:spscan', 'nostru:dmPeople', 'nostru:notes', 'nostru:reminders', 'nostru:drafts', 'nostru:scheduled', 'nostru:ownMutes', 'nostru:ownBookmarks', 'nostru:onAir', 'nostru:receiptKey', 'nostru:ownNewest',
+    'mutes', 'blocks', 'bookmarks', 'pins', 'nwcUri', 'notif_last_seen', 'notif_unread', 'notif_known', 'notif_shown', 'composer_draft', 'wot', 'nip07Permissions', 'deletedNotes', 'dmRelays', 'dmSeen', 'relays', 'mediaServers', 'nostru:spscan', 'nostru:dmPeople', 'nostru:notes', 'nostru:reminders', 'nostru:drafts', 'nostru:articles', 'nostru:scheduled', 'nostru:ownMutes', 'nostru:ownBookmarks', 'nostru:onAir', 'nostru:receiptKey', 'nostru:ownNewest',
   ].map(k => `${k}:${pubkey}`);
   await chrome.storage.local.remove([...perAccountKeys, ...perAccountKeys.map(asideKey)]);
   await dropAllPictures(pubkey).catch(() => { /* nobody can open them without the drafts */ });
