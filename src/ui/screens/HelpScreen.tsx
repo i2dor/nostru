@@ -180,6 +180,14 @@ function StartSection({ onNavigate }: SectionProps) {
         Your own comment is public, with the address of the page.
       </P>
       <P>
+        <strong>Pages people talk about</strong>, under the comments or when no page is open, lists the pages with the newest words. Press one to open it.{' '}
+        <strong>Where you wrote</strong> keeps yours, with how many came after you. When someone else writes on such a page, you find it in your notifications.
+      </P>
+      <P>
+        When the page has a video, <strong>Add the moment of the video</strong> under the box writes the minute it has reached, such as 12:34. In the comments
+        of that page, press a moment to go there in the video.
+      </P>
+      <P>
         Tick <strong>Share as a note too</strong> to send the same words and the address of the page to the people who follow you.
         They can read it in any Nostr app.
       </P>
@@ -212,7 +220,7 @@ function StartSection({ onNavigate }: SectionProps) {
       <P>
         <strong>Write an article</strong> is under <strong>More</strong>, in <strong>Reads</strong>, in <strong>Drafts</strong> and under the plus of a new post.
         Mark words and press a button to make them bold, a heading, a list or a link. What you get is Markdown, so you can type its signs too.{' '}
-        <strong>Preview</strong> shows how others see it. Pictures go to your picture servers as soon as you add them.
+        <strong>Preview</strong> shows how others see it. Pictures stay on this computer, encrypted, until you press <strong>Publish</strong>.
       </P>
       <P>
         Nostru saves the article on this computer while you write, encrypted. You find it under <strong>Drafts</strong>. After it is out, open it to{' '}
@@ -354,6 +362,11 @@ function StartSection({ onNavigate }: SectionProps) {
         and the camera; other files go out as they are.
       </P>
       <P>
+        The microphone next to it records your voice, for up to ten minutes. The recording waits above the box: listen to it, and give it a name if you like. The arrow sends it.
+        In your notes the search finds it by its name, or by the words that you write with it, and <strong>Files</strong> shows them all.
+        Chrome asks for your permission only when Nostru is open in a tab. Allow it there once, and it works in the side panel too.
+      </P>
+      <P>
         <strong>Notes</strong> in the menu, or under <strong>More</strong>, opens the notes to yourself. They are encrypted, and go to your own message relays,
         so that you have them on every computer. A copy, encrypted too, stays on this one, in case a relay drops old messages.
       </P>
@@ -367,6 +380,11 @@ function StartSection({ onNavigate }: SectionProps) {
         To keep something there, choose <strong>Save to your notes</strong> in the <strong>...</strong> menu of a post or next to a message, or{' '}
         <strong>Save this page to your notes</strong> above the comments of a web page. Pick a label, then send it. When you open that page again,
         the line above the feed says that you have notes about it. In a new post, the plus has <strong>Save to your notes instead</strong>.
+      </P>
+
+      <P>
+        A note can lead to another one. Type <strong>[[</strong> and choose the note, whose first line is its name. Press the link in a note to open the other,
+        with all the notes that name it. A link to a name that no note has yet starts that note.
       </P>
 
       <H2>GIFs</H2>

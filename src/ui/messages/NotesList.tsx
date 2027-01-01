@@ -10,6 +10,9 @@ import { withoutMarks } from '../../core/text/simple';
 import { exactTime, relativeTime } from '../../core/time';
 import { FormatBar, onFormatKey } from '../format/FormatBar';
 import { SimpleText } from '../format/SimpleText';
+import { voiceOf, withTitle } from '../../core/media/voice';
+import { nameOfNote, namedIn, noteNamed } from '../../core/dm/links';
+import { NoteLinkContext } from './NoteLinks';
 import { SentFileView } from './SentFileView';
 import { SharedItems } from './SharedItems';
 import { TimePicker } from '../components/TimePicker';
@@ -170,7 +173,7 @@ interface Doing {
   onPost?: (text: string) => void; // opens the box for a new post with it
   onArticle?: (text: string) => void; // writes an article with it
   formats: boolean; // the buttons for formatting; what is formatted already shows so without them too
-  onChange: (note: Note, change: { content?: string; label?: string }) => Promise<void>;
+  onChange: (note: Note, change: { content?: string; label?: string; name?: string }) => Promise<void>; // name: of a recording
   onDelete: (note: Note) => void;
 }
 
@@ -200,9 +203,9 @@ function useTicks(note: Note, busy: boolean, onChange: Doing['onChange']) {
   return { content, ticking: ticked !== null, onTick: busy ? undefined : onTick };
 }
 
-function NoteCard({ note, now, labels, onLabel, busy, onPin, onArchive, onRemind, onPost, onArticle, formats, onChange, onDelete }: { note: Note; now: number; labels: string[]; onLabel: (label: string) => void } & Doing) {
+function NoteCard({ note, now, labels, named, onNamed, onLabel, busy, onPin, onArchive, onRemind, onPost, onArticle, formats, onChange, onDelete }: { note: Note; now: number; labels: string[]; named: number; onNamed: () => void; onLabel: (label: string) => void } & Doing) { // named: how many others have its name in them {
   const { message, files, label, pins, archived, reminder } = note;
-  const [doing, setDoing] = useState<'edit' | 'label' | 'delete' | 'remind' | null>(null);
+  const [doing, setDoing] = useState<'edit' | 'name' | 'label' | 'delete' | 'remind' | null>(null);
   const [text, setText] = useState('');
   const editor = useRef<HTMLTextAreaElement>(null);
   const [copied, setCopied] = useState(false);
@@ -211,6 +214,7 @@ function NoteCard({ note, now, labels, onLabel, busy, onPin, onArchive, onRemind
   const { words, items } = readShared(content);
   const due = isDue(note, now);
   const pinned = pins.length > 0;
+  const voice = message.file ? voiceOf(message.file.name) : null;
   const save = () => {
     setDoing(null);
     const written = withoutEmptyTasks(text);
@@ -234,6 +238,7 @@ function NoteCard({ note, now, labels, onLabel, busy, onPin, onArchive, onRemind
           <Tool disabled={ticking} label={reminder ? 'Change the reminder' : 'Remind me'} onClick={() => setDoing('remind')}><IconAlarm size={14} /></Tool>
           <Tool disabled={ticking} label="Change the label" onClick={() => setDoing('label')}><IconTag size={14} /></Tool>
           {message.content && <Tool disabled={ticking} label="Change the text" onClick={() => { setText(message.content); setDoing('edit'); }}><IconPencil size={14} /></Tool>}
+          {voice && <Tool disabled={ticking} label="Change the name" onClick={() => { setText(voice.title); setDoing('name'); }}><IconPencil size={14} /></Tool>}
           {message.content && <Tool disabled={ticking} label="Copy" onClick={copy}>{copied ? <IconCheck size={14} className="text-green-500" /> : <IconCopy size={14} />}</Tool>}
           {message.content && onPost && <Tool disabled={ticking} label="Write a post with it" onClick={() => onPost(withoutMarks(message.content))}><IconEdit size={14} /></Tool>}
           {message.content && onArticle && <Tool disabled={ticking} label="Write an article with it" onClick={() => onArticle(message.content)}><IconArticle size={14} /></Tool>}
@@ -247,6 +252,13 @@ function NoteCard({ note, now, labels, onLabel, busy, onPin, onArchive, onRemind
           {due && <button type="button" disabled={busy || ticking} onClick={() => onRemind(note, null)} className="text-accent hover:underline">Done</button>}
           {due && <button type="button" disabled={busy || ticking} onClick={() => setDoing('remind')} className="text-accent hover:underline">Later</button>}
         </p>
+      )}
+      {doing === 'name' && (
+        <form onSubmit={e => { e.preventDefault(); setDoing(null); const name = withTitle(message.file!.name!, text); if (name !== message.file!.name) void onChange(note, { name }); }} className="mb-1.5 flex items-center gap-3 text-xs">
+          <input autoFocus value={text} onChange={e => setText(e.target.value)} onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); setDoing(null); } }} maxLength={60} placeholder="Name of the recording" aria-label="Name of the recording" className={`${fieldClass} min-w-0 flex-1 text-sm`} />
+          <button type="submit" className="text-accent hover:underline">Save</button>
+          <button type="button" onClick={() => setDoing(null)} className="text-zinc-400 hover:underline">Cancel</button>
+        </form>
       )}
       {doing === 'edit' ? (
         <div className="space-y-1.5">
@@ -268,6 +280,7 @@ function NoteCard({ note, now, labels, onLabel, busy, onPin, onArchive, onRemind
           {words && <NoteText text={words} onTick={onTick} />}
           {items.length > 0 && <SharedItems items={items} trusted />}
           {[message, ...files].map(m => m.file && <SentFileView key={m.id} file={m.file} trusted />)}
+          {named > 0 && <button type="button" onClick={onNamed} className="text-xs text-zinc-400 hover:text-accent hover:underline">{named === 1 ? 'Another note names this one' : `${named} other notes name this one`}</button>}
         </div>
       )}
       {doing === 'remind' && <ReminderInput has={!!reminder} onDone={at => { setDoing(null); if (at !== undefined && at !== reminder?.at) onRemind(note, at); }} />}
@@ -287,12 +300,41 @@ function NoteCard({ note, now, labels, onLabel, busy, onPin, onArchive, onRemind
   );
 }
 
-export function NotesList({ messages, filter, onFilter, ...doing }: { messages: TalkMessage[]; filter: NoteFilter; onFilter: (filter: NoteFilter) => void } & Doing) {
+export function NotesList({ messages, filter, onFilter, onNew, ...doing }: { messages: TalkMessage[]; filter: NoteFilter; onFilter: (filter: NoteFilter) => void; onNew: (name: string) => void } & Doing) {
   const now = useMinute(); // a reminder can come due while this is open
   const notes = useMemo(() => notesOf(messages, now), [messages, now]);
   const labels = useMemo(() => labelsOf(notes).map(l => l.label), [notes]);
-  const shown = useMemo(() => findNotes(notes, filter), [notes, filter]);
+  const [about, setAbout] = useState<string | null>(null); // the note that a link opened, with those that name it
+  const linked = useMemo(() => {
+    const counts = new Map<string, number>();
+    if (notes.some(note => note.message.content.includes('[['))) for (const note of notes) counts.set(note.message.id, namedIn(notes, note).length);
+    return counts;
+  }, [notes]);
+  const shown = useMemo(() => {
+    const note = about === null ? undefined : notes.find(n => n.message.id === about);
+    return note ? [note, ...namedIn(notes, note)] : findNotes(notes, filter);
+  }, [notes, filter, about]);
+  useEffect(() => { setAbout(null); }, [filter]);
+  const links = useMemo(() => ({
+    has: (name: string) => !!noteNamed(notes, name),
+    open: (name: string) => {
+      const note = noteNamed(notes, name);
+      if (note) setAbout(note.message.id);
+      else onNew(name);
+    },
+  }), [notes, onNew]);
   if (notes.length === 0) return <p className="mt-8 text-center text-xs text-zinc-400">Nothing here yet. Only you can read what you write here.</p>;
   if (shown.length === 0) return <p className="mt-8 text-center text-xs text-zinc-400">{filter.text.trim() || filter.kind !== 'all' ? 'No note like that.' : filter.label === null ? 'All your notes are in the archive.' : 'No note with this label yet. The next one that you write gets it.'}</p>;
-  return <>{shown.map(note => <NoteCard key={note.message.id} note={note} now={now} labels={labels} onLabel={label => onFilter({ ...ALL_NOTES, label })} {...doing} />)}</>;
+  const open = about === null ? undefined : notes.find(n => n.message.id === about);
+  return (
+    <NoteLinkContext.Provider value={links}>
+      {open && (
+        <p className="flex items-center gap-3 text-xs text-zinc-500">
+          <span className="private min-w-0 flex-1 truncate">{shown.length > 1 ? `${nameOfNote(open) || 'This note'}, and the notes that name it` : nameOfNote(open)}</span>
+          <button type="button" onClick={() => setAbout(null)} className="shrink-0 text-accent hover:underline">All notes</button>
+        </p>
+      )}
+      {shown.map(note => <NoteCard key={note.message.id} note={note} now={now} named={linked.get(note.message.id) ?? 0} onNamed={() => setAbout(note.message.id)} labels={labels} onLabel={label => onFilter({ ...ALL_NOTES, label })} {...doing} />)}
+    </NoteLinkContext.Provider>
+  );
 }

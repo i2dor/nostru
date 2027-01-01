@@ -12,11 +12,14 @@ import { atLeast } from '../../core/store/level';
 import { useView } from '../context/GoContext';
 import { ALL_NOTES, NOTE_FORMATS, continuesTasks, NotesBar, NotesList, type NoteFilter } from '../messages/NotesList';
 import { WithExtras, putIn } from '../media/Extras';
-import { takesFiles, useMediaServers } from '../media/usePictures';
+import { findMediaServers, takesFiles, useMediaServers } from '../media/usePictures';
 import { useNav, type ToKeep } from '../context/NavContext';
 import { useWrite } from '../context/QuoteContext';
 import { addBlock } from '../../core/store/blocks';
 import { Guard } from '../components/Guard';
+import { beginsLink, putName, suggestNames } from '../../core/dm/links';
+import { notesOf } from '../../core/dm/notes';
+import { VoiceButton } from '../messages/VoiceButton';
 import { COLOURS } from '../messages/colours';
 import { keepUnsent, unsentIn } from '../messages/unsent';
 import { MessageBubble } from '../messages/MessageBubble';
@@ -35,6 +38,7 @@ import { kindOf } from '../../core/dm/kinds';
 import { useAccount, useRemoteSession } from '../context/AccountContext';
 import { useBlocks } from '../feed/hooks';
 import { encodePubkey } from '../../core/keys';
+import { useNDK } from '../../core/ndk';
 import type { DmProtocol, SentFile, TalkMessage } from '../../core/dm/types';
 
 const listed = (names: string[]) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0] ?? '');
@@ -48,6 +52,7 @@ export function ConversationView({ people, post, subject: firstSubject = '', kee
   const blocks = useBlocks();
   const all = useConversations();
   const conversations = useMemo(() => withoutBlocked(all, blocks), [all, blocks]);
+  const { ndk } = useNDK();
   const sendDM = useSendDM();
   const sign = useSignEvent();
   const { push, pop } = useNav();
@@ -109,6 +114,16 @@ export function ConversationView({ people, post, subject: firstSubject = '', kee
     : peer && (chosen ?? choosePath(messages, people[0], peer.list));
   const subject = newSubject || conversation?.subject || '';
   const styled = toMyself && formats && formatting;
+  const [recording, setRecording] = useState(false);
+  const [caret, setCaret] = useState(0);
+  const typed = toMyself ? beginsLink(text, caret) : null; // after [[ the names of the notes are offered
+  const names = useMemo(() => (typed === null ? [] : suggestNames(notesOf(notes), typed)), [typed, notes]);
+  const takeName = (name: string) => {
+    const next = putName(text, caret, name);
+    setText(next.text);
+    setCaret(next.caret);
+    requestAnimationFrame(() => { textRef.current?.focus(); textRef.current?.setSelectionRange(next.caret, next.caret); });
+  };
   const title = toMyself ? 'Notes to yourself' : subject || listed(people.map(nameOf));
 
   const toEnd = useCallback(() => {
@@ -163,8 +178,9 @@ export function ConversationView({ people, post, subject: firstSubject = '', kee
   };
 
   const upload = async ({ id: which, file: ready }: (typeof files.items)[number]) => {
-    if (!servers) throw new Error('Try again in a moment.');
-    const file = uploaded.current.get(which) ?? await uploadFile(ready!, servers, sign);
+    if (!ndk) throw new Error('Nostru is not connected yet. Try again in a moment.');
+    const made = uploaded.current.get(which);
+    const file = made ? { ...made, name: ready!.name } : await uploadFile(ready!, servers ?? await findMediaServers(ndk, me), sign); // it can have got another title since
     uploaded.current.set(which, file);
     return file;
   };
@@ -200,10 +216,10 @@ export function ConversationView({ people, post, subject: firstSubject = '', kee
 
   // Nobody can change a message that went out, so the note is written again with its old date, and the old one is taken
   // back. In this order nothing is lost when a relay fails in between.
-  const changeNote = async ({ message, files: attachments, label, pins, archived, reminder }: Note, change: { content?: string; label?: string }) => {
+  const changeNote = async ({ message, files: attachments, label, pins, archived, reminder }: Note, change: { content?: string; label?: string; name?: string }) => {
     const subject = (change.label ?? label) || undefined;
     const again = (out: Outgoing, at: number) => deliver(writeRumor(out, [me], me, at));
-    const { rumor } = await again(message.file ? { file: message.file, subject } : { content: change.content ?? message.content, subject }, message.timestamp);
+    const { rumor } = await again(message.file ? { file: change.name ? { ...message.file, name: change.name } : message.file, subject } : { content: change.content ?? message.content, subject }, message.timestamp);
     for (const m of attachments) if (m.file) await again({ file: m.file, answerTo: rumor!.id }, m.timestamp);
     const to = { ...message, id: rumor!.id };
     if (pins.length) await deliver({ reaction: PIN, to });
@@ -247,7 +263,7 @@ export function ConversationView({ people, post, subject: firstSubject = '', kee
     setNotice(`Your message relays have your notes again.${left ? ` ${left} that another app wrote could not be sent.` : ''}`);
   };
 
-  const canSend = (!!(toMyself ? withoutEmptyTasks(text) : text.trim()) || !!attached || !!kept || files.items.length > 0) && files.ready && !sending && !!path && path !== 'ask';
+  const canSend = (!!(toMyself ? withoutEmptyTasks(text) : text.trim()) || !!attached || !!kept || files.items.length > 0) && files.ready && !sending && !recording && !!path && path !== 'ask';
   const handleSend = () => {
     if (!canSend) return;
     if (toMyself) { void work(sendNote); return; }
@@ -336,6 +352,7 @@ export function ConversationView({ people, post, subject: firstSubject = '', kee
         {toMyself ? (
           <NotesList messages={notes} filter={filter} onFilter={setFilter} busy={sending}
             onPost={write ?? undefined}
+            onNew={name => { setText(t => t.trim() ? t : `${name}\n`); textRef.current?.focus(); }}
             onArticle={formats ? words => push({ view: 'write-article', text: words }) : undefined}
             formats={formats}
             onArchive={note => { void work(() => archive(note)); }}
@@ -430,6 +447,13 @@ export function ConversationView({ people, post, subject: firstSubject = '', kee
             <button type="button" onClick={() => setKept(null)} disabled={sending} aria-label="Do not save the file" title="Do not save the file" className="shrink-0 text-zinc-400 hover:text-red-500 disabled:opacity-40"><IconX size={14} /></button>
           </p>
         )}
+        {names.length > 0 && (
+          <div role="group" aria-label="Notes to name" className="private mb-2 overflow-hidden rounded-xl border border-zinc-200 dark:border-zinc-700">
+            {names.map(name => (
+              <button key={name} type="button" onMouseDown={e => e.preventDefault()} onClick={() => takeName(name)} className="block w-full truncate px-3 py-1.5 text-left text-xs hover:bg-zinc-100 dark:hover:bg-zinc-800">{name}</button>
+            ))}
+          </div>
+        )}
         <FileTray files={files} servers={servers} busy={sending} onlyMe={toMyself} />
         {styled && (
           <div className="mb-1.5 space-y-1">
@@ -443,6 +467,7 @@ export function ConversationView({ people, post, subject: firstSubject = '', kee
             <div className="flex items-end gap-2">
               <div className="flex items-center gap-1.5 pb-2">
                 <FileButton onFiles={files.add} disabled={sending} onBlocked={path === 'nip17' ? undefined : () => setBlocked(true)} />
+                <VoiceButton onVoice={file => { addFiles([file]); textRef.current?.focus(); }} onRecording={setRecording} disabled={sending} onBlocked={path === 'nip17' ? undefined : () => setBlocked(true)} />
                 {extras}
                 {toMyself && (
                   <button type="button" onClick={() => { setText(toggleTasks); textRef.current?.focus(); }} disabled={sending} aria-label="Make it a checklist" title="Make it a checklist"
@@ -457,8 +482,10 @@ export function ConversationView({ people, post, subject: firstSubject = '', kee
                 ref={textRef}
                 autoFocus={!!post || !!keep}
                 value={text}
-                onChange={e => setText(e.target.value)}
+                onChange={e => { setText(e.target.value); setCaret(e.target.selectionStart); }}
+                onSelect={e => setCaret(e.currentTarget.selectionStart)}
                 onKeyDown={e => {
+                  if (e.key === 'Tab' && !e.shiftKey && names.length > 0) { e.preventDefault(); takeName(names[0]); return; }
                   if (toMyself && continuesTasks(e, text, setText)) return;
                   if (styled && onFormatKey(e, setText)) return;
                   if (e.key === 'Enter' && (styled ? e.metaKey || e.ctrlKey : !e.shiftKey)) { e.preventDefault(); handleSend(); }

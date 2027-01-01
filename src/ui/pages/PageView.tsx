@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import type { NDKEvent } from '@nostr-dev-kit/ndk';
-import { IconHighlight, IconNotes, IconSend } from '@tabler/icons-react';
+import { IconClockPlay, IconHighlight, IconNotes, IconSend } from '@tabler/icons-react';
 import { useNDK } from '../../core/ndk';
 import { publishNote, publishPageComment } from '../../core/events/publish';
 import { withPictures } from '../../core/media/blossom';
-import { shortAddress } from '../../core/pages/address';
+import { pageKey, shortAddress } from '../../core/pages/address';
+import { momentText } from '../../core/pages/moments';
 import { postOf, withAnswered } from '../../core/pages/comments';
 import { HIGHLIGHT_KIND, markOf } from '../../core/pages/highlights';
 import { paint } from '../../core/pages/marks';
@@ -22,6 +23,8 @@ import { useNav } from '../context/NavContext';
 import { cutAtLinks } from '../../core/dm/notes';
 import { exactTime, relativeTime } from '../../core/time';
 import { PageAuthor } from './PageAuthor';
+import { MomentContext, useVideoOn } from './moments';
+import { TalkedPages } from './TalkedPages';
 import { TurnOn } from './TurnOn';
 import { useNotesAbout, useOpenPage, usePageComments, usePageCommentsOn, type OpenPage } from './hooks';
 
@@ -72,7 +75,7 @@ function OpenPanel() {
 
 export function PageView({ pubkey, narrow }: { pubkey: string; narrow: boolean }) {
   const on = usePageCommentsOn();
-  if (!narrow) return <OpenPanel />;
+  if (!narrow) return <div className="h-full overflow-y-auto"><OpenPanel />{on && <TalkedPages pubkey={pubkey} />}</div>;
   if (on === null) return null;
   return on ? <Comments pubkey={pubkey} /> : <TurnOn />;
 }
@@ -98,15 +101,31 @@ function Comments({ pubkey }: { pubkey: string }) {
   const mine = useNotesAbout(pubkey, page?.address ?? null);
   const alone = everyoneFirst(near, others, pubkey);
   const showOthers = wished ?? alone;
+  const here = !!page && open?.address === page.address;
+  const video = useVideoOn(here ? open?.tabId : undefined, page?.address);
   const relays = useConfiguredRelays()?.join(' ') ?? '';
   // Whoever opens this wants the newest too. The question is the same as always: what is new on all pages.
   useEffect(() => { if (relays) void refreshPages(pubkey, relays.split(' '), 30_000).catch(() => { /* what is there stays */ }); }, [pubkey, relays, page?.address]);
 
   if (!page) {
-    return <p className="px-4 py-10 text-center text-sm text-zinc-400">Open a web page next to Nostru to see what people say about it.</p>;
+    return (
+      <div className="h-full overflow-y-auto">
+        <p className="px-4 py-10 text-center text-sm text-zinc-400">Open a web page next to Nostru to see what people say about it.</p>
+        <TalkedPages pubkey={pubkey} />
+      </div>
+    );
   }
 
   const hold = () => { if (!writing) setHeld(page); };
+  const addMoment = async () => {
+    const at = await video.read();
+    if (at === null) { setError('The video does not say where it is. Wait until it plays, and try again.'); return; }
+    hold();
+    setError('');
+    const caret = textRef.current?.selectionStart ?? text.length;
+    putIn(textRef.current, text, momentText(at, text.slice(0, caret)), setText);
+    textRef.current?.focus();
+  };
   const sendNote = async (note: Shared) => {
     if (!ndk) return;
     try {
@@ -215,6 +234,11 @@ function Comments({ pubkey }: { pubkey: string }) {
             <div className="flex items-center justify-between gap-3" onClickCapture={hold}>
               <AttachButton pictures={pictures} disabled={busy} />
               {extras}
+              {video.has && (
+                <button type="button" onClick={() => void addMoment()} disabled={busy} aria-label="Add the moment of the video" title="Add the moment of the video" className="text-zinc-400 transition-colors hover:text-accent disabled:opacity-40">
+                  <IconClockPlay size={17} />
+                </button>
+              )}
               <span className="flex-1 text-xs text-zinc-400">Everyone can see your comment and the address above.</span>
               <button
                 type="button"
@@ -235,8 +259,10 @@ function Comments({ pubkey }: { pubkey: string }) {
           Nobody from your network wrote here yet, so you see everyone. Follow people, and theirs come first.
         </p>
       )}
-      <Highlights events={highlights} answers={underHighlights} tabId={open?.address === page.address ? open.tabId : undefined} />
+      <MomentContext.Provider value={video.show}>
+      <Highlights events={highlights} answers={underHighlights} tabId={here ? open?.tabId : undefined} />
       <AnswerTree branches={treeOf(shown.filter(event => event.kind !== HIGHLIGHT_KIND && !underHighlights.includes(event)))} />
+      </MomentContext.Provider>
 
       <div className="px-4 py-4 space-y-2 text-xs text-zinc-400 text-center">
         {near.length === 0 && !showOthers && <p>{others.length > 0 ? 'Nobody from your network commented here or highlighted anything lately.' : 'No comments here yet. Yours can be the first.'}</p>}
@@ -259,6 +285,7 @@ function Comments({ pubkey }: { pubkey: string }) {
             : ' Your relays then learn that you are on this page.'}
         </p>
       </div>
+      <TalkedPages pubkey={pubkey} without={pageKey(page.address)} />
     </div>
   );
 }

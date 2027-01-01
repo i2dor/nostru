@@ -1,5 +1,6 @@
 import type { NostrEvent } from 'nostr-tools';
 import { alone } from './alone';
+import type { DraftPicture } from './drafts';
 import { readSealed, writeSealed } from './sealedStore';
 
 // Articles that are being written, encrypted like the other drafts (see drafts.ts)
@@ -18,6 +19,7 @@ export interface ArticleDraft extends ArticleText {
   id: string;
   at: number;      // when it was saved, in seconds
   of?: NostrEvent; // the published article that it changes
+  pictures?: DraftPicture[]; // by the names that the text has for them, see text/pictures.ts
 }
 
 export const NO_ARTICLE: ArticleText = { title: '', summary: '', image: '', topics: '', text: '' };

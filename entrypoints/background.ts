@@ -36,6 +36,7 @@ import { scheduledKey, SCHEDULED_ALARM, sendScheduled, setScheduledAlarm } from 
 import { deliver } from '../src/core/dm/socket';
 import { popupsFor } from '../src/core/notify/popups';
 import { addKnown, askFrom, getKnown, getShown } from '../src/core/notify/known';
+import { newOnPages } from '../src/core/notify/pages';
 import { LOOK, oneAtATime } from '../src/core/notify/look';
 import { addUnread, getUnread } from '../src/core/store/unread';
 import { getReceiptKey, readReceipt } from '../src/core/events/receipt';
@@ -165,6 +166,20 @@ function fetchEventsFromRelay(
 
 const MAX_NEWS_RELAYS = 8;
 
+// One after the other: the answers and the web pages are looked at on their own, and both add to the same numbers
+let telling: Promise<void> = Promise.resolve();
+function tell(pubkey: string, posts: NostrEvent[], messages: number): Promise<void> {
+  const told = telling.catch(() => { /* the next one starts anyway */ }).then(async () => {
+    await addUnread(pubkey, posts, messages);
+    if (!await getNotifyPopups()) return;
+    for (const { id, title, message } of popupsFor(posts, messages, pubkey, Date.now())) {
+      chrome.notifications.create(id, { type: 'basic', iconUrl: ICON_URL, title, message });
+    }
+  });
+  telling = told;
+  return told;
+}
+
 const checkNotifications = oneAtATime(async () => {
   const pubkey = await getActivePubkey();
   if (!pubkey) return;
@@ -220,12 +235,7 @@ const checkNotifications = oneAtATime(async () => {
 
     const posts = fresh.filter(ev => ev.kind !== 4);
     const messages = newMessages + fresh.filter(ev => ev.kind === 4 && welcome(ev.pubkey, ev.pubkey)).length;
-    await addUnread(pubkey, posts, messages);
-    if (await getNotifyPopups()) {
-      for (const { id, title, message } of popupsFor(posts, messages, pubkey, Date.now())) {
-        chrome.notifications.create(id, { type: 'basic', iconUrl: ICON_URL, title, message });
-      }
-    }
+    await tell(pubkey, posts, messages);
 
     if (fresh.length > 0 || !told) await addKnown(pubkey, known, fresh.map(ev => ev.id));
     if (fresh.length > 0) {
@@ -284,6 +294,8 @@ async function lookForPageComments(freshMs?: number): Promise<void> {
   await numberTabs(); // what is known already, or nothing when it is turned off
   if (!pubkey) return;
   await refreshPages(pubkey, await getReadRelays(pubkey), freshMs);
+  const news = await newOnPages(pubkey);
+  if (news.length > 0) await tell(pubkey, news, 0);
   await numberTabs();
 }
 

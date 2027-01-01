@@ -6,6 +6,9 @@ import { useAccount } from '../context/AccountContext';
 import { useFeed, useProfile, useBlocks } from '../feed/hooks';
 import { encodePubkey, truncateNpub } from '../../core/keys';
 import { COMMENT_KIND } from '../../core/events/nip22';
+import { pageOf } from '../../core/pages/comments';
+import { shortAddress } from '../../core/pages/address';
+import { usePageNews } from '../pages/hooks';
 import { getReceiptKey, readReceipt, saveReceiptKey, type Receipt } from '../../core/events/receipt';
 import { satsText } from '../../core/wallet/invoice';
 import { useReceiptKeyState } from '../live/useLive';
@@ -48,7 +51,7 @@ function useOwnReceiptKey(me: string): string | null {
   return key ?? kept;
 }
 
-function NotificationRow({ event, myPubkey, zap, canCheck }: { event: NDKEvent; myPubkey: string; zap?: Receipt; canCheck: boolean }) {
+function NotificationRow({ event, myPubkey, zap, onPage, canCheck }: { event: NDKEvent; myPubkey: string; zap?: Receipt; onPage?: boolean; canCheck: boolean }) {
   const { push } = useNav();
   const from = zap?.by ?? event.pubkey; // a wallet service writes the receipt of a zap, not whoever sent it
   const profile = useProfile(from, false, true); // anyone can stand here
@@ -76,7 +79,7 @@ function NotificationRow({ event, myPubkey, zap, canCheck }: { event: NDKEvent; 
       <div className="flex-1 min-w-0 space-y-0.5">
         <p className="text-sm">
           <button type="button" onClick={e => { e.stopPropagation(); push({ view: 'profile', pubkey: from }); }} className="font-medium hover:underline">{display}</button>{' '}
-          <button type="button" onClick={e => { e.stopPropagation(); handleClick(); }} className="text-zinc-500">{zap ? `zapped you ${satsText(zap.msats)}` : kind === 1 && quotes(event, myPubkey) ? 'quoted you' : notificationLabel(event)}</button>
+          <button type="button" onClick={e => { e.stopPropagation(); handleClick(); }} className="text-zinc-500">{zap ? `zapped you ${satsText(zap.msats)}` : kind === 1 && quotes(event, myPubkey) ? 'quoted you' : onPage ? `also wrote on ${shortAddress(pageOf(event) ?? '').split('/')[0]}, where you commented` : notificationLabel(event)}</button>
         </p>
         {zap && !zap.sure && <p className="text-xs text-amber-600 dark:text-amber-400">{canCheck ? 'Your Lightning address did not confirm it.' : 'Nostru could not ask your Lightning address about it.'} Look in your wallet.</p>}
         {zap?.words && <p className="truncate text-xs text-zinc-400">{zap.words}</p>}
@@ -108,12 +111,14 @@ export function NotificationsScreen({ seen }: { seen: boolean }) {
     const zap = readReceipt(ev, myPubkey, receiptKey, verifyEvent);
     return zap ? [[ev.id, zap] as const] : [];
   })), [raw, myPubkey, receiptKey]);
-  const events = [...raw, ...awards.filter(readAward)].filter(ev => (ev.kind !== 9735 || zaps.has(ev.id)) && !blocks.has(zaps.get(ev.id)?.by ?? ev.pubkey) && !isAhead(ev.created_at))
+  const onPages = usePageNews(myPubkey);
+  const pageNews = useMemo(() => new Set(onPages.map(ev => ev.id)), [onPages]);
+  const events = [...raw, ...awards.filter(readAward), ...onPages.filter(ev => !raw.some(other => other.id === ev.id))].filter(ev => (ev.kind !== 9735 || zaps.has(ev.id)) && !blocks.has(zaps.get(ev.id)?.by ?? ev.pubkey) && !isAhead(ev.created_at))
     .sort((a, b) => (b.created_at ?? 0) - (a.created_at ?? 0));
 
   // This screen hears everything also while another one is open, so the number on the bell need not wait
   useEffect(() => { if (myPubkey) lookForNews(); }, [myPubkey, raw.length]);
-  const ids = raw.map(ev => ev.id).join();
+  const ids = [...raw, ...onPages].sort((a, b) => (b.created_at ?? 0) - (a.created_at ?? 0)).map(ev => ev.id).join();
   useEffect(() => { if (seen && myPubkey && ids) void setShown(myPubkey, ids.split(',')); }, [seen, myPubkey, ids]);
 
   if (!myPubkey) return null;
@@ -137,7 +142,7 @@ export function NotificationsScreen({ seen }: { seen: boolean }) {
 
   return (
     <div className="flex flex-col h-full overflow-y-auto">
-      {events.map(ev => <Guard key={ev.id} small what="This notification"><NotificationRow event={ev} myPubkey={myPubkey} zap={zaps.get(ev.id)} canCheck={receiptKey !== null} /></Guard>)}
+      {events.map(ev => <Guard key={ev.id} small what="This notification"><NotificationRow event={ev} myPubkey={myPubkey} zap={zaps.get(ev.id)} onPage={pageNews.has(ev.id)} canCheck={receiptKey !== null} /></Guard>)}
     </div>
   );
 }

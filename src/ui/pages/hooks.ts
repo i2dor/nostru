@@ -9,6 +9,7 @@ import { getPageCache, getPeople, pageCacheKey, pageFollowsKey } from '../../cor
 import { COMMENT_KIND } from '../../core/events/nip22';
 import { pageOf } from '../../core/pages/comments';
 import { HIGHLIGHT_KIND } from '../../core/pages/highlights';
+import { newsOnPages } from '../../core/pages/talked';
 import { keepOnPages } from '../../core/pages/refresh';
 import { getPageComments } from '../../core/store/settings';
 import { notesAbout, notesOf, type Note } from '../../core/dm/notes';
@@ -65,17 +66,10 @@ export interface PageComments {
   add: (event: NDKEvent) => void;
 }
 
-// Answers to highlights name the highlight and not the page, so they are asked for on their own, once the user opens them
-export function usePageComments(pubkey: string, address: string | null, withAnswers = false): PageComments {
-  const { ndk } = useNDK();
-  const relays = useConfiguredRelays();
-  const blocks = useBlocks();
-  const mutes = useMutes();
+// What people said on web pages lately, as it is on this computer, and who belongs to the user's network
+export function usePageCache(pubkey: string): { events: NostrEvent[]; network: Set<string> } {
   const [events, setEvents] = useState<NostrEvent[]>([]);
   const [network, setNetwork] = useState<Set<string>>(new Set());
-  const [asking, setAsking] = useState(false);
-  const key = pageKey(address ?? undefined);
-
   useEffect(() => {
     let gone = false;
     const load = () => {
@@ -96,6 +90,18 @@ export function usePageComments(pubkey: string, address: string | null, withAnsw
       chrome.storage.local.onChanged.removeListener(rebuilt);
     };
   }, [pubkey]);
+  return { events, network };
+}
+
+// Answers to highlights name the highlight and not the page, so they are asked for on their own, once the user opens them
+export function usePageComments(pubkey: string, address: string | null, withAnswers = false): PageComments {
+  const { ndk } = useNDK();
+  const relays = useConfiguredRelays();
+  const blocks = useBlocks();
+  const mutes = useMutes();
+  const { events, network } = usePageCache(pubkey);
+  const [asking, setAsking] = useState(false);
+  const key = pageKey(address ?? undefined);
 
   // Only when the user presses the button: the relays then learn which page this is
   const askRelays = useCallback(() => {
@@ -134,4 +140,13 @@ export function useNotesAbout(me: string, address: string | null): Note[] {
   const kept = useKeptNotes();
   const all = useMemo(() => notesOf(talkOf(kept ?? [], me)), [kept, me]);
   return useMemo(() => (address ? notesAbout(all, address) : []), [all, address]);
+}
+
+// What others wrote on pages where the user wrote too. With the comments on web pages turned off there is nothing here.
+export function usePageNews(pubkey: string): NDKEvent[] {
+  const { ndk } = useNDK();
+  const { events } = usePageCache(pubkey);
+  const blocks = useBlocks();
+  const mutes = useMutes();
+  return useMemo(() => newsOnPages(events, pubkey, who => blocks.has(who) || mutes.has(who)).slice(0, 50).map(event => new NDKEvent(ndk ?? undefined, event)), [events, pubkey, blocks, mutes, ndk]);
 }

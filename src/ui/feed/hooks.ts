@@ -28,6 +28,7 @@ import { getBookmarks } from '../../core/store/bookmarks';
 import { getDeletedNotes } from '../../core/store/deletedNotes';
 import { getSavedRelays, relaysKey } from '../../core/store/relays';
 import { getSeenList, ownListKey, type OwnList, type SeenList } from '../../core/store/ownLists';
+import { bytesToHex } from '../../core/keys';
 import { getLastFeed, saveLastFeed } from '../../core/store/lastFeed';
 import { getOwnNewest } from '../../core/store/ownNewest';
 import { sharedSet, watchSet } from '../../core/store/sharedSet';
@@ -361,26 +362,28 @@ const KEEP_AFTER_MS = 3000;
 // The feed as it was when Nostru was last open, until the relays answer
 export function useLastFeed(pubkey: string): { known: NDKEvent[]; keep: (events: NDKEvent[]) => void } {
   const { ndk } = useNDK();
+  const { session } = useAccount();
+  const secret = session.status === 'unlocked' ? bytesToHex(session.privkey ?? session.clientKey) : '';
   const [known, setKnown] = useState(NO_POSTS);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => {
-    if (!ndk) return;
+    if (!ndk || !secret) return;
     let gone = false;
-    void getLastFeed<Kept>(pubkey).then(kept => {
+    void getLastFeed<Kept>(pubkey, secret).then(kept => {
       if (gone || !kept) return;
       rememberPeople(kept.people);
       setKnown(kept.posts.map(post => new NDKEvent(ndk, post)));
     }).catch(() => { /* the relays have them */ });
     return () => { gone = true; clearTimeout(timer.current); setKnown(NO_POSTS); };
-  }, [ndk, pubkey]);
+  }, [ndk, pubkey, secret]);
   const keep = useCallback((events: NDKEvent[]) => {
     clearTimeout(timer.current);
-    if (events.length === 0) return;
+    if (events.length === 0 || !secret) return;
     timer.current = setTimeout(() => {
       const signed = events.slice(0, 40).filter(event => event.sig).map(event => event.rawEvent() as NostrEvent);
-      void saveLastFeed(pubkey, signed, personOf).catch(() => { /* only a help */ });
+      void saveLastFeed(pubkey, secret, signed, personOf).catch(() => { /* only a help */ });
     }, KEEP_AFTER_MS);
-  }, [pubkey]);
+  }, [pubkey, secret]);
   return { known, keep };
 }
 

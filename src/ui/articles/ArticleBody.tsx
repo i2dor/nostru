@@ -1,10 +1,15 @@
 import { useCallback, useMemo, useState } from 'react';
 import { articleHtml, plainArticle } from '../../core/events/article';
+import { forPreview, putPreviews } from '../../core/text/pictures';
 import { Lightbox, type Shown } from '../components/Lightbox';
 
 // The text of an article with its formatting, the same for readers and for the one who is writing it
-export function ArticleBody({ content }: { content: string }) {
-  const html = useMemo(() => articleHtml(content), [content]);
+// here: pictures that are only on this computer yet
+export function ArticleBody({ content, here }: { content: string; here?: ReadonlyMap<string, string> }) {
+  const html = useMemo(() => {
+    const made = articleHtml(here ? forPreview(content, here) : content);
+    return made !== null && here ? putPreviews(made, here) : made;
+  }, [content, here]);
   const [lightbox, setLightbox] = useState<{ pictures: Shown[]; at: number } | null>(null);
   const closePicture = useCallback(() => setLightbox(null), []);
   // A picture that is a link stays a link

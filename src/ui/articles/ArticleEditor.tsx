@@ -10,11 +10,12 @@ import { serverName } from '../../core/media/blossom';
 import { isEmptyArticle, NO_ARTICLE, type ArticleDraft, type ArticleText } from '../../core/store/articles';
 import { newDraftId } from '../../core/store/drafts';
 import { countWords, putBlock } from '../../core/text/format';
+import { picturesIn, pictureText, withAddresses } from '../../core/text/pictures';
 import { useNav } from '../context/NavContext';
 import { FormatBar, change, onFormatKey } from '../format/FormatBar';
 import { takesPictures } from '../media/usePictures';
 import { ArticleBody } from './ArticleBody';
-import { useArticles, useUpload } from './hooks';
+import { useArticles, usePicturesOf } from './hooks';
 
 const SAVE_MS = 800;
 const WORDS_A_MINUTE = 230; // for the time it takes to read
@@ -32,8 +33,8 @@ export function ArticleEditor({ pubkey, draft, event, text, unsure }: { pubkey: 
   const { ndk } = useNDK();
   const { push, pop } = useNav();
   const { save, remove } = useArticles();
-  const { servers, send } = useUpload(pubkey);
   const [id] = useState(() => draft?.id ?? newDraftId());
+  const { servers, here, lost, add, send, saved: savedPictures } = usePicturesOf(pubkey, id, draft?.pictures ?? []);
   const [of] = useState(() => draft?.of ?? (event?.rawEvent() as NostrEvent | undefined));
   const [article, setArticle] = useState<ArticleText>(() => {
     if (!draft) return event ? textOf(event.rawEvent() as NostrEvent) : { ...NO_ARTICLE, text: text ?? '' };
@@ -44,7 +45,8 @@ export function ArticleEditor({ pubkey, draft, event, text, unsure }: { pubkey: 
   const [more, setMore] = useState(() => !!(article.summary || article.image || article.topics));
   const [saved, setSaved] = useState(!!draft);
   const [busy, setBusy] = useState(false);
-  const [sending, setSending] = useState(0); // pictures on their way
+  const [preparing, setPreparing] = useState(0); // pictures that are being cleaned and saved
+  const [sending, setSending] = useState(''); // which picture is on its way
   const [asking, setAsking] = useState(false);
   const [error, setError] = useState('');
   const box = useRef<HTMLTextAreaElement>(null);
@@ -58,8 +60,9 @@ export function ArticleEditor({ pubkey, draft, event, text, unsure }: { pubkey: 
     const now = waiting.current;
     if (!now) return;
     waiting.current = null;
+    const pictures = savedPictures();
     if (isEmptyArticle(now)) await remove(id);
-    else await save({ id, ...now, ...(of ? { of } : {}) });
+    else await save({ id, ...now, ...(of ? { of } : {}), ...(pictures.length ? { pictures } : {}) });
   };
   const keep = useCallback(() => {
     flush.current().then(() => { if (!waiting.current) setSaved(true); }).catch((e: unknown) => setError(e instanceof Error ? e.message : 'Nostru could not save this on your computer. There may be no room left.'));
@@ -85,23 +88,22 @@ export function ArticleEditor({ pubkey, draft, event, text, unsure }: { pubkey: 
   const setText = useCallback((words: string) => set({ text: words }), [set]);
 
   // --- pictures ---
-  const upload = async (file: File, then: (url: string) => void) => {
-    if (!send) { setError('Nostru is still looking for your picture servers. Try again in a moment.'); return; }
+  const hold = async (file: File, then: (name: string) => void) => {
     setError('');
-    setSending(n => n + 1);
+    setPreparing(n => n + 1);
     try {
-      then(await send(file));
+      then(await add(file));
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'The picture could not be sent.');
+      setError(e instanceof Error ? e.message : 'The picture could not be added.');
     } finally {
-      setSending(n => n - 1);
+      setPreparing(n => n - 1);
     }
   };
   const addPictures = async (list: File[]) => {
     for (const file of list) {
-      await upload(file, url => {
+      await hold(file, name => {
         const area = box.current;
-        if (area) change(area, putBlock({ text: area.value, start: area.selectionEnd, end: area.selectionEnd }, `![](${url})`), setText);
+        if (area) change(area, putBlock({ text: area.value, start: area.selectionEnd, end: area.selectionEnd }, pictureText(name)), setText);
       });
     }
   };
@@ -112,14 +114,16 @@ export function ArticleEditor({ pubkey, draft, event, text, unsure }: { pubkey: 
   };
 
   // --- publishing ---
-  const ready = !!ndk && !!article.title.trim() && !!article.text.trim() && !busy && sending === 0;
+  const ready = !!ndk && !!article.title.trim() && !!article.text.trim() && !busy && preparing === 0;
   const publish = async () => {
     if (!ndk || !ready) return;
     setBusy(true);
     setError('');
     try {
       await flush.current(); // nothing is lost when this fails
-      const { post, at } = articleOf({ ...article, id, of });
+      const addresses = await send(picturesIn(article), (n, all) => setSending(all === 1 ? 'Sending the picture...' : `Sending picture ${n} of ${all}...`));
+      setSending('');
+      const { post, at } = articleOf({ ...withAddresses(article, name => addresses.get(name)), id, of });
       const out = await signPost(ndk, post, at);
       await out.publish();
       waiting.current = null;
@@ -128,6 +132,7 @@ export function ArticleEditor({ pubkey, draft, event, text, unsure }: { pubkey: 
       push({ view: 'article', event: out });
     } catch (e) {
       setError(`The article is not out. ${e instanceof Error ? e.message : ''} It is saved on this computer.`);
+      setSending('');
       setBusy(false);
     }
   };
@@ -138,7 +143,8 @@ export function ArticleEditor({ pubkey, draft, event, text, unsure }: { pubkey: 
   };
 
   const words = countWords(article.text);
-  const picture = safeUrl(article.image.trim());
+  const picture = here.get(article.image.trim()) ?? safeUrl(article.image.trim());
+  const waits = picturesIn(article).filter(name => here.has(name)).length;
   const tab = (on: boolean) => `flex items-center gap-1 rounded-full px-3 py-1 text-xs transition-colors ${on ? 'bg-accent text-white' : 'bg-zinc-100 text-zinc-500 hover:text-accent dark:bg-zinc-800'}`;
 
   return (
@@ -156,7 +162,7 @@ export function ArticleEditor({ pubkey, draft, event, text, unsure }: { pubkey: 
         <div className="min-h-0 flex-1 overflow-y-auto">
           {picture && <img src={picture} alt="" className="max-h-48 w-full object-cover" />}
           <h1 className="px-4 pt-4 text-lg font-bold leading-tight">{article.title.trim() || 'Untitled'}</h1>
-          <ArticleBody content={article.text} />
+          <ArticleBody content={article.text} here={here} />
         </div>
       )}
       {/* Stays where it is, with the cursor and what can be undone */}
@@ -174,9 +180,9 @@ export function ArticleEditor({ pubkey, draft, event, text, unsure }: { pubkey: 
                 {picture && <img src={picture} alt="" className="h-10 w-16 shrink-0 rounded bg-zinc-100 object-cover dark:bg-zinc-800" />}
                 <input value={article.image} onChange={e => set({ image: e.target.value })} disabled={busy} placeholder="Cover: https://..." aria-label="Address of the cover" className={FIELD} />
                 {article.image && <button type="button" onClick={() => set({ image: '' })} disabled={busy} aria-label="No cover" title="No cover" className="shrink-0 text-zinc-400 hover:text-red-500"><IconX size={15} /></button>}
-                <input ref={cover} type="file" accept="image/*" hidden onChange={pick(([file]) => void upload(file, url => set({ image: url })))} />
-                <button type="button" onClick={() => cover.current?.click()} disabled={busy || sending > 0} className="flex shrink-0 items-center gap-1.5 rounded-full border border-zinc-300 px-3 py-1.5 text-xs font-medium text-zinc-600 transition-colors hover:border-accent hover:text-accent disabled:opacity-50 dark:border-zinc-600 dark:text-zinc-300">
-                  <IconPhotoPlus size={14} /> Upload cover
+                <input ref={cover} type="file" accept="image/*" hidden onChange={pick(([file]) => void hold(file, name => set({ image: name })))} />
+                <button type="button" onClick={() => cover.current?.click()} disabled={busy || preparing > 0} className="flex shrink-0 items-center gap-1.5 rounded-full border border-zinc-300 px-3 py-1.5 text-xs font-medium text-zinc-600 transition-colors hover:border-accent hover:text-accent disabled:opacity-50 dark:border-zinc-600 dark:text-zinc-300">
+                  <IconPhotoPlus size={14} /> Choose a cover
                 </button>
               </div>
               <textarea value={article.summary} onChange={e => set({ summary: e.target.value })} disabled={busy} rows={2} maxLength={500} placeholder="Summary, shown under the title in lists" aria-label="Summary" className={`${FIELD} resize-none`} />
@@ -186,7 +192,7 @@ export function ArticleEditor({ pubkey, draft, event, text, unsure }: { pubkey: 
           <div className="border-y border-zinc-100 py-1 dark:border-zinc-800">
             <FormatBar box={box} onText={setText} disabled={busy}>
               <input ref={files} type="file" accept="image/*" multiple hidden onChange={pick(list => void addPictures(list))} />
-              <button type="button" onMouseDown={e => e.preventDefault()} onClick={() => files.current?.click()} disabled={busy || sending > 0} aria-label="Picture" title="Picture"
+              <button type="button" onMouseDown={e => e.preventDefault()} onClick={() => files.current?.click()} disabled={busy || preparing > 0} aria-label="Picture" title="Picture"
                 className="rounded p-1.5 text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-accent disabled:opacity-40 dark:text-zinc-400 dark:hover:bg-zinc-800">
                 <IconPhotoPlus size={16} />
               </button>
@@ -208,8 +214,9 @@ export function ArticleEditor({ pubkey, draft, event, text, unsure }: { pubkey: 
 
       <div className="shrink-0 space-y-1.5 border-t border-zinc-100 px-4 py-2.5 dark:border-zinc-800">
         {error && <p role="alert" className="break-words text-xs text-red-500">{error}</p>}
-        {sending > 0 && <p role="status" className="text-xs text-zinc-500">Sending the picture...</p>}
-        {servers && (sending > 0 || /!\[[^\]]*\]\(/.test(article.text)) && <p className="text-xs text-zinc-400">Pictures go to {servers.map(serverName).join(', ')} as soon as you add them, where everyone with their address can see them.</p>}
+        {(sending || preparing > 0) && <p role="status" className="text-xs text-zinc-500">{sending || 'Preparing the picture...'}</p>}
+        {lost.length > 0 && <p role="alert" className="text-xs text-amber-600 dark:text-amber-400">No longer on this computer: {lost.join(', ')}. Add {lost.length === 1 ? 'it' : 'them'} again.</p>}
+        {waits > 0 && <p className="text-xs text-zinc-400">{waits === 1 ? 'The picture stays' : 'Pictures stay'} on this computer until you publish.{servers ? ` Then everyone can see ${waits === 1 ? 'it' : 'them'} on ${servers.map(serverName).join(', ')}.` : ''}</p>}
         <div className="flex flex-wrap items-center gap-3 text-xs">
           <span className="text-zinc-400">{words === 1 ? '1 word' : `${words} words`}{words >= WORDS_A_MINUTE && `, ${Math.round(words / WORDS_A_MINUTE)} min to read`}</span>
           <span className="ml-auto flex items-center gap-3">

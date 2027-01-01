@@ -1,11 +1,14 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNDK } from '../../core/ndk';
 import { bytesToHex } from '../../core/keys';
 import { articlesKey, dropArticle, getArticles, putArticle, type ArticleDraft } from '../../core/store/articles';
+import { dropPictures, getPicture, putPicture } from '../../core/store/draftPictures';
+import type { DraftPicture } from '../../core/store/drafts';
 import { uploadPicture } from '../../core/media/blossom';
-import { preparePicture } from '../../core/media/prepare';
+import { preparePicture, type Picture } from '../../core/media/prepare';
+import { nextName } from '../../core/text/pictures';
 import { useAccount } from '../context/AccountContext';
-import { useMediaServers } from '../media/usePictures';
+import { findMediaServers, useMediaServers } from '../media/usePictures';
 
 // The articles that this account is still writing
 export function useArticles() {
@@ -26,18 +29,83 @@ export function useArticles() {
   }, [me, secret]);
 
   const save = useCallback((draft: Omit<ArticleDraft, 'at'>) => putArticle(me, secret, { ...draft, at: Math.floor(Date.now() / 1000) }), [me, secret]);
-  const remove = useCallback((id: string) => dropArticle(me, secret, id), [me, secret]);
+  const remove = useCallback(async (id: string) => {
+    await dropArticle(me, secret, id);
+    await dropPictures(me, id).catch(() => { /* nobody can open them without the draft */ });
+  }, [me, secret]);
   const all = useCallback(() => getArticles(me, secret), [me, secret]);
   return { articles, save, remove, all };
 }
 
-// A picture goes to its servers as soon as it is added, since the text names its address
-export function useUpload(pubkey: string) {
+export interface HeldPicture { about: DraftPicture; picture: Picture; url: string } // url: to show it here
+
+// The pictures of one article. They stay on this computer, encrypted, until it goes out.
+export function usePicturesOf(pubkey: string, id: string, start: DraftPicture[]) {
   const { ndk } = useNDK();
   const servers = useMediaServers(pubkey, true);
-  const send = useCallback(async (file: File): Promise<string> => {
-    if (!ndk || !servers) throw new Error('Try again in a moment.');
-    return (await uploadPicture(ndk, await preparePicture(file), servers)).urls[0];
-  }, [ndk, servers]);
-  return { servers, send: ndk && servers ? send : null };
+  const [held, setHeld] = useState<HeldPicture[]>([]);
+  const [lost, setLost] = useState<string[]>([]);
+  const all = useRef(start); // what a saved draft names, also while they are still being opened
+  const sent = useRef(new Map<string, string>()); // so that a second try does not send them again
+  const urls = useRef<string[]>([]);
+
+  const hold = useCallback((about: DraftPicture, picture: Picture) => {
+    const url = URL.createObjectURL(new Blob([picture.bytes], { type: picture.type }));
+    urls.current.push(url);
+    setHeld(before => [...before, { about, picture, url }]);
+  }, []);
+
+  useEffect(() => {
+    let gone = false;
+    void (async () => {
+      for (const about of start) {
+        const bytes = await getPicture(pubkey, id, about).catch(() => null);
+        if (gone) return;
+        if (bytes) hold(about, { ...about, bytes, type: about.type as Picture['type'] });
+        else setLost(before => [...before, about.name]);
+      }
+    })();
+    return () => {
+      gone = true;
+      for (const url of urls.current) URL.revokeObjectURL(url);
+      urls.current = [];
+      setHeld([]);
+    };
+  // The article that was opened never changes here
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pubkey, id]);
+
+  // Gives the name to put in the text
+  const add = useCallback(async (file: File): Promise<string> => {
+    const picture = await preparePicture(file);
+    const { bytes: _, ...about } = { ...picture, name: nextName(all.current.map(p => p.name)), alt: '' };
+    const kept = { ...about, key: '', nonce: '' };
+    all.current = [...all.current, kept]; // its name is taken from now on
+    try {
+      Object.assign(kept, await putPicture(pubkey, id, picture));
+    } catch (e) {
+      all.current = all.current.filter(p => p !== kept);
+      throw e;
+    }
+    hold(kept, picture);
+    return kept.name;
+  }, [pubkey, id, hold]);
+
+  // Sends those that are still in the article, and gives their addresses
+  const send = async (names: string[], onEach: (done: number, of: number) => void): Promise<Map<string, string>> => {
+    const wanted = names.filter(name => all.current.some(p => p.name === name));
+    const gone = wanted.find(name => !held.some(h => h.about.name === name));
+    if (gone) throw new Error(`The picture ${gone} is no longer on this computer. Take it out of the text, or add it again.`);
+    if (wanted.length > 0 && !ndk) throw new Error('Nostru is not connected yet. Try again in a moment.');
+    const where = wanted.length > 0 ? servers ?? await findMediaServers(ndk!, pubkey) : [];
+    for (const [i, name] of wanted.entries()) {
+      if (sent.current.has(name)) continue;
+      onEach(i + 1, wanted.length);
+      sent.current.set(name, (await uploadPicture(ndk!, held.find(h => h.about.name === name)!.picture, where)).urls[0]);
+    }
+    return sent.current;
+  };
+
+  const here = useMemo(() => new Map(held.map(({ about, url }) => [about.name, url])), [held]);
+  return { servers, here, lost, add, send, saved: () => all.current.filter(p => p.key) };
 }

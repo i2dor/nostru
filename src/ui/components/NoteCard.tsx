@@ -49,6 +49,8 @@ import { pageOf } from '../../core/pages/comments';
 import { commentOf, HIGHLIGHT_KIND } from '../../core/pages/highlights';
 import { shortAddress } from '../../core/pages/address';
 import { clock, startOf, youtubeId } from '../../core/clip/video';
+import { cutAtMoments, secondsOf } from '../../core/pages/moments';
+import { MomentContext } from '../pages/moments';
 
 // Nostr media hosts that serve images at extension-less paths
 const IMAGE_HOSTS = /^https:\/\/(void\.cat\/d\/|nostr\.build\/i\/|image\.nostr\.build\/|cdn\.nostr\.build\/i\/|nostrimg\.com\/[^/]+\/|files\.sovbit\.host\/|cdn\.satellite\.earth\/|i\.imgur\.com\/|i\.ibb\.co\/[^/]+\/)/i;
@@ -346,6 +348,15 @@ function firstOf<T>(list: T[], keyOf: (one: T) => string, most: number): { shown
   return { shown: all.slice(0, most), more: all.slice(most) };
 }
 
+// Words. Next to a video, a moment such as 12:34 goes there.
+function Plain({ text }: { text: string }) {
+  const goTo = useContext(MomentContext);
+  if (!goTo) return <span>{text}</span>;
+  return <span>{cutAtMoments(text).map((piece, i) => (i % 2
+    ? <button key={i} type="button" title="Go there in the video" onClick={e => { e.stopPropagation(); goTo(secondsOf(piece)); }} className="text-accent tabular-nums hover:underline">{piece}</button>
+    : piece))}</span>;
+}
+
 function ContentRenderer({ content, tags, onImageClick }: { content: string; tags?: string[][]; onImageClick?: OpenPictures }) {
   const { push } = useNav();
   const depth = useContext(QuoteDepth);
@@ -368,7 +379,7 @@ function ContentRenderer({ content, tags, onImageClick }: { content: string; tag
       {hasText && (
         <p className="text-sm text-zinc-700 dark:text-zinc-300 whitespace-pre-wrap break-words leading-relaxed">
           {inlineSegs.map((seg, i) => {
-            if (seg.kind === 'text') return <span key={i}>{seg.value}</span>;
+            if (seg.kind === 'text') return <Plain key={i} text={seg.value} />;
             if (seg.kind === 'hashtag') return (
               <button key={i} onClick={e => { e.stopPropagation(); push({ view: 'search', query: `#${seg.tag}` }); }} className="text-accent hover:underline">#{seg.tag}</button>
             );

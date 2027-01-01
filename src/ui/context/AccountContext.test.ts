@@ -69,7 +69,7 @@ describe('[2d-08] deleteAccountEffects ordering', () => {
 
   it('[2d-08] session not cleared when isActive=false', async () => {
     await deleteAccountEffects(PUB, false);
-    expect(sessionRemoveMock.mock.calls).toEqual([[`nostru:lastFeed:${PUB}`]]); // only what was kept of its feed
+    expect(sessionRemoveMock).not.toHaveBeenCalled();
   });
 });
 

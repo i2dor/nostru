@@ -1,5 +1,5 @@
-import { Fragment } from 'react';
 import { blocksOf, spansOf, type Block } from '../../core/text/simple';
+import { NoteWords } from '../messages/NoteLinks';
 
 export function Words({ text }: { text: string }) {
   return (
@@ -7,7 +7,7 @@ export function Words({ text }: { text: string }) {
       {spansOf(text).map(({ text: words, bold, italic, strike, code, href }, i) => {
         const look = [bold && 'font-semibold', italic && 'italic', strike && 'line-through', code && 'rounded bg-zinc-100 px-1 font-mono text-[0.9em] dark:bg-zinc-800'].filter(Boolean).join(' ');
         if (href) return <a key={i} href={href} target="_blank" rel="noopener noreferrer" title={href} className={`text-accent hover:underline ${words === href ? 'break-all' : ''} ${look}`}>{words}</a>;
-        return look ? <span key={i} className={look}>{words}</span> : <Fragment key={i}>{words}</Fragment>;
+        return look ? <span key={i} className={look}>{code ? words : <NoteWords text={words} />}</span> : <NoteWords key={i} text={words} />;
       })}
     </>
   );

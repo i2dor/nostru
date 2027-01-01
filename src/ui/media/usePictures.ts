@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ClipboardEvent, type DragEvent, type SyntheticEvent } from 'react';
+import type NDK from '@nostr-dev-kit/ndk';
 import { useNDK } from '../../core/ndk';
 import { fetchLatestEvent, onPublished } from '../../core/events/fetch';
 import { DEFAULT_SERVERS, SERVERS_KIND, pictureTag, serversIn, uploadPicture, type Upload } from '../../core/media/blossom';
@@ -12,6 +13,20 @@ export const MAX_PICTURES = 10;
 
 // Where the account's pictures go: what was chosen in Nostru, or else the public list of the account, or else the
 // ones that Nostru starts with. null while Nostru looks.
+const LONGEST_MS = 6000;
+
+// Where the user's pictures and files go: what is saved here, or their public list, or the usual ones
+export async function findMediaServers(ndk: NDK, pubkey: string): Promise<string[]> {
+  const look = async () => {
+    const saved = await getMediaServers(pubkey);
+    if (saved.length) return saved;
+    const found = await fetchLatestEvent(ndk, { kinds: [SERVERS_KIND], authors: [pubkey] });
+    const listed = found.status === 'found' ? serversIn(found.event.tags) : [];
+    return listed.length ? listed : DEFAULT_SERVERS;
+  };
+  return Promise.race([look().catch(() => DEFAULT_SERVERS), new Promise<string[]>(resolve => { setTimeout(() => resolve(DEFAULT_SERVERS), LONGEST_MS); })]);
+}
+
 export function useMediaServers(pubkey: string | null, active: boolean): string[] | null {
   const { ndk } = useNDK();
   const [servers, setServers] = useState<string[] | null>(null);
@@ -20,14 +35,7 @@ export function useMediaServers(pubkey: string | null, active: boolean): string[
     setServers(null);
     if (!ndk || !pubkey || !active) return;
     let gone = false;
-    const load = async () => {
-      const saved = await getMediaServers(pubkey);
-      if (saved.length) return saved;
-      const found = await fetchLatestEvent(ndk, { kinds: [SERVERS_KIND], authors: [pubkey] });
-      const listed = found.status === 'found' ? serversIn(found.event.tags) : [];
-      return listed.length ? listed : DEFAULT_SERVERS;
-    };
-    const refresh = () => { void load().catch(() => DEFAULT_SERVERS).then(list => { if (!gone) setServers(list); }); };
+    const refresh = () => { void findMediaServers(ndk, pubkey).then(list => { if (!gone) setServers(list); }); };
     refresh();
     const onStored = (c: Record<string, chrome.storage.StorageChange>) => { if (mediaServersKey(pubkey) in c) refresh(); };
     chrome.storage.local.onChanged.addListener(onStored);

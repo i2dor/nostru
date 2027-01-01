@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { IconDownload, IconFile } from '@tabler/icons-react';
+import { IconDownload, IconFile, IconMicrophone } from '@tabler/icons-react';
 import { openFile } from '../../core/dm/files';
 import { kindOf, showsHere, sizeText } from '../../core/dm/kinds';
+import { voiceOf } from '../../core/media/voice';
 import type { SentFile } from '../../core/dm/types';
 import { Lightbox } from '../components/Lightbox';
 
@@ -21,6 +22,7 @@ export function SentFileView({ file, trusted }: { file: SentFile; trusted: boole
   const gone = useRef(false);
   const kind = kindOf(file.type);
   const here = showsHere(file.type);
+  const voice = file.type.startsWith('audio/') ? voiceOf(file.name) : null;
   const alone = trusted && here && file.type.startsWith('image/') && (file.size ?? 0) <= MAX_ALONE;
 
   useEffect(() => {
@@ -65,13 +67,14 @@ export function SentFileView({ file, trusted }: { file: SentFile; trusted: boole
   if (url && here) {
     return (
       <div className="space-y-1">
+        {voice?.title && <p className="break-words text-xs font-medium">{voice.title}</p>}
         {file.type.startsWith('image/') ? (
           <button type="button" onClick={() => setLarge(true)} aria-label="Show the picture larger" className="block max-w-full cursor-zoom-in">
             <img src={url} alt="" className="rounded-xl max-h-72 max-w-full object-contain" />
           </button>
         )
           : file.type.startsWith('video/') ? <video src={url} controls className="rounded-xl max-h-72 max-w-full" />
-          : <audio src={url} controls className="max-w-full" />}
+          : <audio src={url} controls autoPlay className="max-w-full" />}
         {save}
         {large && <Lightbox pictures={[{ urls: [url], name: nameFor(file) }]} at={0} onClose={() => setLarge(false)} />}
       </div>
@@ -80,14 +83,14 @@ export function SentFileView({ file, trusted }: { file: SentFile; trusted: boole
   return (
     <div ref={place} className="rounded-xl border border-zinc-200 dark:border-zinc-700 px-3 py-2 text-xs text-zinc-500">
       <p className="flex items-center gap-2 min-w-0">
-        <IconFile size={16} className="shrink-0" />
-        <span className="min-w-0 break-words">{file.name || `A ${kind}`}{file.size ? `, ${sizeText(file.size)}` : ''}</span>
+        {voice ? <IconMicrophone size={16} className="shrink-0" /> : <IconFile size={16} className="shrink-0" />}
+        <span className="min-w-0 break-words">{voice ? `${voice.title || 'Voice'}, ${voice.length}` : file.name || `A ${kind}`}{file.size ? `, ${sizeText(file.size)}` : ''}</span>
       </p>
       {error && <p role="alert" className="mt-1 text-red-500">{error}</p>}
       <p className="mt-1">
         {save || (
           <button type="button" onClick={() => void open()} disabled={state === 'loading'} className="text-accent hover:underline disabled:opacity-60">
-            {state === 'loading' ? 'Getting it...' : error ? 'Try again' : here ? `Show the ${kind}` : 'Get the file'}
+            {state === 'loading' ? 'Getting it...' : error ? 'Try again' : here ? file.type.startsWith('audio/') ? 'Play it' : `Show the ${kind}` : 'Get the file'}
           </button>
         )}
       </p>
