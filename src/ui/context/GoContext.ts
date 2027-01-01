@@ -9,7 +9,7 @@ export type Target =
   | { to: 'settings'; page?: SettingsPage }
   | { to: 'write'; wish?: 'poll' | 'later' }
   | { to: 'screen'; screen: 'permissions' | 'help' | 'suggestions' | 'addAccount' | 'blocked' | 'muted' }
-  | { to: 'go-live' | 'lucky' | 'popular' };
+  | { to: 'go-live' | 'lucky' | 'popular' | 'page' };
 
 export const GoContext = createContext<(target: Target) => void>(() => {});
 export const useGo = () => useContext(GoContext);

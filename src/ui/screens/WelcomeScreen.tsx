@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import {
-  IconArrowUpRight, IconBook, IconCheck, IconHeart, IconMessageCircle, IconPin, IconPinFilled, IconPuzzle,
+  IconArrowUpRight, IconBook, IconCheck, IconHeart, IconMessageCircle, IconMessages, IconPin, IconPinFilled, IconPuzzle,
 } from '@tabler/icons-react';
 import { followLooks } from '../../core/store/theme';
 import { LevelChoice } from '../components/LevelChoice';
@@ -166,6 +166,18 @@ export function WelcomeScreen() {
             </p>
           </Step>
         </ol>
+
+        <section className="flex gap-4 rounded-xl border border-accent/40 bg-accent/5 px-5 py-4">
+          <IconMessages size={22} className="mt-0.5 shrink-0 text-accent dark:text-accent-light" />
+          <div className="space-y-1.5 text-sm leading-relaxed text-zinc-600 dark:text-zinc-400">
+            <h2 className="text-base font-medium text-zinc-900 dark:text-zinc-100">Then comment on any web page</h2>
+            <p>
+              Open an article, a video or a shop, and Nostru beside it. At the top of the panel, press <strong>Turn it on</strong> under{' '}
+              <strong>Comment on any web page</strong>. Chrome asks you for access to websites. From then on the line{' '}
+              <strong>Comment on the open web page</strong> stands there, on every page.
+            </p>
+          </div>
+        </section>
 
         <section className="space-y-3">
           <div>

@@ -11,7 +11,7 @@ vi.stubGlobal('chrome', {
   },
 });
 
-import { getOpenIn, setOpenIn, getRightClick, setRightClick, getClipSource, setClipSource, getShowAlt, setShowAlt, getPageComments, setPageComments, getShowMovedPayments, setShowMovedPayments, getWideLayout, setWideLayout, getTwoColumns, setTwoColumns } from './settings';
+import { getOpenIn, setOpenIn, getRightClick, setRightClick, getClipSource, setClipSource, getShowAlt, setShowAlt, getPageComments, getPagesOffered, setPagesOffered, setPageComments, getShowMovedPayments, setShowMovedPayments, getWideLayout, setWideLayout, getTwoColumns, setTwoColumns } from './settings';
 
 beforeEach(() => {
   delete memStore['settings'];
@@ -61,6 +61,15 @@ describe('pageComments', () => {
     expect(await getPageComments()).toBe(false);
     await setPageComments(true);
     expect(await getPageComments()).toBe(true);
+  });
+});
+
+describe('the card about comments on web pages', () => {
+  it('shows until it is answered, and turns nothing on by itself', async () => {
+    expect(await getPagesOffered()).toBe(false);
+    await setPagesOffered(true);
+    expect(await getPagesOffered()).toBe(true);
+    expect(await getPageComments()).toBe(false);
   });
 });
 

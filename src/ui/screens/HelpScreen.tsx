@@ -164,9 +164,14 @@ function StartSection({ onNavigate }: SectionProps) {
 
       <H2>Comments on web pages</H2>
       <P>
-        Turn on <strong>Comments on web pages</strong> in <strong>Settings</strong>, <strong>Web pages</strong>. When someone from your network commented on
-        the page you are on, the Nostru icon shows how many comments there are. Open the side panel and press the line above the
-        feed to read them, to answer, or to write one yourself. Comments made in other Nostr apps are there too.
+        Open the side panel next to a web page. Above the feed press <strong>Comment on the open web page</strong>, or find it under{' '}
+        <strong>More</strong>. The first time, press <strong>Turn it on</strong> and let Chrome give Nostru access to websites; to turn it
+        off again, go to <strong>Settings</strong>, <strong>Web pages</strong>. There you read the comments, answer, or write one yourself.
+        Comments made in other Nostr apps are there too. When someone from your network commented on the page you are on, the Nostru icon shows how many comments there are.
+      </P>
+      <P>
+        Comments of your network come first. While nobody from it wrote about a page, you see those of everyone;{' '}
+        <strong>Show only your network</strong> hides them.
       </P>
       <P>
         Nostru gets the new comments on all pages every few minutes and compares the addresses on your device, so relays are not

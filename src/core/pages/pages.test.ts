@@ -41,6 +41,7 @@ import { pageAddress, pageKey, writtenForms } from './address';
 import { showBadge } from './badge';
 import { forgetPages, getPageCache, getPageCounts, getPageMarks, savePageCache, savePageFollows } from './cache';
 import { countByPage, isPageComment, pageCommentTags, pageOf, postOf, withAnswered } from './comments';
+import { everyoneFirst } from './newcomer';
 import { keepOnPages, recount, refreshPages } from './refresh';
 
 const PAGE = 'https://example.org/article';
@@ -176,6 +177,20 @@ describe('looking for new comments', () => {
     expect(await getPageMarks('me')).toEqual({ 'example.org/article': 1 });
   });
 
+  it('goes back further the first time when a relay has more, and stops when nothing new comes', async () => {
+    answers.events = Array.from({ length: 120 }, () => comment({ pubkey: 'stranger' }));
+    await refreshPages('me', ['wss://a']);
+    const plain = asked.filter(a => (a.filter.kinds as number[])[0] === 1111 && !a.filter.authors);
+    expect(plain).toHaveLength(4);
+    expect(plain[0].filter.until).toBeUndefined();
+    expect(plain[1].filter.until).toBe((answers.events[0] as NostrEvent).created_at - 1);
+    expect((await getPageCache('me'))!.events).toHaveLength(120);
+
+    asked.length = 0;
+    await refreshPages('me', ['wss://a'], 0);
+    expect(asked).toHaveLength(2);
+  });
+
   it('starts from the same place again when no relay answered', async () => {
     answers.stored = false;
     await refreshPages('me', relays);
@@ -188,6 +203,16 @@ describe('looking for new comments', () => {
     const kept = (await getPageCache('me'))!.events;
     expect(kept.length).toBeLessThan(400);
     expect(kept[0].pubkey).toBe('friend');
+  });
+});
+
+describe('someone without a network', () => {
+  const by = (pubkey: string) => ({ pubkey });
+  it('sees everyone, until someone they know writes', () => {
+    expect(everyoneFirst([], [by('a')], 'me')).toBe(true);
+    expect(everyoneFirst([by('me')], [by('a')], 'me')).toBe(true);
+    expect(everyoneFirst([by('friend')], [by('a')], 'me')).toBe(false);
+    expect(everyoneFirst([], [], 'me')).toBe(false);
   });
 });
 

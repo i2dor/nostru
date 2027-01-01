@@ -1,6 +1,6 @@
 import {
   IconArrowAutofitWidth, IconArrowLeft, IconChevronDown, IconDeviceMobile, IconExternalLink, IconEye, IconEyeOff, IconFileSearch,
-  IconHelpCircle, IconLogout, IconSettings, IconTrash, IconUserCircle, IconUserPlus, IconUsers, IconWorld,
+  IconHelpCircle, IconLogout, IconMessages, IconSettings, IconTrash, IconUserCircle, IconUserPlus, IconUsers, IconWorld,
 } from '@tabler/icons-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { NDKEvent } from '@nostr-dev-kit/ndk';
@@ -221,7 +221,7 @@ function Opened({ state, pubkey, narrow }: { state: Pushed; pubkey: string; narr
     ) : state.view === 'drafts' ? (
       <DraftsScreen />
     ) : state.view === 'page' ? (
-      <PageView pubkey={pubkey} />
+      <PageView pubkey={pubkey} narrow={narrow} />
     ) : null
   );
 }
@@ -477,6 +477,7 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
     [
       ...(complete || discreet ? [{ icon: discreet ? IconEyeOff : IconEye, label: discreet ? 'Show messages and amounts' : 'Blur messages and amounts', onPick: () => void setLooks({ discreet: !discreet }) }] : []),
       ...(narrow ? [
+        { icon: IconMessages, label: 'Comment on the open web page', onPick: () => go({ to: 'page' }) },
         { icon: IconFileSearch, label: 'Find on this screen', onPick: () => setFindKey(k => k + 1) },
         { icon: IconExternalLink, label: 'Open in a tab', onPick: () => void openInTab() },
       ] : [{ icon: IconArrowAutofitWidth, label: wideLayout ? 'Back to a narrow column' : 'Use the full width', onPick: () => void handleWideLayoutChange(!wideLayout) }]),

@@ -14,6 +14,8 @@ const WAIT_MS = 8000;
 const MAX_RELAYS = 5;
 const MAX_PEOPLE = 1000;
 const LIMIT = 500;
+const MORE_TIMES = 3; // relays give only so many at once, and someone without a network has only these
+const FULL = 100; // with fewer than this, there are no more
 
 function ask(url: string, filter: Record<string, unknown>): Promise<{ events: NostrEvent[]; answered: boolean }> {
   return new Promise(resolve => {
@@ -27,6 +29,19 @@ function ask(url: string, filter: Record<string, unknown>): Promise<{ events: No
     const timer = setTimeout(() => finish(false), WAIT_MS);
     stop = listen(url, filter, null, { onEvent: event => { events.push(event); }, onStored: () => finish(true), onGone: () => finish(false) });
   });
+}
+
+// The older ones too, as long as the relay has more
+async function askOn(url: string, filter: Record<string, unknown>, times: number): Promise<{ events: NostrEvent[]; answered: boolean }> {
+  const first = await ask(url, filter);
+  const events = [...first.events];
+  let last = first;
+  for (let i = 0; i < times && last.answered && last.events.length >= FULL; i++) {
+    const until = Math.min(...last.events.map(event => event.created_at)) - 1;
+    last = await ask(url, { ...filter, until });
+    events.push(...last.events);
+  }
+  return { events, answered: first.answered };
 }
 
 const running = new Map<string, Promise<void>>();
@@ -50,7 +65,7 @@ async function refresh(pubkey: string, relays: string[], freshMs: number): Promi
   // At first also those of the user's network alone, in case there are more comments than a relay gives at once
   const questions = before ? all : [...all, ...all.map(filter => ({ ...filter, authors: people.slice(0, MAX_PEOPLE) }))];
   const urls = [...new Set(relays)].slice(0, MAX_RELAYS);
-  const answers = await Promise.all(urls.flatMap(url => questions.map(question => ask(url, question))));
+  const answers = await Promise.all(urls.flatMap(url => questions.map(question => askOn(url, question, before || question.kinds[0] === HIGHLIGHT_KIND ? 0 : MORE_TIMES))));
 
   const events = new Map((before?.events ?? []).map(event => [event.id, event]));
   for (const event of answers.flatMap(answer => answer.events)) {

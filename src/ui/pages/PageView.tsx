@@ -8,6 +8,7 @@ import { shortAddress } from '../../core/pages/address';
 import { postOf, withAnswered } from '../../core/pages/comments';
 import { HIGHLIGHT_KIND, markOf } from '../../core/pages/highlights';
 import { paint } from '../../core/pages/marks';
+import { everyoneFirst } from '../../core/pages/newcomer';
 import { shareNote, type Shared } from '../../core/pages/share';
 import { refreshPages } from '../../core/pages/refresh';
 import { treeOf } from '../../core/events/tree';
@@ -21,7 +22,8 @@ import { useNav } from '../context/NavContext';
 import { cutAtLinks } from '../../core/dm/notes';
 import { exactTime, relativeTime } from '../../core/time';
 import { PageAuthor } from './PageAuthor';
-import { useNotesAbout, useOpenPage, usePageComments, type OpenPage } from './hooks';
+import { TurnOn } from './TurnOn';
+import { useNotesAbout, useOpenPage, usePageComments, usePageCommentsOn, type OpenPage } from './hooks';
 
 function Highlights({ events, answers, tabId }: { events: NDKEvent[]; answers: NDKEvent[]; tabId?: number }) {
   const [missing, setMissing] = useState('');
@@ -52,7 +54,30 @@ function Highlights({ events, answers, tabId }: { events: NDKEvent[]; answers: N
   );
 }
 
-export function PageView({ pubkey }: { pubkey: string }) {
+// In a tab there is no page next to Nostru
+function OpenPanel() {
+  const [windowId, setWindowId] = useState<number | null>(null);
+  useEffect(() => { void chrome.windows.getCurrent().then(w => setWindowId(w.id ?? null)); }, []);
+  return (
+    <div className="space-y-4 px-6 py-10 text-center text-sm text-zinc-500 dark:text-zinc-400">
+      <p>Comments stand in the side panel, next to the page that they are about. Open the panel, then go to any web page.</p>
+      <button type="button" disabled={windowId === null}
+        onClick={() => { if (windowId !== null) chrome.sidePanel.open({ windowId }).catch(() => { /* the Nostru icon opens it too */ }); }}
+        className="rounded-lg bg-accent px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-accent/90 disabled:opacity-50">
+        Open the side panel
+      </button>
+    </div>
+  );
+}
+
+export function PageView({ pubkey, narrow }: { pubkey: string; narrow: boolean }) {
+  const on = usePageCommentsOn();
+  if (!narrow) return <OpenPanel />;
+  if (on === null) return null;
+  return on ? <Comments pubkey={pubkey} /> : <TurnOn />;
+}
+
+function Comments({ pubkey }: { pubkey: string }) {
   const { ndk } = useNDK();
   const { push } = useNav();
   const open = useOpenPage(true);
@@ -64,13 +89,15 @@ export function PageView({ pubkey }: { pubkey: string }) {
   const [share, setShare] = useState(false); // chosen for each comment, never kept
   const [invite, setInvite] = useState(false);
   const [unsent, setUnsent] = useState<Shared | null>(null); // the note that did not go out after its comment
-  const [showOthers, setShowOthers] = useState(false);
+  const [wished, setWished] = useState<boolean | null>(null); // null until the user chooses whose comments to see
   const [asked, setAsked] = useState('');
   const pictures = usePictures(pubkey, false);
   const writing = text.trim() !== '' || pictures.items.length > 0;
   const page = writing && held ? held : open;
   const { near, others, asking, askRelays, add } = usePageComments(pubkey, page?.address ?? null, true);
   const mine = useNotesAbout(pubkey, page?.address ?? null);
+  const alone = everyoneFirst(near, others, pubkey);
+  const showOthers = wished ?? alone;
   const relays = useConfiguredRelays()?.join(' ') ?? '';
   // Whoever opens this wants the newest too. The question is the same as always: what is new on all pages.
   useEffect(() => { if (relays) void refreshPages(pubkey, relays.split(' '), 30_000).catch(() => { /* what is there stays */ }); }, [pubkey, relays, page?.address]);
@@ -203,13 +230,18 @@ export function PageView({ pubkey }: { pubkey: string }) {
         </WithExtras>
       </div>
 
+      {alone && showOthers && (
+        <p className="px-4 py-2 text-xs text-zinc-500 border-b border-zinc-100 dark:border-zinc-800 dark:text-zinc-400">
+          Nobody from your network wrote here yet, so you see everyone. Follow people, and theirs come first.
+        </p>
+      )}
       <Highlights events={highlights} answers={underHighlights} tabId={open?.address === page.address ? open.tabId : undefined} />
       <AnswerTree branches={treeOf(shown.filter(event => event.kind !== HIGHLIGHT_KIND && !underHighlights.includes(event)))} />
 
       <div className="px-4 py-4 space-y-2 text-xs text-zinc-400 text-center">
-        {near.length === 0 && !showOthers && <p>Nobody from your network commented here or highlighted anything lately.</p>}
+        {near.length === 0 && !showOthers && <p>{others.length > 0 ? 'Nobody from your network commented here or highlighted anything lately.' : 'No comments here yet. Yours can be the first.'}</p>}
         {others.length > 0 && (
-          <button type="button" onClick={() => setShowOthers(s => !s)} className="text-accent hover:underline">
+          <button type="button" onClick={() => setWished(!showOthers)} className="text-accent hover:underline">
             {showOthers ? 'Show only your network' : `Show ${others.length} from outside your network`}
           </button>
         )}

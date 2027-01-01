@@ -49,11 +49,12 @@ export function useOpenPage(active: boolean): OpenPage | null {
   return page;
 }
 
-export function usePageCommentsOn(): boolean {
+// null until it is read, so that nothing shows and goes away again
+export function usePageCommentsOn(): boolean | null {
   const [ready, setReady] = useState(false);
   const on = useStoredFlag('settings', getPageComments);
   useEffect(() => { void getPageComments().then(() => setReady(true)); }, []);
-  return ready && on;
+  return ready ? on : null;
 }
 
 export interface PageComments {

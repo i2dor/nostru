@@ -14,6 +14,7 @@ interface AppSettings {
   showAlt: boolean; // the description of a picture also stands in the post; the last choice counts
   clipSource: boolean; // such a post names the page; the last choice counts
   pageComments: boolean; // what people say about the web page that is open
+  pagesOffered: boolean; // the card about them was answered with Not now
   markPages: boolean; // highlights colored on the page without a click
   clipMark: boolean; // marked words go out as a highlight
   notifyNumber: boolean; // how much is new, on the Nostru icon
@@ -21,7 +22,7 @@ interface AppSettings {
   showMovedPayments: boolean; // the payment search lists those already moved too, which takes longer
 }
 
-const DEFAULTS: AppSettings = { wideLayout: false, twoColumns: true, openIn: 'panel', wotEnabled: true, sitesOn: false, lockAfter: 15, rightClick: true, clipSource: true, showAlt: true, pageComments: false, markPages: false, clipMark: false, notifyNumber: true, notifyPopups: true, showMovedPayments: false };
+const DEFAULTS: AppSettings = { wideLayout: false, twoColumns: true, openIn: 'panel', wotEnabled: true, sitesOn: false, lockAfter: 15, rightClick: true, clipSource: true, showAlt: true, pageComments: false, pagesOffered: false, markPages: false, clipMark: false, notifyNumber: true, notifyPopups: true, showMovedPayments: false };
 
 async function load(): Promise<AppSettings> {
   const result = await chrome.storage.local.get(KEY);
@@ -89,6 +90,14 @@ export async function getPageComments(): Promise<boolean> {
 
 export async function setPageComments(value: boolean): Promise<void> {
   await save({ pageComments: value });
+}
+
+export async function getPagesOffered(): Promise<boolean> {
+  return (await load()).pagesOffered === true;
+}
+
+export async function setPagesOffered(value: boolean): Promise<void> {
+  await save({ pagesOffered: value });
 }
 
 export async function getShowAlt(): Promise<boolean> {

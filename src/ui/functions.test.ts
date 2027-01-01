@@ -11,6 +11,7 @@ describe('functions that Search finds', () => {
     expect(labels('relay')[0]).toBe('Relays');
     expect(labels('theme')[0]).toBe('Theme and color');
     expect(labels('dark')).toEqual(['Theme and color']);
+    expect(labels('comment')[0]).toBe('Comment on a web page');
     expect(labels('silent pay')).toEqual(['Wallet']);
   });
 

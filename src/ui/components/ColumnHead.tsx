@@ -34,7 +34,7 @@ export function nameOf(state: Pushed, me: string): { text: string; who?: string 
     case 'popular': return { text: 'Popular' };
     case 'lucky': return { text: 'I am lucky' };
     case 'drafts': return { text: 'Drafts' };
-    case 'page': return { text: 'This page' };
+    case 'page': return { text: 'The open web page' };
   }
 }
 
