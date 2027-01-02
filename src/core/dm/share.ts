@@ -1,0 +1,203 @@
+import { sha256 } from '@noble/hashes/sha2.js';
+import { bytesToHex } from '@noble/hashes/utils.js';
+import type { NostrEvent } from 'nostr-tools';
+import type { Line } from '../drafts/share';
+import { alone } from '../store/alone';
+import { changeDmPeople, dmPeopleKey, DM_PEOPLE_LABEL, getDmPeople, type DmPeople } from '../store/dmPeople';
+import { changeDmRooms, DM_ROOMS_LABEL, dmRoomsKey, getDmRooms, type DmRooms } from '../store/dmRooms';
+import { changeGroupLinks, getGroupLinks, GROUP_LINKS_LABEL, groupLinksKey, isHeard, type GivenLink, type GroupLinks } from '../store/groupLinks';
+import { readSealed } from '../store/sealedStore';
+import { changeSharedMessages, getMessageMarks, getSharedMessages, saveMessageMarks } from '../store/sharedMessages';
+import { fitting, join, same, type Mark, type Marks } from '../sync/marks';
+
+// What the user read, archived, pinned, deleted or hid, for how long their messages stay, and their links to groups:
+// the same on every computer. Two events of the kind that apps use for data of their own (NIP-78), encrypted by the user
+// for the user. One is for the lists, the other for the numbers of deleted messages, which are many.
+export const COPY_KIND = 30078;
+export const LISTS = 'nostru:messages';
+export const GONE = 'nostru:messages-gone';
+export const COPIES = [LISTS, GONE];
+const ROOM = 38_000;     // letters in one event; encrypted it has to stay under what relays take
+const LATE = 4_000_000_000;
+
+// Each entry has a letter for its list: s since, r read, a archived, l how long messages stay, x deleted, c accepted,
+// h hidden, p pinned, g link to a group, n a no to somebody who asked with a link
+type Flat = Map<string, unknown>;
+const OFF: Record<string, unknown> = { a: 0, l: 0, h: 0, p: 0, g: null }; // the lists from which something can go away again
+
+function flat(rooms: DmRooms, people: DmPeople, links: GroupLinks): Flat {
+  const all = (letter: string, marks: Record<string, number>) => Object.entries(marks).map(([id, at]) => [`${letter}:${id}`, at] as const);
+  const each = (letter: string, ids: string[]) => ids.map(id => [`${letter}:${id}`, 1] as const);
+  return new Map<string, unknown>([
+    ['s', rooms.since], ...all('r', rooms.read), ...all('a', rooms.archived), ...all('l', rooms.lasts), ...each('x', rooms.gone),
+    ...each('c', people.accepted), ...each('h', people.hidden), ...each('p', people.pinned),
+    ...links.links.filter(link => isHeard(link)).map(({ token, rooms: ids, at }) => [`g:${token}`, { rooms: ids, at }] as const), ...each('n', links.no),
+  ]);
+}
+
+const isOld = (key: string, value: unknown) => key[0] === 'g' && value !== null && !isHeard({ token: '', ...value as Omit<GivenLink, 'token'> });
+
+// What the user did here since the last time. What is from before the first time counts less than what other computers say.
+function withNews(before: Marks | null, here: Flat, now: number): Marks {
+  const marks: Marks = { ...before };
+  let first = 1;
+  const time = (key: string) => (before ? Math.max(now, (before[key]?.[1] ?? 0) + 1) : key[0] === 'p' ? first++ : 1); // pins stand in their order
+  for (const [key, value] of here) {
+    const known = before?.[key];
+    if (known && same(known[0], value)) continue;
+    const when = key === 's' ? LATE - (value as number) : key[0] === 'r' ? value as number : time(key); // the earliest, and the furthest
+    if (!known || when > known[1]) marks[key] = [value, when];
+  }
+  for (const [key, [value]] of Object.entries(before ?? {})) {
+    const off = OFF[key[0]];
+    if (off !== undefined && !here.has(key) && !same(value, off) && !isOld(key, value)) marks[key] = [off, time(key)];
+  }
+  return marks;
+}
+
+const tidy = (marks: Marks): Marks => Object.fromEntries(Object.entries(marks).filter(([key, [value]]) => !isOld(key, value)));
+
+// Changes the lists here where others know better. What the user changed in the same moment stays, and goes out the next time.
+async function takeOver(pubkey: string, secretHex: string, marks: Marks, was: Flat): Promise<void> {
+  const news = Object.entries(marks).filter(([key, [value]]) => !same(was.get(key) ?? OFF[key[0]], value));
+  const of = (letters: string) => news.filter(([key]) => letters.includes(key[0]));
+  const still = (now: Flat) => ([key]: [string, unknown]) => same(now.get(key), was.get(key));
+  const none = { since: 0, read: {}, archived: {}, lasts: {}, gone: [], sort: 'new' as const };
+  const nobody = { follows: null, accepted: [], pinned: [], hidden: [] };
+  const noLinks = { links: [], no: [] };
+
+  if (of('sralx').length) {
+    await changeDmRooms(pubkey, secretHex, before => {
+      const after = { ...before, read: { ...before.read }, archived: { ...before.archived }, lasts: { ...before.lasts }, gone: [...before.gone] };
+      for (const [key, [value]] of of('sralx').filter(still(flat(before, nobody, noLinks)))) {
+        const id = key.slice(2), at = value as number;
+        if (key === 's') after.since = at;
+        else if (key[0] === 'x') after.gone.push(id);
+        else {
+          const list = after[({ r: 'read', a: 'archived', l: 'lasts' } as const)[key[0] as 'r' | 'a' | 'l']];
+          delete list[id];
+          if (at) list[id] = at; // at the end, as the newest
+        }
+      }
+      return after;
+    });
+  }
+  if (of('chp').length) {
+    await changeDmPeople(pubkey, secretHex, before => {
+      const lists = { c: [...before.accepted], h: [...before.hidden], p: [...before.pinned] };
+      for (const [key, [value]] of of('chp').filter(still(flat(none, before, noLinks)))) {
+        const letter = key[0] as 'c' | 'h' | 'p', id = key.slice(2);
+        lists[letter] = lists[letter].filter(other => other !== id);
+        if (value) lists[letter].push(id);
+      }
+      const when = (id: string) => marks[`p:${id}`]?.[1] ?? Infinity;
+      return { ...before, accepted: lists.c, hidden: lists.h, pinned: lists.p.sort((a, b) => when(a) - when(b) || 0) };
+    });
+  }
+  if (of('gn').length) {
+    await changeGroupLinks(pubkey, secretHex, before => {
+      let { links, no } = before;
+      for (const [key, [value]] of of('gn').filter(still(flat(none, nobody, before)))) {
+        const id = key.slice(2);
+        if (key[0] === 'n') no = [...no, id];
+        else links = [...(value ? [{ token: id, ...value as Omit<GivenLink, 'token'> }] : []), ...links.filter(link => link.token !== id)];
+      }
+      return { links: [...links].sort((a, b) => b.at - a.at), no };
+    });
+  }
+}
+
+// A list that this key does not open looks empty. Nothing may be taken for deleted because of that.
+async function listsHere(pubkey: string, secretHex: string): Promise<Flat> {
+  for (const [key, label] of [[dmRoomsKey(pubkey), DM_ROOMS_LABEL], [dmPeopleKey(pubkey), DM_PEOPLE_LABEL], [groupLinksKey(pubkey), GROUP_LINKS_LABEL]]) {
+    if ((await chrome.storage.local.get(key))[key] !== undefined && await readSealed(key, secretHex, label) === null) throw new Error('Your lists of messages could not be read.');
+  }
+  return flat(await getDmRooms(pubkey, secretHex), await getDmPeople(pubkey, secretHex), await getGroupLinks(pubkey, secretHex));
+}
+
+// --- what lies on the relays ---
+
+const isGone = (key: string) => key[0] === 'x';
+const SHORT = 16;
+
+export function copyOf(marks: Marks, d: string): string {
+  const part = Object.fromEntries(Object.entries(marks).filter(([key]) => isGone(key) === (d === GONE)));
+  if (d === LISTS) return JSON.stringify({ v: 1, marks: fitting(part, ROOM).map(([key, [value, when]]) => [key, value, when]) });
+  const byTime = new Map<number, string>(); // those of one moment side by side, to save room
+  let last = -1;
+  const size = (_: string, [, when]: Mark) => { const more = when === last ? SHORT : SHORT + 18; last = when; return more; };
+  for (const [key, [, when]] of fitting(part, ROOM, size)) byTime.set(when, (byTime.get(when) ?? '') + key.slice(2));
+  return JSON.stringify({ v: 1, gone: [...byTime].sort(([a], [b]) => a - b) });
+}
+
+const isTime = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0;
+const FITS: Record<string, (value: unknown) => boolean> = {
+  s: isTime, r: isTime, a: isTime, l: isTime, c: v => v === 1, n: v => v === 1, h: v => v === 0 || v === 1, p: v => v === 0 || v === 1,
+  g: v => v === null || (typeof v === 'object' && Array.isArray((v as GivenLink).rooms) && (v as GivenLink).rooms.every(id => typeof id === 'string') && isTime((v as GivenLink).at)),
+};
+
+export function readCopy(text: string, d: string): Marks {
+  const found = JSON.parse(text) as { marks?: unknown; gone?: unknown } | null;
+  const list = (value: unknown): unknown[][] => (Array.isArray(value) ? value.filter(Array.isArray) : []);
+  if (d === GONE) {
+    return Object.fromEntries(list(found?.gone).flatMap(([when, ids]) => (isTime(when) && typeof ids === 'string' ? (ids.match(/[0-9a-f]{16}/g) ?? []).map(id => [`x:${id}`, [1, when]] as const) : [])));
+  }
+  return Object.fromEntries(list(found?.marks).flatMap(([key, value, when]) =>
+    (typeof key === 'string' && (key === 's' || /^[ralchpgn]:./.test(key)) && key.length < 1000 && isTime(when) && FITS[key[0]](value) ? [[key, [value, when]] as const] : [])));
+}
+
+const print = (text: string) => bytesToHex(sha256(new TextEncoder().encode(text))).slice(0, 32);
+const why = (e: unknown, otherwise: string) => (e instanceof Error ? e.message : otherwise);
+
+// Brings both sides together. Returns what could not be done, if anything.
+export const shareMessages = (pubkey: string, secretHex: string, events: NostrEvent[], line: Line): Promise<string | null> => alone('nostru:shareMessages', async () => {
+  const { on, ...known } = await getSharedMessages(pubkey);
+  if (!on) return null;
+  const now = Math.floor(Date.now() / 1000);
+  const { seen, at, same: held } = { seen: { ...known.seen }, at: { ...known.at }, same: { ...known.same } };
+  const here = await listsHere(pubkey, secretHex);
+  const before = await getMessageMarks(pubkey, secretHex);
+  let marks = withNews(before, here, now);
+  let problem: string | null = null;
+  const unread = new Set<string>();
+
+  for (const d of COPIES) {
+    const [event] = events.filter(e => e.kind === COPY_KIND && e.pubkey === pubkey && e.tags.some(t => t[0] === 'd' && t[1] === d)).sort((a, b) => b.created_at - a.created_at || (a.id < b.id ? -1 : 1));
+    if (!event || event.id === seen[d] || event.created_at < (at[d] ?? 0)) continue;
+    try {
+      const copy = readCopy(event.content ? await line.decrypt(event.content) : '{}', d);
+      marks = join(marks, copy);
+      held[d] = print(copyOf(copy, d));
+    } catch (e) {
+      // A phone may only be away. With the key here, what does not open is nothing that could be lost.
+      if (line.slow) { unread.add(d); problem = why(e, 'A copy from your relays could not be opened.'); continue; }
+      held[d] = '';
+    }
+    seen[d] = event.id;
+    at[d] = event.created_at;
+  }
+
+  marks = tidy(marks);
+  await takeOver(pubkey, secretHex, marks, here); // before they are written down, or the old lists would look like news the next time
+  if (!before || !same(before, marks)) await saveMessageMarks(pubkey, secretHex, marks);
+
+  try {
+    for (const d of COPIES) {
+      const text = copyOf(marks, d), mark = print(text);
+      if (unread.has(d) || mark === held[d] || (!held[d] && !at[d] && mark === print(copyOf({}, d)))) continue;
+      const date = Math.max(now, (at[d] ?? 0) + 1); // or relays keep the old one
+      const sealed = await line.encrypt(text);
+      if (!(await getSharedMessages(pubkey)).on) return null; // turned off meanwhile
+      seen[d] = await line.send({ kind: COPY_KIND, content: sealed, tags: [['d', d]], created_at: date }) ?? '';
+      at[d] = date;
+      held[d] = mark;
+    }
+  } catch (e) {
+    problem = why(e, 'Your relays did not take the copy.');
+  }
+  await changeSharedMessages(pubkey, { seen, at, same: held });
+  return problem;
+});
+
+// What is under way ends first, or it would bring them back
+export const whenDone = (what: () => Promise<void>): Promise<void> => alone('nostru:shareMessages', what);

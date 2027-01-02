@@ -91,8 +91,10 @@ describe('permissions', () => {
     expect(await getDecision('me', site, 'sign:1')).toBe(null);
     await removeOldPermissions();
     expect(store).toEqual({});
+    store['nip07Permissions:broken'] = { [site]: null };
+    memory = {}; // the next start of Chrome
     store['nip07Permissions:me'] = { [site]: { decrypt: 'allow', 'sign:23194': 'allow', 'sign:1': 'allow', 'sign:7': 'deny' } };
     await removeOldPermissions();
-    expect(store).toEqual({ 'nip07Permissions:me': { [site]: { 'sign:1': 'allow', 'sign:7': 'deny' } } });
+    expect(store).toEqual({ 'nip07Permissions:broken': {}, 'nip07Permissions:me': { [site]: { 'sign:1': 'allow', 'sign:7': 'deny' } } });
   });
 });

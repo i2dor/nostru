@@ -17,53 +17,9 @@ import { useDrafts, type DescribedPicture } from './hooks';
 import { useUploads } from './uploads';
 import { UploadBar } from './UploadBar';
 import { useSharedDrafts } from './ShareDrafts';
-import { Switch } from '../components/Switch';
-import { Box } from '../components/parts';
+import { SharingBox } from '../sync/SharingBox';
 
 const actionClass = 'text-accent hover:underline disabled:opacity-40';
-
-// The same drafts everywhere. Off until the user wants it, since relays then know that there are drafts, and when they change.
-function Sharing({ shared }: { shared: ReturnType<typeof useSharedDrafts> }) {
-  const { on, trouble, yet, large, copies, turn, forget } = shared;
-  const [busy, setBusy] = useState(false);
-  const [said, setSaid] = useState('');
-  const work = async () => {
-    setBusy(true);
-    setSaid('');
-    try {
-      await forget();
-      setSaid('Your relays were asked to delete them.');
-    } catch (e) {
-      setSaid(e instanceof Error ? e.message : 'That did not work. Try again.');
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <Box className="mx-4 mt-3">
-      <div className="px-3 py-2.5">
-        <Switch on={on} label="Same drafts on all your computers" onChange={to => { setSaid(''); void turn(to); }}>
-          Encrypted copies go to your relays, and only your account opens them. Do this on each computer.
-        </Switch>
-      </div>
-      {on && (
-        <p role="status" className="px-3 py-2 text-xs text-zinc-500">
-          {trouble ? <span className="text-amber-600 dark:text-amber-400">{trouble} Nostru tries again by itself.</span>
-            : trouble === undefined ? 'Asking your relays...'
-            : yet.length > 0 ? `${yet.length === 1 ? '1 draft is' : `${yet.length} drafts are`} on the way to your relays.`
-            : 'Your relays have everything.'}
-          {large.length > 0 && ` ${large.length === 1 ? '1 is' : `${large.length} are`} too long for relays, and only here.`}
-        </p>
-      )}
-      {!on && (copies > 0 || said) && (
-        <p role="status" className="px-3 py-2 text-xs text-zinc-500">
-          {said || <>Your relays still have {copies === 1 ? '1 encrypted copy' : `${copies} encrypted copies`}.{' '}
-            <button type="button" disabled={busy} onClick={() => void work()} className={actionClass}>Delete {copies === 1 ? 'it' : 'them'} there</button></>}
-        </p>
-      )}
-    </Box>
-  );
-}
 
 function Thumbnails({ draft, picturesOf }: { draft: Draft; picturesOf: (draft: Draft) => Promise<DescribedPicture[]> }) {
   const [urls, setUrls] = useState<{ url: string; video: boolean }[]>([]);
@@ -168,7 +124,10 @@ export function DraftsScreen() {
   return (
     <div className="h-full overflow-y-auto">
       {error && <p role="alert" className="px-4 py-2 text-xs text-red-500 border-b border-zinc-100 dark:border-zinc-800">{error}</p>}
-      <Sharing shared={shared} />
+      <SharingBox {...shared} label="Same drafts on all your computers" className="mx-4 mt-3"
+        status={`${shared.yet.length > 0 ? `${shared.yet.length === 1 ? '1 draft is' : `${shared.yet.length} drafts are`} on the way to your relays.` : 'Your relays have everything.'}${shared.large.length > 0 ? ` ${shared.large.length === 1 ? '1 is' : `${shared.large.length} are`} too long for relays, and only here.` : ''}`}>
+        Encrypted copies go to your relays. Only your account opens them, and relays see how many there are and when they change. Do this on each computer.
+      </SharingBox>
       {uploads.going.length > 0 && <h2 className="px-4 pt-3 pb-1 text-sm font-medium">Waiting for their video</h2>}
       {uploads.going.map(upload => {
         const draft = drafts.find(d => d.id === upload.id);

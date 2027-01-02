@@ -11,6 +11,7 @@ import { useAccount } from '../context/AccountContext';
 import { useBlocks } from '../feed/hooks';
 import { useNames } from '../messages/names';
 import { AskBox } from '../messages/AskBox';
+import { MessagesEverywhere, useMessagesShared } from '../messages/ShareMessages';
 import { useGroupLinks } from '../messages/groups';
 import { isAsking } from '../../core/store/groupLinks';
 import { findRooms, inOrder, snippetOf, type RoomSort } from '../../core/dm/find';
@@ -109,11 +110,12 @@ function ConversationRow({ room, me, nameOf, unread = 0, found, label, pinned, o
 // old: some of it came in the old kind of messages. onlyHere: whoever wrote it does not learn of it.
 function AskDelete({ what, who = '', old, onlyHere = false, onYes, onNo }: { what: string; who?: string; old: boolean; onlyHere?: boolean; onYes: () => Promise<void>; onNo: () => void }) {
   const [busy, setBusy] = useState(false);
+  const everywhere = useMessagesShared();
   return (
     <div role="alertdialog" aria-label={`Delete ${what}?`} className={`${ROW} space-y-2 bg-zinc-50 text-xs text-zinc-500 dark:bg-zinc-900 dark:text-zinc-400`}>
       <p className="leading-relaxed">
         <strong className="font-semibold text-zinc-800 dark:text-zinc-100">Delete {what}?</strong> This cannot be undone. {onlyHere
-          ? 'It goes away on this computer. The relays are not asked, so whoever wrote it is not told.'
+          ? `It goes away on ${everywhere ? 'your computers' : 'this computer'}. The relays are not asked, so whoever wrote it is not told.`
           : `Nostru also asks your relays to delete it, and not every relay does. ${who}`}
         {old && !onlyHere && ' What came in the old kind of messages (NIP-04) stays on the relays, encrypted.'}
       </p>
@@ -157,6 +159,7 @@ export function MessagesScreen() {
   const [text, setText] = useState('');
   const [emptying, setEmptying] = useState(false); // whether to delete all requests
   const [notice, setNotice] = useState('');
+  const everywhere = useMessagesShared();
   const { sort, setSort, unreadOf, isArchived, archive, erase } = useRoomActions();
   const nameOf = useNames(useMemo(() => [...new Set(found.flatMap(c => c.people))], [found]));
   const requests = conversations.filter(isStranger);
@@ -197,6 +200,7 @@ export function MessagesScreen() {
           {write}
           {unhide}
         </div>
+        <MessagesEverywhere className="m-3" />
       </div>
     );
   }
@@ -231,7 +235,7 @@ export function MessagesScreen() {
 
   if (behind === 'archive' && archived.length > 0) {
     return (
-      <Behind title="Archived" onBack={() => setBehind(null)} about="Put away on this computer. When something new is written in one of them, it comes back to your messages.">
+      <Behind title="Archived" onBack={() => setBehind(null)} about={`Put away${everywhere ? '' : ' on this computer'}. When something new is written in one of them, it comes back to your messages.`}>
         {said}
         <Box className="m-3 shrink-0">{archived.map(room => row(room))}</Box>
       </Behind>
@@ -264,6 +268,7 @@ export function MessagesScreen() {
         </Box>
       )}
       {unhide}
+      {!searching && <MessagesEverywhere className="mx-3 mb-3" />}
     </div>
   );
 }

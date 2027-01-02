@@ -39,8 +39,8 @@ interface NwcResponse {
 const HEX = /^[0-9a-f]{64}$/i;
 function isRelay(address: string): boolean {
   try {
-    const { protocol, username } = new URL(address);
-    return (protocol === 'wss:' || protocol === 'ws:') && !username;
+    const { protocol, username, password } = new URL(address);
+    return (protocol === 'wss:' || protocol === 'ws:') && !username && !password;
   } catch {
     return false;
   }

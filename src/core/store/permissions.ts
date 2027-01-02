@@ -9,13 +9,17 @@ export type PermissionsMap = Record<string, SitePermissions>;
 const OLD_KEY = 'nip07Permissions';
 const keyFor = (pubkey: string) => `nip07Permissions:${pubkey}`;
 
+const DONE_KEY = 'nostru:permissionsLooked'; // once for each start of Chrome: the background starts many times a day
+
 export async function removeOldPermissions(): Promise<void> {
+  if ((await chrome.storage.session.get(DONE_KEY))[DONE_KEY]) return;
   await chrome.storage.local.remove(OLD_KEY);
   // A yes that does not count any more goes away too, or an older version would take it up again
   const all = await chrome.storage.local.get(null);
   for (const [key, before] of Object.entries(all)) {
     if (key.startsWith(keyFor('')) && JSON.stringify(withoutTooMuch(before as PermissionsMap)) !== JSON.stringify(before)) await change(key.slice(keyFor('').length), () => {});
   }
+  await chrome.storage.session.set({ [DONE_KEY]: true });
 }
 
 // A yes that Nostru does not keep. Over http somebody on the same network can stand in for the site. And whoever takes over
@@ -24,8 +28,8 @@ const isTooMuch = (origin: string, action: string, decision: Decision | undefine
 
 // Up to 0.1.64 such a yes was kept too. It does not count any more.
 function withoutTooMuch(all: PermissionsMap): PermissionsMap {
-  return Object.fromEntries(Object.entries(all).flatMap(([origin, actions]): [string, SitePermissions][] => {
-    const left = Object.entries(actions).filter(([action, decision]) => !isTooMuch(origin, action, decision));
+  return Object.fromEntries(Object.entries(all ?? {}).flatMap(([origin, actions]): [string, SitePermissions][] => {
+    const left = Object.entries(actions ?? {}).filter(([action, decision]) => !isTooMuch(origin, action, decision));
     return left.length ? [[origin, Object.fromEntries(left)]] : [];
   }));
 }

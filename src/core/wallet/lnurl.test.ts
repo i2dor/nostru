@@ -80,6 +80,8 @@ describe('resolveLud16', () => {
     await expect(resolveLud16('a@a.com')).rejects.toThrow('not on the internet');
     mockFetch.mockResolvedValueOnce({ ok: true, redirected: true, url: 'https://www.a.com/x', json: async () => page });
     expect((await resolveLud16('a@a.com')).maxSendable).toBe(2000);
+    mockFetch.mockResolvedValueOnce({ ok: true, json: async () => ({ ...page, minSendable: '1000', maxSendable: '2000' }) });
+    expect(await resolveLud16('a@a.com')).toMatchObject({ minSendable: 1000, maxSendable: 2000 });
     mockFetch.mockResolvedValueOnce({ ok: true, json: async () => ({ ...page, maxSendable: 'NaN' }) });
     await expect(resolveLud16('a@a.com')).rejects.toThrow('how much it takes');
   });

@@ -39,6 +39,10 @@ function manifestIn(files: Files, version: string): Manifest {
 const inOrder = (value: unknown): string => JSON.stringify(value, (_, part: unknown) =>
   (part && typeof part === 'object' && !Array.isArray(part) ? Object.fromEntries(Object.entries(part).sort(([a], [b]) => (a < b ? -1 : 1))) : part));
 
+// Those that are compared on their own, and those that say nothing about what it may do
+const KNOWN = new Set(['manifest_version', 'name', 'short_name', 'version', 'version_name', 'description', 'icons', 'author', 'homepage_url', 'default_locale', 'minimum_chrome_version', 'action', 'background', 'side_panel', 'options_ui', 'options_page',
+  'permissions', 'host_permissions', 'optional_permissions', 'optional_host_permissions', 'content_scripts', 'externally_connectable', 'web_accessible_resources', 'sandbox', 'update_url', 'content_security_policy', 'declarative_net_request', 'protocol_handlers', 'chrome_url_overrides', 'oauth2', 'key']);
+
 // What the new version may do that this one may not. Chrome does not ask about it for a loaded folder, so Nostru does.
 export function asksMore(next: Manifest, now: Manifest): string[] {
   const list = (value: unknown) => (Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : []);
@@ -54,10 +58,16 @@ export function asksMore(next: Manifest, now: Manifest): string[] {
   const extra = (of: (from: Manifest) => string[]) => { const before = of(now); return [...new Set(of(next))].filter(one => !before.includes(one)); };
   const others = ([['web_accessible_resources', 'files that websites can open'], ['sandbox', 'pages with looser rules'], ['update_url', 'updates from another place'],
     ['content_security_policy', 'other rules for its own pages'], ['declarative_net_request', 'rules for what the browser loads'], ['protocol_handlers', 'links of a kind that it opens'], ['chrome_url_overrides', 'a page of Chrome that it replaces'], ['oauth2', 'a sign-in with Google'], ['key', 'another identity']] as const)
-    .filter(([key]) => next[key] !== undefined && inOrder(next[key]) !== inOrder(now[key])).map(([, what]) => what);
+    // Without rules of its own Chrome's looser ones hold, and without the key it is another extension
+    .filter(([key]) => (next[key] !== undefined || key === 'content_security_policy' || key === 'key') && inOrder(next[key]) !== inOrder(now[key])).map(([, what]) => what);
+  // Places that a script left out so far
+  const left = (from: Manifest) => (Array.isArray(from.content_scripts) ? from.content_scripts as ({ exclude_matches?: unknown; exclude_globs?: unknown } | null)[] : []).flatMap(script => [...list(script?.exclude_matches), ...list(script?.exclude_globs)]);
+  const entered = left(now).filter(site => !left(next).includes(site)).map(site => `a script also on ${site}`);
+  // A part that Nostru never had, whatever Chrome does with it
+  const parts = Object.keys(next).filter(key => !(key in now) && !KNOWN.has(key)).map(key => `a new part: ${key}`);
   const have = new Set([...list(now.permissions), ...list(now.host_permissions)]);
   const covered = (permission: string) => have.has(permission) || (permission.startsWith('https://') && have.has('https://*/*'));
-  return [...[...list(next.permissions), ...list(next.host_permissions)].filter(permission => !covered(permission)), ...extra(scripts), ...extra(later), ...extra(callers), ...others];
+  return [...[...list(next.permissions), ...list(next.host_permissions)].filter(permission => !covered(permission)), ...extra(scripts), ...extra(later), ...extra(callers), ...others, ...entered, ...parts];
 }
 
 export class WrongArchiveError extends Error {
@@ -74,6 +84,9 @@ export async function getVersion({ version, hash }: Pick<Release, 'version' | 'h
   const files = await unzip(bytes);
   return { files, more: asksMore(manifestIn(files, version), chrome.runtime.getManifest()) };
 }
+
+// What an archive that the user downloaded asks for. Only for one whose hash was compared already.
+export const moreIn = async (bytes: Uint8Array<ArrayBuffer>, version: string): Promise<string[]> => asksMore(manifestIn(await unzip(bytes), version), chrome.runtime.getManifest());
 
 const own = async (name: string) => {
   const answer = await fetch(chrome.runtime.getURL(name), { cache: 'no-store' }).catch(() => null);

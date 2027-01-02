@@ -8,6 +8,7 @@ import { DRAFTS_LABEL, draftsKey } from './drafts';
 import { FEEDBACK_LABEL, feedbackKey } from './feedback';
 import { GROUP_LINKS_LABEL, groupLinksKey } from './groupLinks';
 import { KEPT_NOTES_LABEL, keptNotesKey } from './keptNotes';
+import { MESSAGE_MARKS_LABEL, messageMarksKey } from './sharedMessages';
 import { SCAN_KEY_LABEL, scanWalletKey } from './scanWallet';
 
 // All that Nostru encrypts with the key it holds for an account, except the payment keys: those open with the nsec only
@@ -18,6 +19,7 @@ const sealed = (): { keyOf: (pubkey: string) => string; label: string; start?: s
   { keyOf: dmPeopleKey, label: DM_PEOPLE_LABEL },
   { keyOf: dmRoomsKey, label: DM_ROOMS_LABEL },
   { keyOf: groupLinksKey, label: GROUP_LINKS_LABEL },
+  { keyOf: messageMarksKey, label: MESSAGE_MARKS_LABEL },
   { keyOf: feedbackKey, label: FEEDBACK_LABEL },
   { keyOf: scanWalletKey, label: SCAN_KEY_LABEL },
   { keyOf: walletLinkKey, label: WALLET_LINK, start: SEALED },

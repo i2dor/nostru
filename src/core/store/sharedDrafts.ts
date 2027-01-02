@@ -7,6 +7,7 @@ export const sharedDraftsKey = (pubkey: string) => `${START}${pubkey}`;
 export interface Copy {
   mark: string; // of what both sides had last. Empty: it is deleted there.
   seen: number; // the date of the newest copy there that is known here, in seconds
+  sent?: string; // the event, when it was this computer that sent it
   large?: string; // the mark of a version that is too long for relays
 }
 

@@ -30,7 +30,8 @@ export async function getDmRooms(pubkey: string, secretHex: string, now = Math.f
   return { since: now, read: {}, archived: {}, lasts: {}, gone: [], sort: 'new', ...(plain ? JSON.parse(plain) as Partial<DmRooms> : {}) };
 }
 
-function change(pubkey: string, secretHex: string, how: (before: DmRooms) => DmRooms): Promise<void> {
+const change = changeDmRooms;
+export function changeDmRooms(pubkey: string, secretHex: string, how: (before: DmRooms) => DmRooms): Promise<void> {
   return alone('nostru:dmRooms', async () => {
     const before = await getDmRooms(pubkey, secretHex);
     const after = how(before);

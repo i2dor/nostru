@@ -416,8 +416,13 @@ function StartSection({ onNavigate }: SectionProps) {
       <P>
         <strong>Find in messages</strong> looks through names and words, on your computer only, and a click opens the message that it found. Next to it you choose the order.
         Put the mouse on a conversation to archive or delete it. An archived one waits under <strong>Archived</strong> until something new is written in it. A deleted one goes away
-        here, and Nostru asks your relays to delete it, which not every relay does; on another computer it can still show, and the other person keeps their copy.
+        here, and Nostru asks your relays to delete it, which not every relay does; the other person keeps their copy.
         In <strong>Message requests</strong>, <strong>Delete all</strong> clears the whole list.
+      </P>
+      <P>
+        What you read, pin, archive or delete stays on this computer. To have it the same on the others, turn on <strong>Same messages on all your computers</strong>,
+        under your conversations, on each of them. Encrypted copies then go to your relays, with your links to groups. Relays can see when they change, not what they say.
+        With your key on a phone, the app there may ask you each time, so Nostru waits a few minutes and sends many changes at once.
       </P>
       <P>
         Under the three dots next to a message is <strong>Edit</strong>, for your own words in new conversations (NIP-17), and <strong>Delete</strong>, for you only or for everyone.
@@ -439,7 +444,7 @@ function StartSection({ onNavigate }: SectionProps) {
       <P>
         To bring more people into a group, press the line with how many you are, under its name, then <strong>Add people</strong>. Or press{' '}
         <strong>Copy a link to join</strong> and give the link to someone: they paste it in <strong>New message</strong> and press <strong>Ask to join</strong>,
-        and you answer with <strong>Let them in</strong>. The link is good for 7 days, on the computer where you made it. New people see only what is written from then on.
+        and you answer with <strong>Let them in</strong>. The link is good for 7 days, on the computer where you made it, or on all of them with <strong>Same messages on all your computers</strong>. New people see only what is written from then on.
         Nobody can be taken out of a group; make another one for that. When somebody came in since you last wrote, Nostru says so above the box.
       </P>
       <P>

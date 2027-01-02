@@ -53,6 +53,7 @@ import { LiveView } from './live/LiveView';
 import { PhoneBubble } from './components/PhoneBubble';
 import { StudioBar } from './live/StudioBar';
 import { ShareDrafts } from './drafts/ShareDrafts';
+import { ShareMessages } from './messages/ShareMessages';
 import { useAskToGoLive, useLentAccount } from './live/hooks';
 import { LuckyView } from './explore/LuckyView';
 import { PackView } from './explore/PackView';
@@ -565,6 +566,7 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
       <StudioBar on={showing.map(e => e.state)} onShow={event => { setMainView('app'); push({ view: 'live', event }); }} />
       <TellReleaseLine pubkey={pubkey} />
       <ShareDrafts key={`drafts:${pubkey}`} pubkey={pubkey} />
+      <ShareMessages key={`messages:${pubkey}`} pubkey={pubkey} />
       <PayWatch key={pubkey} pubkey={pubkey} onLook={() => { setMainView('app'); push({ view: 'profile', pubkey }); }} />
       {findKey > 0 && <FindBar rootRef={rootRef} focusKey={findKey} onClose={() => setFindKey(0)} />}
 
@@ -605,7 +607,7 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
 
       {/* What was opened: over the list, or next to it when there is room for two columns */}
       {showing.map(entry => (
-        <section key={entry.id} className={`${alone ? 'hidden' : 'flex'} min-w-0 flex-1 basis-0 flex-col ${entry === right ? 'order-2 border-l border-zinc-100 dark:border-zinc-800' : 'relative order-1'}`}>
+        <section key={entry.id} className={`${alone ? 'hidden' : 'flex'} min-w-0 flex-1 basis-0 flex-col ${entry === right ? 'order-2 border-l border-zinc-100 dark:border-zinc-800' : 'relative order-1'} ${entry === left && round && !outside ? 'under-corner' : ''}`}>
           {entry === right && (
             <ColumnHead entry={entry} opened={way.opened} kept={entry === kept} me={pubkey}
               onBack={pop} onGoTo={goTo} onKeep={entry === kept ? release : keep} onClose={() => { if (entry === kept) close(entry.id); else home(); }} />
@@ -619,7 +621,7 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
 
       {/* Always-mounted feed - hidden while something else stands in its column.
           Keeping it mounted preserves tab selection and scroll position. */}
-      <main className={`relative order-1 min-w-0 flex-1 basis-0 overflow-hidden ${onList ? '' : 'hidden'}`}>
+      <main className={`relative order-1 min-w-0 flex-1 basis-0 overflow-hidden ${onList ? '' : 'hidden'} ${round && !outside ? 'under-corner' : ''}`}>
         <ColumnNav entry={null}>
         <div className={`h-full flex flex-col ${activeTab !== 'feed' ? 'hidden' : ''}`}>
           {narrow && <PageBar pubkey={pubkey} />}

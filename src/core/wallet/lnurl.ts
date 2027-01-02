@@ -82,9 +82,11 @@ export async function resolveLud16(lud16: string, waited = false): Promise<Lnurl
   const { ok, status, data } = await ask(waited ? reach : fetch, payPage(lud16));
   if (!ok) throw new Error(`LNURL fetch failed: ${status}`);
   if (data['status'] === 'ERROR') throw saidBy(data['reason']);
+  // Some services write the number as text
   const limit = (value: unknown): number => {
-    if (typeof value !== 'number' || !(value >= 0)) throw new Error('Their Lightning service did not say how much it takes.');
-    return value;
+    const said = typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value;
+    if (typeof said !== 'number' || !(said >= 0)) throw new Error('Their Lightning service did not say how much it takes.');
+    return said;
   };
   return {
     callback: data['callback'] as string,

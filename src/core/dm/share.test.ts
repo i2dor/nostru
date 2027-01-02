@@ -1,0 +1,175 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { NostrEvent } from 'nostr-tools';
+import type { Line } from '../drafts/share';
+import { acceptPeople, getDmPeople, hideRoom, pinRoom, showHiddenRooms } from '../store/dmPeople';
+import { archiveRoom, beginCounting, dmRoomsKey, forgetMessages, getDmRooms, readRoom, setLasts } from '../store/dmRooms';
+import { getGroupLinks, giveLink, sayNo, stopLinks } from '../store/groupLinks';
+import { changeSharedMessages, getSharedMessages } from '../store/sharedMessages';
+import { fitting, join, type Marks } from '../sync/marks';
+import { COPIES, copyOf, GONE, LISTS, readCopy, shareMessages } from './share';
+import type { TalkMessage } from './types';
+
+const ME = 'a'.repeat(64), KEY = '1'.repeat(64), BOB = 'b'.repeat(64), EVE = 'e'.repeat(64);
+type Store = Record<string, unknown>;
+const pc: Record<'a' | 'b' | 'c', Store> = { a: {}, b: {}, c: {} };
+let store: Store, relay: NostrEvent[], clock = 1_800_000_000, count = 0;
+
+const line: Line = {
+  encrypt: async text => `sealed:${text}`,
+  decrypt: async text => { if (!text.startsWith('sealed:')) throw new Error('The phone did not answer.'); return text.slice(7); },
+  send: async event => {
+    const d = event.tags[0][1], old = relay.find(e => e.tags[0][1] === d), id = String(++count).padStart(64, '0');
+    if (!old || old.created_at < event.created_at) relay = [...relay.filter(e => e !== old), { ...event, pubkey: ME, sig: '', id }];
+    return id;
+  },
+};
+
+beforeEach(() => {
+  pc.a = {}; pc.b = {}; pc.c = {}; store = pc.a; relay = []; clock += 1_000_000;
+  vi.spyOn(Date, 'now').mockImplementation(() => clock * 1000);
+  const copy = (x: unknown) => JSON.parse(JSON.stringify(x)) as unknown;
+  const area = {
+    get: async (k: string | string[]) => Object.fromEntries([k].flat().filter(x => x in store).map(x => [x, copy(store[x])])),
+    set: async (o: object) => { Object.assign(store, copy(o)); },
+    remove: async (k: string) => { delete store[k]; },
+  };
+  vi.stubGlobal('navigator', { locks: { request: (_n: string, what: () => Promise<unknown>) => what() } });
+  vi.stubGlobal('chrome', { storage: { local: area, session: area } });
+});
+
+const at = async <T>(who: keyof typeof pc, what: () => Promise<T>): Promise<T> => { store = pc[who]; clock += 10; return what(); };
+const sync = (from = line) => { clock += 10; return shareMessages(ME, KEY, relay, from); };
+const turnOn = async () => { await beginCounting(ME, KEY); await changeSharedMessages(ME, { on: true }); };
+const all = async () => { const { sort: _, ...rooms } = await getDmRooms(ME, KEY); return { rooms, people: await getDmPeople(ME, KEY), links: await getGroupLinks(ME, KEY) }; };
+const room = (person: string, last: number) => ({ ids: [person], messages: [{ timestamp: last }] as TalkMessage[], lastMessage: null });
+const begin = async () => { await at('a', async () => { await turnOn(); await sync(); }); await at('b', async () => { await turnOn(); await sync(); }); await at('a', sync); };
+const settle = async () => { for (const who of ['a', 'b', 'a', 'b'] as const) await at(who, sync); };
+const sorted = (x: unknown) => JSON.stringify(x, (_, v: unknown) => (Array.isArray(v) ? v : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).sort()) : v));
+const alike = async () => expect(sorted(await at('a', all))).toBe(sorted(await at('b', all)));
+
+describe('the same messages on all computers', () => {
+  it('sends nothing before it is turned on', async () => {
+    await readRoom(ME, KEY, [BOB], clock + 5);
+    await sync();
+    expect(relay).toEqual([]);
+  });
+
+  it('brings over all that the user did, and then is quiet', async () => {
+    await begin();
+    await at('a', async () => {
+      await readRoom(ME, KEY, [BOB], clock + 5);
+      await archiveRoom(ME, KEY, room(EVE, 77), true);
+      await setLasts(ME, KEY, [BOB], 3600);
+      await forgetMessages(ME, KEY, ['12'.repeat(32), '34'.repeat(32)]);
+      await pinRoom(ME, KEY, [BOB], true);
+      await acceptPeople(ME, KEY, [EVE]);
+      await hideRoom(ME, KEY, [`g:${'c'.repeat(32)}`]);
+      await giveLink(ME, KEY, [`${BOB},${EVE}`]);
+      await sayNo(ME, KEY, 'd'.repeat(64));
+      await sync();
+    });
+    expect(JSON.stringify(relay.map(e => e.tags))).not.toContain(BOB);
+    await at('b', sync);
+    await alike();
+    const { rooms, people, links } = await at('b', all);
+    expect(rooms).toMatchObject({ archived: { [EVE.slice(0, 16)]: 77 }, lasts: { [BOB.slice(0, 16)]: 3600 }, gone: ['12'.repeat(8), '34'.repeat(8)] });
+    expect(people).toMatchObject({ pinned: [BOB], accepted: [EVE.slice(0, 16)] });
+    expect(links.links).toHaveLength(1);
+    const sent = count;
+    await settle();
+    expect(count).toBe(sent);
+  });
+
+  it('takes things away again, and the last word counts', async () => {
+    await begin();
+    await at('a', async () => { await archiveRoom(ME, KEY, room(EVE, 77), true); await pinRoom(ME, KEY, [BOB], true); await giveLink(ME, KEY, ['g']); await hideRoom(ME, KEY, [EVE]); await sync(); });
+    await at('b', async () => { await sync(); await archiveRoom(ME, KEY, room(EVE, 77), false); await pinRoom(ME, KEY, [BOB], false); await stopLinks(ME, KEY, ['g']); await showHiddenRooms(ME, KEY); await sync(); });
+    await at('a', sync);
+    await alike();
+    expect(await at('a', all)).toMatchObject({ rooms: { archived: {} }, people: { pinned: [], hidden: [] }, links: { links: [] } });
+    await at('a', async () => { await pinRoom(ME, KEY, [BOB], true); await sync(); });
+    await settle();
+    expect((await at('b', all)).people.pinned).toEqual([BOB]);
+  });
+
+  it('puts together what both did at the same time', async () => {
+    await begin();
+    const old = relay;
+    await at('a', async () => { await pinRoom(ME, KEY, [BOB], true); await readRoom(ME, KEY, [BOB], clock + 50); await sync(); });
+    relay = old; // b does not know of it, and writes over it
+    await at('b', async () => { await pinRoom(ME, KEY, [EVE], true); await readRoom(ME, KEY, [BOB], clock + 99); await sync(); });
+    await settle();
+    await alike();
+    expect((await at('a', all)).people.pinned).toEqual([BOB, EVE]);
+  });
+
+  it('keeps the earliest beginning, so that nothing unread is passed over', async () => {
+    await begin();
+    expect((await at('b', all)).rooms.since).toBe((await at('a', all)).rooms.since);
+  });
+
+  it('lets a new computer learn, and not overrule', async () => {
+    await begin();
+    await at('a', async () => { await archiveRoom(ME, KEY, room(EVE, 77), true); await sync(); await archiveRoom(ME, KEY, room(EVE, 77), false); await sync(); });
+    await at('c', async () => { await archiveRoom(ME, KEY, room(EVE, 77), true); await pinRoom(ME, KEY, [EVE], true); await pinRoom(ME, KEY, [BOB], true); await turnOn(); await sync(); });
+    expect((await at('c', all)).rooms.archived).toEqual({});
+    await at('a', sync);
+    expect((await at('a', all)).people.pinned).toEqual([EVE, BOB]);
+  });
+
+  it('takes nothing for deleted when a list cannot be read', async () => {
+    await begin();
+    await at('a', async () => { await archiveRoom(ME, KEY, room(EVE, 77), true); await sync(); });
+    const before = JSON.stringify(relay);
+    await at('a', async () => { store[dmRoomsKey(ME)] = 'broken'; });
+    await expect(at('a', sync)).rejects.toThrow('could not be read');
+    expect(JSON.stringify(relay)).toBe(before);
+  });
+
+  it('writes nothing over a copy that the phone has not opened', async () => {
+    await begin();
+    const closed: Line = { ...line, slow: true, decrypt: async () => { throw new Error('The phone did not answer.'); } };
+    await at('b', async () => { await pinRoom(ME, KEY, [EVE], true); await sync(); });
+    const before = JSON.stringify(relay);
+    await at('a', async () => { await pinRoom(ME, KEY, [BOB], true); expect(await sync(closed)).toBe('The phone did not answer.'); });
+    expect(JSON.stringify(relay)).toBe(before);
+    await settle();
+    await alike();
+  });
+
+  it('is not led back by an old copy, and starts again after it was turned off', async () => {
+    await begin();
+    const old = relay;
+    await at('a', async () => { await pinRoom(ME, KEY, [BOB], true); await sync(); });
+    relay = old;
+    await at('a', sync);
+    expect((await at('a', all)).people.pinned).toEqual([BOB]);
+    await at('a', async () => { await changeSharedMessages(ME, { on: false, seen: {}, at: {}, same: {} }); await pinRoom(ME, KEY, [EVE], true); relay = []; await changeSharedMessages(ME, { on: true }); await sync(); });
+    await at('b', sync);
+    await alike();
+    expect((await at('a', () => getSharedMessages(ME))).on).toBe(true);
+  });
+});
+
+describe('the copies', () => {
+  it('leave out the oldest when there is no room, the same everywhere', () => {
+    const many = (from: number): Marks => Object.fromEntries(Array.from({ length: 6000 }, (_, i) => [`x:${(from + i).toString(16).padStart(16, '0')}`, [1, 1000 + from + i]]));
+    const text = copyOf(many(0), GONE);
+    expect(text.length).toBeLessThan(48_000);
+    expect(readCopy(text, GONE)).toHaveProperty(`x:${(5999).toString(16).padStart(16, '0')}`);
+    expect(copyOf(join(many(0), many(3000)), GONE)).toBe(copyOf(join(many(3000), many(0)), GONE));
+    expect(copyOf(readCopy(text, GONE), GONE)).toBe(text); // whoever reads it has nothing to add
+    const rooms: Marks = Object.fromEntries(Array.from({ length: 3000 }, (_, i) => [`r:${i.toString(16).padStart(16, '0')}`, [1000 + i, 1000 + i]]));
+    expect(copyOf(rooms, LISTS).length).toBeLessThan(60_000);
+    expect(copyOf(readCopy(copyOf(rooms, LISTS), LISTS), LISTS)).toBe(copyOf(rooms, LISTS));
+  });
+
+  it('are read with care', () => {
+    for (const d of COPIES) for (const bad of ['null', '[]', '{}', '{"marks":5,"gone":[3,[1]]}']) expect(readCopy(bad, d)).toEqual({});
+    expect(readCopy('{"marks":[["q:x",1,2],["r:x","1",2],["p:x",1,-2],["g:x",{"rooms":[1],"at":2},2],["__proto__",1,2],["p:y",1,2]]}', LISTS)).toEqual({ 'p:y': [1, 2] });
+  });
+
+  it('fitting chooses by time, then by name', () => {
+    expect(fitting({ b: [1, 5], a: [1, 5], c: [1, 9] }, 2, () => 1).map(([key]) => key)).toEqual(['a', 'c']);
+  });
+});

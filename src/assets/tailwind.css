@@ -41,3 +41,12 @@
 .discreet .private:focus-within {
   filter: none;
 }
+
+/* The round button for a new post stands over the corner. At the end of a list there is room for it, so that it covers nothing for good. */
+.under-corner .overflow-y-auto.h-full::after,
+.under-corner .overflow-y-auto.flex-1::after {
+  content: '';
+  display: block;
+  flex-shrink: 0;
+  height: 5.5rem;
+}

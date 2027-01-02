@@ -49,6 +49,8 @@ export const FUNCTIONS: NostruFunction[] = [
   { label: 'Web bookmarks', about: 'Web pages that you and others recommend, in Saved', words: 'bookmark bookmarks links pages recommend share site', target: { to: 'place', place: 'saved' } },
   { label: 'Saved posts', about: 'What you bookmarked', words: 'bookmark bookmarks', target: { to: 'place', place: 'saved' } },
   { label: 'Drafts', about: 'Also the posts that wait for their time', words: 'draft scheduled', target: { to: 'place', place: 'drafts' } },
+  { label: 'Same messages on all your computers', about: 'In Messages, under your conversations', words: 'sync synchronize read archived devices everywhere computers', target: { to: 'place', place: 'messages' } },
+  { label: 'Same drafts on all your computers', about: 'In Drafts', words: 'sync synchronize devices everywhere computers articles', target: { to: 'place', place: 'drafts' } },
   { label: 'Post a picture or a video', about: 'In a new post', words: 'photo image clip movie upload attach file', target: { to: 'write' } },
   { label: 'Make a poll', about: 'In a new post', words: 'poll polls vote question survey', target: { to: 'write', wish: 'poll' } },
   { label: 'Write an article', about: 'A long text, with headings, pictures and links', words: 'long form blog markdown bold format essay editor', target: { to: 'write-article' } },

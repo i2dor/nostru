@@ -14,17 +14,19 @@ export interface GroupLinks { links: GivenLink[]; no: string[] } // no: the mess
 
 const NONE: GroupLinks = { links: [], no: [] };
 const ends = (link: GivenLink) => link.at + LINK_DAYS * 24 * 3600;
-const isHeard = (link: GivenLink, now = Date.now() / 1000) => ends(link) + LATE_DAYS * 24 * 3600 > now;
+export const isHeard = (link: GivenLink, now = Date.now() / 1000) => ends(link) + LATE_DAYS * 24 * 3600 > now;
 
 export async function getGroupLinks(pubkey: string, secretHex: string): Promise<GroupLinks> {
   const plain = await readSealed(groupLinksKey(pubkey), secretHex, GROUP_LINKS_LABEL);
   return plain ? { ...NONE, ...JSON.parse(plain) as Partial<GroupLinks> } : NONE;
 }
 
-const change = (pubkey: string, secretHex: string, how: (before: GroupLinks) => GroupLinks) => alone('nostru:groupLinks', async () => {
+export const changeGroupLinks = (pubkey: string, secretHex: string, how: (before: GroupLinks) => GroupLinks) => alone('nostru:groupLinks', async () => {
   const after = how(await getGroupLinks(pubkey, secretHex));
   await writeSealed(pubkey, groupLinksKey(pubkey), secretHex, GROUP_LINKS_LABEL, after.links.length || after.no.length ? JSON.stringify(after) : null);
 });
+
+const change = changeGroupLinks;
 
 const inRoom = (link: GivenLink, ids: string[]) => link.rooms.some(id => ids.includes(id));
 export const linkOf = ({ links }: GroupLinks, ids: string[], now = Date.now() / 1000): GivenLink | undefined => links.find(link => inRoom(link, ids) && ends(link) > now);

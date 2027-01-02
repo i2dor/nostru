@@ -6,7 +6,7 @@ import { versionLabel } from '../../core/build';
 import { isOnAir } from '../../core/store/onAir';
 import { followLooks } from '../../core/store/theme';
 import { chooseFolder, forgetFolder, isOurFolder, keepFolder, keptFolder, mayWrite, writeFiles, type Folder } from '../../core/update/folder';
-import { getVersion, hashOf, readOwn, restartInto, WrongArchiveError } from '../../core/update/install';
+import { getVersion, hashOf, moreIn, readOwn, restartInto, WrongArchiveError } from '../../core/update/install';
 import { fromStore, isNewer, knownRelease, lookForRelease, MAX_ARCHIVE, pageOf, type Release } from '../../core/update/release';
 
 const MAIN = 'inline-flex items-center gap-2 rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-accent/90 disabled:opacity-50';
@@ -15,14 +15,16 @@ const small = 'text-xs leading-relaxed text-zinc-500 dark:text-zinc-400';
 const openExtensions = () => void chrome.tabs.create({ url: `chrome://extensions/?id=${chrome.runtime.id}` });
 
 function ByHand({ version, hash }: { version: string; hash: string }) {
-  const [checked, setChecked] = useState<{ name: string; right: boolean } | null>(null);
+  const [checked, setChecked] = useState<{ name: string; right: boolean; more: string[] } | null>(null);
   const last = useRef<File>(); // the answer for an earlier one comes too late
   const check = async (file: File | undefined) => {
     last.current = file;
     setChecked(null);
     if (!file) return;
-    const right = file.size <= MAX_ARCHIVE && await file.arrayBuffer().then(async bytes => await hashOf(new Uint8Array(bytes)) === hash, () => false);
-    if (last.current === file) setChecked({ name: file.name, right });
+    const bytes = file.size <= MAX_ARCHIVE ? await file.arrayBuffer().then(all => new Uint8Array(all), () => null) : null;
+    const right = !!bytes && await hashOf(bytes) === hash;
+    const more = right ? await moreIn(bytes, version).catch(() => []) : [];
+    if (last.current === file) setChecked({ name: file.name, right, more });
   };
   return (
     <details className={small}>
@@ -33,6 +35,7 @@ function ByHand({ version, hash }: { version: string; hash: string }) {
         <li>
           Check it: <label className="cursor-pointer text-accent hover:underline">choose the zip file<input type="file" accept=".zip" className="sr-only" onChange={e => { const [file] = e.target.files ?? []; e.target.value = ''; void check(file); }} /></label>, and Nostru compares it with the one that its maker signed.
           {checked?.right === true && <span role="status" className="block break-all font-medium text-green-600 dark:text-green-400">{checked.name} is the right one.</span>}
+          {checked && checked.more.length > 0 && <span role="alert" className="block break-words">It asks for something that this one does not have: <strong>{checked.more.join(', ')}</strong></span>}
           {checked?.right === false && <span role="alert" className="block break-words font-medium text-red-500">{checked.name} is not the file that the maker of Nostru signed. Delete it, and do not install it.</span>}
         </li>
         <li>Unzip that same file and put the new files in the folder of Nostru, over the old ones.</li>

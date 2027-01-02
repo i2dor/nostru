@@ -75,8 +75,9 @@ export function ZapModal({ event, to = event.pubkey, amount = 21, onClose }: { e
   const [errorMsg, setErrorMsg] = useState('');
   const [sure, setSure] = useState(false); // about a large amount
   const askedAt = useRef(0);
-  useEffect(() => setSure(false), [amountSats]);
   const [odd, setOdd] = useState(false); // the invoice may be for another payment
+  useEffect(() => { setSure(false); setOdd(false); }, [amountSats]); // what was said was about another payment
+  useEffect(() => setOdd(false), [comment, hidden]);
   const [plain, setPlain] = useState(false); // their service takes the money, but writes no receipt, so nobody sees a zap
 
   const live = useMemo(() => readLive(event), [event]);

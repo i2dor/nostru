@@ -165,6 +165,12 @@ describe('installing', () => {
     expect(asksMore({ web_accessible_resources: [files], optional_host_permissions: ['https://*/*'] }, { web_accessible_resources: [{ matches: files.matches, resources: files.resources }], optional_host_permissions: ['https://*/*'] })).toEqual([]);
   });
 
+  it('says so too when a rule that held so far goes away', () => {
+    const now = { key: 'k', content_security_policy: { extension_pages: 'x' }, content_scripts: [{ matches: ['https://a.test/*'], exclude_matches: ['https://a.test/bank/*'] }] };
+    expect(asksMore({ content_scripts: [{ matches: ['https://a.test/*'] }], devtools_page: 'd.html', author: 'x' }, now))
+      .toEqual(['other rules for its own pages', 'another identity', 'a script also on https://a.test/bank/*', 'a new part: devtools_page']);
+  });
+
   it('lets the maker sign only for the files that run here', async () => {
     const files = { 'manifest.json': manifest('0.1.40'), 'a.js': 'one' };
     const archive = zip(files);

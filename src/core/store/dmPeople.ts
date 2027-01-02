@@ -26,7 +26,8 @@ export async function getDmPeople(pubkey: string, secretHex: string): Promise<Dm
   return plain ? { ...NOBODY, ...JSON.parse(plain) as Partial<DmPeople> } : NOBODY;
 }
 
-function change(pubkey: string, secretHex: string, how: (before: DmPeople) => DmPeople): Promise<void> {
+const change = changeDmPeople;
+export function changeDmPeople(pubkey: string, secretHex: string, how: (before: DmPeople) => DmPeople): Promise<void> {
   return alone('nostru:dmPeople', async () => {
     const before = await getDmPeople(pubkey, secretHex);
     const after = how(before);

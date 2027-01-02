@@ -37,6 +37,7 @@ export function ArticleEditor({ pubkey, draft, event, text, unsure }: { pubkey: 
   const [id] = useState(() => draft?.id ?? newDraftId());
   const { servers, here, lost, away, add, send, saved: savedPictures } = usePicturesOf(pubkey, id, draft?.pictures ?? []);
   const [of] = useState(() => draft?.of ?? (event?.rawEvent() as NostrEvent | undefined));
+  const [name] = useState(() => draft?.name); // from another app, which would publish it a second time under another one
   const [article, setArticle] = useState<ArticleText>(() => {
     if (!draft) return event ? textOf(event.rawEvent() as NostrEvent) : { ...NO_ARTICLE, text: text ?? '' };
     const { title, summary, image, topics, text: written } = draft;
@@ -64,7 +65,7 @@ export function ArticleEditor({ pubkey, draft, event, text, unsure }: { pubkey: 
     waiting.current = null;
     const pictures = savedPictures();
     if (isEmptyArticle(now)) await remove(id);
-    else await save({ id, ...now, ...(of ? { of } : {}), ...(pictures.length ? { pictures } : {}) });
+    else await save({ id, ...now, ...(of ? { of } : {}), ...(name ? { name } : {}), ...(pictures.length ? { pictures } : {}) });
   };
   const keep = useCallback(() => {
     flush.current().then(() => { if (!waiting.current) setSaved(true); }).catch((e: unknown) => setError(e instanceof Error ? e.message : 'Nostru could not save this on your computer. There may be no room left.'));
@@ -125,7 +126,7 @@ export function ArticleEditor({ pubkey, draft, event, text, unsure }: { pubkey: 
       await flush.current(); // nothing is lost when this fails
       const addresses = await send(picturesIn(article), (n, all) => setSending(all === 1 ? 'Sending the picture...' : `Sending picture ${n} of ${all}...`));
       setSending('');
-      const { post, at } = articleOf({ ...withAddresses(article, name => addresses.get(name)), id, of });
+      const { post, at } = articleOf({ ...withAddresses(article, name => addresses.get(name)), id, of, name });
       const out = await signPost(ndk, post, at);
       await out.publish();
       waiting.current = null;

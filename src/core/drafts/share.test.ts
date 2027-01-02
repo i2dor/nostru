@@ -27,7 +27,9 @@ const line: Line = {
     const d = event.tags[0][1];
     const old = relay.find(e => e.tags[0][1] === d);
     if (old && old.created_at >= event.created_at) return; // as a relay does
-    relay = [...relay.filter(e => e !== old), { ...event, pubkey: ME, sig: '', id: String(++count).padStart(64, '0') }];
+    const id = String(++count).padStart(64, '0');
+    relay = [...relay.filter(e => e !== old), { ...event, pubkey: ME, sig: '', id }];
+    return id;
   },
 };
 
@@ -93,6 +95,67 @@ describe('sharing drafts', () => {
     await at('b', async () => { await write('one', 'from b'); await sync(); });
     await at('a', sync);
     expect(await both()).toEqual([['from a', 'from b'], ['from a', 'from b']]);
+  });
+
+  it('keeps both versions when both were sent in the same moment', async () => {
+    for (const later of [0, 2]) {
+      pc.a = {}; pc.b = {}; relay = [];
+      await begin();
+      clock += 10;
+      const before = relay;
+      await at('a', async () => { await write('one', 'from a'); await shareDrafts(ME, KEY, before, line); });
+      const fromA = relay;
+      relay = before; // what a sent is not here yet
+      clock += later;
+      await at('b', async () => { await write('one', 'from b'); await shareDrafts(ME, KEY, before, line); });
+      // Of one second relays keep the lower number
+      if (!later) relay = [{ ...relay[0], id: '0'.repeat(64) }];
+      await at('b', () => shareDrafts(ME, KEY, [...fromA, ...relay], line));
+      await at('a', () => shareDrafts(ME, KEY, [...fromA, ...relay], line));
+      const sent = count;
+      for (let i = 0; i < 3; i++) { await at('b', sync); await at('a', sync); }
+      expect(await both()).toEqual([['from a', 'from b'], ['from a', 'from b']]);
+      expect(count).toBe(sent); // and they come to rest
+    }
+  });
+
+  it('does not bring back what was deleted, when a slow relay still has the text', async () => {
+    await begin();
+    const old = relay;
+    await at('a', async () => { await dropDrafts(ME, KEY, ['one']); await sync(); });
+    pc.b = {};
+    await at('b', async () => { await turnOn(); await sync(); });
+    relay = old;
+    await at('b', sync);
+    expect(await at('b', texts)).toEqual([]);
+  });
+
+  it('keeps what is too long for relays here, and makes no heap of copies', async () => {
+    await begin();
+    await at('b', async () => { await write('one', 'x'.repeat(70_000)); await sync(); });
+    for (const text of ['two', 'three', 'four']) {
+      await at('a', async () => { await write('one', text); await sync(); });
+      await at('b', sync);
+    }
+    expect((await at('b', texts)).map(t => t.length)).toEqual([4, 70_000]);
+    expect(await at('a', texts)).toEqual(['four']);
+  });
+
+  it('leaves a draft alone that is opened while a phone answers', async () => {
+    await begin();
+    await at('a', async () => { await write('one', 'from a'); await sync(); });
+    await at('b', () => shareDrafts(ME, KEY, relay, { ...line, decrypt: async text => { held = ['nostru:draft:one']; return line.decrypt(text); } }));
+    expect(await at('b', texts)).toEqual(['hello']);
+    held = [];
+    await at('b', sync);
+    expect(await at('b', texts)).toEqual(['from a']);
+  });
+
+  it('sends nothing any more once it is turned off', async () => {
+    await turnOn();
+    await write('one', 'hello');
+    await shareDrafts(ME, KEY, relay, { ...line, encrypt: async text => { await changeShared(ME, before => ({ ...before, on: false })); return line.encrypt(text); } });
+    expect(relay).toEqual([]);
   });
 
   it('keeps what one changed while the other deleted it', async () => {
