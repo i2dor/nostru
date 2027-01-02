@@ -13,7 +13,7 @@ function save(name: string, text: string) {
 }
 
 function describe(file: SettingsFile, added: number | null): string {
-  const relays = file.relays.length > 0 ? `Your relays are replaced by the ${file.relays.length} in the file. ` : '';
+  const relays = file.relays.length > 0 ? `Your relays are replaced by the ${file.relays.length} in the file, and these see what you read and write: ${file.relays.map(r => r.url).join(', ')}. ` : '';
   const lists = added === null
     ? 'The lists in the file belong to another account and are left out.'
     : added === 0
@@ -78,7 +78,7 @@ export function SettingsTransfer({ pubkey, onImported }: { pubkey: string | null
       </div>
       {found && (
         <div className="mt-3 space-y-2 rounded-lg border border-zinc-200 dark:border-zinc-700 p-3">
-          <p className="text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">{found.text}</p>
+          <p className="text-xs leading-relaxed break-words max-h-60 overflow-y-auto text-zinc-600 dark:text-zinc-400">{found.text}</p>
           <div className="flex gap-3">
             <Button look="main" onClick={() => void doImport()}>Import</Button>
             <Button onClick={() => setFound(null)}>Cancel</Button>

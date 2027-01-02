@@ -3,7 +3,7 @@ import { bytesToHex } from '../../core/keys';
 import { askToErase, eraseRequests } from '../../core/dm/erase';
 import type { RoomSort } from '../../core/dm/find';
 import { safeRelay } from '../../core/dm/relays';
-import { archiveRoom, beginCounting, dmRoomsKey, forgetMessages, getDmRooms, isArchived, lastsIn, readRoom, setLasts, sortRooms, unreadIn, type DmRooms } from '../../core/store/dmRooms';
+import { archiveRoom, beginCounting, dmRoomsKey, forgetMessages, getDmRooms, isArchived, lastIn, lastsIn, readRoom, setLasts, sortRooms, unreadIn, type DmRooms } from '../../core/store/dmRooms';
 import { getMessageRelays } from '../../core/store/messages';
 import { getSavedRelays } from '../../core/store/relays';
 import type { Conversation, TalkMessage } from '../../core/dm/types';
@@ -34,15 +34,16 @@ export function useDmRooms(): DmRooms | null {
   return state;
 }
 
-export function useErase(): (messages: TalkMessage[]) => Promise<string> {
+export function useErase(): (messages: TalkMessage[], onlyHere?: boolean) => Promise<string> {
   const { me, secret } = useKey();
   const sign = useSignEvent();
   // Gone here at once. Then the relays are asked too; what they do with it is up to them. Gives a line when that failed.
-  return useCallback(async messages => {
+  // onlyHere: for strangers. To ask a relay is public, and would tell them that somebody read what they sent.
+  return useCallback(async (messages, onlyHere = false) => {
     await forgetMessages(me, secret, messages.flatMap(m => [m.id, ...m.was ?? []]));
-    const requests = eraseRequests(messages, me);
+    const requests = onlyHere ? [] : eraseRequests(messages, me);
     if (!requests.length) return '';
-    const relays = [...await getMessageRelays(me), ...(await getSavedRelays(me)).map(r => r.url)].map(safeRelay).filter(url => url !== null);
+    const relays = [...await getMessageRelays(me), ...(await getSavedRelays(me)).filter(r => r.write).map(r => r.url)].map(safeRelay).filter(url => url !== null);
     const asked = await askToErase(requests, [...new Set(relays)], sign).catch(() => false);
     return asked ? '' : 'Deleted here. But no relay took the request to delete it there too.';
   }, [me, secret, sign]);
@@ -60,7 +61,7 @@ export function useRoomActions() {
     unreadOf: (room: Conversation) => (state ? unreadIn(state, room, me) : 0),
     isArchived: (room: Conversation) => !!state && isArchived(state, room),
     archive: useCallback((room: Conversation, on: boolean) => archiveRoom(me, secret, room, on), [me, secret]),
-    erase: useCallback((rooms: Conversation[]) => erase(rooms.flatMap(room => room.messages)), [erase]),
+    erase: useCallback((rooms: Conversation[], onlyHere?: boolean) => erase(rooms.flatMap(room => room.messages), onlyHere), [erase]),
   };
 }
 
@@ -78,7 +79,7 @@ export function useLasts(ids: string[]): { lasts: number | null; setLasts: (last
 // A conversation that is on the screen counts as read
 export function useReadHere(conversation: Conversation | undefined): void {
   const { me, secret } = useKey();
-  const at = conversation?.lastMessage?.timestamp ?? 0;
+  const at = conversation ? lastIn(conversation) : 0;
   const ids = conversation?.ids.join(' ') ?? '';
   useEffect(() => {
     if (!me || !at || !ids) return;

@@ -57,12 +57,16 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     await sessRef.current.disconnect(pubkey);
   }, [pubkey]);
 
+  // Each account gets a function of its own, which pays only while that account is open
+  const open = useRef(pubkey);
+  useEffect(() => { open.current = pubkey; }, [pubkey]);
   const payInvoice = useCallback(async (bolt11: string, expectedMsat: number) => {
+    if (open.current !== pubkey) throw new Error('Another account is open now, so nothing was paid.');
     const client = sessRef.current?.currentClient as NwcClient | null | undefined;
     if (!client) throw new Error('Wallet not connected');
     checkBolt11Amount(bolt11, expectedMsat); // throws if amount mismatches or invoice is expired
     return client.payInvoice(bolt11);
-  }, []);
+  }, [pubkey]);
 
   return (
     <Ctx.Provider value={{ nwcUri, balance, isConnected, connect, disconnect, payInvoice }}>

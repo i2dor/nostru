@@ -73,7 +73,9 @@ export async function run(pubkey: string, upload: Uploading, now = Date.now() / 
 export const stop = (id: string) => running.get(id)?.abort();
 
 export function takeOrders(): void {
-  chrome.runtime.onMessage.addListener((order: UploadOrder) => {
+  const home = chrome.runtime.getURL('');
+  chrome.runtime.onMessage.addListener((order: UploadOrder, from) => {
+    if (from.id !== chrome.runtime.id || (from.url && !from.url.startsWith(home))) return; // only Nostru's own pages and its background
     if (order.type === 'uploads:run') void run(order.pubkey, order.upload);
     if (order.type === 'uploads:stop') stop(order.id);
   });

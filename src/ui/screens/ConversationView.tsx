@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
+import { Fragment, useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import type { NDKEvent } from '@nostr-dev-kit/ndk';
 import { IconArrowBackUp, IconChevronDown, IconFile, IconListCheck, IconPencil, IconSend, IconTypography, IconX } from '@tabler/icons-react';
 import { useConversations, useKeptNotes, useRelaysOf, useSendDM, useSignEvent, type Sent } from '../messages/hooks';
@@ -31,7 +31,7 @@ import { QuotedPost } from '../components/QuotedPost';
 import { previewOf } from '../../core/dm/shared';
 import { quoteOf, withQuote } from '../../core/events/quote';
 import { choosePath } from '../../core/dm/relays';
-import { idsOfMessage, MAX_GROUP, roomId, roomWith, withoutBlocked } from '../../core/dm/rooms';
+import { idsOfMessage, MAX_GROUP, newSince, roomId, roomWith, withoutBlocked } from '../../core/dm/rooms';
 import { linkTo, newSign, signTag } from '../../core/dm/groups';
 import { LINK_DAYS, linkOf } from '../../core/store/groupLinks';
 import { AskBox } from '../messages/AskBox';
@@ -108,7 +108,7 @@ export function ConversationView({ people: first, room: place, post, subject: fi
   const inGroup = people.length > 1;
   const toMyself = everyone === me;
   const messages = conversation?.messages ?? NO_MESSAGES;
-  const { isStranger, isTrusted, accept, hide } = useDmPeople(conversations);
+  const { known, isStranger, isTrusted, accept, hide } = useDmPeople(conversations);
   const notes = useMemo(() => (replaced.length ? messages.filter(m => !replaced.includes(m.id)) : messages), [messages, replaced]);
   const keptNotes = useKeptNotes();
   const { given, asks, give, stop, no } = useGroupLinks(conversations);
@@ -117,14 +117,17 @@ export function ConversationView({ people: first, room: place, post, subject: fi
   const write = useWrite();
   const stranger = !!conversation && isStranger(conversation);
   const nameOf = useNames(people);
+  const newcomers = useMemo(() => (conversation ? newSince(conversation, me) : []), [conversation, me]);
   const groupKey = people.join();
   const colourOf = useMemo(() => {
     const colours = coloursOf([me, ...groupKey.split(',')], COLOURS.length); // with the user, so that all of them see the same
     return (pubkey: string) => COLOURS[colours.get(pubkey) ?? 0];
   }, [me, groupKey]);
-  // The search for their relays can lead to a relay of theirs, so a stranger's waits until the user answers or accepts
+  // The search for their relays can lead to a relay of theirs, so a stranger's waits until the user answers or accepts.
+  // So does everyone's until it is sure who is a stranger.
+  const friends = known && (conversation ? !stranger : people.every(isTrusted));
   const tooLarge = people.length > MAX_GROUP;
-  const quiet = tooLarge || (stranger && !text.trim() && files.items.length === 0 && !post && !keep);
+  const quiet = tooLarge || (!friends && !text.trim() && files.items.length === 0 && !post && !keep);
   const { relays, retry } = useRelaysOf(toMyself || quiet ? NOBODY : people);
   const servers = useMediaServers(me || null, files.items.length > 0);
   const [chosen, setChosen] = useState<DmProtocol | null>(null);
@@ -239,7 +242,7 @@ export function ConversationView({ people: first, room: place, post, subject: fi
   // First the others are asked, since afterwards this message is not here any more
   const remove = async (message: TalkMessage, everyone: boolean) => {
     if (everyone) await deliver({ takeBack: [message.id] });
-    const failed = await erase([message]);
+    const failed = await erase([message], stranger);
     if (failed) setNotice(failed);
   };
 
@@ -418,7 +421,7 @@ export function ConversationView({ people: first, room: place, post, subject: fi
         {newSubject && conversation && newSubject !== conversation.subject && !renaming && <p className="text-xs text-zinc-400">The new name goes out with your next message{lasts ? ', and disappears with it' : ''}.</p>}
         <p className="text-xs text-zinc-400 mt-0.5">
           {toMyself && 'Encrypted, on your own message relays and in a copy on this computer.'}
-          {!path && (tooLarge ? `This group has more than ${MAX_GROUP} people. You can read it here, but not answer.` : quiet ? 'Nostru looks for their relays only when you begin to answer, so they do not learn that you read this.' : 'Looking for the relays where they receive messages...')}
+          {!path && (tooLarge ? `This group has more than ${MAX_GROUP} people. You can read it here, but not answer.` : quiet ? (stranger ? 'Nostru looks for their relays only when you begin to answer, so they do not learn that you read this.' : 'Nostru looks for their relays when you begin to write.') : 'Looking for the relays where they receive messages...')}
           {path === 'nip17' && !toMyself && 'New private messages (NIP-17): relays do not see who wrote them.'}
           {path === 'nip04' && 'Old messages (NIP-04): the text is encrypted, but relays see who writes to whom, and when.'}
           {path === 'nip04' && !!lasts && ' They do not disappear.'}
@@ -457,8 +460,9 @@ export function ConversationView({ people: first, room: place, post, subject: fi
           <p className="text-center text-xs text-zinc-400 mt-8">No messages yet. Say hello!</p>
         ) : (
           messages.map((msg, i) => (
-            msg.added ? <p key={msg.id} title={exactTime(msg.timestamp)} className="py-1 text-center text-xs text-zinc-400">{msg.from === me ? 'You' : nameOf(msg.from)} added {listed(msg.added.map(p => (p === me ? 'you' : nameOf(p))))}</p>
-            : <div key={msg.id} data-message={msg.id} className={msg.id === toFind ? 'rounded-md bg-accent/10 ring-4 ring-accent/10' : ''}><Guard small what="This message"><MessageBubble msg={msg} me={me} nameOf={nameOf} colourOf={inGroup ? colourOf : undefined} first={messages[i - 1]?.from !== msg.from} onPerson={pubkey => push({ view: 'profile', pubkey })} trusted={isTrusted(msg.from)}
+            <Fragment key={msg.id}>
+            {(msg.joined ?? msg.added) && <p title={exactTime(msg.timestamp)} className="py-1 text-center text-xs text-zinc-400">{msg.from === me ? 'You' : nameOf(msg.from)} added {listed((msg.joined ?? msg.added)!.map(p => (p === me ? 'you' : nameOf(p))))}</p>}
+            {!msg.added && <div data-message={msg.id} className={msg.id === toFind ? 'rounded-md bg-accent/10 ring-4 ring-accent/10' : ''}><Guard small what="This message"><MessageBubble msg={msg} me={me} nameOf={nameOf} colourOf={inGroup ? colourOf : undefined} first={messages[i - 1]?.from !== msg.from} onPerson={pubkey => push({ view: 'profile', pubkey })} trusted={isTrusted(msg.from)}
               answered={msg.about && (messages.find(m => m.id === msg.about?.[0]) ?? null)}
               onAnswer={() => { if (editing) endEdit(); setAnswerTo(msg); textRef.current?.focus(); }}
               onReact={emoji => { void work(() => deliver({ reaction: emoji, to: msg })); }}
@@ -467,7 +471,8 @@ export function ConversationView({ people: first, room: place, post, subject: fi
               onEdit={path === 'nip17' && msg.protocol === 'nip17' && msg.from === me && !msg.file && msg.content ? () => edit(msg) : undefined}
               forAll={path === 'nip17' && msg.protocol === 'nip17' && msg.from === me}
               onDelete={everyone => { if (editing?.message.id === msg.id) endEdit(); void (everyone ? work(() => remove(msg, true)) : remove(msg, false).catch(() => setError('Nostru could not delete it. Try again in a moment.'))); }}
-              onBlocked={path === 'nip17' ? undefined : () => setBlocked(true)} /></Guard></div>
+              onBlocked={path === 'nip17' ? undefined : () => setBlocked(true)} /></Guard></div>}
+            </Fragment>
           ))
         )}
         </div>
@@ -529,6 +534,11 @@ export function ConversationView({ people: first, room: place, post, subject: fi
             <span className="private flex-1 min-w-0 truncate">{answerTo.from === me ? 'You' : nameOf(answerTo.from)}: {previewOf(answerTo)}</span>
             <button type="button" onClick={() => setAnswerTo(null)} aria-label="Do not answer it" title="Do not answer it" className="shrink-0 text-zinc-400 hover:text-red-500"><IconX size={13} /></button>
           </div>
+        )}
+        {newcomers.length > 0 && !stranger && (
+          <p role="status" className="mb-2 text-xs text-amber-600 dark:text-amber-400">
+            {listed(newcomers.map(nameOf))} {newcomers.length === 1 ? 'is' : 'are'} new here since you last wrote. What you write now goes to them too.
+          </p>
         )}
         {stranger && conversation && (
           <div className="mb-2 px-3 py-2.5 rounded-md border border-zinc-200 dark:border-zinc-800 text-xs text-zinc-500">

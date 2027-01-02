@@ -31,10 +31,13 @@ function editsIn(items: DecryptedMessage[]): Map<string, string> {
 export function talkOf(items: DecryptedMessage[], me: string): TalkMessage[] {
   const gone = goneIn(items);
   const edits = editsIn(items);
+  const ends = new Map<string, string>(); // where each one leads, so that a long chain is walked once
   const nowOf = (id: string) => {
-    const seen = new Set([id]);
-    for (let next = edits.get(id); next && !seen.has(next); next = edits.get(next)) { seen.add(next); id = next; }
-    return id;
+    const way = new Set([id]);
+    let end = ends.get(id) ?? id;
+    for (let next = edits.get(end); next && !way.has(next); next = edits.get(end)) { way.add(next); end = ends.get(next) ?? next; }
+    for (const step of way) ends.set(step, end);
+    return end;
   };
   const messages = new Map<string, TalkMessage>();
   const replaced = (id: string) => nowOf(id) !== id;
@@ -44,7 +47,7 @@ export function talkOf(items: DecryptedMessage[], me: string): TalkMessage[] {
   }
   for (const before of edits.keys()) {
     const message = messages.get(nowOf(before));
-    if (message) message.was = [...message.was ?? [], before];
+    if (message) (message.was ??= []).push(before);
   }
   for (const item of [...items].sort((a, b) => a.timestamp - b.timestamp)) {
     if (item.type !== 'reaction' || gone.has(item.id)) continue;

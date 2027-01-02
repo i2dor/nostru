@@ -19,6 +19,25 @@ export function lud16ToUrl(lud16: string): string {
 // The coded form of the address (LUD-01), which a zap request names
 export const lnurlOf = (lud16: string): string => bech32.encode('lnurl', bech32.toWords(new TextEncoder().encode(lud16ToUrl(lud16.toLowerCase()))), 1000);
 
+const WAIT_MS = 20_000;
+
+// What their service says stands in Nostru, so it is short and bears their name
+function saidBy(reason: unknown): Error {
+  const words = String(reason ?? '').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]+/g, ' ').replace(/\s+/g, ' ').trim();
+  return new Error(words ? `Their Lightning service says: ${words.slice(0, 150)}${words.length > 150 ? '...' : ''}` : 'Their Lightning service said no.');
+}
+
+// Somebody else's server, which could also hold its answer back for an hour
+async function ask(get: typeof fetch | typeof reach, url: string): Promise<{ ok: boolean; status: number; data: Record<string, unknown> }> {
+  try {
+    const resp = await get(url, { signal: AbortSignal.timeout(WAIT_MS) });
+    return { ok: resp.ok, status: resp.status, data: resp.ok ? await resp.json() as Record<string, unknown> : {} };
+  } catch (err) {
+    if (err instanceof Error && err.name === 'TimeoutError') throw new Error('Their Lightning service did not answer in time. Nothing was paid.');
+    throw err;
+  }
+}
+
 // What a wallet scans to pay a Lightning address, null for something that is not one. Older wallets know only the coded form (LUD-01).
 export function lightningCode(lud16: string): string | null {
   if (!/^[a-z0-9_.+-]+@[a-z0-9.-]+\.[a-z0-9-]+$/i.test(lud16)) return null;
@@ -35,13 +54,11 @@ export function buildCallbackUrl(callback: string, amountMsats: number, zapReque
   return url.toString();
 }
 
-// `ask`: the user is waiting for it, so Nostru may ask for access to a server that does not answer
-export async function resolveLud16(lud16: string, ask = false): Promise<LnurlPayParams> {
-  const url = lud16ToUrl(lud16);
-  const resp = await (ask ? reach : fetch)(url);
-  if (!resp.ok) throw new Error(`LNURL fetch failed: ${resp.status}`);
-  const data = await resp.json() as Record<string, unknown>;
-  if (data['status'] === 'ERROR') throw new Error(String(data['reason'] ?? 'LNURL error'));
+// `waited`: the user is waiting for it, so Nostru may ask for access to a server that does not answer
+export async function resolveLud16(lud16: string, waited = false): Promise<LnurlPayParams> {
+  const { ok, status, data } = await ask(waited ? reach : fetch, lud16ToUrl(lud16));
+  if (!ok) throw new Error(`LNURL fetch failed: ${status}`);
+  if (data['status'] === 'ERROR') throw saidBy(data['reason']);
   return {
     callback: data['callback'] as string,
     minSendable: data['minSendable'] as number,
@@ -58,10 +75,9 @@ export interface AskedInvoice {
 
 export async function fetchInvoice(callback: string, amountMsats: number, zapRequest?: string): Promise<AskedInvoice> {
   const url = buildCallbackUrl(callback, amountMsats, zapRequest);
-  const resp = await reach(url);
-  if (!resp.ok) throw new Error(`Invoice fetch failed: ${resp.status}`);
-  const data = await resp.json() as Record<string, unknown>;
-  if (data['status'] === 'ERROR') throw new Error(String(data['reason'] ?? 'Invoice error'));
+  const { ok, status, data } = await ask(reach, url);
+  if (!ok) throw new Error(`Invoice fetch failed: ${status}`);
+  if (data['status'] === 'ERROR') throw saidBy(data['reason']);
   const pr = data['pr'];
   if (typeof pr !== 'string') throw new Error('No invoice in response');
   const verify = data['verify'];

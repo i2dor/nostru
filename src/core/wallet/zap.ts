@@ -29,7 +29,9 @@ export async function buildZapRequest(ndk: NDK, params: ZapRequestParams): Promi
   }
 
   const event = new NDKEvent(ndk, { kind: hidden ? PRIVATE_ZAP_KIND : 9734, content: comment, tags });
-  await event.sign();
+  // By itself NDK turns #words and mentions of the comment into tags. Everyone sees the tags, also of a private zap,
+  // and a service may refuse a request with a second person in it.
+  await event.sign(undefined, { skipContentTagging: true });
   const signed = event.rawEvent();
   return JSON.stringify(hidden ? hideSender(signed as NostrEvent, recipientPubkey) : signed);
 }

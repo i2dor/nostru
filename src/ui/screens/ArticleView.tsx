@@ -3,7 +3,7 @@ import { IconAlertTriangle } from '@tabler/icons-react';
 import type { NDKEvent } from '@nostr-dev-kit/ndk';
 import { clientOf } from '../../core/events/client';
 import { articleHtml, plainArticle } from '../../core/events/article';
-import { warningOf } from '../../core/events/media';
+import { safeUrl, warningOf } from '../../core/events/media';
 import { asArticle, readArticle, translateArticle } from '../../core/translate/translateArticle';
 import { useTranslated } from '../translate/useTranslated';
 import { ArticleBody } from '../articles/ArticleBody';
@@ -35,7 +35,7 @@ export function ArticleView({ event }: { event: NDKEvent }) {
   const { sensitive } = useFeedRules();
   const [revealed, setRevealed] = useState(false);
   const warning = sensitive === 'show' || revealed ? null : warningOf(event.tags, event.content);
-  const image = warning ? '' : getTag(event, 'image');
+  const image = warning ? null : safeUrl(getTag(event, 'image'));
   const publishedAt = getTag(event, 'published_at');
   const client = clientOf(event);
   // One that cannot be laid out stays as it is, and so does what waits behind a warning

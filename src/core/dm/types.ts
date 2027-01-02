@@ -39,6 +39,7 @@ export interface Reaction { emoji: string; from: string; id: string }
 export interface TalkMessage extends DecryptedMessage {
   reactions: Reaction[];
   was?: string[]; // the ids that it had before it was edited
+  joined?: string[]; // who came into the group with it, whether it says so or not
 }
 
 export interface Conversation {

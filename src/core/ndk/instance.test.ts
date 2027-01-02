@@ -7,6 +7,7 @@ const { relays, mockSignInPolicy, mockSignIn, MockNDK, MockSigner } = vi.hoisted
   const MockNDK = vi.fn(function (this: Record<string, unknown>, options: { signer: unknown; explicitRelayUrls: string[] }) {
     this.pool = {
       relays,
+      addRelay: (relay: { url: string }) => { relays.set(relay.url, relay); },
       temporaryRelayTimers: new Map(),
       getRelay: (url: string) => { const relay = { url: `${url}/` }; relays.set(relay.url, relay); return relay; },
       removeRelay: (url: string) => relays.delete(url),
@@ -66,6 +67,14 @@ describe('createNDK', () => {
     expect(['ws://192.168.1.5:7777/', 'wss://a.example.com', 'ws://192.168.1.6/', 'wss://localhost', 'wss://10.0.0.1/', 'nonsense'].map(may)).toEqual([true, true, false, false, false, false]);
     addOwnRelay(ndk, 'ws://192.168.1.6');
     expect(may('ws://192.168.1.6/')).toBe(true);
+  });
+
+  it('opens only so many relays that other people name, and always those of the user', () => {
+    const ndk = createNDK(PRIV, ['wss://own.example.com']);
+    for (let i = 0; i < 300; i++) ndk.pool.addRelay({ url: `wss://r${i}.example.com/` } as never);
+    expect(relays.size).toBe(120);
+    ndk.pool.addRelay({ url: 'wss://own.example.com/' } as never);
+    expect(relays.has('wss://own.example.com/')).toBe(true);
   });
 
   it('asks nobody but the relay of the wallet about the wallet', () => {

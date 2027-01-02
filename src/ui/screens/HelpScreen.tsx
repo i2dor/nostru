@@ -170,7 +170,7 @@ function StartSection({ onNavigate }: SectionProps) {
       <P>
         A video can be MP4, MOV or WebM, up to 100 MB. It goes up once, to the first server that takes it, and that one gives copies to the others. A bar
         shows how far it is, and <strong>Stop</strong> ends it without a post. You can close Nostru meanwhile: the post goes out by itself once the video is there. Until then, and if no server
-        takes it, it stays under <strong>Drafts</strong>. With a video in an answer or a comment, keep Nostru open. Not every server takes large videos;
+        takes it, it stays under <strong>Drafts</strong>. A post that waits for its video or for its hour lies on this computer without encryption until it is out. With a video in an answer or a comment, keep Nostru open. Not every server takes large videos;
         Nostru names the ones that refused. To make one smaller on a Mac, open it in QuickTime Player and choose File, Export As, 720p.
       </P>
 
@@ -433,7 +433,7 @@ function StartSection({ onNavigate }: SectionProps) {
         To bring more people into a group, press the line with how many you are, under its name, then <strong>Add people</strong>. Or press{' '}
         <strong>Copy a link to join</strong> and give the link to someone: they paste it in <strong>New message</strong> and press <strong>Ask to join</strong>,
         and you answer with <strong>Let them in</strong>. The link is good for 7 days, on the computer where you made it. New people see only what is written from then on.
-        Nobody can be taken out of a group; make another one for that.
+        Nobody can be taken out of a group; make another one for that. When somebody came in since you last wrote, Nostru says so above the box.
       </P>
       <P>
         The microphone next to it records your voice, for up to ten minutes. The recording waits above the box: listen to it, and give it a name if you like. The arrow sends it.
@@ -674,6 +674,15 @@ function NwcSection(_: SectionProps) {
         not your name or your comment. Whoever gets the zap sees both, in an app that reads private zaps, such as Nostru, Damus or Amethyst; in
         other apps it comes from someone unknown. Your wallet and their Lightning service know of the payment as always. In{' '}
         <strong>Notifications</strong>, Nostru shows you who sent you a private zap. If your key is on your phone, press <strong>See who sent it</strong>.
+      </P>
+
+      <H2>Addresses that somebody else changes</H2>
+      <P>
+        Websites and other extensions cannot reach what is in Nostru. But a program on your computer, or an extension that may use the clipboard,
+        can put another address in the place of the one that you copied. So when you copy an address, Nostru says how it begins and ends: compare
+        both after you paste it. And when a Lightning address or one of your <strong>Ways to pay you</strong> is changed on your profile, but not
+        from here, Nostru shows the old one and the new one at the top. Press <strong>It was me</strong> if you did it in another app. If not,
+        somebody else has your secret key.
       </P>
 
       <H2>Zapping</H2>

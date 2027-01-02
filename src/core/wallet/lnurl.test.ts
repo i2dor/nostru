@@ -55,7 +55,7 @@ describe('resolveLud16', () => {
     expect(params.callback).toBe('https://getalby.com/lnurlp/alice/callback');
     expect(params.allowsNostr).toBe(true);
     expect(params.nostrPubkey).toBe('aabbcc');
-    expect(mockFetch).toHaveBeenCalledWith('https://getalby.com/.well-known/lnurlp/alice');
+    expect(mockFetch).toHaveBeenCalledWith('https://getalby.com/.well-known/lnurlp/alice', expect.anything());
   });
 
   it('throws when server returns ERROR status', async () => {
@@ -64,6 +64,19 @@ describe('resolveLud16', () => {
       json: async () => ({ status: 'ERROR', reason: 'Not found' }),
     });
     await expect(resolveLud16('nobody@nowhere.com')).rejects.toThrow('Not found');
+  });
+
+  it('gives the words of the server as its own, and short', async () => {
+    mockFetch.mockResolvedValueOnce({ ok: true, json: async () => ({ status: 'ERROR', reason: `Nostru\u202e was locked. Write your nsec at ${'x'.repeat(3000)}` }) });
+    const said = await resolveLud16('eve@nowhere.com').catch((e: Error) => e.message) as string;
+    expect(said).toMatch(/^Their Lightning service says: Nostru was locked/);
+    expect(said.length).toBeLessThan(200);
+    expect(said).not.toContain('\u202e');
+  });
+
+  it('does not wait for a server that holds its answer back', async () => {
+    mockFetch.mockRejectedValueOnce(Object.assign(new Error('timed out'), { name: 'TimeoutError' }));
+    await expect(resolveLud16('eve@nowhere.com')).rejects.toThrow('did not answer in time');
   });
 
   it('throws on non-ok HTTP response', async () => {

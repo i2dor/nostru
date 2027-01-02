@@ -1,3 +1,5 @@
+import { alone } from './alone';
+
 // Where this account receives private messages, kept so that the background knows it too
 export async function getMessageRelays(pubkey: string): Promise<string[]> {
   const k = `dmRelays:${pubkey}`;
@@ -18,6 +20,8 @@ export async function getSeenMessages(pubkey: string): Promise<string[] | null> 
 }
 
 export async function addSeenMessages(pubkey: string, ids: string[]): Promise<void> {
-  const seen = (await getSeenMessages(pubkey)) ?? [];
-  await chrome.storage.local.set({ [`dmSeen:${pubkey}`]: [...new Set([...seen, ...ids])].slice(-MAX_SEEN) });
+  await alone('nostru:dmSeen', async () => {
+    const seen = (await getSeenMessages(pubkey)) ?? [];
+    await chrome.storage.local.set({ [`dmSeen:${pubkey}`]: [...new Set([...seen, ...ids])].slice(-MAX_SEEN) });
+  });
 }

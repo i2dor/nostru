@@ -77,6 +77,7 @@ import { useAskForPage } from './pages/useAskForPage';
 import { useAskForNotes, useDueReminders } from './messages/reminders';
 import { endLive, useStudio } from './live/studio';
 import { Guard } from './components/Guard';
+import { PayWatch } from './wallet/PayWatch';
 import { PageBar } from './pages/PageBar';
 import { PageView } from './pages/PageView';
 
@@ -295,6 +296,7 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
   const two = !narrow && twoWanted && !!looks && fitsTwo(outside ? width - SIDES_REM * rem : width, rem, beside);
   const { left, right } = columns(way, two);
   const isOverlay = mainView !== 'app';
+  const alone = mainView === 'addAccount'; // what is open belongs to the other account
   const showing = [isOverlay ? null : left, right].filter(e => e !== null).sort((a, b) => a.id - b.id); // in this order React moves nothing, and a video goes on
   const onList = !isOverlay && !left; // the feed, the notifications and so on are on the screen
   const inNotes = showing.some(({ state }) => state.view === 'conversation' && roomId(state.people) === pubkey);
@@ -326,9 +328,13 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
   useEffect(() => {
     if (prevPubkeyRef.current !== pubkey) {
       prevPubkeyRef.current = pubkey;
-      if (mainView === 'addAccount') setMainView('app');
+      if (mainView === 'addAccount') {
+        setMainView('app');
+        release();
+        home();
+      }
     }
-  }, [pubkey, mainView]);
+  }, [pubkey, mainView, release, home]);
 
   const [isNew, setIsNew] = useState(false);
   useEffect(() => {
@@ -412,7 +418,7 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
     return () => document.removeEventListener('visibilitychange', onChange);
   }, []);
   const seesNotes = visible && onList && activeTab === 'notifications';
-  const seesMessages = visible && (showing.some(e => e.state.view === 'conversation') || (onList && activeTab === 'messages'));
+  const seesMessages = visible && !alone && (showing.some(e => e.state.view === 'conversation') || (onList && activeTab === 'messages'));
   useEffect(() => {
     if (seesNotes && notes.length > 0) void clearUnread(pubkey, 'notes');
     if (seesMessages && messages > 0) void clearUnread(pubkey, 'messages');
@@ -557,6 +563,7 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
       </header>
       <StudioBar on={showing.map(e => e.state)} onShow={event => { setMainView('app'); push({ view: 'live', event }); }} />
       <TellReleaseLine pubkey={pubkey} />
+      <PayWatch key={pubkey} pubkey={pubkey} onLook={() => { setMainView('app'); push({ view: 'profile', pubkey }); }} />
       {findKey > 0 && <FindBar rootRef={rootRef} focusKey={findKey} onClose={() => setFindKey(0)} />}
 
       <nav data-find-ignore className={`flex border-b border-zinc-100 dark:border-zinc-800 shrink-0 ${narrow ? 'justify-around' : 'gap-1 px-2'} ${beside || !onList ? 'hidden' : ''}`}>
@@ -596,7 +603,7 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
 
       {/* What was opened: over the list, or next to it when there is room for two columns */}
       {showing.map(entry => (
-        <section key={entry.id} className={`flex min-w-0 flex-1 basis-0 flex-col ${entry === right ? 'order-2 border-l border-zinc-100 dark:border-zinc-800' : 'relative order-1'}`}>
+        <section key={entry.id} className={`${alone ? 'hidden' : 'flex'} min-w-0 flex-1 basis-0 flex-col ${entry === right ? 'order-2 border-l border-zinc-100 dark:border-zinc-800' : 'relative order-1'}`}>
           {entry === right && (
             <ColumnHead entry={entry} opened={way.opened} kept={entry === kept} me={pubkey}
               onBack={pop} onGoTo={goTo} onKeep={entry === kept ? release : keep} onClose={() => { if (entry === kept) close(entry.id); else home(); }} />

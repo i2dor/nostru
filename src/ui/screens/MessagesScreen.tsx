@@ -38,12 +38,13 @@ interface RowProps {
   archived?: boolean;
   onArchive?: () => void;
   onDelete?: () => Promise<void>;
+  stranger?: boolean;
 }
 
 const ICON = 'rounded p-0.5 text-zinc-400 transition-opacity';
 const ON_HOVER = 'opacity-0 focus:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100';
 
-function ConversationRow({ room, me, nameOf, unread = 0, found, label, pinned, onPin, archived, onArchive, onDelete }: RowProps) {
+function ConversationRow({ room, me, nameOf, unread = 0, found, label, pinned, onPin, archived, onArchive, onDelete, stranger }: RowProps) {
   const { push } = useNav();
   const [asking, setAsking] = useState(false); // whether to delete it
   const { people, lastMessage } = room;
@@ -98,21 +99,23 @@ function ConversationRow({ room, me, nameOf, unread = 0, found, label, pinned, o
       </div>
     )}
     {asking && onDelete && (
-      <AskDelete what="this conversation" who={inGroup ? 'The others keep their copies.' : `${display} keeps a copy of their own.`} old={room.messages.some(m => m.protocol === 'nip04' && m.from !== me)}
+      <AskDelete what="this conversation" onlyHere={stranger} who={inGroup ? 'The others keep their copies.' : `${display} keeps a copy of their own.`} old={room.messages.some(m => m.protocol === 'nip04' && m.from !== me)}
         onYes={onDelete} onNo={() => setAsking(false)} />
     )}
     </div>
   );
 }
 
-// old: some of it came in the old kind of messages
-function AskDelete({ what, who, old, onYes, onNo }: { what: string; who: string; old: boolean; onYes: () => Promise<void>; onNo: () => void }) {
+// old: some of it came in the old kind of messages. onlyHere: whoever wrote it does not learn of it.
+function AskDelete({ what, who = '', old, onlyHere = false, onYes, onNo }: { what: string; who?: string; old: boolean; onlyHere?: boolean; onYes: () => Promise<void>; onNo: () => void }) {
   const [busy, setBusy] = useState(false);
   return (
     <div role="alertdialog" aria-label={`Delete ${what}?`} className={`${ROW} space-y-2 bg-zinc-50 text-xs text-zinc-500 dark:bg-zinc-900 dark:text-zinc-400`}>
       <p className="leading-relaxed">
-        <strong className="font-semibold text-zinc-800 dark:text-zinc-100">Delete {what}?</strong> This cannot be undone. Nostru also asks your relays to delete it, and not every relay does. {who}
-        {old && ' What came in the old kind of messages (NIP-04) stays on the relays, encrypted.'}
+        <strong className="font-semibold text-zinc-800 dark:text-zinc-100">Delete {what}?</strong> This cannot be undone. {onlyHere
+          ? 'It goes away on this computer. The relays are not asked, so whoever wrote it is not told.'
+          : `Nostru also asks your relays to delete it, and not every relay does. ${who}`}
+        {old && !onlyHere && ' What came in the old kind of messages (NIP-04) stays on the relays, encrypted.'}
       </p>
       <div className="flex gap-2">
         <Button disabled={busy} onClick={() => { setBusy(true); void onYes().finally(() => setBusy(false)); }} className="!text-red-500 dark:!text-red-400">{busy ? 'Deleting...' : 'Delete'}</Button>
@@ -163,10 +166,10 @@ export function MessagesScreen() {
   const shown = [...pinned.flatMap(p => listed.filter(c => c.ids.includes(p))), ...listed.filter(c => !isPinned(c.ids))];
   const results = findRooms(conversations, text, c => [nameOfRoom(c, me, nameOf), ...c.people.map(nameOf), ...(/npub1/i.test(text) ? c.people.map(encodePubkey) : [])].join(' '));
 
-  const remove = async (rooms: Conversation[]) => {
+  const remove = async (rooms: Conversation[], onlyHere: boolean) => {
     setNotice('');
     try {
-      setNotice(await erase(rooms));
+      setNotice(await erase(rooms, onlyHere));
     } catch {
       setNotice('Nostru could not delete it. Try again in a moment.');
     }
@@ -204,7 +207,7 @@ export function MessagesScreen() {
     return (
       <ConversationRow key={room.id} room={room} me={me} nameOf={nameOf} unread={unreadOf(room)}
         {...(stranger || away ? {} : { pinned: isPinned(room.ids), onPin: () => void pin(room.ids, !isPinned(room.ids)) })}
-        {...(room.id === me ? {} : { onDelete: () => remove([room]) })}
+        {...(room.id === me ? {} : { stranger, onDelete: () => remove([room], stranger) })}
         {...(stranger || room.id === me ? {} : { archived: away, onArchive: () => void (away ? archive(room, false) : archive(room, true).then(() => pin(room.ids, false))) })}
         {...more} />
     );
@@ -217,8 +220,8 @@ export function MessagesScreen() {
         {said}
         <Box className="m-3 shrink-0" title={requests.length === 1 ? 'One request' : `${requests.length} requests`} side={!emptying && <Button onClick={() => setEmptying(true)}><IconTrash size={14} /> Delete all</Button>}>
           {emptying && (
-            <AskDelete what={requests.length === 1 ? 'this request' : `all ${requests.length} requests`} who="They are not told." old={requests.some(c => c.messages.some(m => m.protocol === 'nip04'))}
-              onYes={async () => { await remove(requests); setEmptying(false); }} onNo={() => setEmptying(false)} />
+            <AskDelete what={requests.length === 1 ? 'this request' : `all ${requests.length} requests`} onlyHere old={requests.some(c => c.messages.some(m => m.protocol === 'nip04'))}
+              onYes={async () => { await remove(requests, true); setEmptying(false); }} onNo={() => setEmptying(false)} />
           )}
           {requests.map(room => row(room))}
         </Box>

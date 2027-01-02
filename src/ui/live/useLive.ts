@@ -4,6 +4,7 @@ import { holdRelays, useNDK } from '../../core/ndk';
 import { addressOf } from '../../core/events/deletion';
 import { LIVE_CHAT_KIND, LIVE_KIND, readLive, type Live } from '../../core/events/live';
 import { resolveLud16 } from '../../core/wallet/lnurl';
+import type { ReceiptKey } from '../../core/events/receipt';
 import { useFeed, useProfile } from '../feed/hooks';
 
 const NOW_MS = 60_000;
@@ -106,11 +107,11 @@ const keys = new Map<string, Promise<string | null>>();
 
 // The key with which the wallet service of the host signs receipts. Asked from that service, so only for someone who takes part.
 export function useReceiptKey(host: string | undefined, takesPart: boolean): string | null {
-  return useReceiptKeyState(host, takesPart).key;
+  return useReceiptService(host, takesPart).service?.key ?? null;
 }
 
 // 'known' once the service has answered
-export function useReceiptKeyState(host: string | undefined, takesPart: boolean): { known: boolean; key: string | null } {
+export function useReceiptService(host: string | undefined, takesPart: boolean): { known: boolean; service: ReceiptKey | null } {
   const address = useProfile(host ?? '')?.lud16;
   const [known, setKnown] = useState<{ address: string; key: string | null } | null>(null);
   useEffect(() => {
@@ -122,5 +123,6 @@ export function useReceiptKeyState(host: string | undefined, takesPart: boolean)
     void keys.get(address)!.then(key => { if (!gone) setKnown({ address, key }); });
     return () => { gone = true; };
   }, [address, takesPart]);
-  return known && known.address === address ? { known: true, key: known.key } : { known: false, key: null };
+  return useMemo(() => (known && known.address === address
+    ? { known: true, service: known.key ? { key: known.key, address: known.address } : null } : { known: false, service: null }), [known, address]);
 }

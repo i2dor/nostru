@@ -1,3 +1,4 @@
+import { alone } from './alone';
 import { readSealed, writeSealed } from './sealedStore';
 import { goneIn } from '../dm/talk';
 import type { DecryptedMessage } from '../dm/types';
@@ -23,14 +24,10 @@ export async function getKeptNotes(pubkey: string, secretHex: string): Promise<D
   return plain ? JSON.parse(plain) as DecryptedMessage[] : [];
 }
 
-let last: Promise<unknown> = Promise.resolve(); // one after the other, so that no note is lost
-
 export function keepNotes(pubkey: string, secretHex: string, found: DecryptedMessage[]): Promise<void> {
-  const work = last.catch(() => { /* the next one starts anyway */ }).then(async () => {
+  return alone('nostru:notes', async () => {
     const before = await getKeptNotes(pubkey, secretHex);
     const after = mergeNotes(before, found, pubkey);
     if (after !== before) await writeSealed(pubkey, keptNotesKey(pubkey), secretHex, KEPT_NOTES_LABEL, JSON.stringify(after));
   });
-  last = work;
-  return work;
 }

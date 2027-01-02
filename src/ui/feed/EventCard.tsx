@@ -1,8 +1,9 @@
-import { useContext, useEffect, useState } from 'react';
+import { useContext, useEffect, useState, type ReactNode } from 'react';
 import { NDKEvent } from '@nostr-dev-kit/ndk';
 import { verifyEvent } from 'nostr-tools';
 import { IconRepeat } from '@tabler/icons-react';
 import { useNDK } from '../../core/ndk';
+import { Guard } from '../components/Guard';
 import { NoteCard } from '../components/NoteCard';
 import { ArticleCard } from '../components/ArticleCard';
 import { useAccount } from '../context/AccountContext';
@@ -84,9 +85,11 @@ function RepostCard({ event }: { event: NDKEvent }) {
   );
 }
 
+// Whatever a post holds, it can only take itself away. NoteCard sees to that by itself.
 export function EventCard({ event }: { event: NDKEvent }) {
-  if (event.kind === 6 || event.kind === 16) return <RepostCard event={event} />;
-  if (event.kind === 30023) return <ArticleCard event={event} />;
-  if (event.kind === LIVE_KIND) return <LiveCard event={event} />;
+  const guarded = (card: ReactNode) => <Guard small what="This post" again={event.id}>{card}</Guard>;
+  if (event.kind === 6 || event.kind === 16) return guarded(<RepostCard event={event} />);
+  if (event.kind === 30023) return guarded(<ArticleCard event={event} />);
+  if (event.kind === LIVE_KIND) return guarded(<LiveCard event={event} />);
   return <NoteCard event={event} />;
 }

@@ -31,6 +31,13 @@ describe('a post that a link names', () => {
     expect(nowhere.calls).toHaveLength(1);
   });
 
+  it('is looked for only at the relays of the user when it stands in a private message', async () => {
+    const { ndk, calls } = asked(() => false);
+    (ndk as unknown as { explicitRelayUrls: string[] }).explicitRelayUrls = ['wss://own.example.com'];
+    for (const wanted of [{ id: ID, author: ANA }, { kind: 30023, pubkey: ANA, identifier: 'x' }]) expect(await findPost(ndk, wanted, ['wss://spy.example.com'], true)).toBeNull();
+    expect(calls.map(call => call[2])).toEqual([['wss://own.example.com'], ['wss://own.example.com']]);
+  });
+
   it('asks at most two, and never one in the own network', () => {
     expect(namedRelays(['ws://a.example.com', 'wss://localhost', 'wss://192.168.1.1', 'wss://b.example.com/', 'wss://b.example.com', 'wss://c.example.com', 'wss://d.example.com'])).toEqual(['wss://b.example.com', 'wss://c.example.com']);
     expect(namedRelays()).toEqual([]);

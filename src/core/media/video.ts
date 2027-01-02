@@ -157,7 +157,7 @@ function samples(b: Bytes, { table, sound }: Track): Range[] {
     const from = wide ? Number(v.getBigUint64(places.body + 8 + i * 8)) : v.getUint32(places.body + 8 + i * 4);
     if (sound && same === 1) { found.push([from, Infinity]); continue; }
     let to = from;
-    for (let n = 0; n < many && sample < all; n++) to += sizeAt(sample++);
+    for (let n = 0; n < many && sample < all && to <= b.length; n++) to += sizeAt(sample++) || 1;
     found.push([from, to]);
   }
   return found;

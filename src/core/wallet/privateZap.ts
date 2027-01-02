@@ -8,6 +8,7 @@ import { finalizeEvent, generateSecretKey, getPublicKey, nip04, type NostrEvent 
 export const PRIVATE_ZAP_KIND = 9733;
 const LONGEST = 20_000;
 const NAMED = ['p', 'e', 'a']; // what a zap is for
+const OPEN = ['relays', 'amount', 'lnurl', 'k', ...NAMED]; // all that everyone may see of it
 
 type Request = { pubkey: string; tags: string[][] };
 export interface Sender { by: string; words: string }
@@ -60,6 +61,6 @@ export function hideSender(own: NostrEvent, to: string): NostrEvent {
     kind: 9734,
     content: '',
     created_at: own.created_at,
-    tags: [...own.tags, ['anon', `${written('pzap', text)}_${written('iv', iv)}`]],
+    tags: [...own.tags.filter(t => OPEN.includes(t[0])), ['anon', `${written('pzap', text)}_${written('iv', iv)}`]],
   }, key);
 }

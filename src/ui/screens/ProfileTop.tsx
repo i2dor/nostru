@@ -12,6 +12,8 @@ import { hasOwnMark, isMaker } from '../../core/feed/maker';
 import { lightningCode } from '../../core/wallet/lnurl';
 import { PAY_TYPES, payCode, payName, type PayTarget } from '../../core/pay/targets';
 import { usePayTargets } from '../wallet/usePayTargets';
+import { pasteCheck } from '../../core/pay/ends';
+import { useShowMessage } from '../context/ListActionContext';
 import { useNav } from '../context/NavContext';
 import { useProfile } from '../feed/hooks';
 import type { Following } from '../feed/useFollowing';
@@ -72,12 +74,14 @@ function pageOf(text: string | undefined): string | null {
 }
 
 function useCopied(): [string | null, (what: string, text: string) => void] {
+  const say = useShowMessage();
   const [copied, setCopied] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>();
   useEffect(() => () => clearTimeout(timer.current), []);
   return [copied, (what, text) => {
     navigator.clipboard.writeText(text).then(() => {
       setCopied(what);
+      if (pasteCheck(text)) say(pasteCheck(text), true);
       clearTimeout(timer.current);
       timer.current = setTimeout(() => setCopied(null), 1500);
     }).catch(() => { /* the browser did not allow it */ });

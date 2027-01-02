@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { roomId, roomsOf, roomWith, withoutBlocked } from './rooms';
+import { newSince, roomId, roomsOf, roomWith, withoutBlocked } from './rooms';
 import { printOf } from './groups';
 import type { TalkMessage } from './types';
 
@@ -51,6 +51,26 @@ describe('a group that grows', () => {
     const other = say('4', 'bob', ['ana', 'bob', 'eve'], 4, { ...sign('2', print), added: ['eve'] });
     expect(ids([...old, grown, other])).toEqual([['ana,bob', 'ana,bob,dan,eve', '1,2,3,4']]);
     expect(ids([grown, other])).toEqual([['ana,bob', 'ana,bob,dan,eve', '3,4']]);
+  });
+
+  it('says who came in, also when the message keeps quiet about it or names somebody else', () => {
+    const quiet = say('4', 'ana', ['ana', 'bob', 'spy'], 1.5, sign('1', print));
+    const room = roomsOf([...old, grown, quiet], 'me')[0];
+    expect(room.messages.find(m => m.id === '4')?.joined).toEqual(['spy']);
+    expect(room.messages.find(m => m.id === '3')?.joined).toEqual(['dan']);
+    const lie = { ...grown, added: ['bob'] };
+    expect(roomsOf([...old, lie], 'me')[0].messages.at(-1)?.joined).toEqual(['dan']);
+    expect(newSince(room, 'me')).toEqual(['dan', 'spy']);
+    expect(newSince(roomsOf([...old, grown, say('7', 'me', ['ana', 'bob', 'dan'], 7, sign('1', print))], 'me')[0], 'me')).toEqual([]);
+    expect(newSince(roomsOf([old[0], grown], 'me')[0], 'me')).toEqual([]); // the user never wrote here
+  });
+
+  it('lets nobody in on the word of a blocked person, nor more than there is room for', () => {
+    expect(roomsOf([...old, grown], 'me', new Set(['ana']))[0].people).toEqual(['ana', 'bob']);
+    const crowd = say('4', 'ana', ['ana', 'bob', ...Array.from({ length: 12 }, (_, i) => `p${i}`)], 4, sign('1', print));
+    const [room] = roomsOf([...old, crowd], 'me');
+    expect(room.people).toEqual(['ana', 'bob']);
+    expect(room.messages).toHaveLength(3);
   });
 
   it('takes nobody who is not in it', () => {

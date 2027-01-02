@@ -13,7 +13,7 @@ import { readReceipt, type Receipt } from '../../core/events/receipt';
 import { SenderNote } from '../wallet/SenderNote';
 import { useSender } from '../wallet/useSender';
 import { satsText } from '../../core/wallet/invoice';
-import { useReceiptKey } from '../live/useLive';
+import { useReceiptService } from '../live/useLive';
 import { useNDK } from '../../core/ndk';
 import { useFollowing } from '../feed/useFollowing';
 import { FollowerPages, followerFilters } from '../../core/feed/followers';
@@ -86,9 +86,10 @@ function LikeCard({ event }: { event: NDKEvent }) {
   );
 }
 
-function ZapSenderName({ pubkey }: { pubkey: string }) {
+// hidden: of a private zap. To look for their name at relays that they chose would tell those who sent it.
+function ZapSenderName({ pubkey, hidden }: { pubkey: string; hidden: boolean }) {
   const { push } = useNav();
-  const profile = useProfile(pubkey);
+  const profile = useProfile(pubkey, false, hidden);
   const fallback = pubkey.length === 64 ? truncateNpub(encodePubkey(pubkey)) : pubkey.slice(0, 12);
   return <button type="button" onClick={() => push({ view: 'profile', pubkey })} className="font-medium hover:underline">{profile?.displayName ?? profile?.name ?? fallback}</button>;
 }
@@ -104,7 +105,7 @@ function ZapCard({ event, zap, to }: { event: NDKEvent; zap: Receipt; to: string
       <IconBolt size={16} className="text-zap shrink-0 mt-0.5" />
       <div className="flex-1 min-w-0">
         <p className="text-sm text-zinc-700 dark:text-zinc-300">
-          {by ? <ZapSenderName pubkey={by} /> : <span className="font-medium">Someone</span>}
+          {by ? <ZapSenderName pubkey={by} hidden={!!zap.request} /> : <span className="font-medium">Someone</span>}
           <span className="font-semibold text-zap"> zapped {satsText(zap.msats)}</span>
           {post && <span className="text-zinc-500"> for <OpenPost id={post} /></span>}
           {words && <span className="text-zinc-500"> &middot; {words}</span>}
@@ -486,7 +487,7 @@ export function ProfileView({ pubkey }: { pubkey: string }) {
     { kinds: [9735], '#p': [pubkey], limit: 50 },
     !!ndk && activeTab === 'zaps',
   );
-  const receiptKey = useReceiptKey(pubkey, activeTab === 'zaps');
+  const { service: receiptKey } = useReceiptService(pubkey, activeTab === 'zaps');
   const zaps = useMemo(() => new Map(zapFeed.events.flatMap(ev => {
     const zap = readReceipt(ev, pubkey, receiptKey, verifyEvent);
     return zap ? [[ev.id, zap] as const] : [];

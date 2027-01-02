@@ -15,15 +15,33 @@ export function isTooHeavy(content: string): boolean {
   if (content.length > LONGEST || NESTED.test(content) || INDENTED.test(content)) return true;
   let work = 0;
   let signs = 0;
+  let letters = 0;
+  let gap = 0;       // spaces, tabs and line breaks in a row, which are searched again and again too
+  let odd = false;   // other kinds of spaces among them, of which a row takes far longer still
   let blank = false; // only spaces since the last line break
+  const endOfParagraph = () => { work += 3 * signs * signs + (letters * letters) / 150; signs = 0; letters = 0; };
+  const endOfGap = () => { work += odd ? gap ** 3 / 50 : gap * gap; gap = 0; odd = false; };
   for (const letter of content) {
-    if (letter === '\n') {
-      if (blank) { work += signs * signs; signs = 0; }
+    letters++;
+    if (/[^\S \t\n\r]/.test(letter)) {
+      gap++;
+      odd = true;
+      continue;
+    }
+    if (letter === ' ' || letter === '\t' || letter === '\n' || letter === '\r') {
+      gap++;
+      if (letter !== '\n') continue;
+      if (blank) endOfParagraph();
       blank = true;
-    } else if (letter === '*' || letter === '_' || letter === '~' || letter === '[') { signs++; blank = false; }
-    else if (letter !== ' ' && letter !== '\t' && letter !== '\r') blank = false;
+      continue;
+    }
+    if (gap) endOfGap();
+    blank = false;
+    if ('*_~[!'.includes(letter)) signs++;
   }
-  return work + signs * signs > WORK;
+  endOfGap();
+  endOfParagraph();
+  return work > WORK;
 }
 
 // null: it is shown as the plain text it is

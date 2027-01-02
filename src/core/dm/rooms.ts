@@ -24,8 +24,10 @@ interface Open {
 }
 
 // Anyone can put any sign on a message, so a sign counts only from somebody who is in the group already. Whoever is in
-// it can add people. What comes without a sign, from other apps, goes to the group that has or had just these people.
-export function roomsOf(messages: TalkMessage[], me: string): Conversation[] {
+// it can add people, as long as there is room, but not somebody whom the user blocked. Who came in is worked out here, since
+// a message can keep quiet about it. What comes without a sign, from other apps, goes to the group that has or had just
+// these people.
+export function roomsOf(messages: TalkMessage[], me: string, blocked: ReadonlySet<string> = new Set()): Conversation[] {
   const rooms: Open[] = [];
   const bySign = new Map<string, Open>();
   const begin = (id: string, everyone: string[], from: string[]): Open => {
@@ -40,6 +42,7 @@ export function roomsOf(messages: TalkMessage[], me: string): Conversation[] {
     const { people, from: writer } = message;
     const key = roomId(people);
     let room: Open | undefined;
+    let joined: string[] = [];
     if (people.length > 1) {
       const everyone = [...new Set([...people, me])];
       const sign = message.group;
@@ -49,6 +52,7 @@ export function roomsOf(messages: TalkMessage[], me: string): Conversation[] {
         const before = everyone.filter(p => !message.added?.includes(p));
         const sure = !!sign.from && before.includes(writer) && printOf(before) === sign.from;
         room = sign.from ? latest(r => r.from.has(sign.from!) && r.everyone.has(writer)) : undefined;
+        if (!room) joined = everyone.filter(p => message.added?.includes(p));
         room ??= begin(sure && before.includes(me) ? roomId(before.filter(p => p !== me)) : signId(sign.id), everyone, sure ? [sign.from!] : []);
         bySign.set(sign.id, room);
         room.signs.push(sign);
@@ -56,7 +60,13 @@ export function roomsOf(messages: TalkMessage[], me: string): Conversation[] {
       } else if (known?.everyone.has(writer)) {
         room = known;
       }
-      if (room) for (const person of everyone) room.everyone.add(person);
+      if (room) {
+        const fresh = everyone.filter(p => !room!.everyone.has(p));
+        if (!blocked.has(writer) && room.everyone.size + fresh.length <= MAX_GROUP + 1) {
+          for (const person of fresh) room.everyone.add(person);
+          if (fresh.length) joined = fresh;
+        }
+      }
       const print = printOf(everyone);
       room ??= latest(r => r.sets.size > 0 && r.everyone.size === everyone.length && everyone.every(p => r.everyone.has(p)))
         ?? latest(r => r.sets.has(key) || (r.from.has(print) && everyone.every(p => r.everyone.has(p))))
@@ -65,7 +75,7 @@ export function roomsOf(messages: TalkMessage[], me: string): Conversation[] {
     } else {
       room = latest(r => r.ids[0] === key) ?? begin(key, people, []);
     }
-    room.messages.push(message);
+    room.messages.push(joined.length ? { ...message, joined } : message);
     room.at = i;
   });
 
@@ -89,6 +99,13 @@ export const roomWith = (rooms: Conversation[], people: string[]): Conversation 
   const id = roomId(people);
   return rooms.find(room => roomId(room.people) === id);
 };
+
+// Who came into the group since the user last wrote there, and would get what is written now
+export function newSince({ people, messages }: Pick<Conversation, 'people' | 'messages'>, me: string): string[] {
+  const own = messages.filter(m => m.from === me);
+  const met = new Set(own.flatMap(m => m.people));
+  return own.length && people.length > 1 ? people.filter(p => !met.has(p)) : [];
+}
 
 // In a group only the messages of a blocked person go away
 export function withoutBlocked(rooms: Conversation[], blocked: ReadonlySet<string>): Conversation[] {

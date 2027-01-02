@@ -1,6 +1,7 @@
 import { alone } from './alone';
 import { shortId } from './dmPeople';
 import { readSealed, writeSealed } from './sealedStore';
+import { isAhead } from '../time';
 import { roomsWithout } from '../dm/expiry';
 import type { RoomSort } from '../dm/find';
 import type { Conversation } from '../dm/types';
@@ -54,8 +55,12 @@ export const beginCounting = (pubkey: string, secretHex: string) => alone('nostr
 export const readRoom = (pubkey: string, secretHex: string, ids: string[], at: number) =>
   change(pubkey, secretHex, before => (at <= Math.max(before.since, latest(before.read, ids)) ? before : { ...before, read: mark(before.read, ids, at) }));
 
-export const archiveRoom = (pubkey: string, secretHex: string, { ids, lastMessage }: Room, on: boolean) =>
-  change(pubkey, secretHex, before => ({ ...before, archived: mark(before.archived, ids, on ? lastMessage?.timestamp ?? 0 : null) }));
+// When something was last written. A date that is still to come does not count: nothing would be newer than that.
+export const lastIn = ({ messages }: Pick<Room, 'messages'>): number =>
+  messages.reduce((last, { timestamp }) => (timestamp > last && !isAhead(timestamp) ? timestamp : last), 0);
+
+export const archiveRoom = (pubkey: string, secretHex: string, { ids, messages }: Room, on: boolean) =>
+  change(pubkey, secretHex, before => ({ ...before, archived: mark(before.archived, ids, on ? Math.max(1, lastIn({ messages })) : null) }));
 
 export const forgetMessages = (pubkey: string, secretHex: string, messages: string[]) =>
   change(pubkey, secretHex, before => ({ ...before, gone: [...new Set([...before.gone, ...messages.map(id => id.slice(0, SHORT))])].slice(-MAX_GONE) }));
@@ -65,13 +70,13 @@ export const sortRooms = (pubkey: string, secretHex: string, sort: RoomSort) =>
 
 export function unreadIn({ since, read }: DmRooms, { ids, messages }: Room, me: string): number {
   const seen = Math.max(since, latest(read, ids));
-  return messages.filter(m => m.from !== me && m.timestamp > seen).length;
+  return messages.filter(m => m.from !== me && m.timestamp > seen && !isAhead(m.timestamp)).length;
 }
 
 // Something new brings it back
-export function isArchived({ archived }: DmRooms, { ids, lastMessage }: Room): boolean {
+export function isArchived({ archived }: DmRooms, { ids, messages }: Room): boolean {
   const at = latest(archived, ids);
-  return at > 0 && (lastMessage?.timestamp ?? 0) <= at;
+  return at > 0 && lastIn({ messages }) <= at;
 }
 
 // How long the user's messages stay in a conversation, in seconds. 0: for good.

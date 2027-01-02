@@ -84,7 +84,7 @@ export function PayTargetsScreen({ pubkey }: { pubkey: string }) {
         <Box title="On your profile">
           {targets.length === 0 && <Row className={quiet}>Nothing yet. Your Lightning address and your Silent Payments address have places of their own, which Nostru shows anyway. Other apps may look only here.</Row>}
           {targets.map(target => line(target, <>
-            <CopyButton text={target.address} />
+            <CopyButton text={target.address} address />
             <Button onClick={() => void change('remove', target)} disabled={busy} aria-label={`Remove ${payName(target.type)}`} className="!text-red-500 dark:!text-red-400">Remove</Button>
           </>))}
         </Box>

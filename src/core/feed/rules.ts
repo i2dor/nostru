@@ -89,7 +89,7 @@ export function repostedIn(event: Judged): Judged | null {
   try {
     const post = JSON.parse(event.content) as Partial<Judged> | null;
     if (typeof post?.pubkey !== 'string' || typeof post.content !== 'string' || !Array.isArray(post.tags)) return null;
-    return { id: post.id, pubkey: post.pubkey, kind: post.kind, content: post.content, tags: post.tags.filter(t => Array.isArray(t)) };
+    return { id: typeof post.id === 'string' ? post.id : undefined, pubkey: post.pubkey, kind: post.kind, content: post.content, tags: post.tags.filter(t => Array.isArray(t) && t.length > 0 && t.every(word => typeof word === 'string')) };
   } catch {
     return null;
   }

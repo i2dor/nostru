@@ -1,5 +1,6 @@
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
+import { alone } from './alone';
 import { readSealed, writeSealed } from './sealedStore';
 
 // Whose private messages are welcome. A group counts like a person, by its id (see roomId).
@@ -25,17 +26,13 @@ export async function getDmPeople(pubkey: string, secretHex: string): Promise<Dm
   return plain ? { ...NOBODY, ...JSON.parse(plain) as Partial<DmPeople> } : NOBODY;
 }
 
-let last: Promise<unknown> = Promise.resolve(); // one after the other, so that no change is lost
-
 function change(pubkey: string, secretHex: string, how: (before: DmPeople) => DmPeople): Promise<void> {
-  const work = last.catch(() => { /* the next one starts anyway */ }).then(async () => {
+  return alone('nostru:dmPeople', async () => {
     const before = await getDmPeople(pubkey, secretHex);
     const after = how(before);
     if (JSON.stringify(after) === JSON.stringify(before)) return;
     await writeSealed(pubkey, dmPeopleKey(pubkey), secretHex, DM_PEOPLE_LABEL, JSON.stringify(after));
   });
-  last = work;
-  return work;
 }
 
 const added = (list: string[], people: string[]) => [...new Set([...list, ...people.map(shortId)])].slice(-MAX);

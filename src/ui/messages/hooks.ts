@@ -11,6 +11,7 @@ import { expiryIn, isOver, nextOver, roomsWithout } from '../../core/dm/expiry';
 import { rememberEnvelope } from '../../core/dm/erase';
 import { withoutGone } from '../../core/store/dmRooms';
 import { useDmRooms } from './rooms';
+import { useBlocks } from '../feed/hooks';
 import { followMessages } from '../../core/dm/listening';
 import { inboxOf, type Inbox, type InboxState } from '../../core/dm/inbox';
 import { localDmSigner } from '../../core/dm/signer';
@@ -128,12 +129,13 @@ export function useConversations(): Conversation[] {
   }, [kept, found, myPubkey, secret]);
 
   const gone = useDmRooms()?.gone;
+  const blocks = useBlocks();
   const now = useTimeFor(found);
   const all = useMemo(() => {
     if (!myPubkey || !gone) return []; // or what was deleted would show for a moment
     const ids = new Set(found.map(m => m.id));
-    return withoutGone(roomsOf(talkOf([...found, ...(kept ?? []).filter(m => !ids.has(m.id))], myPubkey), myPubkey), new Set(gone));
-  }, [found, kept, myPubkey, gone]);
+    return withoutGone(roomsOf(talkOf([...found, ...(kept ?? []).filter(m => !ids.has(m.id))], myPubkey), myPubkey, blocks), new Set(gone));
+  }, [found, kept, myPubkey, gone, blocks]);
   const rooms = useMemo(() => roomsWithout(all, m => isOver(m.expires, Math.max(now, Math.floor(Date.now() / 1000)))), [all, now]);
 
   // Chrome's alarms for the reminders on them

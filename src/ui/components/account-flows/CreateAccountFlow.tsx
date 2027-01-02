@@ -2,6 +2,7 @@ import { useState, useCallback } from 'react';
 import { generateKeypair, encodePrivkey, encodePubkey } from '../../../core/keys';
 import { useAccount } from '../../context/AccountContext';
 import { PasswordInput } from '../PasswordInput';
+import { SecretKey } from '../SecretKey';
 
 interface Preview {
   privkey: Uint8Array;
@@ -54,10 +55,7 @@ export function CreateAccountFlow({
           <span className="text-xs text-zinc-400 uppercase tracking-wide">Public key (npub)</span>
           <p className="font-mono text-xs break-all mt-0.5 text-zinc-700 dark:text-zinc-300">{preview.npub}</p>
         </div>
-        <div>
-          <span className="text-xs text-zinc-400 uppercase tracking-wide">Secret key (nsec) - keep private</span>
-          <p className="font-mono text-xs break-all mt-0.5 text-red-500 select-all">{preview.nsec}</p>
-        </div>
+        <SecretKey nsec={preview.nsec} />
       </div>
       <button
         onClick={() => setStep('password')}

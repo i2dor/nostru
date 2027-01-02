@@ -48,6 +48,6 @@ export function newsOnPages(events: NostrEvent[], me: string, hidden: (pubkey: s
     if (mine === null) return [];
     const first = Math.min(...said.filter(event => event.pubkey === me).map(event => event.created_at));
     return said.filter(event => event.kind === COMMENT_KIND && event.pubkey !== me && !hidden(event.pubkey) && event.created_at > first
-      && !event.tags.some(t => t[0].toLowerCase() === 'p' && t[1] === me));
+      && !event.tags.some(t => t[0]?.toLowerCase() === 'p' && t[1] === me));
   }).sort((a, b) => b.created_at - a.created_at);
 }

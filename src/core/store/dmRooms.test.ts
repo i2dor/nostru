@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Conversation, TalkMessage } from '../dm/types';
-import { archiveRoom, beginCounting, dmRoomsKey, forgetMessages, getDmRooms, isArchived, lastsIn, readRoom, setLasts, sortRooms, unreadIn, withoutGone } from './dmRooms';
+import { archiveRoom, beginCounting, dmRoomsKey, forgetMessages, getDmRooms, isArchived, lastIn, lastsIn, readRoom, setLasts, sortRooms, unreadIn, withoutGone } from './dmRooms';
 
 const store: Record<string, unknown> = {};
 const KEY = '1'.repeat(64);
@@ -53,6 +53,18 @@ describe('what the user did with their conversations', () => {
     expect(isArchived(await now(), room(say('a', 50), say('b', 51)))).toBe(false);
     await archiveRoom('me', KEY, quiet, false);
     expect(isArchived(await now(), quiet)).toBe(false);
+  });
+
+  it('takes no date that is still to come for the newest', async () => {
+    const soon = Math.floor(Date.now() / 1000), far = 9e12;
+    const sly = room(say('a', soon - 100), say('sly', far));
+    await readRoom('me', KEY, sly.ids, lastIn(sly));
+    await archiveRoom('me', KEY, sly, true);
+    expect(unreadIn(await now(), sly, 'me')).toBe(0);
+    expect(isArchived(await now(), sly)).toBe(true);
+    const later = room(say('a', soon - 100), say('sly', far), say('b', soon + 60));
+    expect(unreadIn(await now(), later, 'me')).toBe(1);
+    expect(isArchived(await now(), later)).toBe(false);
   });
 
   it('keeps what was deleted away, and shows what comes later', async () => {

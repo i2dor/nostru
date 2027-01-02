@@ -195,7 +195,7 @@ export function PaymentAddress({ pubkey, sp }: { pubkey: string; sp: SpKeys }) {
         <div className="flex items-center gap-2">
           <span className="text-xs font-mono text-zinc-500 truncate flex-1" title={address}>{short(address)}</span>
           {other && <span className="text-[10px] text-amber-500 shrink-0">from another wallet</span>}
-          <CopyButton text={address} />
+          <CopyButton text={address} address />
         </div>
       )}
 

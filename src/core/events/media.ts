@@ -32,6 +32,7 @@ const VIDEO_FILE = /\.(?:mp4|webm|mov|m4v|ogv)(?:[?#]|$)/i;
 const COMFORTABLE = 1280 * 720;
 const MAX_SIDE = 20_000;
 const MAX_FILES = 30;
+const MAX_COPIES = 5; // other servers with the same file
 
 export function isMediaKind(kind: number | undefined): boolean {
   return MEDIA_KINDS.includes(kind ?? 1);
@@ -57,7 +58,7 @@ function metaOf(tag: string[]): Meta | null {
   const all = (key: string) => tag.slice(1).filter(s => s.startsWith(`${key} `)).map(s => s.slice(key.length + 1).trim());
   const url = safeUrl(all('url')[0]);
   if (!url) return null;
-  const safe = (values: string[]) => values.flatMap(v => safeUrl(v) ?? []);
+  const safe = (values: string[]) => values.slice(0, MAX_COPIES).flatMap(v => safeUrl(v) ?? []);
   return {
     url,
     fallback: safe(all('fallback')),
@@ -130,7 +131,7 @@ export function mediaOf(post: Post): MediaPostData | null {
 // The description, without the addresses of files that are shown anyway
 export function captionOf(post: Post, media: MediaPostData): string {
   const shown = new Set(media.files.flatMap(f => f.urls));
-  return post.content.split(/(\s+)/).filter(word => !shown.has(safeUrl(word) ?? '')).join('').trim();
+  return post.content.split(/(\s+)/).filter(word => !/^https:/i.test(word) || !shown.has(safeUrl(word) ?? '')).join('').trim();
 }
 
 // For links in ordinary notes: what the author says about each file. Keys are the addresses as written in the note.

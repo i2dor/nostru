@@ -7,12 +7,14 @@ import type { Conversation, DecryptedMessage, TalkMessage } from '../dm/types';
 export const groupLinksKey = (pubkey: string) => `nostru:groupLinks:${pubkey}`;
 export const GROUP_LINKS_LABEL = 'nostru:group-links-v1';
 export const LINK_DAYS = 7;
+const LATE_DAYS = 7; // so long a question that was asked in time still waits. Its date is the word of whoever asks.
 
 export interface GivenLink { token: string; rooms: string[]; at: number } // rooms: the ids of the group; at: in seconds
 export interface GroupLinks { links: GivenLink[]; no: string[] } // no: the messages that got no
 
 const NONE: GroupLinks = { links: [], no: [] };
 const ends = (link: GivenLink) => link.at + LINK_DAYS * 24 * 3600;
+const isHeard = (link: GivenLink, now = Date.now() / 1000) => ends(link) + LATE_DAYS * 24 * 3600 > now;
 
 export async function getGroupLinks(pubkey: string, secretHex: string): Promise<GroupLinks> {
   const plain = await readSealed(groupLinksKey(pubkey), secretHex, GROUP_LINKS_LABEL);
@@ -33,7 +35,7 @@ export async function giveLink(pubkey: string, secretHex: string, ids: string[])
   let given: GivenLink | undefined;
   await change(pubkey, secretHex, before => {
     given = linkOf(before, ids, now) ?? { token: newToken(), rooms: ids, at: now };
-    return { ...before, links: [given, ...before.links.filter(link => link !== given && link.token !== given!.token && ends(link) + 30 * 24 * 3600 > now)] };
+    return { ...before, links: [given, ...before.links.filter(link => link !== given && link.token !== given!.token && isHeard(link, now))] };
   });
   return given!;
 }
@@ -45,7 +47,7 @@ export const sayNo = (pubkey: string, secretHex: string, messageId: string) =>
   change(pubkey, secretHex, before => ({ ...before, no: [...before.no.filter(id => id !== messageId), messageId].slice(-500) }));
 
 const linkFor = ({ links }: GroupLinks, { join, timestamp, type }: Pick<DecryptedMessage, 'join' | 'timestamp' | 'type'>) =>
-  (join && !type ? links.find(link => link.token === join && timestamp >= link.at - 600 && timestamp <= ends(link)) : undefined);
+  (join && !type ? links.find(link => link.token === join && timestamp >= link.at - 600 && timestamp <= ends(link) && isHeard(link)) : undefined);
 
 // Somebody asks with a link that the user gave away
 export const isAsking = (given: GroupLinks, message: DecryptedMessage, me: string): boolean => message.from !== me && !!linkFor(given, message);

@@ -36,3 +36,6 @@ export function useNear(ref: RefObject<Element | null>): boolean {
 
 // For what stands inside a card
 export const NearContext = createContext(true);
+
+// Whether this stands in a private message. Then only the user's own relays are asked about what it shows, at every depth.
+export const PrivateContext = createContext(false);

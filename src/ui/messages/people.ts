@@ -12,13 +12,14 @@ export function useDmPeople(conversations: Conversation[]) {
   const { session } = useAccount();
   const me = session.status === 'unlocked' ? session.account.pubkey : '';
   const secret = session.status === 'unlocked' ? bytesToHex(session.privkey ?? session.clientKey) : '';
-  const [people, setPeople] = useState<DmPeople>(NOBODY_YET);
+  const [read, setRead] = useState<{ of: string; people: DmPeople } | null>(null);
+  const people = read?.of === me ? read.people : NOBODY_YET;
   const { list: follows } = useFollows(me || null);
 
   useEffect(() => {
     if (!me) return;
     let gone = false;
-    const load = () => { void getDmPeople(me, secret).then(found => { if (!gone) setPeople(found); }); };
+    const load = () => { void getDmPeople(me, secret).then(found => { if (!gone) setRead({ of: me, people: found }); }); };
     const onStored = (c: Record<string, chrome.storage.StorageChange>) => { if (dmPeopleKey(me) in c) load(); };
     load();
     chrome.storage.local.onChanged.addListener(onStored);
@@ -32,6 +33,7 @@ export function useDmPeople(conversations: Conversation[]) {
 
   const wrote = new Set(answered.split(' '));
   return {
+    known: read?.of === me, // the list is read. Before that nobody looks like a stranger.
     pinned: people.pinned,
     isStranger: ({ id, ids, messages }: Pick<Conversation, 'id' | 'ids' | 'messages'>) => id !== me && !wrote.has(id) && !isRoomWelcome(people, ids, messages.map(m => m.from)),
     isHidden: (ids: string[]) => isHidden(people, ids),

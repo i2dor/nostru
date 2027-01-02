@@ -60,6 +60,18 @@ describe('a message that was written again', () => {
   });
 });
 
+describe('a long chain of edits', () => {
+  it('is followed once, and keeps nobody waiting', () => {
+    const chain = Array.from({ length: 6000 }, (_, i) => item(`m${i}`, ana, `${i}`, i ? { edited: `m${i - 1}` } : {}));
+    const started = Date.now();
+    const [last, ...more] = talkOf(chain, me);
+    expect(Date.now() - started).toBeLessThan(700);
+    expect(more).toEqual([]);
+    expect(last).toMatchObject({ id: 'm5999' });
+    expect(last.was).toHaveLength(5999);
+  });
+});
+
 describe('groupReactions', () => {
   it('counts people, not reactions, and knows which ones are mine', () => {
     const all = [{ emoji: '👍', from: me, id: '1' }, { emoji: '👍', from: me, id: '2' }, { emoji: '👍', from: ana, id: '3' }, { emoji: '😂', from: ana, id: '4' }];

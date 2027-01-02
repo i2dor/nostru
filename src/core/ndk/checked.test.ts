@@ -11,7 +11,7 @@ describe('what relays send', () => {
     const isTrue = eventCheck();
     const event = signed('true');
     expect(isTrue(event)).toBe(true);
-    for (const wrong of [{ ...event, sig: signed('other').sig }, { ...event, tags: [['d', 5]] }, { ...event, tags: 'd' }, { ...event, created_at: '1000' }, { ...event, content: undefined }, null, 'x']) {
+    for (const wrong of [{ ...event, sig: signed('other').sig }, { ...event, tags: [['d', 5]] }, { ...event, tags: [[]] }, { ...event, tags: 'd' }, { ...event, created_at: '1000' }, { ...event, content: undefined }, null, 'x']) {
       expect(isTrue(wrong)).toBe(false);
     }
   });

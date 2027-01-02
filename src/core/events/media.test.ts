@@ -135,6 +135,13 @@ describe('rowsOf', () => {
   });
 });
 
+describe('a file with very many other addresses', () => {
+  it('keeps the first five', () => {
+    const tag = ['imeta', 'url https://a.test/x.jpg', 'm image/jpeg', ...Array.from({ length: 5000 }, (_, i) => `fallback https://f${i}.test/x.jpg`)];
+    expect(mediaOf({ kind: 20, content: '', tags: [tag] })?.files[0].urls).toHaveLength(6);
+  });
+});
+
 describe('hasMedia', () => {
   const note = (content: string, tags: string[][] = []) => ({ kind: 1, content, tags });
   it('finds pictures and videos in notes and media posts', () => {

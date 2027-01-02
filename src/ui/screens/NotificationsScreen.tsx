@@ -10,11 +10,11 @@ import { COMMENT_KIND } from '../../core/events/nip22';
 import { pageOf } from '../../core/pages/comments';
 import { shortAddress } from '../../core/pages/address';
 import { usePageNews } from '../pages/hooks';
-import { getReceiptKey, readReceipt, saveReceiptKey, type Receipt } from '../../core/events/receipt';
+import { getReceiptKey, readReceipt, saveReceiptKey, type Receipt, type ReceiptKey } from '../../core/events/receipt';
 import { satsText } from '../../core/wallet/invoice';
 import { SenderNote } from '../wallet/SenderNote';
 import { useSender } from '../wallet/useSender';
-import { useReceiptKeyState } from '../live/useLive';
+import { useReceiptService } from '../live/useLive';
 import { quotes } from '../../core/events/quote';
 import { setShown } from '../../core/notify/known';
 import { lookForNews } from '../../core/notify/look';
@@ -44,15 +44,15 @@ function notificationLabel(event: NDKEvent): string {
 }
 
 // The key of the user's own wallet service: what it answered now, or else what is kept from the last time
-function useOwnReceiptKey(me: string): string | null {
-  const { known, key } = useReceiptKeyState(me, me !== '');
-  const [kept, setKept] = useState<string | null>(null);
+function useOwnReceiptKey(me: string): ReceiptKey | null {
+  const { known, service } = useReceiptService(me, me !== '');
+  const [kept, setKept] = useState<ReceiptKey | null>(null);
   useEffect(() => {
     if (!me) return;
-    if (known && key) void saveReceiptKey(me, key);
+    if (known && service) void saveReceiptKey(me, service);
     else void getReceiptKey(me).then(setKept);
-  }, [me, known, key]);
-  return key ?? kept;
+  }, [me, known, service]);
+  return service ?? kept;
 }
 
 function NotificationRow({ event, myPubkey, zap, onPage, canCheck }: { event: NDKEvent; myPubkey: string; zap?: Receipt; onPage?: boolean; canCheck: boolean }) {

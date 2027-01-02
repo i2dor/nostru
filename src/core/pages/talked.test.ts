@@ -28,5 +28,6 @@ describe('pages that people talk about', () => {
     expect(newsOnPages(events, 'me', () => false).map(event => event.created_at)).toEqual([40, 30]);
     expect(newsOnPages(events, 'me', who => who === 'stranger').map(event => event.created_at)).toEqual([30]);
     expect(newsOnPages(events, 'nobody', () => false)).toEqual([]);
+    expect(newsOnPages([...events, { ...events[3], id: 'odd', tags: [...events[3].tags, []] }], 'me', () => false)).toHaveLength(3); // an empty tag breaks nothing
   });
 });

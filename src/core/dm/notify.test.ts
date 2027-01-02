@@ -13,6 +13,7 @@ const KEY = '1'.repeat(64);
 let store: Record<string, unknown>;
 let onRelays: Record<string, string[]>; // relay -> ids it holds
 
+vi.stubGlobal('navigator', { locks: { request: (_: string, work: () => unknown) => work() } });
 vi.stubGlobal('chrome', {
   storage: {
     local: {

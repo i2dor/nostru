@@ -5,13 +5,13 @@ const KEPT = 5000;
 
 type Dispatch = (event: unknown, relay: unknown, own?: boolean) => void;
 
-// An event as it has to be: every tag made of words, a real date
+// An event as it has to be: every tag made of words, and none empty, a real date
 export function isWellFormed(event: unknown): event is NostrEvent {
   const e = event as Partial<NostrEvent> | null;
   return typeof e === 'object' && e !== null
     && typeof e.id === 'string' && typeof e.sig === 'string' && typeof e.pubkey === 'string' && /^[0-9a-f]{64}$/.test(e.pubkey)
     && Number.isSafeInteger(e.kind) && Number.isSafeInteger(e.created_at) && typeof e.content === 'string'
-    && Array.isArray(e.tags) && e.tags.every(tag => Array.isArray(tag) && tag.every(word => typeof word === 'string'));
+    && Array.isArray(e.tags) && e.tags.every(tag => Array.isArray(tag) && tag.length > 0 && tag.every(word => typeof word === 'string'));
 }
 
 // The number of an event is the hash of all that it says, so it is worked out each time. The signature is checked once.

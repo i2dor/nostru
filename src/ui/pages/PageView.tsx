@@ -80,6 +80,9 @@ export function PageView({ pubkey, narrow }: { pubkey: string; narrow: boolean }
   return on ? <Comments pubkey={pubkey} /> : <TurnOn />;
 }
 
+const AT_FIRST = 100; // comments that are drawn, the newest. Anyone can write thousands.
+const SEEN_LETTERS = 300; // about what fits into five lines
+
 function Comments({ pubkey }: { pubkey: string }) {
   const { ndk } = useNDK();
   const { push } = useNav();
@@ -94,6 +97,7 @@ function Comments({ pubkey }: { pubkey: string }) {
   const [unsent, setUnsent] = useState<Shared | null>(null); // the note that did not go out after its comment
   const [wished, setWished] = useState<boolean | null>(null); // null until the user chooses whose comments to see
   const [asked, setAsked] = useState('');
+  const [most, setMost] = useState(AT_FIRST);
   const pictures = usePictures(pubkey, false);
   const writing = text.trim() !== '' || pictures.items.length > 0;
   const page = writing && held ? held : open;
@@ -175,7 +179,8 @@ function Comments({ pubkey }: { pubkey: string }) {
   };
 
   const total = near.length + others.length;
-  const shown = showOthers ? [...near, ...others] : withAnswered(near, others);
+  const all = showOthers ? [...near, ...others] : withAnswered(near, others);
+  const shown = all.length > most ? [...all].sort((a, b) => (b.created_at ?? 0) - (a.created_at ?? 0)).slice(0, most) : all;
   const highlights = shown.filter(event => event.kind === HIGHLIGHT_KIND);
   const underHighlights = shown.filter(event => highlights.some(highlight => highlight.id === postOf(event)));
   return (
@@ -213,10 +218,11 @@ function Comments({ pubkey }: { pubkey: string }) {
       <div className="border-b border-zinc-100 dark:border-zinc-800 p-3 space-y-2 bg-zinc-50 dark:bg-zinc-900/50">
         {quote && (
           <div className="flex items-start gap-2">
-            <blockquote className="min-w-0 flex-1 whitespace-pre-line break-words rounded-r-lg border-l-4 border-accent/60 bg-accent/10 px-3 py-2 text-sm text-zinc-700 line-clamp-5 dark:text-zinc-300">{quote.text}</blockquote>
+            <blockquote className="min-w-0 flex-1 whitespace-pre-line break-words rounded-r-lg border-l-4 border-accent/60 bg-accent/10 px-3 py-2 text-sm text-zinc-700 max-h-32 overflow-y-auto dark:text-zinc-300">{quote.text}</blockquote>
             <button type="button" onClick={() => { setLeftOut(quote.text); setQuote(null); }} disabled={busy} aria-label="Leave out the marked words" title="Leave out the marked words" className="shrink-0 pt-1 text-zinc-400 hover:text-red-500 disabled:opacity-40"><IconX size={14} /></button>
           </div>
         )}
+        {quote && quote.text.length > SEEN_LETTERS && <p className="text-xs text-zinc-400">{quote.text.length.toLocaleString()} letters are marked. Scroll to see all of them.</p>}
         {other && (
           <button type="button" onClick={() => setQuote(other)} disabled={busy} className="flex w-full items-center gap-1.5 text-left text-xs text-accent hover:underline">
             <IconHighlight size={13} className="shrink-0" /> <span className="truncate">{quote ? 'Take these words instead' : 'Highlight what you marked'}: {other.text.replace(/\s+/g, ' ')}</span>
@@ -268,7 +274,7 @@ function Comments({ pubkey }: { pubkey: string }) {
                   <IconClockPlay size={17} />
                 </button>
               )}
-              <span className="flex-1 text-xs text-zinc-400">{quote ? 'Everyone can see the marked words, what you say, and the address above.' : 'Everyone can see your comment and the address above.'}</span>
+              <span className="flex-1 text-xs text-zinc-400">{quote ? 'Everyone can see the marked words with those around them, what you say, and the address above.' : 'Everyone can see your comment and the address above.'}</span>
               <button
                 type="button"
                 onClick={() => void publish()}
@@ -295,6 +301,7 @@ function Comments({ pubkey }: { pubkey: string }) {
 
       <div className="px-4 py-4 space-y-2 text-xs text-zinc-400 text-center">
         {near.length === 0 && !showOthers && <p>{others.length > 0 ? 'Nobody from your network commented here or highlighted anything lately.' : 'No comments here yet. Yours can be the first.'}</p>}
+        {all.length > most && <p><button type="button" onClick={() => setMost(n => n + AT_FIRST)} className="text-accent hover:underline">Show more: {all.length - most} are older</button></p>}
         {others.length > 0 && (
           <button type="button" onClick={() => setWished(!showOthers)} className="text-accent hover:underline">
             {showOthers ? 'Show only your network' : `Show ${others.length} from outside your network`}

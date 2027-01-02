@@ -8,6 +8,8 @@ const set = vi.fn(async (o: object) => { Object.assign(store, o); });
 beforeEach(() => {
   for (const k of Object.keys(store)) delete store[k];
   set.mockClear();
+  let last: Promise<unknown> = Promise.resolve();
+  vi.stubGlobal('navigator', { locks: { request: (_: string, work: () => Promise<unknown>) => (last = last.then(work)) } });
   vi.stubGlobal('chrome', { storage: { local: { get: async (k: string | string[]) => Object.fromEntries([k].flat().filter(x => x in store).map(x => [x, store[x]])), set } } });
 });
 

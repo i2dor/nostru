@@ -1,6 +1,6 @@
 import { useRef } from 'react';
 import type { NDKEvent } from '@nostr-dev-kit/ndk';
-import { warningOf } from '../../core/events/media';
+import { safeUrl, warningOf } from '../../core/events/media';
 import { useDeleted, useProfile } from '../feed/hooks';
 import { useFeedRules } from '../feed/rules';
 import { useNear } from '../feed/near';
@@ -22,7 +22,7 @@ export function ArticleCard({ event }: { event: NDKEvent }) {
   const titled = getTag(event, 'title');
   const { sensitive } = useFeedRules();
   const warning = sensitive === 'show' ? null : warningOf(event.tags, event.content);
-  const image = warning ? '' : getTag(event, 'image');
+  const image = warning ? null : safeUrl(getTag(event, 'image'));
   const summary = warning
     ? `Content warning${warning.reason ? `: ${warning.reason}` : ''}`
     : getTag(event, 'summary') || event.content.slice(0, 200).replace(/[#*`[\]]/g, '');

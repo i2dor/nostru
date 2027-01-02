@@ -9,7 +9,7 @@ import {
 import { encodePubkey, truncateNpub } from '../../core/keys';
 import { exactTime, relativeTime } from '../../core/time';
 import { useProfile, useNip05, useBookmarks, useMutes, usePins, useDeleted, useDeletedNotes } from '../feed/hooks';
-import { NearContext, useNear } from '../feed/near';
+import { NearContext, PrivateContext, useNear } from '../feed/near';
 import { useFeedRules } from '../feed/rules';
 import { hasOwnMark } from '../../core/feed/maker';
 import { useNDK } from '../../core/ndk';
@@ -151,8 +151,9 @@ function Avatar({
   );
 }
 
+// A post can name a hundred people, each with relays of their own, so these are asked only at the user's
 function NostrProfileMention({ pubkey }: { pubkey: string; raw: string }) {
-  const profile = useProfile(pubkey);
+  const profile = useProfile(pubkey, false, true);
   const { push } = useNav();
   const display = profile?.displayName ?? profile?.name ?? truncateNpub(encodePubkey(pubkey));
   return (
@@ -233,8 +234,9 @@ export function QuotedBody({ event, onImageClick }: { event: NDKEvent; onImageCl
 // A click anywhere on the quoted post opens the original, its pictures included
 function QuotedCard({ event }: { event: NDKEvent }) {
   const { push } = useNav();
-  const gone = useDeleted(event);
-  const profile = useProfile(event.pubkey);
+  const inMessage = useContext(PrivateContext);
+  const gone = useDeleted(event, inMessage);
+  const profile = useProfile(event.pubkey, false, inMessage);
   const open = () => push(event.kind === 30023 ? { view: 'article', event } : { view: 'thread', event });
   if (gone) return <p className="text-xs italic text-zinc-400">This post was deleted by its author.</p>;
   if (event.kind === LIVE_KIND) return <LiveCard event={event} framed />;
@@ -261,44 +263,57 @@ function QuotedCard({ event }: { event: NDKEvent }) {
   );
 }
 
-// relays: the ones that the link names. A private message gives none, or its sender could see when it is read.
+// For a post that only the user's own relays were asked for
+function NotHere({ inMessage, onLook }: { inMessage: boolean; onLook: () => void }) {
+  return (
+    <p className="text-xs italic text-zinc-400">
+      {inMessage ? 'The quoted post is not on your relays.' : 'The quoted post was not found.'}{' '}
+      {inMessage && <button type="button" onClick={e => { e.stopPropagation(); onLook(); }} title="Other relays then see that you look for it" className="not-italic text-accent hover:underline">Look elsewhere</button>}
+    </p>
+  );
+}
+
+// relays: the ones that the link names. In a private message they are not asked, or its sender could see when it is read.
 export function EmbeddedNote({ eventId, author, relays }: { eventId: string; author?: string; relays?: string[] }) {
   const { ndk } = useNDK();
   const { push } = useNav();
   const deep = useContext(QuoteDepth) > 1;
   const near = useContext(NearContext);
+  const inMessage = useContext(PrivateContext);
   const [ev, setEv] = useState<NDKEvent | null>();
   const named = namedRelays(relays).join(' ');
   useEffect(() => {
     if (!ndk || !eventId || deep || !near) return;
     let cancelled = false;
-    findPost(ndk, { id: eventId, author }, named.split(' '))
+    findPost(ndk, { id: eventId, author }, named.split(' '), inMessage)
       .then(e => { if (!cancelled) setEv(e); }).catch(() => { if (!cancelled) setEv(null); });
     return () => { cancelled = true; };
-  }, [ndk, eventId, author, named, deep, near]);
+  }, [ndk, eventId, author, named, deep, near, inMessage]);
   if (deep) {
     return <button onClick={e => { e.stopPropagation(); push({ view: 'event-ref', eventId, author, relays }); }} className="text-xs text-accent hover:underline">Open the quoted post</button>;
   }
   if (ev === undefined) return <span className="inline-block text-xs text-zinc-400 italic">loading note...</span>;
-  if (!ev) return <p className="text-xs italic text-zinc-400">The quoted post was not found.</p>;
+  if (!ev) return <NotHere inMessage={inMessage} onLook={() => push({ view: 'event-ref', eventId, author, relays })} />;
   return <Guard small what="The quoted post"><QuotedCard event={ev} /></Guard>;
 }
 
 export function EmbeddedAddress({ identifier, pubkey, ndkKind, relays }: NaddrData) {
   const { ndk } = useNDK();
+  const { push } = useNav();
   const deep = useContext(QuoteDepth) > 1;
   const near = useContext(NearContext);
+  const inMessage = useContext(PrivateContext);
   const [ev, setEv] = useState<NDKEvent | null>();
   const named = namedRelays(relays).join(' ');
   useEffect(() => {
     if (!ndk || deep || !near) return;
     let cancelled = false;
-    findPost(ndk, { kind: ndkKind, pubkey, identifier }, named.split(' ')).then(e => { if (!cancelled) setEv(e); }).catch(() => { if (!cancelled) setEv(null); });
+    findPost(ndk, { kind: ndkKind, pubkey, identifier }, named.split(' '), inMessage).then(e => { if (!cancelled) setEv(e); }).catch(() => { if (!cancelled) setEv(null); });
     return () => { cancelled = true; };
-  }, [ndk, ndkKind, pubkey, identifier, named, deep, near]);
+  }, [ndk, ndkKind, pubkey, identifier, named, deep, near, inMessage]);
   if (deep) return null; // the quote that holds it is one click away
   if (ev === undefined) return <span className="inline-block text-xs text-zinc-400 italic">loading...</span>;
-  if (!ev) return <p className="text-xs italic text-zinc-400">The quoted post was not found.</p>;
+  if (!ev) return <NotHere inMessage={inMessage} onLook={() => push({ view: 'address-ref', kind: ndkKind, pubkey, identifier, relays })} />;
   return <Guard small what="The quoted post"><QuotedCard event={ev} /></Guard>;
 }
 

@@ -7,7 +7,10 @@ import { PAY_KIND, payTargets, type PayTarget } from '../../core/pay/targets';
 const NOTHING: PayTarget[] = [];
 
 // Where this person can be paid, as far as the relays know it. sure: each relay is asked when the first look finds nothing
-export function usePayTargets(pubkey: string, sure = false): PayTarget[] {
+export const usePayTargets = (pubkey: string, sure = false): PayTarget[] => usePayList(pubkey, sure) ?? NOTHING;
+
+// null: no relay gave a list
+export function usePayList(pubkey: string, sure = false): PayTarget[] | null {
   const { ndk } = useNDK();
   const [found, setFound] = useState<{ pubkey: string; targets: PayTarget[] } | null>(null);
   useEffect(() => {
@@ -15,16 +18,18 @@ export function usePayTargets(pubkey: string, sure = false): PayTarget[] {
     let gone = false;
     ndk.fetchEvents({ kinds: [PAY_KIND as NDKKind], authors: [pubkey] }).then(async events => {
       let newest = [...events].reduce<Pick<NDKEvent, 'tags' | 'created_at'> | null>((a, b) => (a && (a.created_at ?? 0) >= (b.created_at ?? 0) ? a : b), null);
+      let none = false; // enough relays answered, and none has one
       if (!newest && sure && !gone) {
         const result = await fetchLatestEvent(ndk, { kinds: [PAY_KIND as number], authors: [pubkey] });
         if (result.status === 'found') newest = result.event;
+        none = result.status === 'not_found';
       }
-      if (!gone && newest) setFound({ pubkey, targets: payTargets(newest.tags) });
+      if (!gone && (newest || none)) setFound({ pubkey, targets: newest ? payTargets(newest.tags) : [] });
     }).catch(() => { /* then none is shown */ });
     const stop = onPublished((who, kind, event) => { if (who === pubkey && kind === PAY_KIND) setFound({ pubkey, targets: payTargets(event.tags) }); });
     return () => { gone = true; stop(); };
   }, [ndk, pubkey, sure]);
-  return found?.pubkey === pubkey ? found.targets : NOTHING;
+  return found?.pubkey === pubkey ? found.targets : null;
 }
 
 // The user's own list, to change it. 'unsure': too few relays answered to know it.

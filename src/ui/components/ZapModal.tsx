@@ -102,6 +102,10 @@ export function ZapModal({ event, to = event.pubkey, amount = 21, onClose }: { e
     if (ndk) theirRelays.current = relaysOf(ndk, to);
   }, [ndk, to]);
 
+  // Once the window is closed, nothing new is paid: the user may be zapping again already
+  const here = useRef(true);
+  useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
+
   // The same invoice again is safe: it can be paid only once. A new one would be a second payment.
   const pay = useCallback(async (asked: Bill, again = false) => {
     setErrorMsg('');
@@ -167,6 +171,7 @@ export function ZapModal({ event, to = event.pubkey, amount = 21, onClose }: { e
 
       // Verify the returned invoice amount matches what we requested before paying or showing it
       checkBolt11Amount(code, amountMsats);
+      if (!here.current) return;
       const asked: Bill = { code, verify, receipt };
 
       if (isConnected) {

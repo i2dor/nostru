@@ -116,7 +116,7 @@ function Silent() {
       <p className={quiet}><strong className="font-semibold text-zinc-700 dark:text-zinc-200">By Silent Payments.</strong> On the blockchain, for a larger amount, from a Bitcoin wallet that can send to such an address. It is always the same one, but nobody else can tell which payments went to it.</p>
       <div className="flex flex-wrap items-center gap-2">
         <span title={address} className="flex min-w-0 items-center gap-1 font-mono text-xs text-zinc-500"><IconCurrencyBitcoin size={13} className="shrink-0 text-amber-500" />{address.slice(0, 14)}...{address.slice(-8)}</span>
-        <CopyButton text={address} />
+        <CopyButton text={address} address />
         {button}
       </div>
       {picture && <img src={picture} alt="QR code of the Silent Payments address" className="w-52 max-w-full rounded-lg" />}

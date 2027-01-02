@@ -42,7 +42,7 @@ const SHOW_AFTER_MS = 50;
 export function useFeed(
   filter: NDKFilter,
   enabled: boolean,
-  opts?: { cacheUsage?: NDKSubscriptionCacheUsage },
+  opts?: { cacheUsage?: NDKSubscriptionCacheUsage; near?: boolean }, // near: only the user's own relays
 ): { events: NDKEvent[]; eose: boolean } {
   const { ndk } = useNDK();
   const [map, setMap] = useState<Map<string, NDKEvent>>(new Map());
@@ -65,6 +65,7 @@ export function useFeed(
     const sub = ndk.subscribe(filter, {
       closeOnEose: false,
       cacheUsage: opts?.cacheUsage,
+      ...(opts?.near ? { relaySet: ownRelays(ndk) } : {}),
     });
 
     // Drawn together: a popular post gets thousands of likes at once
@@ -530,11 +531,11 @@ export function useNoteStats(note: NDKEvent, on = true): NoteStats {
 }
 
 // For posts shown without their likes: quotes and articles
-export function useDeleted(post: NDKEvent | null): boolean {
+export function useDeleted(post: NDKEvent | null, near = false): boolean {
   const address = post && addressOf(post);
   const { events } = useFeed(
     { kinds: [5], authors: [post?.pubkey ?? ''], ...(address ? { '#a': [address] } : { '#e': [post?.id ?? ''] }) },
-    !!post,
+    !!post, { near },
   );
   const mine = useDeletedNotes();
   return !!post && (mine.has(post.id) || isDeletedBy(post, events));

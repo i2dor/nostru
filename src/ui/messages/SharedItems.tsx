@@ -3,6 +3,7 @@ import { nameOf, type Shared } from '../../core/dm/shared';
 import { InvoiceCard } from '../components/InvoiceCard';
 import { Lightbox } from '../components/Lightbox';
 import { EmbeddedAddress, EmbeddedNote } from '../components/NoteCard';
+import { PrivateContext } from '../feed/near';
 import { GroupInvite } from './GroupInvite';
 
 function SentPicture({ url }: { url: string }) {
@@ -31,12 +32,12 @@ export function SharedItems({ items, trusted }: { items: Shared[]; trusted: bool
     );
   }
   return (
-    <>
+    <PrivateContext.Provider value={true}>
       {items.map((item, i) => item.type === 'event' ? <EmbeddedNote key={i} eventId={item.id} author={item.author} />
         : item.type === 'address' ? <EmbeddedAddress key={i} identifier={item.identifier} pubkey={item.pubkey} ndkKind={item.kind} />
         : item.type === 'invoice' ? <InvoiceCard key={i} code={item.code} />
         : item.type === 'group' ? <GroupInvite key={i} link={item.link} />
         : <SentPicture key={i} url={item.url} />)}
-    </>
+    </PrivateContext.Provider>
   );
 }

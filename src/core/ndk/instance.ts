@@ -16,6 +16,18 @@ function signInAt(ndk: NDK, urls: string[]): void {
   }
 }
 
+const MOST_FOREIGN = 120; // open at once, of those that other people name. Chrome itself stops at 255 for all of Nostru.
+
+// Somebody could name hundreds of relays, and leave no connection for the user's own
+function limitForeign(ndk: NDK, own: ReadonlySet<string>): void {
+  const { pool } = ndk;
+  const add = pool.addRelay.bind(pool);
+  pool.addRelay = (relay, connect) => {
+    const foreign = own.has(plain(relay.url)) ? 0 : [...pool.relays.keys()].filter(url => !own.has(plain(url))).length;
+    if (foreign < MOST_FOREIGN) add(relay, connect);
+  };
+}
+
 const chosen = new WeakMap<NDK, Set<string>>(); // by the user
 
 export function createNDK(key: string | NDKSigner, relayUrls: string[] = [...DEFAULT_RELAYS]): NDK {
@@ -34,6 +46,7 @@ export function createNDK(key: string | NDKSigner, relayUrls: string[] = [...DEF
   });
   chosen.set(ndk, own);
   checkAll(ndk);
+  limitForeign(ndk, own);
   signInAt(ndk, relayUrls);
   return ndk;
 }

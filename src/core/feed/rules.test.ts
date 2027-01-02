@@ -109,6 +109,9 @@ describe('hiddenBy', () => {
     expect(hides(repost({}, ME))).toBe(false);
     expect(hides({ ...repost({}), content: '' })).toBe(false); // the card learns it once the post is there
     expect(hides({ ...repost({}), content: 'null' })).toBe(false);
+    for (const tags of [[['t', 5]], [[]], [['t', null]], [[{}, 'x']]]) { // nobody signed for what is inside
+      expect(hiddenBy({ ...NO_RULES, words: ['cats'], sensitive: 'hide' }, ME, nobody, true)(repost({ content: 'dogs', pubkey: BOB, tags: tags as never }))).toBe(false);
+    }
   });
 
   it('leaves out kinds of posts only where they are switched off', () => {
