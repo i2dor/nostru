@@ -9,7 +9,7 @@ import { safeUrl } from '../../core/events/media';
 import { serverName } from '../../core/media/blossom';
 import { isEmptyArticle, NO_ARTICLE, type ArticleDraft, type ArticleText } from '../../core/store/articles';
 import { newDraftId } from '../../core/store/drafts';
-import { holdDraft, openDrafts } from '../../core/drafts/open';
+import { holdDraft, isOpenTwice } from '../../core/drafts/open';
 import { countWords, putBlock } from '../../core/text/format';
 import { picturesIn, pictureText, withAddresses } from '../../core/text/pictures';
 import { useNav } from '../context/NavContext';
@@ -56,8 +56,12 @@ export function ArticleEditor({ pubkey, draft, event, text, unsure }: { pubkey: 
   const cover = useRef<HTMLInputElement>(null);
   const [twice, setTwice] = useState(false); // also open in another window
   useEffect(() => {
-    void openDrafts().then(open => setTwice(open.has(id))).catch(() => { /* nobody knows */ });
-    return holdDraft(id);
+    const free = holdDraft(id);
+    let gone = false;
+    const look = () => { void isOpenTwice(id).then(is => { if (!gone) setTwice(is); }).catch(() => { /* nobody knows */ }); };
+    const timer = setTimeout(look, 500); // once this window has said so too
+    window.addEventListener('focus', look);
+    return () => { gone = true; clearTimeout(timer); window.removeEventListener('focus', look); free(); };
   }, [id]);
 
   // --- saving by itself ---

@@ -104,7 +104,9 @@ export function ZapModal({ event, to = event.pubkey, amount = 21, onClose }: { e
   const lud16 = profile?.lud16 ?? (profile as Record<string, unknown>)?.['lud06'] as string | undefined;
 
   useEffect(() => setOdd(false), [comment, hidden, lud16]);
-  useEffect(() => setPlain(false), [lud16]);
+  useEffect(() => { setPlain(false); setSure(false); }, [lud16]);
+  const nowAt = useRef(lud16); // their address can change while their service is asked
+  nowAt.current = lud16;
 
   // Asked for as soon as the window opens, so that the zap itself does not have to wait
   const theirRelays = useRef<Promise<RelayConfig[]>>(Promise.resolve([]));
@@ -182,6 +184,7 @@ export function ZapModal({ event, to = event.pubkey, amount = 21, onClose }: { e
       // Verify the returned invoice amount matches what we requested before paying or showing it
       checkBolt11Amount(code, amountMsats);
       if (!here.current) return;
+      if (nowAt.current !== lud16) throw new Error('Their address changed just now. Look at it, and zap again.');
       const strange = !isMadeFor(code, [zapRequestJson, lnurlParams.metadata]);
       setOdd(strange);
       if (strange && isConnected && !odd) { setState('idle'); return; } // as above

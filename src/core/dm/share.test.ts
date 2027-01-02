@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { NostrEvent } from 'nostr-tools';
 import type { Line } from '../drafts/share';
-import { acceptPeople, getDmPeople, hideRoom, pinRoom, showHiddenRooms } from '../store/dmPeople';
+import { acceptPeople, changeDmPeople, getDmPeople, hideRoom, pinRoom, showHiddenRooms } from '../store/dmPeople';
 import { archiveRoom, beginCounting, dmRoomsKey, forgetMessages, getDmRooms, readRoom, setLasts } from '../store/dmRooms';
 import { getGroupLinks, giveLink, sayNo, stopLinks } from '../store/groupLinks';
 import { changeSharedMessages, getSharedMessages } from '../store/sharedMessages';
@@ -168,6 +168,68 @@ describe('the same messages on all computers', () => {
     const many: Marks = Object.fromEntries(Array.from({ length: 3000 }, (_, i) => [`x:${String(i).padStart(16, '0')}`, [1, 1000 + i]]));
     expect(leftOut(many)).toBeGreaterThan(1000);
     expect(leftOut({ 'x:00': [1, 1], 'p:a': [1, 1] })).toBeLessThan(2);
+  });
+
+  it('gets the list of conversations back also when a new one was begun here meanwhile', async () => {
+    await begin();
+    await at('a', async () => { await archiveRoom(ME, KEY, room(BOB, clock), true); await sync(); });
+    await at('b', sync);
+    clock += 100;
+    await at('b', async () => { delete store[dmRoomsKey(ME)]; await beginCounting(ME, KEY); await sync(); });
+    await settle(); await alike();
+    expect(Object.keys((await at('a', () => getDmRooms(ME, KEY))).archived)).toEqual([BOB.slice(0, 16)]);
+  });
+
+  it('lets a pin go also when there are very many', async () => {
+    await begin();
+    await at('a', async () => {
+      await changeDmPeople(ME, KEY, before => ({ ...before, pinned: Array.from({ length: 5001 }, (_, i) => i.toString(16).padStart(64, '0')) }));
+      await sync(); await pinRoom(ME, KEY, ['0'.repeat(64)], false); await sync(); await sync();
+      expect((await getDmPeople(ME, KEY)).pinned).toHaveLength(5000);
+    });
+  });
+
+  it('brings back to today what a wrong clock wrote into the lists', async () => {
+    await begin();
+    const year = 365 * 24 * 3600;
+    await at('b', async () => { await readRoom(ME, KEY, [BOB], clock + year); await archiveRoom(ME, KEY, room(EVE, clock + year), true); await sync(); });
+    for (const who of ['a', 'b'] as const) {
+      await at(who, sync);
+      const rooms = await at(who, () => getDmRooms(ME, KEY));
+      expect(Math.max(...Object.values(rooms.read), ...Object.values(rooms.archived))).toBeLessThanOrEqual(clock);
+    }
+    await settle(); await alike();
+  });
+
+  it('gives a copy of an older Nostru a last day, once', async () => {
+    await begin();
+    await at('a', async () => { await pinRoom(ME, KEY, [BOB], true); await sync(); });
+    relay = relay.map(e => ({ ...e, tags: e.tags.filter(t => t[0] !== 'expiration'), created_at: e.created_at + 5, id: 'f'.repeat(63) + e.tags[0][1].length % 10 }));
+    clock += 10;
+    await at('b', sync);
+    expect(relay.every(e => e.tags.some(t => t[0] === 'expiration'))).toBe(true);
+    const sent = count;
+    await settle();
+    expect(count).toBe(sent);
+  });
+
+  it('takes news while something of this computer still waits, and says nothing yet', async () => {
+    await begin();
+    await at('a', async () => { await pinRoom(ME, KEY, [BOB], true); await sync(); });
+    const sent = count;
+    await at('b', async () => { await hideRoom(ME, KEY, [EVE]); await sync({ ...line, wait: true }); });
+    expect((await at('b', () => getDmPeople(ME, KEY))).pinned).toEqual([BOB]);
+    expect(count).toBe(sent);
+    await at('b', sync); await at('a', sync);
+    expect((await at('a', () => getDmPeople(ME, KEY))).hidden).toEqual([EVE.slice(0, 16)]);
+  });
+
+  it('has the copies deleted on relays that are no longer used', async () => {
+    const asked: string[][] = [];
+    const over = (relays: string[]): Line => ({ ...line, relays, forget: async (_, former) => { asked.push(former); return []; } });
+    await at('a', async () => { await turnOn(); await pinRoom(ME, KEY, [BOB], true); await sync(over(['wss://a'])); await sync(over(['wss://mine'])); await sync(over(['wss://mine'])); });
+    expect(asked).toEqual([['wss://a']]);
+    expect((await getSharedMessages(ME)).relays).toEqual(['wss://mine']);
   });
 
   it('sends nothing any more once it is turned off while the phone answers', async () => {

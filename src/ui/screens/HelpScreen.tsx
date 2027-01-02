@@ -292,7 +292,8 @@ function StartSection({ onNavigate }: SectionProps) {
       </P>
       <P>
         Everyone can listen to it, and a voice says more about you than a text. Many picture servers take no recordings; then Nostru asks nostr.download and
-        blossom.ditto.pub. A voice in the feed is loaded only when you press <strong>Play</strong>.
+        blossom.ditto.pub, or another public server when you use one of these already; the line under the recording names them. Deleting the post does not
+        delete the recording from its server. A voice in the feed is loaded only when you press <strong>Play</strong>.
       </P>
 
       <H2>Polls</H2>

@@ -20,7 +20,7 @@ const useShared = (pubkey: string) => useStored([sharedMessagesKey(pubkey)], asy
 export function ShareMessages({ pubkey }: { pubkey: string }) {
   useCopies({
     on: useShared(pubkey).on, pubkey, trouble, keys: [dmRoomsKey(pubkey), dmPeopleKey(pubkey), groupLinksKey(pubkey)],
-    settle: 90_000, settleSlow: 5 * 60_000, // nobody can tell from the time of a copy which message was read just now
+    settle: 90_000, settleSlow: 5 * 60_000, loose: 60_000, // nobody can tell from the time of a copy which message was read just now
     filter: { kinds: [COPY_KIND as number], authors: [pubkey], '#d': COPIES },
     run: (secret, events, line) => shareMessages(pubkey, secret, events, line),
   });
@@ -36,10 +36,10 @@ export function MessagesEverywhere({ className }: { className?: string }) {
   const { on, left, copies } = useShared(pubkey);
   const forget = async () => {
     if (!ndk) throw new Error('Nostru is not connected yet. Try again in a moment.');
-    const relays = await relaysWithCopies(ndk, pubkey, (await getSharedMessages(pubkey)).relays);
-    await whenDone(async () => {
-      await forgetCopies(ndk, COPIES.map(d => `${COPY_KIND}:${pubkey}:${d}`), relays);
-      await changeSharedMessages(pubkey, { seen: {}, at: {}, same: {}, relays: undefined, left: 0 });
+    return whenDone(async () => {
+      const silent = await forgetCopies(ndk, COPIES.map(d => `${COPY_KIND}:${pubkey}:${d}`), await relaysWithCopies(ndk, pubkey, (await getSharedMessages(pubkey)).relays));
+      await changeSharedMessages(pubkey, { seen: {}, at: {}, same: {}, relays: undefined, full: undefined, left: 0 });
+      return silent;
     });
   };
   return (

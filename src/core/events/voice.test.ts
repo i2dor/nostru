@@ -17,6 +17,9 @@ it('reads a voice post, and nothing that is not one', () => {
   expect(voiceIn({ kind: 1222, content: URL, tags: [['imeta', 'url https://other.test.com/y.mp3', 'duration 3']] })).toEqual({ type: 'audio', urls: [URL] });
   expect(voiceIn({ kind: 1222, content: 'http://192.168.1.1/x', tags: [] })).toBeNull();
   expect(voiceIn({ kind: 1, content: URL, tags: [] })).toBeNull();
+  // what stands in the text is what plays, and a long text under it is cut
+  expect(voiceIn({ kind: 1222, content: 'Good morning', tags: [imeta] })).toBeNull();
+  expect(voiceIn({ kind: 1222, content: URL, tags: [['imeta', `url ${URL}`, `alt ${'x'.repeat(9000)}`]] })?.alt).toHaveLength(3003);
   const odd = (duration: string, waveform: string) => voiceIn({ kind: 1222, content: URL, tags: [['imeta', `url ${URL}`, `duration ${duration}`, `waveform ${waveform}`]] });
   expect([odd('-1', '1 x 2'), odd('1e99', '5')].map(file => [file?.seconds, file?.waveform])).toEqual([[undefined, undefined], [undefined, undefined]]);
 });

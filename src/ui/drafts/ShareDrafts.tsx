@@ -41,10 +41,10 @@ export function useSharedDrafts() {
   const turn = (to: boolean) => changeShared(pubkey, before => ({ ...before, on: to }));
   const forget = async () => {
     if (!ndk) throw new Error('Nostru is not connected yet. Try again in a moment.');
-    const relays = await relaysWithCopies(ndk, pubkey, (await getSharedDrafts(pubkey)).relays);
-    await whenDone(async () => {
-      await forgetCopies(ndk, await copiesOf(pubkey), relays);
-      await changeShared(pubkey, before => ({ ...before, copies: {}, gone: [], relays: undefined }));
+    return whenDone(async () => {
+      const silent = await forgetCopies(ndk, await copiesOf(pubkey), await relaysWithCopies(ndk, pubkey, (await getSharedDrafts(pubkey)).relays));
+      await changeShared(pubkey, before => ({ ...before, copies: {}, gone: [], relays: undefined, full: undefined }));
+      return silent;
     });
   };
   return { on, trouble: useSyncExternalStore(trouble.listen, trouble.now), ...left, turn, forget };

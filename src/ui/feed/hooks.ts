@@ -32,6 +32,7 @@ import { getSeenList, ownListKey, type OwnList, type SeenList } from '../../core
 import { bytesToHex } from '../../core/keys';
 import { getLastFeed, saveLastFeed } from '../../core/store/lastFeed';
 import { getOwnNewest } from '../../core/store/ownNewest';
+import { keepOwn } from '../../core/events/keepOwn';
 import { sharedSet, watchSet } from '../../core/store/sharedSet';
 import { verifyEvent, type NostrEvent } from 'nostr-tools';
 import { getUnread, unreadKey, type Unread } from '../../core/store/unread';
@@ -565,13 +566,14 @@ export function useMutes(): ReadonlySet<string> {
 }
 const LISTS_AFTER_MS = 4000; // the feed comes first
 
-// Mutes and bookmarks made in other apps
+// Mutes and bookmarks made in other apps, and the own profile and lists brought to every relay
 export function useOwnLists(pubkey: string): void {
   const { ndk } = useNDK();
   useEffect(() => {
     if (!ndk || !pubkey) return;
     const timer = setTimeout(() => {
       for (const list of ['mutes', 'bookmarks'] as const) void readOwnList(ndk, list).catch(() => { /* the next time Nostru opens */ });
+      void keepOwn(ndk, pubkey).catch(() => { /* the same */ });
     }, LISTS_AFTER_MS);
     return () => clearTimeout(timer);
   }, [ndk, pubkey]);

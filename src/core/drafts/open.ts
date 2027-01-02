@@ -13,6 +13,12 @@ export function holdDraft(id: string): () => void {
   };
 }
 
+// Whether more than one window has it open, this one included
+export async function isOpenTwice(id: string): Promise<boolean> {
+  const { held = [] } = await navigator.locks.query();
+  return held.filter(({ name }) => name === START + id).length > 1;
+}
+
 export async function openDrafts(): Promise<Set<string>> {
   const { held = [] } = await navigator.locks.query();
   return new Set(held.flatMap(({ name = '' }) => (name.startsWith(START) ? [name.slice(START.length)] : [])));

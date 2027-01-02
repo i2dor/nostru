@@ -11,9 +11,13 @@ export const isSound = (type: string): type is SoundType => type === 'audio/mp4'
 
 export const LONGEST_POST = 60; // seconds of a voice that everyone hears (NIP-A0)
 
+// The recordings of this window. A file of another app can have such a name too, with the place where it was recorded in it.
+const made = new WeakSet<File>();
+export const markRecorded = (file: File): File => { made.add(file); return file; };
+
 // A recording from this computer, for a post. Nothing has to be taken out of it: Chrome writes nothing about the user into it.
 export async function prepareVoice(file: File): Promise<Picture> {
-  if (!isSound(file.type) || !voiceOf(file.name)) throw new Error('This is not a recording that was made here.');
+  if (!made.has(file) || !isSound(file.type)) throw new Error('A post takes only a voice that you record here, with the microphone button. Nostru cannot tell what else another recording says about you.');
   const bytes = new Uint8Array(await file.arrayBuffer());
   return { bytes, type: file.type, width: 0, height: 0, hash: await sha256(bytes) };
 }

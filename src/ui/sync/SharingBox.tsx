@@ -10,7 +10,7 @@ interface SharingBoxProps {
   status: string;      // how things stand when nothing went wrong
   copies: number;      // how many are on the relays
   turn: (on: boolean) => Promise<void>;
-  forget: () => Promise<void>;
+  forget: () => Promise<string[]>; // gives the relays that did not answer
   className?: string;
 }
 
@@ -22,8 +22,8 @@ export function SharingBox({ on, label, children, trouble, status, copies, turn,
     setBusy(true);
     setSaid('');
     try {
-      await forget();
-      setSaid('Your relays were asked to delete them.');
+      const silent = (await forget()).map(url => url.replace(/^wss:\/\//, '').replace(/\/+$/, ''));
+      setSaid(silent.length ? `Your relays were asked to delete them. ${silent.join(', ')} did not answer, so a copy may still be there.` : 'Your relays were asked to delete them.');
     } catch (e) {
       setSaid(e instanceof Error ? e.message : 'That did not work. Try again.');
     } finally {

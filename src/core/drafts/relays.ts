@@ -1,5 +1,5 @@
 import type NDK from '@nostr-dev-kit/ndk';
-import { NDKEvent } from '@nostr-dev-kit/ndk';
+import { NDKEvent, NDKRelaySet } from '@nostr-dev-kit/ndk';
 import { fetchLatestEvent } from '../events/fetch';
 import { readPrivateItems } from '../events/privateItems';
 import { sendTo } from '../events/publish';
@@ -32,6 +32,7 @@ export function lineTo(ndk: NDK, relays: string[], slow: boolean): Line {
   };
   return {
     slow, relays, send: publish,
+    forget: (addresses, former) => forgetCopies(ndk, addresses, former),
     encrypt: async text => signer.encrypt(await signer.user(), text, 'nip44'),
     decrypt: async text => signer.decrypt(await signer.user(), text, 'nip44'),
   };
@@ -43,10 +44,17 @@ export async function relaysWithCopies(ndk: NDK, pubkey: string, sent: string[] 
   return [...new Set([...sent, ...now])];
 }
 
-// Relays that keep to it forget the copies. What is on the user's computers stays.
-export async function forgetCopies(ndk: NDK, addresses: string[], relays: string[]): Promise<void> {
-  if (!addresses.length) return;
-  await lineTo(ndk, relays, false).send({
-    kind: 5, content: '', tags: [...addresses.map(address => ['a', address]), ['k', addresses[0].split(':')[0]]], created_at: Math.floor(Date.now() / 1000),
+const ALL_MS = 8000;
+const bare = (url: string) => url.replace(/\/+$/, '').toLowerCase();
+
+// Relays that keep to it forget the copies. What is on the user's computers stays. Waits for every relay, and gives those that did not take it.
+export async function forgetCopies(ndk: NDK, addresses: string[], relays: string[]): Promise<string[]> {
+  if (!addresses.length || !relays.length) return [];
+  const event = new NDKEvent(ndk, {
+    kind: 5, pubkey: '', content: '', tags: [...addresses.map(address => ['a', address]), ['k', addresses[0].split(':')[0]]], created_at: Math.floor(Date.now() / 1000),
   });
+  await event.sign();
+  const took = await event.publish(NDKRelaySet.fromRelayUrls(relays, ndk), ALL_MS).catch(() => { throw new Error('No relay took it. Check your internet connection and try again.'); });
+  const names = new Set(Array.from(took, relay => bare(relay.url)));
+  return relays.filter(url => !names.has(bare(url)));
 }

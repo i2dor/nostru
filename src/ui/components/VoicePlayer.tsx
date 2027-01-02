@@ -20,6 +20,7 @@ export function VoicePlayer({ file }: { file: MediaFile }) {
   const [at, setAt] = useState(0);
   const [length, setLength] = useState(file.seconds ?? 0);
   const [failed, setFailed] = useState(false);
+  const [begun, setBegun] = useState(false); // to move in it asks the server too, so that waits for the first Play
 
   useEffect(() => {
     const element = sound.current;
@@ -32,6 +33,7 @@ export function VoicePlayer({ file }: { file: MediaFile }) {
     if (!element.paused) { element.pause(); return; }
     if (playing && playing !== element) playing.pause();
     playing = element;
+    setBegun(true);
     element.play().catch((e: unknown) => { if (!(e instanceof DOMException && e.name === 'AbortError')) setFailed(true); });
   };
   const goTo = (second: number) => {
@@ -60,8 +62,8 @@ export function VoicePlayer({ file }: { file: MediaFile }) {
           {bars.map((bar, i) => (
             <span key={i} aria-hidden style={{ height: `${bar}%` }} className={`min-w-0 flex-1 rounded-full ${i / bars.length < part ? 'bg-accent' : 'bg-zinc-300 dark:bg-zinc-600'}`} />
           ))}
-          <input type="range" min={0} max={Math.max(length, 0.1)} step={0.1} value={Math.min(at, length)} disabled={!length} onChange={e => goTo(Number(e.target.value))}
-            aria-label="Where it plays" aria-valuetext={clock(Math.floor(at))} className="absolute inset-0 h-full w-full cursor-pointer opacity-0" />
+          <input type="range" min={0} max={Math.max(length, 0.1)} step={0.1} value={Math.min(at, length)} disabled={!length || !begun} onChange={e => goTo(Number(e.target.value))}
+            aria-label="Where it plays" aria-valuetext={clock(Math.floor(at))} className="absolute inset-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-default" />
         </div>
         <span className="shrink-0 text-xs tabular-nums text-zinc-500">{length || at ? clock(Math.round(on || at ? at : length)) : ''}</span>
       </div>

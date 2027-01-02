@@ -53,7 +53,7 @@ describe('what a search asks, and where', () => {
 
   it('finds the answers that someone got, among notes', () => {
     const filter = buildFilter('', 'notes', '', '', '', author);
-    expect(filter).toMatchObject({ kinds: [1, 1111], '#p': [author] });
+    expect(filter).toMatchObject({ kinds: [1, 1111, 1244], '#p': [author] });
     expect('#p' in buildFilter('x', 'articles', '', '', '', author)).toBe(false);
   });
 

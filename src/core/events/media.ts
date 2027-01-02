@@ -111,15 +111,16 @@ function pictureFile(m: Meta): MediaFile {
   return { type: 'image', urls: unique([m.url, ...m.fallback]), alt: m.alt, width: m.width, height: m.height };
 }
 
-const soundFile = (m: Meta): MediaFile => ({ type: 'audio', urls: unique([m.url, ...m.fallback]), alt: m.alt, seconds: m.seconds, waveform: m.waveform });
+const LONGEST_WORDS = 3000; // under a voice they all stand in sight
+const soundFile = (m: Meta): MediaFile => ({ type: 'audio', urls: unique([m.url, ...m.fallback]), alt: m.alt && m.alt.length > LONGEST_WORDS ? `${m.alt.slice(0, LONGEST_WORDS)}...` : m.alt, seconds: m.seconds, waveform: m.waveform });
 
 // The sound of a voice post. Its text is the address and nothing else. null for other posts, and for one without a safe address.
 export function voiceIn(post: Post): MediaFile | null {
   if (!isVoiceKind(post.kind)) return null;
   const url = safeUrl(post.content.trim());
-  const said = metas(post.tags).find(m => !url || m.url === url);
-  if (said) return soundFile(said);
-  return url ? { type: 'audio', urls: [url] } : null;
+  if (!url) return null; // other apps show this text, so nothing else may play here
+  const said = metas(post.tags).find(m => m.url === url);
+  return said ? soundFile(said) : { type: 'audio', urls: [url] };
 }
 
 function isStream(m: Meta): boolean {
@@ -169,8 +170,7 @@ export function captionOf(post: Post, media: MediaPostData): string {
 // For links in ordinary notes: what the author says about each file. Keys are the addresses as written in the note.
 export function linkedFiles(tags: string[][]): Map<string, MediaFile> {
   const out = new Map<string, MediaFile>();
-  for (const tag of tags) {
-    if (tag[0] !== 'imeta') continue;
+  for (const tag of tags.filter(t => t[0] === 'imeta').slice(0, MAX_FILES)) {
     const m = metaOf(tag);
     const written = tag.find(s => s.startsWith('url '))?.slice(4).trim();
     if (!m || !written) continue;

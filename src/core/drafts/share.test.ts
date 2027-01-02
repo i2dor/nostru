@@ -17,7 +17,7 @@ let held: string[] = [];
 let clock = 1_800_000_000;
 let count = 0;
 let broken = false;
-const pc: { a: Store; b: Store } = { a: {}, b: {} };
+const pc: Record<'a' | 'b' | 'c', Store> = { a: {}, b: {}, c: {} };
 
 const line: Line = {
   encrypt: async text => `sealed:${text}`,
@@ -34,7 +34,7 @@ const line: Line = {
 };
 
 beforeEach(() => {
-  pc.a = {}; pc.b = {}; store = pc.a; relay = []; held = []; broken = false; clock += 1_000_000;
+  pc.a = {}; pc.b = {}; pc.c = {}; store = pc.a; relay = []; held = []; broken = false; clock += 1_000_000;
   vi.spyOn(Date, 'now').mockImplementation(() => clock * 1000);
   const copy = (x: unknown) => JSON.parse(JSON.stringify(x)) as unknown;
   vi.stubGlobal('navigator', { locks: { request: (_n: string, what: () => Promise<unknown>) => what(), query: async () => ({ held: held.map(name => ({ name })) }) } });
@@ -49,7 +49,7 @@ const draft = (id: string, text: string): Draft => ({ id, at: clock, text, pictu
 const write = (id: string, text: string) => putDraft(ME, KEY, draft(id, text));
 const turnOn = () => changeShared(ME, before => ({ ...before, on: true }));
 const sync = async () => { clock += 10; return shareDrafts(ME, KEY, relay, line); };
-const at = async <T>(who: 'a' | 'b', what: () => Promise<T>): Promise<T> => { store = pc[who]; return what(); };
+const at = async <T>(who: 'a' | 'b' | 'c', what: () => Promise<T>): Promise<T> => { store = pc[who]; return what(); };
 const texts = async () => (await getDrafts(ME, KEY)).map(d => d.text).sort();
 const both = async () => [await at('a', texts), await at('b', texts)];
 const begin = async () => {
@@ -130,6 +130,129 @@ describe('sharing drafts', () => {
     const sent = count;
     await at('a', sync); await at('b', sync);
     expect(count).toBe(sent);
+  });
+
+  it('goes on with one draft after that, whoever writes in it', async () => {
+    await begin();
+    const before = relay;
+    await at('a', async () => { await write('one', 'from a'); await sync(); });
+    clock += 5000; relay = before;
+    await at('b', async () => { await write('one', 'from b'); await sync(); });
+    await at('a', sync);
+    for (const text of ['b2', 'b3', 'b4']) { await at('b', async () => { await sync(); await write('one', text); await sync(); }); await at('a', sync); }
+    await at('a', async () => { await write('one', 'a5'); await sync(); }); await at('b', sync);
+    expect(await both()).toEqual([['a5', 'from a'], ['a5', 'from a']]);
+  });
+
+  it('is not led back when the other one already went on writing', async () => {
+    await begin();
+    const before = relay;
+    await at('a', async () => { await write('one', 'from a'); await sync(); });
+    clock += 5000; relay = before;
+    await at('b', async () => { await write('one', 'from b'); await sync(); await write('one', 'from b, more'); });
+    await at('a', sync); // sends the same words once more, with what it knows
+    for (let i = 0; i < 2; i++) { await at('b', sync); await at('a', sync); }
+    expect(await both()).toEqual([['from a', 'from b, more'], ['from a', 'from b, more']]);
+  });
+
+  it('keeps a version that the one who deleted the draft had never seen, however much later', async () => {
+    await begin();
+    const before = relay;
+    await at('a', async () => { await write('one', 'from a'); await sync(); });
+    const fromA = relay;
+    clock += 5000; relay = before;
+    await at('b', async () => { await dropDrafts(ME, KEY, ['one']); await sync(); });
+    expect(relay[0].content).toBe('');
+    expect(JSON.stringify(relay[0].tags)).toContain('sealed:');
+    for (let i = 0; i < 3; i++) { await at('a', sync); await at('b', sync); }
+    expect(await both()).toEqual([['from a'], ['from a']]);
+    // and one that it had seen goes, also when a relay still has the text
+    await at('b', async () => { await dropDrafts(ME, KEY, (await getDrafts(ME, KEY)).map(d => d.id)); await sync(); });
+    await at('a', sync);
+    relay = [...relay, ...fromA.map(e => ({ ...e, created_at: clock + 5, id: 'f'.repeat(64) }))];
+    clock += 10;
+    for (let i = 0; i < 2; i++) { await at('a', sync); await at('b', sync); }
+    expect(await both()).toEqual([[], []]);
+  });
+
+  it('writes nothing over what another app made of a draft', async () => {
+    await begin();
+    const theirs = { ...relay[0], content: `sealed:${JSON.stringify({ kind: 1, content: 'an answer', tags: [['e', 'f'.repeat(64)]], created_at: clock })}`, created_at: clock + 5, id: 'e'.repeat(64) };
+    relay = [theirs];
+    clock += 10;
+    await at('a', sync); await at('a', sync); await at('b', sync);
+    expect(relay.find(e => e.tags[0][1] === 'one')).toBe(theirs);
+    expect((await both())[0]).toEqual(['hello']);
+    const odd = { ...theirs, tags: [['d', 'one'], ['k', '9999']], created_at: clock + 5 };
+    relay = relay.map(e => (e === theirs ? odd : e)); clock += 10;
+    await at('a', sync);
+    expect(relay.find(e => e.tags[0][1] === 'one')).toBe(odd);
+  });
+
+  it('gives a deletion from a clock that runs ahead its right date', async () => {
+    await begin();
+    clock += 365 * 24 * 3600;
+    await at('b', async () => { await dropDrafts(ME, KEY, ['one']); await sync(); });
+    const ahead = relay[0];
+    clock -= 365 * 24 * 3600;
+    const asked: string[][][] = [];
+    const real = line.send;
+    line.send = async event => { if (event.kind === 5) { asked.push(event.tags); relay = relay.filter(e => e.id !== event.tags[0][1]); return ''; } return real(event); };
+    await at('a', sync); await at('a', sync);
+    line.send = real;
+    expect(asked).toEqual([[['e', ahead.id], ['k', String(DRAFT_KIND)]]]);
+    expect(relay).toHaveLength(1);
+    expect(relay[0]).toMatchObject({ content: '' });
+    expect(relay[0].created_at).toBeLessThan(clock + 1);
+    expect(await at('a', texts)).toEqual([]);
+  });
+
+  it('has the copies deleted on relays that are no longer used, and remembers those that did not answer', async () => {
+    const asked: unknown[] = [];
+    const over = (relays: string[]): Line => ({ ...line, relays, forget: async (addresses, former) => { asked.push([addresses, former]); return former.filter(url => url === 'wss://silent'); } });
+    const run = async (relays: string[]) => { clock += 10; await shareDrafts(ME, KEY, relay, over(relays)); };
+    await turnOn(); await write('one', 'hello');
+    await run(['wss://a', 'wss://silent']); await run(['wss://a', 'wss://silent']);
+    expect(asked).toEqual([]);
+    await run(['wss://mine']); await run(['wss://mine']);
+    expect(asked).toEqual([[[`${DRAFT_KIND}:${ME}:one`], ['wss://a', 'wss://silent']]]);
+    expect((await getSharedDrafts(ME)).relays).toEqual(['wss://silent', 'wss://mine']);
+    const sent = count;
+    await run(['wss://a', 'wss://silent']); // back again: they have nothing now
+    expect(count).toBe(sent + 1);
+  });
+
+  // Three computers that write, delete and look in any order, often at what the relay had some time ago
+  it('loses no words and comes to rest, whatever happens in which order', async () => {
+    const who = ['a', 'b', 'c'] as const;
+    for (let seed = 1; seed <= 60; seed++) {
+      pc.a = {}; pc.b = {}; pc.c = {}; relay = [];
+      let state = seed * 7919, n = 0, old = relay;
+      const chance = () => { state = (state * 1103515245 + 12345) % 2147483648; return state / 2147483648; };
+      const any = <T>(list: readonly T[]): T => list[Math.floor(chance() * list.length)];
+      for (const one of who) await at(one, turnOn);
+      await at('a', async () => { await write('one', 't0'); await sync(); });
+      const alive = new Set(['t0']); // what nobody who saw it wrote over or deleted
+      for (let i = 0; i < 25; i++) {
+        const one = any(who), what = chance();
+        clock += Math.floor(chance() * 30);
+        if (chance() < 0.3) old = relay;
+        await at(one, async () => {
+          const mine = await getDrafts(ME, KEY);
+          const picked = mine.length ? any(mine) : null;
+          if (picked && what < 0.36) {
+            alive.delete(picked.text);
+            if (what < 0.3) { alive.add(`t${++n}`); await write(picked.id, `t${n}`); } else await dropDrafts(ME, KEY, [picked.id]);
+          } else if (what < 0.5) await shareDrafts(ME, KEY, old, line);
+          else await sync();
+        });
+      }
+      for (let i = 0; i < 6; i++) for (const one of who) await at(one, sync);
+      const sent = count, end = await at('a', texts);
+      for (const one of who) { await at(one, sync); expect(await at(one, texts), `seed ${seed}`).toEqual(end); }
+      expect(count, `seed ${seed}`).toBe(sent);
+      expect([...alive].filter(text => !end.includes(text)), `seed ${seed}`).toEqual([]);
+    }
   });
 
   it('makes no second draft of changes that follow each other, also within a second', async () => {

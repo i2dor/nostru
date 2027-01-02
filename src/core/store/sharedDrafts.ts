@@ -9,6 +9,7 @@ export interface Copy {
   seen: number; // the date of the newest copy there that is known here, in seconds
   v?: Versions; // how often each computer changed what is known here
   sent?: string; // the event, when it was this computer that sent it
+  tell?: true; // it goes out once more, unchanged, so that the others learn what this computer knows
   large?: string; // the mark of a version that is too long for relays
 }
 
@@ -20,6 +21,7 @@ export interface SharedDrafts {
   gone: string[];               // deleted here, and not yet there
   pc?: string;                  // a name for this computer, made up
   relays?: string[];            // where copies were sent, to have them deleted there one day
+  full?: string[];              // the relays that have all of it
   odd?: string[];               // copies with a date far ahead, which were looked at already
 }
 

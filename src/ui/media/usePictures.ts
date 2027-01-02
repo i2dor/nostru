@@ -176,6 +176,13 @@ export function usePictures(pubkey: string | null, active: boolean) {
     };
     for (const { picture, alt } of items) {
       if (!picture || files.some(({ file }) => file.hash === picture.hash)) continue;
+      if (isSound(picture.type)) { // small, and not for every server, so it goes up now
+        const done = sent.current.get(picture.hash) ?? await uploadVoice(ndk, picture, servers);
+        sent.current.set(picture.hash, done);
+        out.urls.push(done.urls[0]);
+        out.tags.push(pictureTag(await withShape(picture), done.urls, alt, []));
+        continue;
+      }
       const video = isVideo(picture.type);
       const poster = video ? await posterOf(picture) : null;
       if (poster) await take(poster, 'picture', true);

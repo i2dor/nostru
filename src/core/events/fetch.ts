@@ -10,7 +10,7 @@ const THEIR_RELAYS = 4; // of one person; a list can name thousands
 const SLOW_TIMEOUT_MS = 12_000; // when too few relays answered by then, the silent ones are asked again directly
 
 export type FetchResult =
-  | { status: 'found'; event: NDKEvent }
+  | { status: 'found'; event: NDKEvent; onlyHere?: true } // onlyHere: this browser kept it, no relay that answered has one
   | { status: 'not_found'; responded: number; total: number }
   | { status: 'uncertain'; responded: number; total: number };
 
@@ -89,7 +89,7 @@ export async function fetchLatestEvent(ndk: NDK, filter: NDKFilter): Promise<Fet
   // With too few answers another app may have written a newer one, so nothing is said about it
   if (kept === undefined || result.status === 'uncertain') return result;
   if (kept && (result.status === 'not_found' || isNewer(kept, { id: result.event.id, created_at: result.event.created_at ?? 0 }))) {
-    return { status: 'found', event: new NDKEvent(ndk, kept) };
+    return { status: 'found', event: new NDKEvent(ndk, kept), ...(result.status === 'not_found' && { onlyHere: true }) };
   }
   if (result.status === 'found') keep(result.event);
   return result;

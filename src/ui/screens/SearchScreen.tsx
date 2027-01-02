@@ -17,6 +17,7 @@ import { whatIs } from '../../core/search/people';
 import { parseQuery } from '../../core/search/parseQuery';
 import { POLL_KIND } from '../../core/events/poll';
 import { MEDIA_KINDS } from '../../core/events/media';
+import { COMMENT_KINDS } from '../../core/events/nip22';
 import { relaysForFilter } from '../../core/search/searchRelays';
 import { searchState, authorState } from '../../core/search/searchState';
 import { inScope, without, type Scope } from '../../core/search/narrow';
@@ -57,7 +58,7 @@ export function buildFilter(query: string, kind: SearchKind = 'notes', author = 
   const f: NDKFilter = { ...base, kinds, limit };
   const { pubkey: answered } = authorState(replyingTo);
   if (answered && kind === 'notes') {
-    f.kinds = [1, 1111];
+    f.kinds = [1, ...COMMENT_KINDS];
     f['#p'] = [answered];
   }
   if (kind !== 'profiles' && text.length > 1 && text.startsWith('#')) f['#t'] = [text.slice(1).toLowerCase()];

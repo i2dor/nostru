@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { IconMicrophone, IconPlayerStopFilled, IconX } from '@tabler/icons-react';
 import { clock } from '../../core/clip/video';
 import { openInTab } from '../../core/openPages';
-import { soundType, voiceName } from '../../core/media/voice';
+import { markRecorded, soundType, voiceName } from '../../core/media/voice';
 
 const LONGEST_S = 10 * 60;
 const BITS = 32_000; // a second; ten minutes are then about 2.5 MB
@@ -37,7 +37,10 @@ export function VoiceButton({ onVoice, onRecording, disabled, onBlocked, longest
     return () => clearInterval(timer);
   }, [since, longest]);
 
+  const asking = useRef(false); // a second click meanwhile would leave a microphone on that nothing turns off
   const start = async () => {
+    if (asking.current || recorder.current) return;
+    asking.current = true;
     setProblem(null);
     let stream: MediaStream;
     try {
@@ -47,6 +50,8 @@ export function VoiceButton({ onVoice, onRecording, disabled, onBlocked, longest
       const inTab = !!await chrome.tabs.getCurrent().catch(() => undefined);
       setProblem(name === 'NotAllowedError' ? (inTab ? 'refused' : 'panel') : 'none');
       return;
+    } finally {
+      asking.current = false;
     }
     const type = soundType(t => MediaRecorder.isTypeSupported(t));
     if (!here.current || !type) { for (const track of stream.getTracks()) track.stop(); return; }
@@ -61,7 +66,7 @@ export function VoiceButton({ onVoice, onRecording, disabled, onBlocked, longest
       if (!here.current) return;
       setSince(null);
       const plain = type.split(';')[0];
-      if (wanted.current && pieces.length > 0) onVoice(new File(pieces, voiceName(plain, (Date.now() - begun) / 1000), { type: plain }));
+      if (wanted.current && pieces.length > 0) onVoice(markRecorded(new File(pieces, voiceName(plain, (Date.now() - begun) / 1000), { type: plain })));
     };
     made.start(1000);
     setNow(begun);

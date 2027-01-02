@@ -11,6 +11,7 @@ export interface SharedMessages {
   at: Record<string, number>;   // its date
   same: Record<string, string>; // a fingerprint of what it held
   relays?: string[]; // where copies were sent, to have them deleted there one day
+  full?: string[];   // the relays that have all of it
   odd?: string[];    // copies with a date far ahead, which were looked at already
   left?: number;     // how many entries have no room in the copies
 }

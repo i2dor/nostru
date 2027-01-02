@@ -85,7 +85,7 @@ export async function resolveLud16(lud16: string, waited = false): Promise<Lnurl
   // Some services write the number as text
   const limit = (value: unknown): number => {
     const said = typeof value === 'string' && /^\d{1,15}$/.test(value) ? Number(value) : value;
-    if (typeof said !== 'number' || !(said >= 0)) throw new Error('Their Lightning service did not say how much it takes.');
+    if (typeof said !== 'number' || !(said >= 0 && said <= Number.MAX_SAFE_INTEGER)) throw new Error('Their Lightning service did not say how much it takes.');
     return said;
   };
   return {

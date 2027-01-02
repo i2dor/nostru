@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { safeName } from '../dm/files';
 import { showsHere } from '../dm/kinds';
-import { soundType, voiceName, voiceOf, withTitle } from './voice';
+import { markRecorded, prepareVoice, soundType, voiceName, voiceOf, withTitle } from './voice';
 
 describe('a voice message', () => {
   it('has a type that Nostru plays, and its length in its name', () => {
@@ -22,4 +22,11 @@ describe('a voice message', () => {
     expect(withTitle(named, ' ')).toBe('voice 0.42.m4a');
     expect(withTitle('holiday.m4a', 'x')).toBe('holiday.m4a');
   });
+});
+
+it('takes only a recording of this window for a post', async () => {
+  const file = (name: string, type = 'audio/mp4') => Object.assign(new File(['abc'], name, { type }), { arrayBuffer: async () => new TextEncoder().encode('abc').buffer });
+  await expect(prepareVoice(file('voice 0.42.m4a'))).rejects.toThrow('only a voice that you record here');
+  expect(await prepareVoice(markRecorded(file('voice 0.42.m4a')))).toMatchObject({ type: 'audio/mp4', width: 0 });
+  await expect(prepareVoice(markRecorded(file('voice 0.42.m4a', 'text/html')))).rejects.toThrow();
 });

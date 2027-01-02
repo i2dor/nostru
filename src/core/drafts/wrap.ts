@@ -111,7 +111,7 @@ export function readInner(text: string, id: string): Shared | null {
 }
 
 // How often each computer had changed it, so that a version which does not know of another one is found out. Only Nostru writes it.
-const MOST_COMPUTERS = 20;
+const MOST_COMPUTERS = 60;
 
 export const withVersions = (inner: Inner, versions: Versions): Inner => ({ ...inner, nostru: { ...inner.nostru, v: versions } });
 

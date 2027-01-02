@@ -56,7 +56,7 @@ export async function deleteAccountEffects(pubkey: string, isActive: boolean): P
   await removeAccount(pubkey);
   await deleteAccountName(pubkey);
   const perAccountKeys = [
-    'mutes', 'blocks', 'bookmarks', 'pins', 'nwcUri', 'notif_last_seen', 'notif_unread', 'notif_known', 'notif_pages', 'notif_shown', 'composer_draft', 'wot', 'nip07Permissions', 'deletedNotes', 'dmRelays', 'dmSeen', 'relays', 'mediaServers', 'nostru:spscan', 'nostru:dmPeople', 'nostru:dmRooms', 'nostru:groupLinks', 'nostru:sharedMessages', 'nostru:messageMarks', 'nostru:notes', 'nostru:reminders', 'nostru:drafts', 'nostru:sharedDrafts', 'nostru:feedback', 'nostru:articles', 'nostru:lastFeed', 'nostru:scheduled', 'nostru:uploads', 'nostru:ownMutes', 'nostru:ownBookmarks', 'nostru:onAir', 'nostru:receiptKey', 'nostru:payPlaces', 'nostru:ownNewest',
+    'mutes', 'blocks', 'bookmarks', 'pins', 'nwcUri', 'notif_last_seen', 'notif_unread', 'notif_known', 'notif_pages', 'notif_shown', 'composer_draft', 'wot', 'nip07Permissions', 'deletedNotes', 'dmRelays', 'dmSeen', 'relays', 'mediaServers', 'nostru:spscan', 'nostru:dmPeople', 'nostru:dmRooms', 'nostru:groupLinks', 'nostru:sharedMessages', 'nostru:messageMarks', 'nostru:notes', 'nostru:reminders', 'nostru:drafts', 'nostru:sharedDrafts', 'nostru:feedback', 'nostru:articles', 'nostru:lastFeed', 'nostru:scheduled', 'nostru:uploads', 'nostru:ownMutes', 'nostru:ownBookmarks', 'nostru:onAir', 'nostru:receiptKey', 'nostru:payPlaces', 'nostru:ownNewest', 'nostru:brought',
   ].map(k => `${k}:${pubkey}`);
   await chrome.storage.local.remove([...perAccountKeys, ...perAccountKeys.map(asideKey)]);
   await dropAllPictures(pubkey).catch(() => { /* nobody can open them without the drafts */ });

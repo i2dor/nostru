@@ -412,6 +412,20 @@ describe('the own lists of the user', () => {
     expect(await ask([list('new', 200)], 3)).toBe('newer');
   });
 
+  it('say when only this browser still has them', async () => {
+    await ask([list('new', 200)], 3);
+    const { ndk, emitEvent, emitEose } = makeNdkMock(3);
+    Object.assign(ndk, { signer: { user: async () => ({ pubkey: me }) } });
+    const look = async (...has: ReturnType<typeof list>[]) => {
+      const asked = fetchLatestEvent(ndk, { kinds: [10_001], authors: [me] });
+      for (const event of has) emitEvent({ ...event, rawEvent: () => event } as unknown as Partial<NDKEvent>);
+      emitEose(3);
+      return asked;
+    };
+    expect(await look()).toMatchObject({ status: 'found', onlyHere: true });
+    expect(await look(list('old', 100))).not.toHaveProperty('onlyHere');
+  });
+
   it('are not mixed up with those of others', async () => {
     expect(await ask([list('new', 200)], 3)).toBe('new');
     expect(await ask([], 3, 'dd'.repeat(32))).toBe('not_found');

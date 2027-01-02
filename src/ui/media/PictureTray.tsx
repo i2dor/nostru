@@ -1,6 +1,6 @@
 import { useRef } from 'react';
 import { IconMicrophone, IconPhotoPlus, IconX } from '@tabler/icons-react';
-import { serverName } from '../../core/media/blossom';
+import { serverName, voiceServers } from '../../core/media/blossom';
 import { isVideo } from '../../core/media/prepareVideo';
 import { isSound, voiceOf } from '../../core/media/voice';
 import { UploadBar } from '../drafts/UploadBar';
@@ -102,7 +102,7 @@ export function PictureTray({ pictures, busy, later = false }: { pictures: Pictu
       {note && <p className="text-xs text-amber-600 dark:text-amber-400">{note}</p>}
       {items.some(item => !item.error) && <p className="text-xs text-zinc-400 leading-relaxed">
         {servers
-          ? `When you post, ${it} to ${servers.map(serverName).join(', ')}${hasVoice ? ', or to another server if those take no recordings' : ''}, where everyone can ${onlyVoice ? 'listen to it' : `see ${many ? 'them' : 'it'}`}. `
+          ? `When you post, ${it} to ${servers.map(serverName).join(', ')}${hasVoice ? `, or to ${voiceServers(servers).map(serverName).join(' and ')} if those do not take the recording` : ''}, where everyone can ${onlyVoice ? 'listen to it' : `see ${many ? 'them' : 'it'}`}. `
           : 'Looking for your picture servers... '}
         {!onlyVoice && 'The place, the time and the camera are taken out of the file.'}
         {hasVideo && (later ? ' You can close Nostru then: the post goes out by itself once the video is there.' : ' Keep Nostru open until the video is there.')}

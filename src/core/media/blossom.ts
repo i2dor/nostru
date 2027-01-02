@@ -168,15 +168,18 @@ export const signUploadWith = (ndk: NDK): SignUpload => async template => {
 
 export const uploadPicture = (ndk: NDK, picture: Picture, servers: string[]) => uploadBlob(picture, servers, signUploadWith(ndk), 'picture');
 
+// Where a voice goes when the user's own servers do not want it
+export const voiceServers = (servers: string[]): string[] => FILE_SERVERS.filter(server => !servers.includes(server)).slice(0, 2);
+
 // Many of the usual servers take only pictures and videos. When none of the user's takes a voice, one of those that take any file does.
 export async function uploadVoice(ndk: NDK, voice: Picture, servers: string[]): Promise<Upload> {
   const sign = signUploadWith(ndk);
   try {
     return await uploadBlob(voice, servers, sign, 'recording');
   } catch (e) {
-    const others = FILE_SERVERS.filter(server => !servers.includes(server));
+    const others = voiceServers(servers);
     if (!(e instanceof NoServerError) || !servers.length || !others.length) throw e;
-    return uploadBlob(voice, others.slice(0, 2), sign, 'recording');
+    return uploadBlob(voice, others, sign, 'recording');
   }
 }
 
