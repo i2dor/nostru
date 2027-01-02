@@ -77,7 +77,6 @@ export function ZapModal({ event, to = event.pubkey, amount = 21, onClose }: { e
   const askedAt = useRef(0);
   const [odd, setOdd] = useState(false); // the invoice may be for another payment
   useEffect(() => { setSure(false); setOdd(false); }, [amountSats]); // what was said was about another payment
-  useEffect(() => setOdd(false), [comment, hidden]);
   const [plain, setPlain] = useState(false); // their service takes the money, but writes no receipt, so nobody sees a zap
 
   const live = useMemo(() => readLive(event), [event]);
@@ -103,6 +102,9 @@ export function ZapModal({ event, to = event.pubkey, amount = 21, onClose }: { e
 
   const displayName = profile?.displayName ?? profile?.name ?? truncateNpub(encodePubkey(to));
   const lud16 = profile?.lud16 ?? (profile as Record<string, unknown>)?.['lud06'] as string | undefined;
+
+  useEffect(() => setOdd(false), [comment, hidden, lud16]);
+  useEffect(() => setPlain(false), [lud16]);
 
   // Asked for as soon as the window opens, so that the zap itself does not have to wait
   const theirRelays = useRef<Promise<RelayConfig[]>>(Promise.resolve([]));

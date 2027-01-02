@@ -9,7 +9,7 @@ import { safeUrl } from '../../core/events/media';
 import { serverName } from '../../core/media/blossom';
 import { isEmptyArticle, NO_ARTICLE, type ArticleDraft, type ArticleText } from '../../core/store/articles';
 import { newDraftId } from '../../core/store/drafts';
-import { holdDraft } from '../../core/drafts/open';
+import { holdDraft, openDrafts } from '../../core/drafts/open';
 import { countWords, putBlock } from '../../core/text/format';
 import { picturesIn, pictureText, withAddresses } from '../../core/text/pictures';
 import { useNav } from '../context/NavContext';
@@ -54,7 +54,11 @@ export function ArticleEditor({ pubkey, draft, event, text, unsure }: { pubkey: 
   const box = useRef<HTMLTextAreaElement>(null);
   const files = useRef<HTMLInputElement>(null);
   const cover = useRef<HTMLInputElement>(null);
-  useEffect(() => holdDraft(id), [id]);
+  const [twice, setTwice] = useState(false); // also open in another window
+  useEffect(() => {
+    void openDrafts().then(open => setTwice(open.has(id))).catch(() => { /* nobody knows */ });
+    return holdDraft(id);
+  }, [id]);
 
   // --- saving by itself ---
   const waiting = useRef<ArticleText | null>(text ? article : null);
@@ -172,6 +176,7 @@ export function ArticleEditor({ pubkey, draft, event, text, unsure }: { pubkey: 
       {/* Stays where it is, with the cursor and what can be undone */}
       <div className={`min-h-0 flex-1 flex-col ${preview ? 'hidden' : 'flex'}`}>
         <div className="shrink-0 space-y-2 px-4 pt-3">
+          {twice && <p role="alert" className="text-xs text-amber-600 dark:text-amber-400">This article is open in another window of Nostru too. Write in one of them only, since the last one to save wins.</p>}
           {unsure && <p className="text-xs text-amber-600 dark:text-amber-400">Too few of your relays answered. If you changed this article in another app lately, close this and try again later, or that change is lost.</p>}
           <input value={article.title} onChange={e => set({ title: e.target.value })} disabled={busy} maxLength={200} placeholder="Title" aria-label="Title" autoFocus={!article.title}
             className="w-full bg-transparent text-lg font-bold outline-none placeholder:text-zinc-400" />

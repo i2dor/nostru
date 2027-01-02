@@ -27,6 +27,8 @@ const SIGN_LABEL: Record<number, string> = {
   1018: 'Vote in a poll',
   1068: 'Publish a poll',
   1111: 'Publish a comment',
+  1222: 'Publish a voice post',
+  1244: 'Publish a spoken comment',
   1311: 'Write in a live chat',
   1984: 'Report a user or a post',
   9733: 'Sign a private zap',

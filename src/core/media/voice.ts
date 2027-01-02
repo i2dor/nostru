@@ -1,9 +1,22 @@
 import { clock } from '../clip/video';
+import { sha256, type Picture } from './prepare';
 
 // Most phones play the first two; the last is what Chrome could always record
 const TYPES = ['audio/mp4;codecs=mp4a.40.2', 'audio/mp4', 'audio/webm;codecs=opus', 'audio/webm'];
 
 export const soundType = (canRecord: (type: string) => boolean): string | undefined => TYPES.find(canRecord);
+
+export type SoundType = 'audio/mp4' | 'audio/webm';
+export const isSound = (type: string): type is SoundType => type === 'audio/mp4' || type === 'audio/webm';
+
+export const LONGEST_POST = 60; // seconds of a voice that everyone hears (NIP-A0)
+
+// A recording from this computer, for a post. Nothing has to be taken out of it: Chrome writes nothing about the user into it.
+export async function prepareVoice(file: File): Promise<Picture> {
+  if (!isSound(file.type) || !voiceOf(file.name)) throw new Error('This is not a recording that was made here.');
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  return { bytes, type: file.type, width: 0, height: 0, hash: await sha256(bytes) };
+}
 
 // The length is in the name, since a file recorded in Chrome often does not say how long it is
 export const voiceName = (type: string, seconds: number): string => `voice ${clock(Math.max(1, Math.round(seconds))).replace(/:/g, '.')}.${type === 'audio/mp4' ? 'm4a' : 'webm'}`;

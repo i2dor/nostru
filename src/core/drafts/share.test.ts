@@ -119,6 +119,61 @@ describe('sharing drafts', () => {
     }
   });
 
+  it('keeps both versions when one computer sent its own without having seen the other, however much later', async () => {
+    await begin();
+    const before = relay;
+    await at('a', async () => { await write('one', 'from a'); await sync(); });
+    clock += 5000; relay = before;
+    await at('b', async () => { await write('one', 'from b'); await sync(); });
+    for (let i = 0; i < 3; i++) { await at('a', sync); await at('b', sync); }
+    expect(await both()).toEqual([['from a', 'from b'], ['from a', 'from b']]);
+    const sent = count;
+    await at('a', sync); await at('b', sync);
+    expect(count).toBe(sent);
+  });
+
+  it('makes no second draft of changes that follow each other, also within a second', async () => {
+    await begin();
+    await at('b', async () => { await write('one', 'two'); await shareDrafts(ME, KEY, relay, line); });
+    await at('a', async () => { await shareDrafts(ME, KEY, relay, line); await write('one', 'three'); await shareDrafts(ME, KEY, relay, line); });
+    await at('b', () => shareDrafts(ME, KEY, relay, line));
+    await at('a', () => shareDrafts(ME, KEY, relay, line));
+    expect(await both()).toEqual([['three'], ['three']]);
+  });
+
+  it('is not held up by a clock that runs a year ahead', async () => {
+    await begin();
+    const right = clock;
+    clock += 365 * 24 * 3600;
+    await at('b', async () => { await write('one', 'from next year'); await sync(); });
+    clock = right;
+    const asked: string[][] = [];
+    const real: Line = { ...line, send: async event => {
+      if (event.kind === 5) { asked.push(event.tags[0]); relay = relay.filter(e => e.id !== event.tags[0][1]); return; }
+      return line.send(event);
+    } };
+    const wrong = relay[0].id;
+    await at('a', () => shareDrafts(ME, KEY, relay, real));
+    expect(asked).toEqual([['e', wrong]]);
+    expect(relay[0].created_at).toBeLessThan(right + 60);
+    await at('a', async () => { await write('one', 'now'); clock += 10; await shareDrafts(ME, KEY, relay, real); });
+    await at('b', () => shareDrafts(ME, KEY, relay, real));
+    expect((await both())[0]).toEqual(['now']);
+    expect((await both())[1]).toContain('now');
+  });
+
+  it('sends all again to relays that have nothing yet', async () => {
+    await at('a', async () => { await turnOn(); await write('one', 'hello'); await shareDrafts(ME, KEY, relay, { ...line, relays: ['wss://a'] }); });
+    const before = count;
+    await at('a', () => shareDrafts(ME, KEY, relay, { ...line, relays: ['wss://a'] }));
+    expect(count).toBe(before);
+    relay = [];
+    await at('a', () => shareDrafts(ME, KEY, relay, { ...line, relays: ['wss://a', 'wss://b'] }));
+    await at('a', () => shareDrafts(ME, KEY, relay, { ...line, relays: ['wss://a', 'wss://b'] }));
+    expect(count).toBe(before + 1);
+    expect((await at('a', () => getSharedDrafts(ME))).relays).toEqual(['wss://a', 'wss://b']);
+  });
+
   it('does not bring back what was deleted, when a slow relay still has the text', async () => {
     await begin();
     const old = relay;

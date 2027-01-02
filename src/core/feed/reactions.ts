@@ -1,12 +1,12 @@
 import type NDK from '@nostr-dev-kit/ndk';
 import type { NDKEvent, NDKFilter, NDKSubscription } from '@nostr-dev-kit/ndk';
-import { COMMENT_KIND } from '../events/nip22';
+import { COMMENT_KINDS, isComment } from '../events/nip22';
 import { answeredIds, isId } from '../events/tree';
 import { isDeletedBy } from '../events/deletion';
 
 // What came back to a post: likes, reposts, zaps, its deletion, and answers
 const KINDS: number[] = [5, 6, 7, 16, 9735];
-const ANSWERS: number[] = [1, COMMENT_KIND];
+const ANSWERS: number[] = [1, ...COMMENT_KINDS];
 const TOGETHER_MS = 120;    // posts that come near at the same time are asked for in one go
 const AT_ONCE = 20;         // a relay sends a limited number of events for one question
 const WAIT_MS = 8000;
@@ -26,16 +26,16 @@ interface Post {
 }
 
 // A post that only quotes another one does not answer it. A comment names the post on top of the talk in a capital E.
-const answeredBy = (event: NDKEvent): string[] => [...answeredIds(event), ...(event.kind === COMMENT_KIND ? event.tags.filter(t => t[0] === 'E' && isId(t[1])).map(t => t[1]) : [])];
+const answeredBy = (event: NDKEvent): string[] => [...answeredIds(event), ...(isComment(event.kind) ? event.tags.filter(t => t[0] === 'E' && isId(t[1])).map(t => t[1]) : [])];
 
 // One question with three parts. A relay sends a limited number of events for each part, so likes do not push out answers.
 const about = (ids: string[], addresses: string[], since?: number): NDKFilter[] => [
   { kinds: KINDS as NDKFilter['kinds'], '#e': ids, ...(since ? { since } : {}) },
   { kinds: ANSWERS as NDKFilter['kinds'], '#e': ids, ...(since ? { since } : {}) },
-  { kinds: [COMMENT_KIND] as NDKFilter['kinds'], '#E': ids, ...(since ? { since } : {}) } as NDKFilter,
+  { kinds: COMMENT_KINDS as NDKFilter['kinds'], '#E': ids, ...(since ? { since } : {}) } as NDKFilter,
   ...(addresses.length === 0 ? [] : [
     { kinds: [...KINDS, ...ANSWERS] as NDKFilter['kinds'], '#a': addresses, ...(since ? { since } : {}) },
-    { kinds: [COMMENT_KIND] as NDKFilter['kinds'], '#A': addresses, ...(since ? { since } : {}) } as NDKFilter,
+    { kinds: COMMENT_KINDS as NDKFilter['kinds'], '#A': addresses, ...(since ? { since } : {}) } as NDKFilter,
   ]),
 ];
 

@@ -31,10 +31,16 @@ export function lineTo(ndk: NDK, relays: string[], slow: boolean): Line {
     return event.id;
   };
   return {
-    slow, send: publish,
+    slow, relays, send: publish,
     encrypt: async text => signer.encrypt(await signer.user(), text, 'nip44'),
     decrypt: async text => signer.decrypt(await signer.user(), text, 'nip44'),
   };
+}
+
+// Where the copies are to be deleted: everywhere they went, also when the list of private relays cannot be read now
+export async function relaysWithCopies(ndk: NDK, pubkey: string, sent: string[] = []): Promise<string[]> {
+  const now = await draftRelays(ndk, pubkey).catch((e: unknown) => { if (!sent.length) throw e; return []; });
+  return [...new Set([...sent, ...now])];
 }
 
 // Relays that keep to it forget the copies. What is on the user's computers stays.

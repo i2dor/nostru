@@ -33,7 +33,7 @@ export function SharingBox({ on, label, children, trouble, status, copies, turn,
   return (
     <Box className={`shrink-0 ${className}`}>
       <div className="px-3 py-2.5">
-        <Switch on={on} label={label} onChange={to => { setSaid(''); void turn(to); }}>{children}</Switch>
+        <Switch on={on} label={label} onChange={to => { setSaid(''); turn(to).catch(() => setSaid('That could not be saved. Try again.')); }}>{children}</Switch>
       </div>
       {on && (
         <p role="status" className="px-3 py-2 text-xs text-zinc-500">

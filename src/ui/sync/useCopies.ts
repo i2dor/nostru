@@ -7,10 +7,15 @@ import { holdRelays, signInAt } from '../../core/ndk/instance';
 import { draftRelays, lineTo } from '../../core/drafts/relays';
 import type { Line } from '../../core/drafts/share';
 import { getSavedRelays, relaysKey } from '../../core/store/relays';
+import { isNewer } from '../../core/store/ownNewest';
+import { isAhead } from '../../core/time';
 import { useAccount } from '../context/AccountContext';
 
 const ANSWER_MS = 6000;       // a slow relay may have a newer version, so nothing is sent before
 const AGAIN_MS = 60_000;      // after something did not work
+const READ_AGAIN_MS = 5000;
+const LONGEST_WAIT_MS = 10_000; // however many events come, they are looked at by then
+const LOOK_MS = 60 * 60_000;  // the list of private relays can change in another app
 
 // What did not work last, for the screen that shows it. undefined: the relays are still being asked.
 export interface Trouble { now(): string | null | undefined; tell(what: string | null | undefined): void; listen(listener: () => void): () => void }
@@ -35,7 +40,11 @@ export function useStored<T>(keys: string[], read: () => Promise<T>, first: T): 
   const all = keys.join(' ');
   useEffect(() => {
     let gone = false;
-    const load = () => { void read().then(found => { if (!gone) setValue(found); }).catch(() => { /* read at the next change */ }); };
+    let turn = 0;
+    const load = () => {
+      const mine = ++turn; // an older answer may come later
+      read().then(found => { if (!gone && mine === turn) setValue(found); }).catch(() => { if (!gone && mine === turn) setTimeout(() => { if (!gone && mine === turn) load(); }, READ_AGAIN_MS); });
+    };
     const onStored = (c: Record<string, chrome.storage.StorageChange>) => { if (all.split(' ').some(key => key in c)) load(); };
     load();
     chrome.storage.local.onChanged.addListener(onStored);
@@ -64,6 +73,7 @@ export function useCopies({ on, pubkey, filter, keys, settle, settleSlow, hurry,
   const { session } = useAccount();
   const secret = useSecret();
   const slow = session.status === 'unlocked' && !session.privkey;
+  const [round, setRound] = useState(0);
   const saved = useStored([relaysKey(pubkey)], async () => (await getSavedRelays(pubkey)).filter(r => r.write).map(r => r.url).sort().join(' '), null as string | null);
 
   useEffect(() => {
@@ -86,10 +96,12 @@ export function useCopies({ on, pubkey, filter, keys, settle, settleSlow, hurry,
       const events = new Map<string, NostrEvent>();
       const calm = slow ? settleSlow : settle;
       let ready = false;
+      let first = 0; // when the first event came that was not looked at yet
       const soon = (ms: number) => {
         if (gone || !ready) return;
         clearTimeout(timer);
         timer = setTimeout(() => {
+          first = 0;
           void run(secret, [...events.values()], line).catch((e: unknown) => (e instanceof Error ? e.message : 'Something could not be read.')).then(result => {
             if (gone) return;
             trouble.tell(result);
@@ -98,7 +110,18 @@ export function useCopies({ on, pubkey, filter, keys, settle, settleSlow, hurry,
         }, ms);
       };
       const sub = ndk.subscribe(filter, { closeOnEose: false, groupable: false, relayUrls: relays });
-      sub.on('event', event => { events.set(event.id, event.rawEvent() as NostrEvent); soon(1500); });
+      // Only the newest copy of each counts, whatever a relay sends again and again. Those with a date far ahead stand apart, or they would hide it.
+      sub.on('event', event => {
+        const copy = event.rawEvent() as NostrEvent;
+        const place = `${isAhead(copy.created_at) ? 'ahead ' : ''}${copy.tags.find(t => t[0] === 'd')?.[1] ?? ''}`;
+        if (!isNewer(copy, events.get(place))) return;
+        events.set(place, copy);
+        first ||= Date.now();
+        soon(Math.max(0, Math.min(1500, first + LONGEST_WAIT_MS - Date.now())));
+      });
+      const look = slow ? undefined : setInterval(() => { // a phone would ask the user each time
+        draftRelays(ndk, pubkey).then(now => { if (!gone && [...now].sort().join() !== [...relays].sort().join()) setRound(n => n + 1); }).catch(() => { /* the next time */ });
+      }, LOOK_MS);
       const began = Date.now();
       const waiting = setInterval(() => {
         const answers = sub.eosesSeen.size;
@@ -116,6 +139,7 @@ export function useCopies({ on, pubkey, filter, keys, settle, settleSlow, hurry,
       if (hurry) window.addEventListener(hurry, onHurry);
       end = () => {
         clearInterval(waiting);
+        clearInterval(look);
         sub.stop();
         free();
         chrome.storage.local.onChanged.removeListener(onStored);
@@ -125,5 +149,5 @@ export function useCopies({ on, pubkey, filter, keys, settle, settleSlow, hurry,
     return () => { gone = true; clearTimeout(timer); end(); trouble.tell(undefined); };
     // The rest never changes for an account
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [on, ndk, secret, pubkey, slow, saved]);
+  }, [on, ndk, secret, pubkey, slow, saved, round]);
 }

@@ -23,7 +23,7 @@ export async function getGroupLinks(pubkey: string, secretHex: string): Promise<
 
 export const changeGroupLinks = (pubkey: string, secretHex: string, how: (before: GroupLinks) => GroupLinks) => alone('nostru:groupLinks', async () => {
   const after = how(await getGroupLinks(pubkey, secretHex));
-  await writeSealed(pubkey, groupLinksKey(pubkey), secretHex, GROUP_LINKS_LABEL, after.links.length || after.no.length ? JSON.stringify(after) : null);
+  await writeSealed(pubkey, groupLinksKey(pubkey), secretHex, GROUP_LINKS_LABEL, JSON.stringify(after)); // also when it is empty: a list that is not there is another thing
 });
 
 const change = changeGroupLinks;

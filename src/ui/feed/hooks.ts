@@ -1,6 +1,6 @@
 import { NDKEvent, NDKSubscriptionCacheUsage, type NDKFilter, type NDKUserProfile } from '@nostr-dev-kit/ndk';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { COMMENT_KIND } from '../../core/events/nip22';
+import { COMMENT_KINDS } from '../../core/events/nip22';
 import { useNDK } from '../../core/ndk';
 import { verifyNip05 } from '../../core/events/nip05';
 import { fetchLatestEvent, onPublished } from '../../core/events/fetch';
@@ -106,8 +106,8 @@ export function useAnswers(id: string, address: string | null = null): { events:
     const ask = (ids: string[]) => {
       const first = address !== null && ids[0] === id;
       const sub = ndk.subscribe([
-        { kinds: [1, COMMENT_KIND] as number[], '#e': ids, limit: 200 },
-        ...(first ? [{ kinds: [COMMENT_KIND] as number[], '#A': [address], limit: 200 }, { kinds: [1, COMMENT_KIND] as number[], '#a': [address], limit: 200 }] as NDKFilter[] : []),
+        { kinds: [1, ...COMMENT_KINDS], '#e': ids, limit: 200 },
+        ...(first ? [{ kinds: COMMENT_KINDS, '#A': [address], limit: 200 }, { kinds: [1, ...COMMENT_KINDS], '#a': [address], limit: 200 }] as NDKFilter[] : []),
       ], { closeOnEose: false });
       sub.on('event', (event: NDKEvent) => {
         if (event.id === id || found.has(event.id) || found.size >= MAX_ANSWERS) return;

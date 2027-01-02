@@ -61,7 +61,7 @@ async function refresh(pubkey: string, relays: string[], freshMs: number): Promi
 
   const people = await getPeople(pubkey);
   const since = Math.floor((before ? before.at / 1000 - OVERLAP : now / 1000 - BACK_DAYS * DAY));
-  const all = [{ kinds: [1111], '#K': ['web'], since, limit: LIMIT }, { kinds: [HIGHLIGHT_KIND], since, limit: LIMIT }];
+  const all = [{ kinds: [1111, 1244], '#K': ['web'], since, limit: LIMIT }, { kinds: [HIGHLIGHT_KIND], since, limit: LIMIT }];
   // At first also those of the user's network alone, in case there are more comments than a relay gives at once
   const questions = before ? all : [...all, ...all.map(filter => ({ ...filter, authors: people.slice(0, MAX_PEOPLE) }))];
   const urls = [...new Set(relays)].slice(0, MAX_RELAYS);

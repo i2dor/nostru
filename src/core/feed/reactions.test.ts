@@ -106,8 +106,8 @@ describe('what comes back to the posts on the screen', () => {
     const tell = vi.fn();
     reactions.watch(id('a'), tell);
     vi.advanceTimersByTime(200);
-    expect(subs[0].answers).toEqual({ kinds: [1, 1111], '#e': [id('a')] });
-    expect(subs[0].comments).toEqual({ kinds: [1111], '#E': [id('a')] });
+    expect(subs[0].answers).toEqual({ kinds: [1, 1111, 1244], '#e': [id('a')] });
+    expect(subs[0].comments).toEqual({ kinds: [1111, 1244], '#E': [id('a')] });
     const first = note('1', 'x', [['e', id('a'), '', 'root']]);
     subs[0].send(first);
     subs[0].send(note('2', 'y', [['e', id('a'), '', 'root'], ['e', id('1'), '', 'reply']]));
@@ -153,7 +153,7 @@ describe('what comes back to the posts on the screen', () => {
     const mine = reactionsTo(ndk, 'me');
     mine.watch('a', () => {});
     vi.advanceTimersByTime(200);
-    expect(asked[0].slice(3)).toEqual([{ kinds: [6, 7, 16, 1, 1111], authors: ['me'], '#e': ['a'] }, { kinds: [9735], '#P': ['me'], '#e': ['a'] }]);
+    expect(asked[0].slice(3)).toEqual([{ kinds: [6, 7, 16, 1, 1111, 1244], authors: ['me'], '#e': ['a'] }, { kinds: [9735], '#P': ['me'], '#e': ['a'] }]);
     expect(reactionsTo(ndk, 'me')).toBe(mine);
     expect(reactionsTo(ndk, 'other')).not.toBe(mine);
   });

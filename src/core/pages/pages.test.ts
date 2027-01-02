@@ -132,7 +132,7 @@ describe('looking for new comments', () => {
     expect(asked).toHaveLength(8);
     for (const { filter } of asked) {
       if ((filter.kinds as number[])[0] === 9802) expect(filter).toMatchObject({ kinds: [9802] });
-      else expect(filter).toMatchObject({ kinds: [1111], '#K': ['web'] });
+      else expect(filter).toMatchObject({ kinds: [1111, 1244], '#K': ['web'] });
       expect(filter['#I']).toBeUndefined();
       expect(filter['#i']).toBeUndefined();
       expect(filter['#r']).toBeUndefined();

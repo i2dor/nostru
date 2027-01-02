@@ -1,5 +1,5 @@
 import type { NostrEvent } from 'nostr-tools';
-import { COMMENT_KIND } from '../events/nip22';
+import { isComment } from '../events/nip22';
 import { pageAddress, pageKey } from './address';
 
 const HIGHLIGHT = 9802;
@@ -15,7 +15,7 @@ export function pageOf(event: { kind?: number; tags: string[][] }): string | nul
     const named = event.tags.filter(t => t[0] === 'r' && t[2] !== 'mention' && /^https?:/i.test(t[1] ?? ''));
     return pageAddress((named.find(t => t[2] === 'source') ?? named[0])?.[1]);
   }
-  return event.kind === COMMENT_KIND && first(event, 'K') === 'web' ? pageAddress(first(event, 'I')) : null;
+  return isComment(event.kind) && first(event, 'K') === 'web' ? pageAddress(first(event, 'I')) : null;
 }
 
 // What Nostru keeps: comments on web pages, and words that were highlighted there

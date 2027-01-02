@@ -6,7 +6,7 @@ import { archiveRoom, beginCounting, dmRoomsKey, forgetMessages, getDmRooms, rea
 import { getGroupLinks, giveLink, sayNo, stopLinks } from '../store/groupLinks';
 import { changeSharedMessages, getSharedMessages } from '../store/sharedMessages';
 import { fitting, join, type Marks } from '../sync/marks';
-import { COPIES, copyOf, GONE, LISTS, readCopy, shareMessages } from './share';
+import { COPIES, copyOf, GONE, leftOut, LISTS, readCopy, shareMessages } from './share';
 import type { TalkMessage } from './types';
 
 const ME = 'a'.repeat(64), KEY = '1'.repeat(64), BOB = 'b'.repeat(64), EVE = 'e'.repeat(64);
@@ -124,6 +124,57 @@ describe('the same messages on all computers', () => {
     await at('a', async () => { store[dmRoomsKey(ME)] = 'broken'; });
     await expect(at('a', sync)).rejects.toThrow('could not be read');
     expect(JSON.stringify(relay)).toBe(before);
+  });
+
+  it('gets a list back that is gone from this computer, and takes nothing away elsewhere', async () => {
+    await begin();
+    await at('a', async () => { await archiveRoom(ME, KEY, room(EVE, 77), true); await pinRoom(ME, KEY, [BOB], true); await giveLink(ME, KEY, [BOB]); await sync(); });
+    await at('b', sync);
+    await at('a', async () => { for (const key of Object.keys(store)) if (/dmRooms|dmPeople|groupLinks/.test(key)) delete store[key]; await sync(); });
+    await settle();
+    await alike();
+    const { rooms, people, links } = await at('b', all);
+    expect([rooms.archived[EVE.slice(0, 16)], people.pinned, links.links.length]).toEqual([77, [BOB], 1]);
+  });
+
+  it('is not held up by a clock that runs a year ahead', async () => {
+    await begin();
+    const right = clock;
+    clock += 365 * 24 * 3600;
+    await at('b', async () => { await pinRoom(ME, KEY, [BOB], true); await sync(); });
+    clock = right;
+    const wrong = relay.find(e => e.created_at > right + 1000)!.id, asked: string[][] = [];
+    const real: Line = { ...line, send: async event => {
+      if (event.kind === 5) { asked.push(...event.tags); relay = relay.filter(e => !event.tags.some(t => t[1] === e.id)); return; }
+      return line.send(event);
+    } };
+    await at('a', () => sync(real));
+    expect(asked[0]).toEqual(['e', wrong]);
+    expect(Math.max(...relay.map(e => e.created_at))).toBeLessThan(right + 1000);
+    expect((await at('a', all)).people.pinned).toEqual([BOB]);
+    await at('a', async () => { await pinRoom(ME, KEY, [BOB], false); await sync(real); });
+    await at('b', () => sync(real));
+    expect((await at('b', all)).people.pinned).toEqual([]);
+    await at('a', () => sync(real));
+    expect(asked).toHaveLength(2); // once
+  });
+
+  it('writes nothing over what a newer Nostru wrote, and says what has no room', async () => {
+    await begin();
+    relay = relay.map(e => ({ ...e, id: '9'.repeat(64), created_at: e.created_at + 1, content: 'sealed:{"v":2}' }));
+    const kept = relay;
+    await at('a', async () => { await pinRoom(ME, KEY, [BOB], true); expect(await sync()).toContain('newer Nostru'); });
+    expect(relay.filter(e => e.tags[0][1] === LISTS)).toEqual(kept.filter(e => e.tags[0][1] === LISTS));
+    const many: Marks = Object.fromEntries(Array.from({ length: 3000 }, (_, i) => [`x:${String(i).padStart(16, '0')}`, [1, 1000 + i]]));
+    expect(leftOut(many)).toBeGreaterThan(1000);
+    expect(leftOut({ 'x:00': [1, 1], 'p:a': [1, 1] })).toBeLessThan(2);
+  });
+
+  it('sends nothing any more once it is turned off while the phone answers', async () => {
+    await turnOn();
+    await pinRoom(ME, KEY, [BOB], true);
+    await sync({ ...line, encrypt: async text => { await changeSharedMessages(ME, { on: false }); return line.encrypt(text); } });
+    expect(relay).toEqual([]);
   });
 
   it('writes nothing over a copy that the phone has not opened', async () => {

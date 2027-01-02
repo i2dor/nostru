@@ -35,7 +35,7 @@ export function takeProfile(event: NDKEvent): boolean {
 export function rememberPeople(people: Record<string, Kept>): void {
   for (const [pubkey, person] of Object.entries(people)) {
     if (kept.has(pubkey)) continue;
-    kept.set(pubkey, { ...person, profile: cleanProfile(person.profile) }); // an older version may have kept it
+    try { kept.set(pubkey, { ...person, profile: cleanProfile(person.profile) }); } catch { continue; } // an older version may have kept it
     for (const tell of watchers.get(pubkey) ?? []) tell();
   }
 }

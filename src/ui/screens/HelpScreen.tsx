@@ -274,6 +274,17 @@ function StartSection({ onNavigate }: SectionProps) {
         Notes to yourself have formatting too: press the <strong>Aa</strong> sign next to the box. Short posts have none, because other Nostr apps would show the signs.
       </P>
 
+      <H2>Voice posts</H2>
+      <P>
+        In a new post, or in the box for an answer, press the microphone. You have a minute; the recording waits under your words, and you can listen to it
+        or take it out. With words, it is an ordinary post with your voice under it. Without words, it is a voice post, which not every app shows yet.
+        Write what you say in the line next to it, for people who cannot listen.
+      </P>
+      <P>
+        Everyone can listen to it, and a voice says more about you than a text. Many picture servers take no recordings; then Nostru asks nostr.download and
+        blossom.ditto.pub. A voice in the feed is loaded only when you press <strong>Play</strong>.
+      </P>
+
       <H2>Polls</H2>
       <P>
         In a new post, press the plus and <strong>Make it a poll</strong>: the text is the question, and you add up to ten answers. Choose how long it stays

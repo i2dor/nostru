@@ -18,7 +18,7 @@ export const serversForFiles = (chosen: string[]): string[] => [...new Set([...c
 
 const UPLOAD_MS = 120_000;
 const OTHERS_MS = 15_000; // once one server has the picture, the post does not wait long for the others
-const ENDINGS: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/gif': 'gif', 'image/webp': 'webp', 'video/mp4': 'mp4', 'video/quicktime': 'mov', 'video/webm': 'webm' };
+const ENDINGS: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/gif': 'gif', 'image/webp': 'webp', 'video/mp4': 'mp4', 'video/quicktime': 'mov', 'video/webm': 'webm', 'audio/mp4': 'm4a', 'audio/webm': 'webm' };
 
 // Only a real address on the internet, and only its server part
 export function safeServer(written: string): string | null {
@@ -168,6 +168,18 @@ export const signUploadWith = (ndk: NDK): SignUpload => async template => {
 
 export const uploadPicture = (ndk: NDK, picture: Picture, servers: string[]) => uploadBlob(picture, servers, signUploadWith(ndk), 'picture');
 
+// Many of the usual servers take only pictures and videos. When none of the user's takes a voice, one of those that take any file does.
+export async function uploadVoice(ndk: NDK, voice: Picture, servers: string[]): Promise<Upload> {
+  const sign = signUploadWith(ndk);
+  try {
+    return await uploadBlob(voice, servers, sign, 'recording');
+  } catch (e) {
+    const others = FILE_SERVERS.filter(server => !servers.includes(server));
+    if (!(e instanceof NoServerError) || !servers.length || !others.length) throw e;
+    return uploadBlob(voice, others.slice(0, 2), sign, 'recording');
+  }
+}
+
 // What lets this one file onto these servers, and nothing else
 export async function permission(file: FileToKeep, servers: string[], sign: SignUpload, what: string, seconds: number): Promise<string> {
   const now = Math.floor(Date.now() / 1000);
@@ -180,10 +192,10 @@ export async function permission(file: FileToKeep, servers: string[], sign: Sign
 }
 
 // Sends the file to every server. One that takes it is enough.
-export const uploadBlob = async (picture: FileToKeep, servers: string[], sign: SignUpload, what: 'picture' | 'file'): Promise<Upload> =>
+export const uploadBlob = async (picture: FileToKeep, servers: string[], sign: SignUpload, what: 'picture' | 'file' | 'recording'): Promise<Upload> =>
   sendBlob(picture, servers, await permission(picture, servers, sign, what, 15 * 60), what);
 
-export async function sendBlob(picture: FileToKeep, servers: string[], authorization: string, what: 'picture' | 'file'): Promise<Upload> {
+export async function sendBlob(picture: FileToKeep, servers: string[], authorization: string, what: 'picture' | 'file' | 'recording'): Promise<Upload> {
   const outcomes = new Map<string, Outcome>();
   await new Promise<void>(resolve => {
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -218,8 +230,8 @@ export function pictureTag(picture: Picture, urls: string[], alt: string, poster
   const [url, ...copies] = urls;
   const words = oneLine(alt);
   return [
-    'imeta', `url ${url}`, `m ${picture.type}`, `x ${picture.hash}`, `dim ${picture.width}x${picture.height}`, `size ${picture.bytes.length}`,
-    ...(picture.seconds ? [`duration ${Math.round(picture.seconds * 10) / 10}`] : []), ...posters.map(poster => `image ${poster}`),
+    'imeta', `url ${url}`, `m ${picture.type}`, `x ${picture.hash}`, ...(picture.width ? [`dim ${picture.width}x${picture.height}`] : []), `size ${picture.bytes.length}`,
+    ...(picture.seconds ? [`duration ${Math.round(picture.seconds * 10) / 10}`] : []), ...(picture.waveform ? [`waveform ${picture.waveform.join(' ')}`] : []), ...posters.map(poster => `image ${poster}`),
     ...(words ? [`alt ${words}`] : []), ...copies.map(copy => `fallback ${copy}`),
   ];
 }

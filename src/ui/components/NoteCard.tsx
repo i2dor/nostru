@@ -24,7 +24,7 @@ import { findPost, namedRelays } from '../../core/events/find';
 import { TOKENS, wordsOf } from '../../core/events/text';
 import { LIVE_KIND, withoutInvitation } from '../../core/events/live';
 import { POLL_KIND } from '../../core/events/poll';
-import { captionOf, isMediaKind, linkedFiles, mediaOf, safeUrl, warningOf, type MediaFile } from '../../core/events/media';
+import { captionOf, isMediaKind, linkedFiles, mediaOf, safeUrl, voiceIn, warningOf, type MediaFile } from '../../core/events/media';
 import { readInvoice } from '../../core/wallet/invoice';
 import { addPin, removePin } from '../../core/store/pins';
 import { addDeletedNote } from '../../core/store/deletedNotes';
@@ -41,6 +41,7 @@ import { isId } from '../../core/events/tree';
 import { Guard } from './Guard';
 import { BadgeMark } from '../badges/Badges';
 import { MediaFiles, Pictures, Video, YouTubeCard } from './MediaFiles';
+import { VoicePlayer } from './VoicePlayer';
 import { PostActions, usePostActions } from './PostActions';
 import { RewriteNote } from './RewriteNote';
 import { pageOf } from '../../core/pages/comments';
@@ -63,6 +64,7 @@ type Segment =
   | { kind: 'text'; value: string }
   | { kind: 'image'; url: string; file?: MediaFile }
   | { kind: 'video'; url: string; file?: MediaFile }
+  | { kind: 'audio'; url: string; file?: MediaFile }
   | { kind: 'url'; url: string }
   | { kind: 'invoice'; code: string }
   | { kind: 'hashtag'; tag: string }
@@ -74,7 +76,7 @@ const LONGEST_ADDRESS = 2000;
 
 // How much of a post is drawn at once. The rest is one click away, so that nobody can fill the page with one post.
 const FIRST_LETTERS = 6000;
-const MOST = { quotes: 5, inQuote: 1, tries: 6, videos: 4, invoices: 4, pictures: 40 };
+const MOST = { quotes: 5, inQuote: 1, tries: 6, videos: 4, sounds: 4, invoices: 4, pictures: 40 };
 const MOST_LINKS = 10; // to quotes that are not drawn
 
 function parseSegments(content: string, files?: Map<string, MediaFile>): Segment[] {
@@ -194,6 +196,8 @@ function Words({ author, ...post }: Parameters<typeof ContentRenderer>[0] & { au
 function PostBody({ event, onImageClick }: { event: NDKEvent; onImageClick?: OpenPictures }) {
   if (event.kind === HIGHLIGHT_KIND) return <Highlight event={event} onImageClick={onImageClick} />;
   if (event.kind === WEBMARK_KIND) return <WebmarkBody event={event} />;
+  const voice = voiceIn(event);
+  if (voice) return <VoicePlayer file={voice} />;
   const media = mediaOf(event);
   return (
     <>
@@ -352,11 +356,12 @@ function ContentRenderer({ content, tags, onImageClick }: { content: string; tag
   const [whole, setWhole] = useState(false);
   const long = !whole && content.length > FIRST_LETTERS;
   const segments = useMemo(() => parseSegments(withoutInvitation(long ? `${content.slice(0, FIRST_LETTERS)}...` : content), tags && linkedFiles(tags)), [content, tags, long]);
-  const inlineSegs = wordsOf(segments, s => s.kind === 'image' || s.kind === 'video' || s.kind === 'nostr-event' || s.kind === 'nostr-address' || s.kind === 'invoice');
+  const inlineSegs = wordsOf(segments, s => s.kind === 'image' || s.kind === 'video' || s.kind === 'audio' || s.kind === 'nostr-event' || s.kind === 'nostr-address' || s.kind === 'invoice');
   const invoiceSegs = segments.filter(s => s.kind === 'invoice') as Extract<Segment, { kind: 'invoice' }>[];
   const imageSegs = segments.filter(s => s.kind === 'image') as Extract<Segment, { kind: 'image' }>[];
   const urlSegs = segments.filter(s => s.kind === 'url') as Extract<Segment, { kind: 'url' }>[];
   const videoSegs = segments.filter(s => s.kind === 'video') as Extract<Segment, { kind: 'video' }>[];
+  const soundSegs = segments.filter(s => s.kind === 'audio') as Extract<Segment, { kind: 'audio' }>[];
   const eventSegs = segments.filter(s => s.kind === 'nostr-event') as Extract<Segment, { kind: 'nostr-event' }>[];
   const addressSegs = segments.filter(s => s.kind === 'nostr-address') as (NaddrData & { kind: 'nostr-address' })[];
   const mostQuotes = depth > 0 ? MOST.inQuote : MOST.quotes;
@@ -390,6 +395,7 @@ function ContentRenderer({ content, tags, onImageClick }: { content: string; tag
       {firstOf(videoSegs, seg => seg.url, MOST.videos).shown.map((seg, i) => (
         <Video key={i} file={seg.file ?? { type: 'video', urls: [seg.url] }} />
       ))}
+      {firstOf(soundSegs, seg => seg.url, MOST.sounds).shown.map(seg => <VoicePlayer key={seg.url} file={seg.file ?? { type: 'audio', urls: [seg.url] }} />)}
       {quotes.shown.map(seg => <EmbeddedNote key={seg.eventId} eventId={seg.eventId} author={seg.author} relays={seg.relays} />)}
       {addresses.shown.map((seg, i) => <EmbeddedAddress key={i} identifier={seg.identifier} pubkey={seg.pubkey} ndkKind={seg.ndkKind} relays={seg.relays} />)}
       {quotes.more.length + addresses.more.length > 0 && (

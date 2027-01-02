@@ -10,6 +10,9 @@ export interface SharedMessages {
   seen: Record<string, string>; // the last event of each kind of copy that was read or sent
   at: Record<string, number>;   // its date
   same: Record<string, string>; // a fingerprint of what it held
+  relays?: string[]; // where copies were sent, to have them deleted there one day
+  odd?: string[];    // copies with a date far ahead, which were looked at already
+  left?: number;     // how many entries have no room in the copies
 }
 
 export async function getSharedMessages(pubkey: string): Promise<SharedMessages> {
@@ -27,7 +30,7 @@ export const MESSAGE_MARKS_LABEL = 'nostru:message-marks-v1';
 
 export async function getMessageMarks(pubkey: string, secretHex: string): Promise<Marks | null> {
   const plain = await readSealed(messageMarksKey(pubkey), secretHex, MESSAGE_MARKS_LABEL);
-  return plain ? JSON.parse(plain) as Marks : null;
+  try { return plain ? JSON.parse(plain) as Marks : null; } catch { return null; }
 }
 
 export const saveMessageMarks = (pubkey: string, secretHex: string, marks: Marks) =>

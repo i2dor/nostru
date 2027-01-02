@@ -116,7 +116,7 @@ async function getBlockedPubkeys(activePubkey: string): Promise<Set<string>> {
   return new Set((result[k] as string[] | undefined) ?? []);
 }
 
-const newsFilter = (pubkey: string, since: number) => ({ kinds: [1, 4, 6, 7, 16, 1111, 9735], '#p': [pubkey], since });
+const newsFilter = (pubkey: string, since: number) => ({ kinds: [1, 4, 6, 7, 16, 1111, 1222, 1244, 9735], '#p': [pubkey], since });
 
 // What one relay has now. A relay that says nothing is left after eight seconds.
 function askRelayForNews(url: string, pubkey: string, since: number): Promise<NostrEvent[]> {

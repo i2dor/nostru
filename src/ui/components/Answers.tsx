@@ -4,13 +4,15 @@ import type { NDKEvent } from '@nostr-dev-kit/ndk';
 import type { NostrEvent } from 'nostr-tools';
 import { useNDK } from '../../core/ndk';
 import { addressOf } from '../../core/events/deletion';
-import { publishReply } from '../../core/events/publish';
+import { publishReply, publishVoiceReply } from '../../core/events/publish';
 import { treeOf } from '../../core/events/tree';
 import { withPictures } from '../../core/media/blossom';
+import { LONGEST_POST } from '../../core/media/voice';
 import { keepOnPages } from '../../core/pages/refresh';
 import { getPageComments } from '../../core/store/settings';
 import { useAccount } from '../context/AccountContext';
 import { useAnswers, useBlocks, useMutes } from '../feed/hooks';
+import { VoiceButton } from '../messages/VoiceButton';
 import { WithExtras, putIn } from '../media/Extras';
 import { AttachButton, PictureTray } from '../media/PictureTray';
 import { addGifTo, takesPictures, usePictures } from '../media/usePictures';
@@ -27,6 +29,7 @@ export function Answers({ event, as = 'reply' }: { event: NDKEvent; as?: keyof t
   const [replyContent, setReplyContent] = useState('');
   const replyRef = useRef<HTMLTextAreaElement>(null);
   const [busy, setBusy] = useState(false);
+  const [recording, setRecording] = useState(false);
   const [error, setError] = useState('');
   const { session } = useAccount();
   const pictures = usePictures(session.status === 'unlocked' ? session.account.pubkey : null, false);
@@ -43,25 +46,25 @@ export function Answers({ event, as = 'reply' }: { event: NDKEvent; as?: keyof t
   ].filter(answer => !blocks.has(answer.pubkey) && !mutes.has(answer.pubkey));
 
   const handleReply = useCallback(async () => {
-    if (!ndk || (!replyContent.trim() && pictures.count === 0) || !pictures.ready || busy) return;
+    if (!ndk || (!replyContent.trim() && pictures.count === 0) || !pictures.ready || busy || recording) return;
     setError('');
     setBusy(true);
     try {
       const { urls, tags, failed, descriptions } = await pictures.upload();
-      const answer = await publishReply(ndk, event, withPictures(replyContent, urls, descriptions), tags);
+      const answer = pictures.onlyVoice && !replyContent.trim() ? await publishVoiceReply(ndk, event, urls[0], tags) : await publishReply(ndk, event, withPictures(replyContent, urls, descriptions), tags);
       setSent(before => [answer, ...before]);
       if (session.status === 'unlocked' && await getPageComments()) {
         await keepOnPages(session.account.pubkey, [answer.rawEvent() as NostrEvent]).catch(() => { /* found at the next look */ });
       }
       setReplyContent('');
       pictures.clear();
-      if (failed.length) setError(`Posted. Not every server has the pictures: ${failed.join(', ')}.`);
+      if (failed.length) setError(`Posted. Not every server has the ${pictures.onlyVoice ? 'recording' : 'pictures'}: ${failed.join(', ')}.`);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to publish');
     } finally {
       setBusy(false);
     }
-  }, [ndk, replyContent, busy, event, pictures, session]);
+  }, [ndk, replyContent, busy, recording, event, pictures, session]);
 
   return (
     <>
@@ -84,11 +87,12 @@ export function Answers({ event, as = 'reply' }: { event: NDKEvent; as?: keyof t
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-3">
                 <AttachButton pictures={pictures} disabled={busy} />
+                <VoiceButton onVoice={file => pictures.add([file])} onRecording={setRecording} disabled={busy || pictures.hasVoice} longest={LONGEST_POST} />
                 {extras}
               </div>
               <button
                 onClick={handleReply}
-                disabled={busy || (!replyContent.trim() && pictures.count === 0) || !pictures.ready || !ndk}
+                disabled={busy || recording || (!replyContent.trim() && pictures.count === 0) || !pictures.ready || !ndk}
                 className="flex items-center gap-1.5 px-3 py-1.5 text-xs bg-accent text-white rounded-lg hover:bg-accent/90 disabled:opacity-50 transition-colors font-medium"
               >
                 <IconSend size={13} />

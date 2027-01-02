@@ -8,8 +8,8 @@ const LONGEST_S = 10 * 60;
 const BITS = 32_000; // a second; ten minutes are then about 2.5 MB
 
 // Records a voice message. It becomes a file like any other, which is encrypted before it leaves this computer.
-// onRecording: nothing can be sent meanwhile
-export function VoiceButton({ onVoice, onRecording, disabled, onBlocked }: { onVoice: (file: File) => void; onRecording: (on: boolean) => void; disabled?: boolean; onBlocked?: () => void }) {
+// onRecording: nothing can be sent meanwhile. longest: seconds, after which it stops by itself
+export function VoiceButton({ onVoice, onRecording, disabled, onBlocked, longest = LONGEST_S }: { onVoice: (file: File) => void; onRecording: (on: boolean) => void; disabled?: boolean; onBlocked?: () => void; longest?: number }) {
   const [since, setSince] = useState<number | null>(null);
   const [now, setNow] = useState(0);
   const [problem, setProblem] = useState<'panel' | 'refused' | 'none' | null>(null);
@@ -32,10 +32,10 @@ export function VoiceButton({ onVoice, onRecording, disabled, onBlocked }: { onV
     if (since === null) return;
     const timer = setInterval(() => {
       setNow(Date.now());
-      if (Date.now() - since > LONGEST_S * 1000) recorder.current?.stop();
+      if (Date.now() - since >= longest * 1000) recorder.current?.stop();
     }, 250);
     return () => clearInterval(timer);
-  }, [since]);
+  }, [since, longest]);
 
   const start = async () => {
     setProblem(null);
@@ -72,7 +72,7 @@ export function VoiceButton({ onVoice, onRecording, disabled, onBlocked }: { onV
     return (
       <span role="group" aria-label="Recording" className="flex items-center gap-1.5 text-xs text-red-600 dark:text-red-400">
         <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-red-500" />
-        <span role="timer" className="tabular-nums">{clock(Math.max(0, Math.floor((now - since) / 1000)))}</span>
+        <span role="timer" className="tabular-nums">{clock(Math.max(0, Math.floor((now - since) / 1000)))}{longest < LONGEST_S && ` of ${clock(longest)}`}</span>
         <button type="button" onClick={() => recorder.current?.stop()} aria-label="Done" title="Done" className="rounded-full bg-red-500 p-1 text-white hover:bg-red-600"><IconPlayerStopFilled size={12} /></button>
         <button type="button" onClick={() => { wanted.current = false; recorder.current?.stop(); }} aria-label="Throw it away" title="Throw it away" className="text-zinc-400 hover:text-red-500"><IconX size={15} /></button>
       </span>

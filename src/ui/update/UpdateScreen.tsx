@@ -23,7 +23,7 @@ function ByHand({ version, hash }: { version: string; hash: string }) {
     if (!file) return;
     const bytes = file.size <= MAX_ARCHIVE ? await file.arrayBuffer().then(all => new Uint8Array(all), () => null) : null;
     const right = !!bytes && await hashOf(bytes) === hash;
-    const more = right ? await moreIn(bytes, version).catch(() => []) : [];
+    const more = right ? await moreIn(bytes, version).catch(() => ['something that Nostru could not read']) : [];
     if (last.current === file) setChecked({ name: file.name, right, more });
   };
   return (

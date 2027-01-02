@@ -6,11 +6,12 @@ import { useAccount } from '../context/AccountContext';
 import { useFeed, useProfile, useBlocks } from '../feed/hooks';
 import { useTold } from '../feed/useTold';
 import { encodePubkey, truncateNpub } from '../../core/keys';
-import { COMMENT_KIND } from '../../core/events/nip22';
+import { COMMENT_KINDS, isComment, VOICE_REPLY_KIND } from '../../core/events/nip22';
 import { pageOf } from '../../core/pages/comments';
 import { shortAddress } from '../../core/pages/address';
 import { usePageNews } from '../pages/hooks';
 import { getReceiptKey, readReceipt, saveReceiptKey, type Receipt, type ReceiptKey } from '../../core/events/receipt';
+import { isVoiceKind, VOICE_KIND } from '../../core/events/media';
 import { satsText } from '../../core/wallet/invoice';
 import { SenderNote } from '../wallet/SenderNote';
 import { useSender } from '../wallet/useSender';
@@ -38,7 +39,8 @@ function notificationLabel(event: NDKEvent): string {
   if (kind === AWARD_KIND) return `gave you a badge: ${badgeById(readAward(event)?.badge ?? '')?.name ?? ''}`;
   if (kind === 7) return 'reacted';
   if (kind === 6 || kind === 16) return 'reposted';
-  if (kind === COMMENT_KIND) return 'commented';
+  if (isComment(kind)) return kind === VOICE_REPLY_KIND ? 'answered with their voice' : 'commented';
+  if (kind === VOICE_KIND) return 'mentioned you in a voice post';
   if (kind === 9735) return 'zapped';
   return 'mentioned you';
 }
@@ -66,7 +68,7 @@ function NotificationRow({ event, myPubkey, zap, onPage, canCheck }: { event: ND
   const handleClick = () => {
     if (kind === AWARD_KIND) {
       push({ view: 'profile', pubkey: myPubkey });
-    } else if (kind === 1 || kind === COMMENT_KIND) {
+    } else if (kind === 1 || kind === VOICE_KIND || isComment(kind)) {
       push({ view: 'thread', event });
     } else {
       const targetId = event.tags.find(t => t[0] === 'e')?.[1];
@@ -91,7 +93,7 @@ function NotificationRow({ event, myPubkey, zap, onPage, canCheck }: { event: ND
           {zap && !zap.sure && <p className="text-xs text-amber-600 dark:text-amber-400">{canCheck ? 'Your Lightning address did not confirm it.' : 'Nostru could not ask your Lightning address about it.'} Look in your wallet.</p>}
           <SenderNote note={sender.note} ask={sender.ask} />
           {sender.words && <p className="truncate text-xs text-zinc-400">{sender.words}</p>}
-          {event.content && !zap && kind !== 6 && kind !== 16 && ( // a repost carries the whole post as code
+          {event.content && !zap && kind !== 6 && kind !== 16 && !isVoiceKind(kind) && ( // a repost carries the whole post as code
             <p className="text-xs text-zinc-400 truncate">{event.content}</p>
           )}
         </div>
@@ -121,7 +123,7 @@ export function NotificationsScreen({ seen }: { seen: boolean }) {
   const [chosen, setPart] = useState<Part>('all');
   const [since] = useState(() => Math.floor(Date.now() / 1000) - 86400 * 30); // last 30 days
   const { events: heard, eose } = useFeed(
-    { kinds: [1, 6, 7, 16, COMMENT_KIND, 9735] as number[], '#p': [myPubkey], since, limit: 100 },
+    { kinds: [1, 6, 7, 16, VOICE_KIND, ...COMMENT_KINDS, 9735], '#p': [myPubkey], since, limit: 100 },
     !!myPubkey,
     { cacheUsage: NDKSubscriptionCacheUsage.ONLY_RELAY },
   );

@@ -7,6 +7,7 @@ import { POLL_KIND, type NewPoll } from '../events/poll';
 import { HIGHLIGHT_KIND } from '../pages/highlights';
 import type { ArticleDraft } from '../store/articles';
 import type { Draft, DraftPicture } from '../store/drafts';
+import type { Versions } from '../store/sharedDrafts';
 
 // Drafts as they lie on relays (NIP-37): an event that is not signed yet, encrypted by the user for the user. Other apps
 // can read the words. What only Nostru knows stands beside the event and not in its tags, so that no app ever publishes it.
@@ -108,6 +109,24 @@ export function readInner(text: string, id: string): Shared | null {
     ...(poll ? { poll } : {}), source: words(own.source) || null,
   } };
 }
+
+// How often each computer had changed it, so that a version which does not know of another one is found out. Only Nostru writes it.
+const MOST_COMPUTERS = 20;
+
+export const withVersions = (inner: Inner, versions: Versions): Inner => ({ ...inner, nostru: { ...inner.nostru, v: versions } });
+
+export function versionsIn(text: string): Versions | null {
+  try {
+    const v = (JSON.parse(text) as { nostru?: { v?: unknown } }).nostru?.v;
+    if (typeof v !== 'object' || v === null || Array.isArray(v)) return null;
+    return Object.fromEntries(Object.entries(v).filter(([name, n]) => /^[0-9a-f]{8}$/.test(name) && Number.isSafeInteger(n) && (n as number) > 0).slice(0, MOST_COMPUTERS)) as Versions;
+  } catch {
+    return null;
+  }
+}
+
+export const knowsAll = (theirs: Versions, ours: Versions = {}) => Object.entries(ours).every(([name, n]) => (theirs[name] ?? 0) >= n);
+export const bothOf = (a: Versions = {}, b: Versions = {}): Versions => Object.fromEntries([...new Set([...Object.keys(a), ...Object.keys(b)])].map(name => [name, Math.max(a[name] ?? 0, b[name] ?? 0)]));
 
 // What this computer knows about the pictures stays: only here are the bytes, and what opens them
 export function withOwnPictures(from: DraftPicture[] = [], own: DraftPicture[] = []): DraftPicture[] {

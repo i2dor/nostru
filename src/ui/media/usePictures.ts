@@ -2,7 +2,9 @@ import { useCallback, useEffect, useRef, useState, type ClipboardEvent, type Dra
 import type NDK from '@nostr-dev-kit/ndk';
 import { useNDK } from '../../core/ndk';
 import { fetchLatestEvent, onPublished } from '../../core/events/fetch';
-import { DEFAULT_SERVERS, SERVERS_KIND, VIDEO_SECONDS, permission, pictureTag, serversIn, signUploadWith, uploadPicture, uploadVideo, type Upload } from '../../core/media/blossom';
+import { DEFAULT_SERVERS, SERVERS_KIND, VIDEO_SECONDS, permission, pictureTag, serversIn, signUploadWith, uploadPicture, uploadVideo, uploadVoice, type Upload } from '../../core/media/blossom';
+import { shapeOf } from '../../core/media/shape';
+import { isSound, prepareVoice } from '../../core/media/voice';
 import { standIn } from '../../core/media/standIn';
 import { preparePicture, type Picture } from '../../core/media/prepare';
 import { addressOf, isVideo, looksLikeVideo, posterOf, prepareVideo } from '../../core/media/prepareVideo';
@@ -61,9 +63,16 @@ export interface Attached {
 // A file that goes up in the background, with what lets it onto the servers
 export interface PlannedFile { file: Picture; video: boolean; optional?: boolean; authorization: string }
 
+// What everyone sees of a voice before they listen
+const withShape = async (picture: Picture): Promise<Picture> => (isSound(picture.type) ? { ...picture, ...await shapeOf(picture.bytes) } : picture);
+
 const prepare = async (file: File): Promise<{ picture: Picture; hint?: string }> => (
+  isSound(file.type) ? { picture: await prepareVoice(file) } :
   await looksLikeVideo(file) ? prepareVideo(file) : { picture: await preparePicture(file) }
 );
+
+// A voice shows its words under itself
+const described = (items: Attached[]) => items.filter(item => !(item.picture && isSound(item.picture.type))).map(item => item.alt);
 
 let lastId = 0;
 
@@ -139,7 +148,7 @@ export function usePictures(pubkey: string | null, active: boolean) {
       if (!picture) continue;
       if (!ndk || !servers) throw new Error('Try again in a moment.');
       const video = isVideo(picture.type);
-      const done = sent.current.get(picture.hash) ?? (video ? await uploadWithProgress(ndk, id, picture, servers) : await uploadPicture(ndk, picture, servers));
+      const done = sent.current.get(picture.hash) ?? (video ? await uploadWithProgress(ndk, id, picture, servers) : isSound(picture.type) ? await uploadVoice(ndk, picture, servers) : await uploadPicture(ndk, picture, servers));
       sent.current.set(picture.hash, done);
       if (video && !posters.current.has(picture.hash)) {
         const poster = await posterOf(picture);
@@ -147,10 +156,10 @@ export function usePictures(pubkey: string | null, active: boolean) {
       }
       if (out.urls.includes(done.urls[0])) continue; // the same picture twice
       out.urls.push(done.urls[0]);
-      out.tags.push(pictureTag(picture, done.urls, alt, posters.current.get(picture.hash)));
+      out.tags.push(pictureTag(await withShape(picture), done.urls, alt, posters.current.get(picture.hash)));
       out.failed.push(...done.failed);
     }
-    return { ...out, failed: [...new Set(out.failed)], descriptions: showAlt ? items.map(item => item.alt) : [] };
+    return { ...out, failed: [...new Set(out.failed)], descriptions: showAlt ? described(items) : [] };
     // uploadWithProgress has nothing of its own
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [items, ndk, servers, showAlt]);
@@ -172,16 +181,18 @@ export function usePictures(pubkey: string | null, active: boolean) {
       if (poster) await take(poster, 'picture', true);
       await take(picture, video ? 'video' : 'picture');
       out.urls.push(standIn(picture.hash));
-      out.tags.push(pictureTag(picture, [standIn(picture.hash)], alt, poster ? [standIn(poster.hash)] : []));
+      out.tags.push(pictureTag(await withShape(picture), [standIn(picture.hash)], alt, poster ? [standIn(poster.hash)] : []));
     }
-    return { ...out, failed: [] as string[], descriptions: showAlt ? items.map(item => item.alt) : [], files, servers, until };
+    return { ...out, failed: [] as string[], descriptions: showAlt ? described(items) : [], files, servers, until };
   }, [items, ndk, servers, showAlt]);
 
   const count = items.filter(item => item.picture).length;
+  const voices = items.filter(item => item.picture && isSound(item.picture.type));
+  const onlyVoice = items.length === 1 && voices.length === 1; // it can be a post by itself (NIP-A0)
   const hasVideo = items.some(item => item.picture && isVideo(item.picture.type));
   // A picture that could not be used blocks the post until it is taken out, so that nobody posts without it by mistake
   const ready = items.length === 0 || (count === items.length && servers !== null);
-  return { items, note, servers, count, hasVideo, ready, plan, progress, stop, add, restore, remove, describe, showAlt, setShowAlt, upload, clear };
+  return { items, note, servers, count, hasVideo, hasVoice: voices.length > 0, onlyVoice, ready, plan, progress, stop, add, restore, remove, describe, showAlt, setShowAlt, upload, clear };
 }
 
 export type Pictures = ReturnType<typeof usePictures>;

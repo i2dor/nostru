@@ -6,7 +6,7 @@ import { useNDK } from '../../core/ndk';
 import { collect } from '../../core/events/collect';
 import { pageAddress, pageKey, writtenForms } from '../../core/pages/address';
 import { getPageCache, getPeople, pageCacheKey, pageFollowsKey } from '../../core/pages/cache';
-import { COMMENT_KIND } from '../../core/events/nip22';
+import { COMMENT_KINDS } from '../../core/events/nip22';
 import { pageOf } from '../../core/pages/comments';
 import { HIGHLIGHT_KIND } from '../../core/pages/highlights';
 import { newsOnPages } from '../../core/pages/talked';
@@ -108,7 +108,7 @@ export function usePageComments(pubkey: string, address: string | null, withAnsw
     if (!ndk || !address || !relays?.length || asking) return;
     setAsking(true);
     collect(ndk, [
-      { kinds: [1111 as number], '#I': writtenForms(address), limit: 200 },
+      { kinds: COMMENT_KINDS, '#I': writtenForms(address), limit: 200 },
       { kinds: [HIGHLIGHT_KIND as number], '#r': writtenForms(address), limit: 200 },
     ], relays, 8000, update => {
       if (!update.done) return;
@@ -123,7 +123,7 @@ export function usePageComments(pubkey: string, address: string | null, withAnsw
     .filter(event => pageKey(pageOf(event) ?? undefined) === key)
     .map(event => new NDKEvent(ndk ?? undefined, event))), [events, key, ndk]);
   const marks = here.filter(event => event.kind === HIGHLIGHT_KIND).map(event => event.id).slice(0, 100);
-  const { events: answers } = useFeed({ kinds: [COMMENT_KIND as number], '#E': marks, limit: 200 }, withAnswers && marks.length > 0);
+  const { events: answers } = useFeed({ kinds: COMMENT_KINDS, '#E': marks, limit: 200 }, withAnswers && marks.length > 0);
   const answersKey = marks.length > 0 ? answers.map(event => event.id).join() : '';
 
   const [near, others] = useMemo(() => {

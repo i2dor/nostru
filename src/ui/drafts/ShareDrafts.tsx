@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { useNDK } from '../../core/ndk';
 import { DRAFT_CLOSED } from '../../core/drafts/open';
-import { draftRelays, forgetCopies } from '../../core/drafts/relays';
+import { forgetCopies, relaysWithCopies } from '../../core/drafts/relays';
 import { copiesOf, onlyHere, shareDrafts, whenDone } from '../../core/drafts/share';
 import { DRAFT_KIND } from '../../core/drafts/wrap';
 import { articlesKey } from '../../core/store/articles';
@@ -41,10 +41,10 @@ export function useSharedDrafts() {
   const turn = (to: boolean) => changeShared(pubkey, before => ({ ...before, on: to }));
   const forget = async () => {
     if (!ndk) throw new Error('Nostru is not connected yet. Try again in a moment.');
-    const relays = await draftRelays(ndk, pubkey);
+    const relays = await relaysWithCopies(ndk, pubkey, (await getSharedDrafts(pubkey)).relays);
     await whenDone(async () => {
       await forgetCopies(ndk, await copiesOf(pubkey), relays);
-      await changeShared(pubkey, before => ({ ...before, copies: {}, gone: [] }));
+      await changeShared(pubkey, before => ({ ...before, copies: {}, gone: [], relays: undefined }));
     });
   };
   return { on, trouble: useSyncExternalStore(trouble.listen, trouble.now), ...left, turn, forget };

@@ -1,4 +1,5 @@
 import { isPublicHost } from '../relays/safe';
+import { VOICE_REPLY_KIND } from './nip22';
 import { namesFile } from './files';
 
 // Pictures (NIP-68) and videos (NIP-71) are posts of their own kind. The files are named in "imeta" tags (NIP-92),
@@ -7,16 +8,22 @@ export const PICTURE_KIND = 20;
 export const VIDEO_KINDS = [21, 22, 34235, 34236];
 export const MEDIA_KINDS = [PICTURE_KIND, ...VIDEO_KINDS];
 
+// A post that is only a voice (NIP-A0), and an answer that is one
+export const VOICE_KIND = 1222;
+export const isVoiceKind = (kind: number | undefined): boolean => kind === VOICE_KIND || kind === VOICE_REPLY_KIND;
+
 // What the feed can show. A repost of anything else is left out.
-export const SHOWN_KINDS = [1, 1068, 9802, 30023, ...MEDIA_KINDS];
+export const SHOWN_KINDS = [1, 1068, VOICE_KIND, 9802, 30023, ...MEDIA_KINDS];
 
 export interface MediaFile {
-  type: 'image' | 'video';
+  type: 'image' | 'video' | 'audio';
   urls: string[]; // the same file on several servers, or smaller and larger versions of one video, the best first
   poster?: string;
   alt?: string;
   width?: number;
   height?: number;
+  seconds?: number;    // of a sound
+  waveform?: number[]; // how loud it is along the way, 0 to 100
 }
 
 export interface MediaPostData {
@@ -26,7 +33,7 @@ export interface MediaPostData {
 }
 
 type Post = { kind?: number; content: string; tags: string[][] };
-type Meta = { url: string; fallback: string[]; mime: string; images: string[]; alt?: string; width?: number; height?: number };
+type Meta = { url: string; fallback: string[]; mime: string; images: string[]; alt?: string; width?: number; height?: number; seconds?: number; waveform?: number[] };
 
 const STREAM_FILE = /\.m3u8(?:[?#]|$)/i;
 const VIDEO_FILE = /\.(?:mp4|webm|mov|m4v|ogv)(?:[?#]|$)/i;
@@ -55,6 +62,18 @@ function sizeOf(dim: string | undefined): { width?: number; height?: number } {
   return width > 0 && height > 0 && width <= MAX_SIDE && height <= MAX_SIDE ? { width, height } : {};
 }
 
+const MOST_BARS = 200;
+const LONGEST_SOUND = 24 * 3600;
+
+function soundOf(duration: string | undefined, waveform: string | undefined): { seconds?: number; waveform?: number[] } {
+  const seconds = Number(duration);
+  const bars = (waveform ?? '').slice(0, 2000).split(/\s+/).filter(Boolean).slice(0, MOST_BARS).map(Number);
+  return {
+    ...(seconds > 0 && seconds < LONGEST_SOUND ? { seconds } : {}),
+    ...(bars.length > 1 && bars.every(bar => bar >= 0) ? { waveform: bars.map(bar => Math.min(100, bar)) } : {}),
+  };
+}
+
 function metaOf(tag: string[]): Meta | null {
   const all = (key: string) => tag.slice(1).filter(s => s.startsWith(`${key} `)).map(s => s.slice(key.length + 1).trim());
   const url = safeUrl(all('url')[0]);
@@ -67,6 +86,7 @@ function metaOf(tag: string[]): Meta | null {
     images: safe([...all('image'), ...all('thumb')]),
     alt: all('alt')[0] || undefined,
     ...sizeOf(all('dim')[0]),
+    ...soundOf(all('duration')[0], all('waveform')[0]),
   };
 }
 
@@ -89,6 +109,17 @@ function byComfort(a: Meta, b: Meta): number {
 
 function pictureFile(m: Meta): MediaFile {
   return { type: 'image', urls: unique([m.url, ...m.fallback]), alt: m.alt, width: m.width, height: m.height };
+}
+
+const soundFile = (m: Meta): MediaFile => ({ type: 'audio', urls: unique([m.url, ...m.fallback]), alt: m.alt, seconds: m.seconds, waveform: m.waveform });
+
+// The sound of a voice post. Its text is the address and nothing else. null for other posts, and for one without a safe address.
+export function voiceIn(post: Post): MediaFile | null {
+  if (!isVoiceKind(post.kind)) return null;
+  const url = safeUrl(post.content.trim());
+  const said = metas(post.tags).find(m => !url || m.url === url);
+  if (said) return soundFile(said);
+  return url ? { type: 'audio', urls: [url] } : null;
 }
 
 function isStream(m: Meta): boolean {
@@ -144,6 +175,7 @@ export function linkedFiles(tags: string[][]): Map<string, MediaFile> {
     const written = tag.find(s => s.startsWith('url '))?.slice(4).trim();
     if (!m || !written) continue;
     if (m.mime.startsWith('image/')) out.set(written, pictureFile(m));
+    else if (m.mime.startsWith('audio/')) out.set(written, soundFile(m));
     else if (m.mime.startsWith('video/') || (!m.mime && VIDEO_FILE.test(m.url))) {
       out.set(written, { ...pictureFile(m), type: 'video', poster: m.images[0] });
     }
@@ -151,11 +183,13 @@ export function linkedFiles(tags: string[][]): Map<string, MediaFile> {
   return out;
 }
 
+export const showsFiles = (tags: string[][]) => [...linkedFiles(tags).values()].some(file => file.type !== 'audio');
+
 // Whether a post is worth a place among pictures and videos: a media post, or a note with such a file in it
 export function hasMedia(post: Post): boolean {
   const media = mediaOf(post);
   if (media) return media.files.length > 0;
-  return post.kind === 1 && (namesFile(post.content) || linkedFiles(post.tags).size > 0);
+  return post.kind === 1 && (namesFile(post.content) || showsFiles(post.tags));
 }
 
 // Hashtags by which people mark such posts themselves, when their app has no better way

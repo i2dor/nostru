@@ -1,4 +1,5 @@
 import type { VideoType } from './video';
+import type { SoundType } from './voice';
 import { cleanMoving, hidesSomething, moves, pictureType, sizeOfMoving, type Bytes, type PictureType } from './clean';
 
 export const MAX_SIDE = 2560;
@@ -8,11 +9,12 @@ const HEAVY_PNG = 4 * 1024 * 1024;
 
 export interface Picture {
   bytes: Bytes;
-  type: PictureType | VideoType;
+  type: PictureType | VideoType | SoundType;
   width: number;
   height: number;
   hash: string; // SHA-256, the name of the file on every Blossom server
-  seconds?: number; // of a video
+  seconds?: number; // of a video or a voice
+  waveform?: number[]; // of a voice, see shape.ts
 }
 
 export function fit(width: number, height: number, side = MAX_SIDE): { width: number; height: number } {

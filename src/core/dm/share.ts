@@ -8,6 +8,7 @@ import { changeDmRooms, DM_ROOMS_LABEL, dmRoomsKey, getDmRooms, type DmRooms } f
 import { changeGroupLinks, getGroupLinks, GROUP_LINKS_LABEL, groupLinksKey, isHeard, type GivenLink, type GroupLinks } from '../store/groupLinks';
 import { readSealed } from '../store/sealedStore';
 import { changeSharedMessages, getMessageMarks, getSharedMessages, saveMessageMarks } from '../store/sharedMessages';
+import { isAhead } from '../time';
 import { fitting, join, same, type Mark, type Marks } from '../sync/marks';
 
 // What the user read, archived, pinned, deleted or hid, for how long their messages stay, and their links to groups:
@@ -19,6 +20,10 @@ export const GONE = 'nostru:messages-gone';
 export const COPIES = [LISTS, GONE];
 const ROOM = 38_000;     // letters in one event; encrypted it has to stay under what relays take
 const LATE = 4_000_000_000;
+const DAY = 24 * 3600;
+const KEPT_DAYS = 365;   // so long a relay should keep a copy after its last change
+const AGAIN_DAYS = 120;  // after that it is sent again
+const FULL = 5000;       // the lists here hold no more, so what is missing in a full one was not taken away by the user
 
 // Each entry has a letter for its list: s since, r read, a archived, l how long messages stay, x deleted, c accepted,
 // h hidden, p pinned, g link to a group, n a no to somebody who asked with a link
@@ -38,7 +43,7 @@ function flat(rooms: DmRooms, people: DmPeople, links: GroupLinks): Flat {
 const isOld = (key: string, value: unknown) => key[0] === 'g' && value !== null && !isHeard({ token: '', ...value as Omit<GivenLink, 'token'> });
 
 // What the user did here since the last time. What is from before the first time counts less than what other computers say.
-function withNews(before: Marks | null, here: Flat, now: number): Marks {
+function withNews(before: Marks | null, here: Flat, now: number, absent: string): Marks {
   const marks: Marks = { ...before };
   let first = 1;
   const time = (key: string) => (before ? Math.max(now, (before[key]?.[1] ?? 0) + 1) : key[0] === 'p' ? first++ : 1); // pins stand in their order
@@ -48,8 +53,12 @@ function withNews(before: Marks | null, here: Flat, now: number): Marks {
     const when = key === 's' ? LATE - (value as number) : key[0] === 'r' ? value as number : time(key); // the earliest, and the furthest
     if (!known || when > known[1]) marks[key] = [value, when];
   }
+  const count = new Map<string, number>();
+  for (const key of here.keys()) count.set(key[0], (count.get(key[0]) ?? 0) + 1);
+  const full = new Set([...count].filter(([, n]) => n >= FULL).map(([letter]) => letter));
   for (const [key, [value]] of Object.entries(before ?? {})) {
     const off = OFF[key[0]];
+    if (absent.includes(key[0]) || full.has(key[0])) continue;
     if (off !== undefined && !here.has(key) && !same(value, off) && !isOld(key, value)) marks[key] = [off, time(key)];
   }
   return marks;
@@ -108,11 +117,13 @@ async function takeOver(pubkey: string, secretHex: string, marks: Marks, was: Fl
 }
 
 // A list that this key does not open looks empty. Nothing may be taken for deleted because of that.
-async function listsHere(pubkey: string, secretHex: string): Promise<Flat> {
-  for (const [key, label] of [[dmRoomsKey(pubkey), DM_ROOMS_LABEL], [dmPeopleKey(pubkey), DM_PEOPLE_LABEL], [groupLinksKey(pubkey), GROUP_LINKS_LABEL]]) {
-    if ((await chrome.storage.local.get(key))[key] !== undefined && await readSealed(key, secretHex, label) === null) throw new Error('Your lists of messages could not be read.');
+async function listsHere(pubkey: string, secretHex: string): Promise<{ here: Flat; absent: string }> {
+  let absent = ''; // the letters of lists that are not there at all: they come back from the others
+  for (const [key, label, letters] of [[dmRoomsKey(pubkey), DM_ROOMS_LABEL, 'sralx'], [dmPeopleKey(pubkey), DM_PEOPLE_LABEL, 'chp'], [groupLinksKey(pubkey), GROUP_LINKS_LABEL, 'gn']]) {
+    if ((await chrome.storage.local.get(key))[key] === undefined) absent += letters;
+    else if (await readSealed(key, secretHex, label) === null) throw new Error('Your lists of messages could not be read.');
   }
-  return flat(await getDmRooms(pubkey, secretHex), await getDmPeople(pubkey, secretHex), await getGroupLinks(pubkey, secretHex));
+  return { absent, here: flat(await getDmRooms(pubkey, secretHex), await getDmPeople(pubkey, secretHex), await getGroupLinks(pubkey, secretHex)) };
 }
 
 // --- what lies on the relays ---
@@ -130,20 +141,37 @@ export function copyOf(marks: Marks, d: string): string {
   return JSON.stringify({ v: 1, gone: [...byTime].sort(([a], [b]) => a - b) });
 }
 
+// How many entries the copies have no room for
+export const leftOut = (marks: Marks): number => Object.keys(marks).length - Object.keys({ ...readCopy(copyOf(marks, LISTS), LISTS), ...readCopy(copyOf(marks, GONE), GONE) }).length;
+
 const isTime = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0;
 const FITS: Record<string, (value: unknown) => boolean> = {
   s: isTime, r: isTime, a: isTime, l: isTime, c: v => v === 1, n: v => v === 1, h: v => v === 0 || v === 1, p: v => v === 0 || v === 1,
   g: v => v === null || (typeof v === 'object' && Array.isArray((v as GivenLink).rooms) && (v as GivenLink).rooms.every(id => typeof id === 'string') && isTime((v as GivenLink).at)),
 };
 
+class NewerError extends Error {
+  constructor() { super('Another computer of yours has a newer Nostru. Update this one, and it goes on.'); }
+}
+
+// The clock of one computer may be wrong, and what it says from next year would win until then
+export const calm = (marks: Marks, now: number, instead = now): Marks => Object.fromEntries(Object.entries(marks).flatMap(([key, [value, when]]) => {
+  if (key === 's') return [[key, [value, when]]];
+  if (key[0] === 'g' && isAhead((value as GivenLink | null)?.at)) return [];
+  return [[key, [key[0] === 'r' && isAhead(value as number) ? now : value, isAhead(when) ? instead : when]]];
+})) as Marks;
+
+const ODD = /^(?:__proto__|constructor|prototype)$/;
+
 export function readCopy(text: string, d: string): Marks {
-  const found = JSON.parse(text) as { marks?: unknown; gone?: unknown } | null;
+  const found = JSON.parse(text) as { v?: unknown; marks?: unknown; gone?: unknown } | null;
+  if (typeof found?.v === 'number' && found.v > 1) throw new NewerError();
   const list = (value: unknown): unknown[][] => (Array.isArray(value) ? value.filter(Array.isArray) : []);
   if (d === GONE) {
     return Object.fromEntries(list(found?.gone).flatMap(([when, ids]) => (isTime(when) && typeof ids === 'string' ? (ids.match(/[0-9a-f]{16}/g) ?? []).map(id => [`x:${id}`, [1, when]] as const) : [])));
   }
   return Object.fromEntries(list(found?.marks).flatMap(([key, value, when]) =>
-    (typeof key === 'string' && (key === 's' || /^[ralchpgn]:./.test(key)) && key.length < 1000 && isTime(when) && FITS[key[0]](value) ? [[key, [value, when]] as const] : [])));
+    (typeof key === 'string' && (key === 's' || /^[ralchpgn]:./.test(key)) && key.length < 1000 && !ODD.test(key.slice(2)) && isTime(when) && FITS[key[0]](value) ? [[key, [value, when]] as const] : [])));
 }
 
 const print = (text: string) => bytesToHex(sha256(new TextEncoder().encode(text))).slice(0, 32);
@@ -151,51 +179,64 @@ const why = (e: unknown, otherwise: string) => (e instanceof Error ? e.message :
 
 // Brings both sides together. Returns what could not be done, if anything.
 export const shareMessages = (pubkey: string, secretHex: string, events: NostrEvent[], line: Line): Promise<string | null> => alone('nostru:shareMessages', async () => {
-  const { on, ...known } = await getSharedMessages(pubkey);
-  if (!on) return null;
+  const known = await getSharedMessages(pubkey);
+  if (!known.on) return null;
+  const isOn = async () => (await getSharedMessages(pubkey)).on; // it can be turned off while a phone answers
   const now = Math.floor(Date.now() / 1000);
-  const { seen, at, same: held } = { seen: { ...known.seen }, at: { ...known.at }, same: { ...known.same } };
-  const here = await listsHere(pubkey, secretHex);
-  const before = await getMessageMarks(pubkey, secretHex);
-  let marks = withNews(before, here, now);
+  const { seen, same: held } = { seen: { ...known.seen }, same: { ...known.same } };
+  const at = Object.fromEntries(Object.entries(known.at).map(([d, date]) => [d, isAhead(date) ? 0 : date]));
+  const odd = [...known.odd ?? []], wrong: string[] = [];
+  const { here, absent } = await listsHere(pubkey, secretHex);
+  const stored = await getMessageMarks(pubkey, secretHex);
+  const before = stored && calm(stored, now, 1); // it was this one: what the others say counts more
+  let marks = withNews(before, here, now, before ? absent : '');
   let problem: string | null = null;
   const unread = new Set<string>();
 
   for (const d of COPIES) {
-    const [event] = events.filter(e => e.kind === COPY_KIND && e.pubkey === pubkey && e.tags.some(t => t[0] === 'd' && t[1] === d)).sort((a, b) => b.created_at - a.created_at || (a.id < b.id ? -1 : 1));
-    if (!event || event.id === seen[d] || event.created_at < (at[d] ?? 0)) continue;
-    try {
-      const copy = readCopy(event.content ? await line.decrypt(event.content) : '{}', d);
-      marks = join(marks, copy);
-      held[d] = print(copyOf(copy, d));
-    } catch (e) {
-      // A phone may only be away. With the key here, what does not open is nothing that could be lost.
-      if (line.slow) { unread.add(d); problem = why(e, 'A copy from your relays could not be opened.'); continue; }
-      held[d] = '';
+    const all = events.filter(e => e.kind === COPY_KIND && e.pubkey === pubkey && e.tags.some(t => t[0] === 'd' && t[1] === d)).sort((a, b) => b.created_at - a.created_at || (a.id < b.id ? -1 : 1));
+    const [event] = all.filter(e => !isAhead(e.created_at));
+    // A copy with a date far ahead would win over all others until then. Its words are taken, and the relays are asked to forget it.
+    const ahead = all.filter(e => isAhead(e.created_at) && !odd.includes(e.id));
+    for (const one of [...ahead, ...(event && event.id !== seen[d] && event.created_at >= (at[d] ?? 0) ? [event] : [])]) {
+      try {
+        const copy = calm(readCopy(one.content ? await line.decrypt(one.content) : '{}', d), now);
+        marks = join(marks, copy);
+        held[d] = print(copyOf(copy, d));
+      } catch (e) {
+        // A phone may only be away. With the key here, what does not open is nothing that could be lost.
+        if (line.slow || e instanceof NewerError) { unread.add(d); problem = why(e, 'A copy from your relays could not be opened.'); continue; }
+        held[d] = '';
+      }
+      if (one === event) { seen[d] = one.id; at[d] = one.created_at; } else { odd.push(one.id); wrong.push(one.id); held[d] = ''; }
     }
-    seen[d] = event.id;
-    at[d] = event.created_at;
   }
+  if (!await isOn()) return null;
 
   marks = tidy(marks);
   await takeOver(pubkey, secretHex, marks, here); // before they are written down, or the old lists would look like news the next time
-  if (!before || !same(before, marks)) await saveMessageMarks(pubkey, secretHex, marks);
+  if (!before || !same(stored, marks)) await saveMessageMarks(pubkey, secretHex, marks);
 
+  const moved = !!known.relays && !!line.relays?.some(url => !known.relays!.includes(url)); // other relays have nothing yet
   try {
+    if (wrong.length) await line.send({ kind: 5, content: '', tags: [...wrong.map(id => ['e', id]), ['k', String(COPY_KIND)]], created_at: now });
     for (const d of COPIES) {
       const text = copyOf(marks, d), mark = print(text);
-      if (unread.has(d) || mark === held[d] || (!held[d] && !at[d] && mark === print(copyOf({}, d)))) continue;
+      const old = moved || now - (at[d] ?? now) > AGAIN_DAYS * DAY;
+      if (unread.has(d) || (mark === held[d] && !old) || (!held[d] && !at[d] && mark === print(copyOf({}, d)))) continue;
       const date = Math.max(now, (at[d] ?? 0) + 1); // or relays keep the old one
       const sealed = await line.encrypt(text);
-      if (!(await getSharedMessages(pubkey)).on) return null; // turned off meanwhile
-      seen[d] = await line.send({ kind: COPY_KIND, content: sealed, tags: [['d', d]], created_at: date }) ?? '';
+      if (!await isOn()) return null; // turned off meanwhile
+      seen[d] = await line.send({ kind: COPY_KIND, content: sealed, tags: [['d', d], ['expiration', String(date + KEPT_DAYS * DAY)]], created_at: date }) ?? '';
       at[d] = date;
       held[d] = mark;
     }
   } catch (e) {
     problem = why(e, 'Your relays did not take the copy.');
   }
-  await changeSharedMessages(pubkey, { seen, at, same: held });
+  if (!await isOn()) return null; // also when the account was deleted meanwhile
+  const relays = problem ? known.relays : [...new Set([...known.relays ?? [], ...line.relays ?? []])].slice(-30);
+  await changeSharedMessages(pubkey, { seen, at, same: held, odd: odd.slice(-50), relays, left: leftOut(marks) });
   return problem;
 });
 

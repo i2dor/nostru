@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { IconBlockquote, IconCalendarTime } from '@tabler/icons-react';
+import { IconMicrophone, IconBlockquote, IconCalendarTime } from '@tabler/icons-react';
 import { useNDK } from '../../core/ndk';
 import { publishPost, signPost } from '../../core/events/publish';
 import { hasAnswers, movedTo } from '../../core/events/poll';
@@ -13,6 +13,7 @@ import { TimePicker } from '../components/TimePicker';
 import { useArticles } from '../articles/hooks';
 import { useNav } from '../context/NavContext';
 import { addressOf, isVideo } from '../../core/media/prepareVideo';
+import { isSound, voiceOf } from '../../core/media/voice';
 import { useDrafts, type DescribedPicture } from './hooks';
 import { useUploads } from './uploads';
 import { UploadBar } from './UploadBar';
@@ -31,7 +32,7 @@ function Thumbnails({ draft, picturesOf }: { draft: Draft; picturesOf: (draft: D
     let gone = false;
     picturesOf(draft).then(found => {
       if (gone) return;
-      made = found.map(picture => ({ url: addressOf(picture), video: isVideo(picture.type) }));
+      made = found.filter(picture => !isSound(picture.type)).map(picture => ({ url: addressOf(picture), video: isVideo(picture.type) }));
       setUrls(made);
     }).catch(() => { /* the draft says so when it is opened */ });
     return () => {
@@ -56,6 +57,7 @@ function Card({ head, text, draft, picturesOf, children }: { head: ReactNode; te
       {text.trim() && <p className="text-sm leading-relaxed whitespace-pre-wrap break-words line-clamp-6">{text.trim()}</p>}
       {draft && !draft.asMark && hasAnswers(draft.poll) && <p className="text-xs text-zinc-500 break-words line-clamp-3">Poll: {draft.poll!.answers.filter(a => a.trim()).join(' / ')}</p>}
       {away > 0 && <p className="text-xs text-zinc-500">{away === 1 ? '1 picture is' : `${away} pictures are`} on your other computer</p>}
+      {draft?.pictures.filter(p => isSound(p.type) && isHere(p)).map(p => <p key={p.hash} className="flex items-center gap-1 text-xs text-zinc-500"><IconMicrophone size={13} className="shrink-0" /> Your voice, {voiceOf(p.name)?.length}</p>)}
       {draft && <Thumbnails draft={draft} picturesOf={picturesOf} />}
       {draft?.quote && <p className="flex items-center gap-1 text-xs text-zinc-400"><IconBlockquote size={12} className="shrink-0" /> <span className="truncate">About: {draft.quote.content.slice(0, 100) || 'another post'}</span></p>}
       {children}
@@ -126,7 +128,7 @@ export function DraftsScreen() {
       {error && <p role="alert" className="px-4 py-2 text-xs text-red-500 border-b border-zinc-100 dark:border-zinc-800">{error}</p>}
       <SharingBox {...shared} label="Same drafts on all your computers" className="mx-4 mt-3"
         status={`${shared.yet.length > 0 ? `${shared.yet.length === 1 ? '1 draft is' : `${shared.yet.length} drafts are`} on the way to your relays.` : 'Your relays have everything.'}${shared.large.length > 0 ? ` ${shared.large.length === 1 ? '1 is' : `${shared.large.length} are`} too long for relays, and only here.` : ''}`}>
-        Encrypted copies go to your relays. Only your account opens them, and relays see how many there are and when they change. Do this on each computer.
+        Encrypted copies go to your relays. Only your account opens them, but others can see how many there are and when they change. Do this on each computer.
       </SharingBox>
       {uploads.going.length > 0 && <h2 className="px-4 pt-3 pb-1 text-sm font-medium">Waiting for their video</h2>}
       {uploads.going.map(upload => {

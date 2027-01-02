@@ -1,5 +1,5 @@
 import type { NostrEvent } from 'nostr-tools';
-import { COMMENT_KIND } from '../events/nip22';
+import { isComment } from '../events/nip22';
 import { pageKey } from './address';
 import { pageOf } from './comments';
 
@@ -47,7 +47,7 @@ export function newsOnPages(events: NostrEvent[], me: string, hidden: (pubkey: s
   return [...byPage(events, me).values()].flatMap(({ events: said, mine }) => {
     if (mine === null) return [];
     const first = Math.min(...said.filter(event => event.pubkey === me).map(event => event.created_at));
-    return said.filter(event => event.kind === COMMENT_KIND && event.pubkey !== me && !hidden(event.pubkey) && event.created_at > first
+    return said.filter(event => isComment(event.kind) && event.pubkey !== me && !hidden(event.pubkey) && event.created_at > first
       && !event.tags.some(t => t[0]?.toLowerCase() === 'p' && t[1] === me));
   }).sort((a, b) => b.created_at - a.created_at);
 }

@@ -1,5 +1,5 @@
 import type { NDKFilter } from '@nostr-dev-kit/ndk';
-import { MEDIA_KINDS } from '../events/media';
+import { MEDIA_KINDS, VOICE_KIND } from '../events/media';
 import { POLL_KIND } from '../events/poll';
 
 export const WOT_MAX = 2000;
@@ -84,7 +84,7 @@ export function globalMode(s: {
 }
 
 // Posts, polls, reposts, articles, pictures and videos. Only from people in the network: strangers' pictures are not asked for.
-export const NETWORK_KINDS: number[] = [1, 6, 16, POLL_KIND, 9802, 30023, ...MEDIA_KINDS];
+export const NETWORK_KINDS: number[] = [1, 6, 16, POLL_KIND, VOICE_KIND, 9802, 30023, ...MEDIA_KINDS];
 
 // kinds: for a feed that shows only some of them
 export function buildGlobalFilters(entries: string[], kinds?: number[]): NDKFilter[] {

@@ -1,6 +1,6 @@
 import { nip19 } from 'nostr-tools';
 import { parseNIP10 } from './nip10';
-import { COMMENT_KIND } from './nip22';
+import { isComment } from './nip22';
 
 type Post = { id: string; kind?: number; created_at?: number; content?: string; tags: string[][] };
 
@@ -22,7 +22,7 @@ function quotedIds({ content, tags }: Post): Set<string> {
 
 // The posts above this one in the talk. A post that is only mentioned or quoted is not one of them.
 export function answeredIds(event: Post): string[] {
-  const quoted = event.kind === COMMENT_KIND ? new Set<string>() : quotedIds(event);
+  const quoted = isComment(event.kind) ? new Set<string>() : quotedIds(event);
   const ids = event.tags
     .filter(([name, id, , mark]) => name === 'e' && isId(id) && id !== event.id && (mark === 'root' || mark === 'reply' || (mark !== 'mention' && !quoted.has(id))))
     .map(t => t[1]);
@@ -31,7 +31,7 @@ export function answeredIds(event: Post): string[] {
 
 // The post that this one answers. Comments (NIP-22) name it in the small e, notes (NIP-10) with a marker or by order.
 export function answeredId(event: Post): string | undefined {
-  if (event.kind === COMMENT_KIND) return event.tags.find(t => t[0] === 'e' && isId(t[1]))?.[1];
+  if (isComment(event.kind)) return event.tags.find(t => t[0] === 'e' && isId(t[1]))?.[1];
   const above = answeredIds(event);
   const { reply, root } = parseNIP10(event.tags.filter(t => t[0] === 'e' && above.includes(t[1])));
   return (reply ?? root)?.id;

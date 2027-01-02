@@ -3,7 +3,8 @@ import { NDKEvent, NDKRelaySet } from '@nostr-dev-kit/ndk';
 import { fetchLatestEvent, recordPublished } from './fetch';
 import { ListNotFoundError, UncertainRelaysError } from './lists';
 import { buildReplyTags } from './nip10';
-import { buildCommentTags, COMMENT_KIND } from './nip22';
+import { buildCommentTags, COMMENT_KIND, VOICE_REPLY_KIND } from './nip22';
+import { VOICE_KIND } from './media';
 import { withClient } from './client';
 import { pageCommentTags } from '../pages/comments';
 import { HIGHLIGHT_KIND, highlightTags, type Passage } from '../pages/highlights';
@@ -43,6 +44,14 @@ export function publishReply(ndk: NDK, parent: NDKEvent, content: string, tags: 
   return (parent.kind ?? 1) === 1
     ? publishText(ndk, 1, content, [...buildReplyTags(parent), ...tags])
     : publishText(ndk, COMMENT_KIND, content, [...buildCommentTags(parent), ...tags]);
+}
+
+// Only a voice (NIP-A0): its text is the address of the recording and nothing else
+export const voiceOnly = (url: string, tags: string[][]): Post => ({ kind: VOICE_KIND, content: url, tags });
+
+// An answer to a note stays a note, with the recording in it, because talks between notes hold nothing else (NIP-10, NIP-22)
+export function publishVoiceReply(ndk: NDK, parent: NDKEvent, url: string, tags: string[][]): Promise<NDKEvent> {
+  return (parent.kind ?? 1) === 1 ? publishReply(ndk, parent, url, tags) : publishText(ndk, VOICE_REPLY_KIND, url, [...buildCommentTags(parent), ...tags]);
 }
 
 // A comment on a web page (NIP-22, NIP-73)

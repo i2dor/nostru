@@ -3,14 +3,16 @@ import { IconArticle, IconCalendarTime, IconChartBar, IconDeviceFloppy, IconFile
 import { NDKEvent } from '@nostr-dev-kit/ndk';
 import type { NostrEvent } from 'nostr-tools';
 import { useNDK } from '../../core/ndk';
-import { highlightOf, noteOf, publishPost, signPost, type Post } from '../../core/events/publish';
+import { voiceOnly, highlightOf, noteOf, publishPost, signPost, type Post } from '../../core/events/publish';
+import { LONGEST_POST } from '../../core/media/voice';
+import { VoiceButton } from '../messages/VoiceButton';
 import { EMPTY_POLL, hasAnswers, pollOf, whatIsMissing, type NewPoll } from '../../core/events/poll';
 import { GET_NOSTRU, liveNow, readLive } from '../../core/events/live';
 import { quoteOf, withQuote } from '../../core/events/quote';
 import { getDraft, saveDraft, clearDraft } from '../../core/store/draft';
 import { getSavedRelays } from '../../core/store/relays';
 import { isHere, newDraftId, type Draft, type DraftPicture } from '../../core/store/drafts';
-import { holdDraft } from '../../core/drafts/open';
+import { holdDraft, openDrafts } from '../../core/drafts/open';
 import { exactTime } from '../../core/time';
 import { useDrafts } from '../drafts/hooks';
 import { usePostOut, useUploads } from '../drafts/uploads';
@@ -74,6 +76,7 @@ export function Composer({ asked, wish, more, onState, onPublished, quoted, onQu
   const [poster, setPoster] = useState<{ address: string; title: string } | null>(null); // the picture of a video or a link
   const [posterId, setPosterId] = useState<number | null>(null); // once it is among the pictures
   const [fetching, setFetching] = useState(false);
+  const [recording, setRecording] = useState(false);
   const [about, setAbout] = useState<NDKEvent | null>(null); // the post that is quoted
   const [invites, setInvites] = useState(true); // says where to get Nostru, when it is about a live that only Nostru shows
   const pictures = usePictures(selfPubkey, open);
@@ -297,6 +300,10 @@ export function Composer({ asked, wish, more, onState, onPublished, quoted, onQu
     onDraftDone?.();
     void (async () => {
       try {
+        if (draft.id !== draftId && (await openDrafts().catch(() => new Set<string>())).has(draft.id)) {
+          setNotice('This draft is open in another window of Nostru. Close it there first.');
+          return;
+        }
         // What is in the box now becomes a draft of its own
         const before = open ? inBox() : { id: newDraftId(), text: selfPubkey ? await getDraft(selfPubkey) : '' };
         if (before.id !== draft.id && (open ? !nothingInBox : before.text.trim())) await keepDraft(before, open ? describedPictures() : [], open ? elsewhere : []);
@@ -395,12 +402,14 @@ export function Composer({ asked, wish, more, onState, onPublished, quoted, onQu
   const empty = !passage && !ownLive && !content.trim() && pictures.count === 0;
   const asPoll = passage ? null : poll;
   const missing = asPoll ? whatIsMissing(content, asPoll) : '';
-  const canPost = !!ndk && !empty && !missing && pictures.ready && !busy && !fetching;
+  const canPost = !!ndk && !empty && !missing && pictures.ready && !busy && !fetching && !recording;
+  const voiceAlone = pictures.onlyVoice && !content.trim() && !about && !passage && !asPoll && !elsewhere.length;
 
   // Sends the pictures to their servers, and puts everything together
   const makePost = async (at = Math.floor(Date.now() / 1000), uploaded?: Awaited<ReturnType<typeof pictures.upload>>): Promise<{ post: Post; failed: string[] }> => {
     const quote = about && quoteOf(about);
     uploaded ??= await pictures.upload();
+    if (voiceAlone) return { failed: uploaded.failed, post: voiceOnly(uploaded.urls[0], uploaded.tags) };
     const words = ownLive ? [content.trim(), liveNow(ownLive.title)].filter(Boolean).join('\n\n') : content;
     const text = withPictures(words, uploaded.urls, uploaded.descriptions, passage ? null : source);
     const quoting = quote && !passage ? withQuote(text, quote) : text;
@@ -445,7 +454,7 @@ export function Composer({ asked, wish, more, onState, onPublished, quoted, onQu
       const { post, failed } = await makePost();
       const event = await publishPost(ndk, post);
       if (passage && selfPubkey && await getPageComments()) await keepOnPages(selfPubkey, [event.rawEvent() as NostrEvent]).catch(() => { /* found at the next look */ });
-      if (failed.length) setNotice(`Posted. Not every server has the pictures: ${failed.join(', ')}.`);
+      if (failed.length) setNotice(`Posted. Not every server has the ${pictures.onlyVoice ? 'recording' : 'pictures'}: ${failed.join(', ')}.`);
       onPublished(event);
       setPosted(event);
       await forgetAutoSaved();
@@ -475,7 +484,7 @@ export function Composer({ asked, wish, more, onState, onPublished, quoted, onQu
       await drafts.setTime(saved.id, event.rawEvent() as NostrEvent);
       await forgetAutoSaved();
       reset();
-      setNotice(`This post goes out on ${exactTime(at)}. You find it under Drafts.${failed.length ? ` Not every server has the pictures: ${failed.join(', ')}.` : ''}`);
+      setNotice(`This post goes out on ${exactTime(at)}. You find it under Drafts.${failed.length ? ` Not every server has the ${pictures.onlyVoice ? 'recording' : 'pictures'}: ${failed.join(', ')}.` : ''}`);
     } catch (e) {
       setAside(false);
       setError(e instanceof Error ? e.message : 'Nostru could not keep this post for later.');
@@ -619,6 +628,7 @@ export function Composer({ asked, wish, more, onState, onPublished, quoted, onQu
         </label>
       )}
       <PictureTray pictures={pictures} busy={busy} later={!!selfPubkey} />
+      {voiceAlone && <p className="text-xs leading-relaxed text-zinc-400">It goes out as a voice post, which not every app shows yet. Write something with it, and it is an ordinary post with your voice under it.</p>}
       {elsewhere.length > 0 && (
         <p className="text-xs text-amber-600 dark:text-amber-400">
           {elsewhere.length === 1 ? 'A picture of this draft is' : `${elsewhere.length} pictures of this draft are`} on your other computer. Open the draft there to post {elsewhere.length === 1 ? 'it' : 'them'}, or add {elsewhere.length === 1 ? 'it' : 'them'} here again.{' '}
@@ -658,6 +668,7 @@ export function Composer({ asked, wish, more, onState, onPublished, quoted, onQu
           <div className="flex flex-wrap items-center justify-between gap-y-2">
             <div className="flex items-center gap-3">
               <AttachButton pictures={pictures} disabled={busy} />
+              <VoiceButton onVoice={file => pictures.add([file])} onRecording={setRecording} disabled={busy || pictures.hasVoice} longest={LONGEST_POST} />
               {extras}
               {more && (
                 <button type="button" onClick={() => setPlus(p => !p)} disabled={busy} aria-expanded={plus} aria-label="More for this post" title="GIF, poll, article, post it later, draft, notes"

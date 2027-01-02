@@ -27,7 +27,7 @@ import { addBlock, removeBlock } from '../../core/store/blocks';
 import { addMute, removeMute } from '../../core/store/mutes';
 import { publishMuteList, fetchNip51List, UncertainRelaysError } from '../../core/events/lists';
 import { publishProfile } from '../../core/events/publish';
-import { isMediaKind, linkedFiles } from '../../core/events/media';
+import { isMediaKind, showsFiles } from '../../core/events/media';
 import { answeredIds } from '../../core/events/tree';
 import { NETWORK_KINDS } from '../../core/feed/wot';
 import { fetchLatestEvent } from '../../core/events/fetch';
@@ -501,7 +501,7 @@ export function ProfileView({ pubkey }: { pubkey: string }) {
     if (activeTab === 'posts') return own.filter(ev => !isReply(ev));
     if (activeTab === 'replies') return own.filter(isReply);
     if (activeTab !== 'media') return null;
-    return own.filter(ev => isMediaKind(ev.kind) || (!isRepost(ev) && ev.kind !== 30023 && (namesFile(ev.content) || linkedFiles(ev.tags).size > 0)));
+    return own.filter(ev => isMediaKind(ev.kind) || (!isRepost(ev) && ev.kind !== 30023 && (namesFile(ev.content) || showsFiles(ev.tags))));
   }, [own, activeTab]);
 
   const tabContent: () => { events: NDKEvent[] | null; eose: boolean; component?: 'like' | 'zap' } = () => {

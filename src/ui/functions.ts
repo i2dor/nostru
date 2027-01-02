@@ -52,6 +52,7 @@ export const FUNCTIONS: NostruFunction[] = [
   { label: 'Same messages on all your computers', about: 'In Messages, under your conversations', words: 'sync synchronize read archived devices everywhere computers', target: { to: 'place', place: 'messages' } },
   { label: 'Same drafts on all your computers', about: 'In Drafts', words: 'sync synchronize devices everywhere computers articles', target: { to: 'place', place: 'drafts' } },
   { label: 'Post a picture or a video', about: 'In a new post', words: 'photo image clip movie upload attach file', target: { to: 'write' } },
+  { label: 'Record a voice post', about: 'In a new post, press the microphone', words: 'voice audio sound microphone record speak talk', target: { to: 'write' } },
   { label: 'Make a poll', about: 'In a new post', words: 'poll polls vote question survey', target: { to: 'write', wish: 'poll' } },
   { label: 'Write an article', about: 'A long text, with headings, pictures and links', words: 'long form blog markdown bold format essay editor', target: { to: 'write-article' } },
   { label: 'Post it later', about: 'A new post, at a time you choose', words: 'schedule scheduled time date', target: { to: 'write', wish: 'later' } },

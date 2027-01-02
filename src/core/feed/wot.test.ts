@@ -77,7 +77,7 @@ describe('globalFilters for someone who follows nobody', () => {
 
   it('asks for popular accounts, never for everything', () => {
     expect(globalFilters('no-follows', [], null)).toBe(null);
-    expect(globalFilters('no-follows', [], [A])).toEqual([{ kinds: [1, 6, 16, 1068, 9802, 30023, 20, 21, 22, 34235, 34236], authors: [A], limit: 50 }]);
+    expect(globalFilters('no-follows', [], [A])).toEqual([{ kinds: [1, 6, 16, 1068, 1222, 9802, 30023, 20, 21, 22, 34235, 34236], authors: [A], limit: 50 }]);
     expect(globalFilters('all', [], [A])).toEqual([{ kinds: [1], limit: 50 }]);
   });
 });
