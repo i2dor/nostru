@@ -64,14 +64,28 @@ describe('resolveLud16', () => {
         minSendable: 1000,
         maxSendable: 100_000_000,
         allowsNostr: true,
-        nostrPubkey: 'aabbcc',
+        nostrPubkey: 'AB'.repeat(32),
       }),
     });
     const params = await resolveLud16('alice@getalby.com');
     expect(params.callback).toBe('https://getalby.com/lnurlp/alice/callback');
     expect(params.allowsNostr).toBe(true);
-    expect(params.nostrPubkey).toBe('aabbcc');
+    expect(params.nostrPubkey).toBe('ab'.repeat(32));
     expect(mockFetch).toHaveBeenCalledWith('https://getalby.com/.well-known/lnurlp/alice', expect.anything());
+  });
+
+  it('uses nothing that came out of the home network, and no answer without limits', async () => {
+    const page = { callback: 'https://a.test.com/c', minSendable: 1000, maxSendable: 2000 };
+    mockFetch.mockResolvedValueOnce({ ok: true, redirected: true, url: 'https://192.168.1.1/x', json: async () => page });
+    await expect(resolveLud16('a@a.com')).rejects.toThrow('not on the internet');
+    mockFetch.mockResolvedValueOnce({ ok: true, redirected: true, url: 'https://www.a.com/x', json: async () => page });
+    expect((await resolveLud16('a@a.com')).maxSendable).toBe(2000);
+    mockFetch.mockResolvedValueOnce({ ok: true, json: async () => ({ ...page, maxSendable: 'NaN' }) });
+    await expect(resolveLud16('a@a.com')).rejects.toThrow('how much it takes');
+  });
+
+  it('takes an address whose name begins like a coded one', () => {
+    expect(payPage('lnurl1fan@a.com')).toBe('https://a.com/.well-known/lnurlp/lnurl1fan');
   });
 
   it('throws when server returns ERROR status', async () => {

@@ -3,7 +3,7 @@ import { useNDK } from '../../core/ndk';
 import { bytesToHex } from '../../core/keys';
 import { articlesKey, dropArticle, getArticles, putArticle, type ArticleDraft } from '../../core/store/articles';
 import { dropPictures, getPicture, putPicture } from '../../core/store/draftPictures';
-import type { DraftPicture } from '../../core/store/drafts';
+import { isHere, type DraftPicture } from '../../core/store/drafts';
 import { uploadPicture } from '../../core/media/blossom';
 import { preparePicture, type Picture } from '../../core/media/prepare';
 import { nextName } from '../../core/text/pictures';
@@ -45,7 +45,9 @@ export function usePicturesOf(pubkey: string, id: string, start: DraftPicture[])
   const servers = useMediaServers(pubkey, true);
   const [held, setHeld] = useState<HeldPicture[]>([]);
   const [lost, setLost] = useState<string[]>([]);
+  const [away] = useState(() => start.filter(p => !isHere(p)).map(p => p.name));
   const all = useRef(start); // what a saved draft names, also while they are still being opened
+  const adding = useRef(new Set<DraftPicture>()); // named already, and not saved yet
   const sent = useRef(new Map<string, string>()); // so that a second try does not send them again
   const urls = useRef<string[]>([]);
 
@@ -59,10 +61,10 @@ export function usePicturesOf(pubkey: string, id: string, start: DraftPicture[])
     let gone = false;
     void (async () => {
       for (const about of start) {
-        const bytes = await getPicture(pubkey, id, about).catch(() => null);
+        const bytes = isHere(about) ? await getPicture(pubkey, id, about).catch(() => null) : null;
         if (gone) return;
         if (bytes) hold(about, { ...about, bytes, type: about.type as Picture['type'] });
-        else setLost(before => [...before, about.name]);
+        else if (isHere(about)) setLost(before => [...before, about.name]);
       }
     })();
     return () => {
@@ -81,11 +83,14 @@ export function usePicturesOf(pubkey: string, id: string, start: DraftPicture[])
     const { bytes: _, ...about } = { ...picture, name: nextName(all.current.map(p => p.name)), alt: '' };
     const kept = { ...about, key: '', nonce: '' };
     all.current = [...all.current, kept]; // its name is taken from now on
+    adding.current.add(kept);
     try {
       Object.assign(kept, await putPicture(pubkey, id, picture));
     } catch (e) {
       all.current = all.current.filter(p => p !== kept);
       throw e;
+    } finally {
+      adding.current.delete(kept);
     }
     hold(kept, picture);
     return kept.name;
@@ -95,6 +100,7 @@ export function usePicturesOf(pubkey: string, id: string, start: DraftPicture[])
   const send = async (names: string[], onEach: (done: number, of: number) => void): Promise<Map<string, string>> => {
     const wanted = names.filter(name => all.current.some(p => p.name === name));
     const gone = wanted.find(name => !held.some(h => h.about.name === name));
+    if (gone && away.includes(gone)) throw new Error(`The picture ${gone} is on your other computer. Publish the article there, or add the picture here again.`);
     if (gone) throw new Error(`The picture ${gone} is no longer on this computer. Take it out of the text, or add it again.`);
     if (wanted.length > 0 && !ndk) throw new Error('Nostru is not connected yet. Try again in a moment.');
     const where = wanted.length > 0 ? servers ?? await findMediaServers(ndk!, pubkey) : [];
@@ -107,5 +113,5 @@ export function usePicturesOf(pubkey: string, id: string, start: DraftPicture[])
   };
 
   const here = useMemo(() => new Map(held.map(({ about, url }) => [about.name, url])), [held]);
-  return { servers, here, lost, add, send, saved: () => all.current.filter(p => p.key) };
+  return { servers, here, lost, away, add, send, saved: () => all.current.filter(p => !adding.current.has(p)) };
 }

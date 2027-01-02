@@ -1,6 +1,7 @@
 import type { NostrEvent } from 'nostr-tools';
 import { alone } from './alone';
 import type { DraftPicture } from './drafts';
+import { noteGone } from './sharedDrafts';
 import { readSealed, writeSealed } from './sealedStore';
 
 // Articles that are being written, encrypted like the other drafts (see drafts.ts)
@@ -19,6 +20,7 @@ export interface ArticleDraft extends ArticleText {
   id: string;
   at: number;      // when it was saved, in seconds
   of?: NostrEvent; // the published article that it changes
+  name?: string;   // the one that another app gave it, before it was ever published
   pictures?: DraftPicture[]; // by the names that the text has for them, see text/pictures.ts
 }
 
@@ -39,5 +41,7 @@ const change = (pubkey: string, secretHex: string, how: (before: ArticleDraft[])
 export const putArticle = (pubkey: string, secretHex: string, draft: ArticleDraft) =>
   change(pubkey, secretHex, before => [draft, ...before.filter(d => d.id !== draft.id)]);
 
-export const dropArticle = (pubkey: string, secretHex: string, id: string) =>
-  change(pubkey, secretHex, before => before.filter(d => d.id !== id));
+export async function dropArticle(pubkey: string, secretHex: string, id: string, deletedThere = false): Promise<void> {
+  await change(pubkey, secretHex, before => before.filter(d => d.id !== id));
+  if (!deletedThere) await noteGone(pubkey, [id]);
+}

@@ -43,6 +43,16 @@ export async function getPicture(pubkey: string, draftId: string, { hash, key, n
   return locked ? unlockFile(locked, key, nonce) : null;
 }
 
+// For a second draft with the same pictures. One that is not here stays as it is named.
+export async function copyPictures<T extends { hash: string; key: string; nonce: string }>(pubkey: string, from: string, to: string, pictures: T[]): Promise<T[]> {
+  const copied: T[] = [];
+  for (const picture of pictures) {
+    const bytes = picture.key ? await getPicture(pubkey, from, picture).catch(() => null) : null;
+    copied.push(bytes ? { ...picture, ...await putPicture(pubkey, to, { bytes, hash: picture.hash }) } : { ...picture, key: '', nonce: '' });
+  }
+  return copied;
+}
+
 export const dropPictures = (pubkey: string, draftId: string) => inStore('readwrite', store => store.delete(under(placeOf(pubkey, draftId))));
 
 export const dropAllPictures = (pubkey: string) => inStore('readwrite', store => store.delete(under(`${pubkey}:`)));

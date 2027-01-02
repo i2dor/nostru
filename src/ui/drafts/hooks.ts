@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { bytesToHex } from '../../core/keys';
-import { dropDrafts, draftsKey, getDrafts, markScheduled, putDraft, type Draft, type DraftPicture } from '../../core/store/drafts';
+import { dropDrafts, draftsKey, getDrafts, isHere, markScheduled, putDraft, type Draft, type DraftPicture } from '../../core/store/drafts';
 import { dropPictures, getPicture, putPicture } from '../../core/store/draftPictures';
 import { getScheduled, schedule, scheduledKey, unschedule, type Scheduled } from '../../core/store/scheduled';
 import type { Picture } from '../../core/media/prepare';
@@ -39,11 +39,12 @@ export function useDrafts() {
   }, [me, secret]);
 
   // With the pictures as they are now; those that the draft had before and has no more go away
-  const save = useCallback(async (draft: Omit<Draft, 'pictures' | 'at'>, pictures: DescribedPicture[]): Promise<DraftPicture[]> => {
+  // `elsewhere`: those whose bytes are on another computer, which the draft still has there
+  const save = useCallback(async (draft: Omit<Draft, 'pictures' | 'at'>, pictures: DescribedPicture[], elsewhere: DraftPicture[] = []): Promise<DraftPicture[]> => {
     await dropPictures(me, draft.id);
     const kept: DraftPicture[] = [];
     for (const { bytes, ...about } of pictures) kept.push({ ...about, ...await putPicture(me, draft.id, { bytes, hash: about.hash }) });
-    await putDraft(me, secret, { ...draft, at: Math.floor(Date.now() / 1000), pictures: kept });
+    await putDraft(me, secret, { ...draft, at: Math.floor(Date.now() / 1000), pictures: [...kept, ...elsewhere] });
     return kept;
   }, [me, secret]);
 
@@ -53,7 +54,7 @@ export function useDrafts() {
   }, [me, secret]);
 
   const picturesOf = useCallback(async (draft: Draft): Promise<DescribedPicture[]> => {
-    const found = await Promise.all(draft.pictures.map(async ({ key, nonce, ...about }) => {
+    const found = await Promise.all(draft.pictures.filter(isHere).map(async ({ key, nonce, ...about }) => {
       const bytes = await getPicture(me, draft.id, { hash: about.hash, key, nonce });
       return bytes && { ...about, bytes, type: about.type as Picture['type'] };
     }));

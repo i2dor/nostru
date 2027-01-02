@@ -23,7 +23,7 @@ describe('scriptOf', () => {
 
 describe('checkSweep', () => {
   it('reads what the transaction really pays', () => {
-    for (const signed of [true, false]) expect(checkSweep(build(spent, [[4800, scriptOf(ADDRESS)]], signed), ADDRESS, chosen)).toEqual({ amountSats: 4800, feeSats: 200 });
+    for (const signed of [true, false]) expect(checkSweep(build(spent, [[4800, scriptOf(ADDRESS)]], signed), ADDRESS, chosen, 2)).toEqual({ amountSats: 4800, feeSats: 200 });
     expect(readTx(build(spent, [[4800, scriptOf(TAPROOT)]])).inputs).toEqual([`${ONE}:0`, `${TWO}:300`]);
   });
 
@@ -33,6 +33,7 @@ describe('checkSweep', () => {
       build(spent, [[4800, scriptOf(TAPROOT)]]), build(spent, [[4000, good], [800, scriptOf(TAPROOT)]]), build(spent, []),
       build([[ONE, 0]], [[2800, good]]), build([[ONE, 0], [ONE, 0]], [[2800, good]]), build([[ONE, 1], [TWO, 300]], [[4800, good]]),
       build(spent, [[6000, good]]), `${build(spent, [[4800, good]])}00`, build(spent, [[4800, good]]).slice(0, -2), 'zz', '',
-    ]) expect(() => checkSweep(bad, ADDRESS, chosen), bad.slice(0, 40)).toThrow('something else than you asked for');
+      build(spent, [[4400, good]]), // 600 sats for the miners, at 2 for each of 170 bytes
+    ]) expect(() => checkSweep(bad, ADDRESS, chosen, 2), bad.slice(0, 40)).toThrow('something else than you asked for');
   });
 });

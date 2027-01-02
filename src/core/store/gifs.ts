@@ -1,3 +1,5 @@
+import { isPublicHost } from '../relays/safe';
+
 // GIFs that the user kept from web pages, the newest first. The addresses stay on this computer.
 export const GIFS_KEY = 'gifs';
 const MAX = 300;
@@ -10,7 +12,7 @@ export function gifAddress(address: string | undefined): string | null {
   } catch {
     return null;
   }
-  if (url.protocol !== 'https:' || url.username || url.password || url.href.length > 2000) return null;
+  if (url.protocol !== 'https:' || url.username || url.password || !isPublicHost(url.hostname) || url.href.length > 2000) return null;
   // GIPHY shows the same GIF as WebP: /media/<id>/200w.webp
   if (/(?:^|\.)giphy\.com$/.test(url.hostname) && url.pathname.endsWith('.webp')) url.pathname = url.pathname.replace(/\.webp$/, '.gif');
   if (!/\.gif$/i.test(url.pathname)) return null;
@@ -20,7 +22,7 @@ export function gifAddress(address: string | undefined): string | null {
 }
 
 export async function getGifs(): Promise<string[]> {
-  return ((await chrome.storage.local.get(GIFS_KEY))[GIFS_KEY] as string[] | undefined) ?? [];
+  return ((await chrome.storage.local.get(GIFS_KEY))[GIFS_KEY] as string[] | undefined ?? []).filter(gifAddress);
 }
 
 // Says whether the address was one of a GIF

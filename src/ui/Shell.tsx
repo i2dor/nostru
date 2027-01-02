@@ -52,6 +52,7 @@ import { isMaker } from '../core/feed/maker';
 import { LiveView } from './live/LiveView';
 import { PhoneBubble } from './components/PhoneBubble';
 import { StudioBar } from './live/StudioBar';
+import { ShareDrafts } from './drafts/ShareDrafts';
 import { useAskToGoLive, useLentAccount } from './live/hooks';
 import { LuckyView } from './explore/LuckyView';
 import { PackView } from './explore/PackView';
@@ -563,6 +564,7 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
       </header>
       <StudioBar on={showing.map(e => e.state)} onShow={event => { setMainView('app'); push({ view: 'live', event }); }} />
       <TellReleaseLine pubkey={pubkey} />
+      <ShareDrafts key={`drafts:${pubkey}`} pubkey={pubkey} />
       <PayWatch key={pubkey} pubkey={pubkey} onLook={() => { setMainView('app'); push({ view: 'profile', pubkey }); }} />
       {findKey > 0 && <FindBar rootRef={rootRef} focusKey={findKey} onClose={() => setFindKey(0)} />}
 

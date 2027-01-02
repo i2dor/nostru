@@ -9,6 +9,7 @@ import { safeUrl } from '../../core/events/media';
 import { serverName } from '../../core/media/blossom';
 import { isEmptyArticle, NO_ARTICLE, type ArticleDraft, type ArticleText } from '../../core/store/articles';
 import { newDraftId } from '../../core/store/drafts';
+import { holdDraft } from '../../core/drafts/open';
 import { countWords, putBlock } from '../../core/text/format';
 import { picturesIn, pictureText, withAddresses } from '../../core/text/pictures';
 import { useNav } from '../context/NavContext';
@@ -34,7 +35,7 @@ export function ArticleEditor({ pubkey, draft, event, text, unsure }: { pubkey: 
   const { push, pop } = useNav();
   const { save, remove } = useArticles();
   const [id] = useState(() => draft?.id ?? newDraftId());
-  const { servers, here, lost, add, send, saved: savedPictures } = usePicturesOf(pubkey, id, draft?.pictures ?? []);
+  const { servers, here, lost, away, add, send, saved: savedPictures } = usePicturesOf(pubkey, id, draft?.pictures ?? []);
   const [of] = useState(() => draft?.of ?? (event?.rawEvent() as NostrEvent | undefined));
   const [article, setArticle] = useState<ArticleText>(() => {
     if (!draft) return event ? textOf(event.rawEvent() as NostrEvent) : { ...NO_ARTICLE, text: text ?? '' };
@@ -52,6 +53,7 @@ export function ArticleEditor({ pubkey, draft, event, text, unsure }: { pubkey: 
   const box = useRef<HTMLTextAreaElement>(null);
   const files = useRef<HTMLInputElement>(null);
   const cover = useRef<HTMLInputElement>(null);
+  useEffect(() => holdDraft(id), [id]);
 
   // --- saving by itself ---
   const waiting = useRef<ArticleText | null>(text ? article : null);
@@ -144,6 +146,7 @@ export function ArticleEditor({ pubkey, draft, event, text, unsure }: { pubkey: 
 
   const words = countWords(article.text);
   const picture = here.get(article.image.trim()) ?? safeUrl(article.image.trim());
+  const absent = picturesIn(article).filter(name => away.includes(name));
   const waits = picturesIn(article).filter(name => here.has(name)).length;
   const tab = (on: boolean) => `flex items-center gap-1 rounded-full px-3 py-1 text-xs transition-colors ${on ? 'bg-accent text-white' : 'bg-zinc-100 text-zinc-500 hover:text-accent dark:bg-zinc-800'}`;
 
@@ -216,6 +219,7 @@ export function ArticleEditor({ pubkey, draft, event, text, unsure }: { pubkey: 
         {error && <p role="alert" className="break-words text-xs text-red-500">{error}</p>}
         {(sending || preparing > 0) && <p role="status" className="text-xs text-zinc-500">{sending || 'Preparing the picture...'}</p>}
         {lost.length > 0 && <p role="alert" className="text-xs text-amber-600 dark:text-amber-400">No longer on this computer: {lost.join(', ')}. Add {lost.length === 1 ? 'it' : 'them'} again.</p>}
+        {absent.length > 0 && <p role="alert" className="text-xs text-amber-600 dark:text-amber-400">On your other computer: {absent.join(', ')}. Publish the article there, or add {absent.length === 1 ? 'it' : 'them'} here again.</p>}
         {waits > 0 && <p className="text-xs text-zinc-400">{waits === 1 ? 'The picture stays' : 'Pictures stay'} on this computer until you publish.{servers ? ` Then everyone can see ${waits === 1 ? 'it' : 'them'} on ${servers.map(serverName).join(', ')}.` : ''}</p>}
         <div className="flex flex-wrap items-center gap-3 text-xs">
           <span className="text-zinc-400">{words === 1 ? '1 word' : `${words} words`}{words >= WORDS_A_MINUTE && `, ${Math.round(words / WORDS_A_MINUTE)} min to read`}</span>

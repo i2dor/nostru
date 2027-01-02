@@ -8,7 +8,7 @@ const plain = (url: string) => url.replace(/\/+$/, '').toLowerCase();
 
 // Signing in tells a relay who the user is (NIP-42), so only the relays that the user chose get it. NDK also opens those
 // that other people name. A signer app would ask the user about each relay, so with one Nostru signs in nowhere here.
-function signInAt(ndk: NDK, urls: string[]): void {
+export function signInAt(ndk: NDK, urls: string[]): void {
   if (!(ndk.signer instanceof NDKPrivateKeySigner)) return;
   const own = new Set(urls.map(plain));
   for (const relay of ndk.pool.relays.values()) {

@@ -55,6 +55,8 @@ describe('previewFor', () => {
   it('names a date that is not now', () => {
     const now = Math.floor(Date.now() / 1000);
     expect(previewFor('signEvent', { event: { kind: 1, content: '', tags: [], created_at: now - 60 } })).not.toHaveProperty('at');
+    expect(previewFor('signEvent', { event: { kind: 1, content: '', tags: [], created_at: now + 30 } })).not.toHaveProperty('at');
+    expect(previewFor('signEvent', { event: { kind: 1, content: '', tags: [], created_at: now + 300 } }).at).toBe(now + 300);
     expect(previewFor('signEvent', { event: { kind: 1, content: '', tags: [], created_at: now + 86_400 } }).at).toBe(now + 86_400);
   });
 

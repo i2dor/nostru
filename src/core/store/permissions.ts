@@ -11,11 +11,16 @@ const keyFor = (pubkey: string) => `nip07Permissions:${pubkey}`;
 
 export async function removeOldPermissions(): Promise<void> {
   await chrome.storage.local.remove(OLD_KEY);
+  // A yes that does not count any more goes away too, or an older version would take it up again
+  const all = await chrome.storage.local.get(null);
+  for (const [key, before] of Object.entries(all)) {
+    if (key.startsWith(keyFor('')) && JSON.stringify(withoutTooMuch(before as PermissionsMap)) !== JSON.stringify(before)) await change(key.slice(keyFor('').length), () => {});
+  }
 }
 
 // A yes that Nostru does not keep. Over http somebody on the same network can stand in for the site. And whoever takes over
 // a site later could read every private message, so that yes lasts an hour (see letRead).
-const isTooMuch = (origin: string, action: string, decision: Decision | undefined) => decision === 'allow' && (action === 'decrypt' || isPlainHttp(origin));
+const isTooMuch = (origin: string, action: string, decision: Decision | undefined) => decision === 'allow' && (action === 'decrypt' || isPlainHttp(origin) || !canRemember(action as SignerAction));
 
 // Up to 0.1.64 such a yes was kept too. It does not count any more.
 function withoutTooMuch(all: PermissionsMap): PermissionsMap {

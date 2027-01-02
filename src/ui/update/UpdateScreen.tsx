@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { IconCheck, IconFolder, IconRefresh } from '@tabler/icons-react';
 import { askAccess, GITHUB, hasAccess, onAccess } from '../../core/access';
 import { DEFAULT_RELAYS } from '../../core/ndk/config';
@@ -15,10 +15,14 @@ const small = 'text-xs leading-relaxed text-zinc-500 dark:text-zinc-400';
 const openExtensions = () => void chrome.tabs.create({ url: `chrome://extensions/?id=${chrome.runtime.id}` });
 
 function ByHand({ version, hash }: { version: string; hash: string }) {
-  const [right, setRight] = useState<boolean | null>(null);
+  const [checked, setChecked] = useState<{ name: string; right: boolean } | null>(null);
+  const last = useRef<File>(); // the answer for an earlier one comes too late
   const check = async (file: File | undefined) => {
-    setRight(null);
-    if (file) setRight(file.size <= MAX_ARCHIVE && await hashOf(new Uint8Array(await file.arrayBuffer())) === hash);
+    last.current = file;
+    setChecked(null);
+    if (!file) return;
+    const right = file.size <= MAX_ARCHIVE && await file.arrayBuffer().then(async bytes => await hashOf(new Uint8Array(bytes)) === hash, () => false);
+    if (last.current === file) setChecked({ name: file.name, right });
   };
   return (
     <details className={small}>
@@ -27,11 +31,11 @@ function ByHand({ version, hash }: { version: string; hash: string }) {
       <ol className="mt-2 list-decimal space-y-1 pl-5">
         <li>Download <strong>nostru-{version}-chrome.zip</strong> from <a href={pageOf(version)} target="_blank" rel="noopener noreferrer" className="text-accent hover:underline">its page on GitHub</a>.</li>
         <li>
-          Check it: <label className="cursor-pointer text-accent hover:underline">choose the zip file<input type="file" accept=".zip" className="sr-only" onChange={e => { const [file] = e.target.files ?? []; e.target.value = ''; void check(file).catch(() => setRight(false)); }} /></label>, and Nostru compares it with the one that its maker signed.
-          {right === true && <span role="status" className="block font-medium text-green-600 dark:text-green-400">It is the right one.</span>}
-          {right === false && <span role="alert" className="block font-medium text-red-500">This is not the file that the maker of Nostru signed. Delete it, and do not install it.</span>}
+          Check it: <label className="cursor-pointer text-accent hover:underline">choose the zip file<input type="file" accept=".zip" className="sr-only" onChange={e => { const [file] = e.target.files ?? []; e.target.value = ''; void check(file); }} /></label>, and Nostru compares it with the one that its maker signed.
+          {checked?.right === true && <span role="status" className="block break-all font-medium text-green-600 dark:text-green-400">{checked.name} is the right one.</span>}
+          {checked?.right === false && <span role="alert" className="block break-words font-medium text-red-500">{checked.name} is not the file that the maker of Nostru signed. Delete it, and do not install it.</span>}
         </li>
-        <li>Unzip it and put the new files in the folder of Nostru, over the old ones.</li>
+        <li>Unzip that same file and put the new files in the folder of Nostru, over the old ones.</li>
         <li>Open <button type="button" onClick={openExtensions} className="text-accent hover:underline">chrome://extensions</button> and press the reload arrow on the Nostru card. Never press <strong>Remove</strong>: it deletes your accounts.</li>
       </ol>
     </details>

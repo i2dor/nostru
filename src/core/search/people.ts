@@ -3,6 +3,7 @@ import { verifyEvent, type NostrEvent } from 'nostr-tools';
 import { newId, talk } from '../events/talk';
 import { knownProfile, seenPeople, takeProfile } from '../feed/profiles';
 import { plain } from '../people/names';
+import { isPublicHost } from '../relays/safe';
 import { parseQuery, type ParseResult } from './parseQuery';
 
 // Search relays find a name, but they know nothing about who is known: "jack" brings hundreds of empty accounts.
@@ -108,8 +109,9 @@ export function askPopular(text: string, onEnd: (people: string[], answered: boo
 
 // Whose address this is, by the word of the domain itself. null: nobody, or no answer.
 export async function whoHas(name: string, domain: string): Promise<string | null> {
+  if (!isPublicHost(domain)) return null;
   try {
-    const answer = await fetch(`https://${domain}/.well-known/nostr.json?name=${encodeURIComponent(name)}`, { credentials: 'omit', signal: AbortSignal.timeout(WAIT_MS) });
+    const answer = await fetch(`https://${domain}/.well-known/nostr.json?name=${encodeURIComponent(name)}`, { redirect: 'error', credentials: 'omit', signal: AbortSignal.timeout(WAIT_MS) });
     if (!answer.ok) return null;
     const { names } = await answer.json() as { names?: Record<string, unknown> };
     const pubkey = names?.[name];

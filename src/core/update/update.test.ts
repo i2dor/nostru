@@ -157,6 +157,14 @@ describe('installing', () => {
     expect(asksMore({ content_scripts: [{ matches: ['https://a.test/*'] }] }, { content_scripts: [{ matches: ['https://a.test/*'] }] })).toEqual([]);
   });
 
+  it('says what else a new version could do', () => {
+    const script = { matches: ['https://a.test/*'] };
+    expect(asksMore({ content_scripts: [{ ...script, world: 'MAIN', all_frames: true }], optional_permissions: ['cookies'], content_security_policy: { extension_pages: 'x' } }, { content_scripts: [script] }))
+      .toEqual(['a script on https://a.test/*, inside the page, in its frames too', 'to ask later for cookies', 'other rules for its own pages']);
+    const files = { resources: ['a.js'], matches: ['https://a.test/*'] };
+    expect(asksMore({ web_accessible_resources: [files], optional_host_permissions: ['https://*/*'] }, { web_accessible_resources: [{ matches: files.matches, resources: files.resources }], optional_host_permissions: ['https://*/*'] })).toEqual([]);
+  });
+
   it('lets the maker sign only for the files that run here', async () => {
     const files = { 'manifest.json': manifest('0.1.40'), 'a.js': 'one' };
     const archive = zip(files);

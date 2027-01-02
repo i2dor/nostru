@@ -26,6 +26,12 @@ function NwcSection() {
   const { nwcUri, balance, isConnected, connect, disconnect } = useWallet();
   const [input, setInput] = useState('');
   const [connecting, setConnecting] = useState(false);
+  const [late, setLate] = useState(false); // the wallet had time to answer
+  useEffect(() => {
+    setLate(false);
+    const timer = setTimeout(() => setLate(true), 8000);
+    return () => clearTimeout(timer);
+  }, [nwcUri]);
   const [error, setError] = useState('');
 
   const handleConnect = async () => {
@@ -62,6 +68,12 @@ function NwcSection() {
 
   return (
     <Box title="Connect a wallet" className="shrink-0">
+      {nwcUri && !connecting && late && (
+        <Row className="space-y-2">
+          <p className="text-xs leading-relaxed text-zinc-500 dark:text-zinc-400">Your wallet from before does not answer now. Nostru tries again when you open it.</p>
+          <Button onClick={() => void disconnect()} className="!text-red-500 dark:!text-red-400"><IconUnlink size={14} /> Disconnect wallet</Button>
+        </Row>
+      )}
       <Row className="space-y-2">
         <p className="text-xs leading-relaxed text-zinc-500 dark:text-zinc-400">
           Paste a NWC connection string to enable one-click zaps. Your wallet stays in control of
@@ -380,7 +392,7 @@ function SpSection() {
       if (res?.error) { setSweepErr(res.error); return; }
       const data = res?.result as { status: string; raw_tx: string };
       if (data?.status === 'ok') {
-        setSweepResult({ to: dest.trim(), rawTx: data.raw_tx, ...checkSweep(data.raw_tx, dest, chosen) });
+        setSweepResult({ to: dest.trim(), rawTx: data.raw_tx, ...checkSweep(data.raw_tx, dest, chosen, rate) });
       } else {
         setSweepErr('Unexpected answer from the helper program');
       }

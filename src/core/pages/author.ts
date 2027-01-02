@@ -97,7 +97,7 @@ export async function authorOfSite(address: string): Promise<PageAuthor | null> 
   if (url.protocol !== 'https:' || youtubeVideo(address) || FOR_EVERYONE.test(url.hostname)) return null;
   try {
     const answer = await fetch(`${url.origin}/.well-known/nostr.json?name=_`, {
-      credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(SITE_MS),
+      redirect: 'error', credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(SITE_MS),
     });
     if (!answer.ok) return null;
     const { names } = await answer.json() as { names?: Record<string, unknown> };

@@ -100,7 +100,8 @@ const MAX_PREVIEW = 20_000;
 const MAX_TAGS = 2000; // the window shows the first ones, and all of them on a click
 const MAX_TAGS_TEXT = 300_000;
 const MAX_TAG = 300;
-const ODD_DATE = 15 * 60; // seconds from now; a date further away is worth a word
+const ODD_DATE = 15 * 60; // seconds ago; an older date is worth a word
+const AHEAD = 60;         // seconds from now: clocks differ a little
 
 // Signs that cannot be seen, or that turn the text around, would let it read otherwise than it is
 const HIDDEN = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g;
@@ -156,7 +157,7 @@ export function previewFor(method: NIP07Method, params: unknown): RequestPreview
     const at = p.event?.created_at;
     const shown = tagsPreview(tags);
     return {
-      ...(typeof at === 'number' && Math.abs(at - Date.now() / 1000) > ODD_DATE ? { at } : {}),
+      ...(typeof at === 'number' && (at - Date.now() / 1000 > AHEAD || Date.now() / 1000 - at > ODD_DATE) ? { at } : {}),
       ...(p.event?.kind === 0 ? { facts: profileFacts(text) } : {}),
       ...(p.event?.kind === 3 ? { facts: followFacts(tags) } : {}),
       ...(p.event?.kind === 5 ? { facts: deletionFacts(tags) } : {}),

@@ -35,14 +35,14 @@ export function textOf(event: Event): ArticleText {
 
 // An article that is changed keeps its name, its first date and what other apps wrote into it. Relays take only a
 // version that is newer than the one they have.
-export function articleOf(draft: ArticleText & Pick<ArticleDraft, 'id' | 'of'>, now = Math.floor(Date.now() / 1000)): { post: Post; at: number } {
+export function articleOf(draft: ArticleText & Pick<ArticleDraft, 'id' | 'of' | 'name'>, now = Math.floor(Date.now() / 1000)): { post: Post; at: number } {
   const { of, id } = draft;
   const title = draft.title.trim();
   const at = Math.max(now, (of?.created_at ?? 0) + 1);
   const summary = draft.summary.replace(/\s+/g, ' ').trim();
   const image = draft.image.trim();
   const tags = [
-    ['d', of ? tagOf(of, 'd') : nameFor(title, id)],
+    ['d', of ? tagOf(of, 'd') : draft.name || nameFor(title, id)],
     ['title', title],
     ...(summary ? [['summary', summary]] : []),
     ...(image ? [['image', image]] : []),

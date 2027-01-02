@@ -616,7 +616,11 @@ let approvalKeepalive: ReturnType<typeof setInterval> | undefined;
 
 const approvals = new ApprovalQueue({
   decide: r => getDecision(r.pubkey, r.origin, r.action),
-  remember: (r, decision) => rememberDecision(r.pubkey, r.origin, r.action, decision),
+  remember: async (r, decision) => {
+    // Locked, switched or turned off while the window was open: then the answer counts for nothing later
+    const open = r.action === 'identity' || !!(await getActivePrivHex()) || !!(await getActiveRemote());
+    if (open && await getSitesOn() && await getActivePubkey() === r.pubkey) await rememberDecision(r.pubkey, r.origin, r.action, decision);
+  },
   open: async r => {
     const { id: requestId, ...rest } = r;
     const pending: PendingApproval = { requestId, ...rest };

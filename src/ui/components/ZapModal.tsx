@@ -11,7 +11,7 @@ import { useWallet } from '../context/WalletContext';
 import { fetchInvoice, lnurlOf, resolveLud16 } from '../../core/wallet/lnurl';
 import { buildZapRequest } from '../../core/wallet/zap';
 import { checkBolt11Amount } from '../../core/wallet/bolt11';
-import { readInvoice } from '../../core/wallet/invoice';
+import { isMadeFor, readInvoice } from '../../core/wallet/invoice';
 import { NoAnswerError } from '../../core/wallet/nwc';
 import { canBeWatched, watchPaid, type Bill } from '../../core/wallet/settled';
 import { getSavedRelays, type RelayConfig } from '../../core/store/relays';
@@ -47,6 +47,12 @@ const PLAIN = (
   </p>
 );
 
+const ODD = (
+  <p role="alert" className="text-xs font-medium text-amber-600 dark:text-amber-400">
+    The invoice from their Lightning service does not say that it is for this payment. The service may have mixed something up, so the money could go to somebody else.
+  </p>
+);
+
 // 'unsure': the wallet did not answer, so the zap may have gone out
 type ZapState = 'idle' | 'loading' | 'invoice' | 'paid' | 'error' | 'unsure';
 
@@ -70,6 +76,7 @@ export function ZapModal({ event, to = event.pubkey, amount = 21, onClose }: { e
   const [sure, setSure] = useState(false); // about a large amount
   const askedAt = useRef(0);
   useEffect(() => setSure(false), [amountSats]);
+  const [odd, setOdd] = useState(false); // the invoice may be for another payment
   const [plain, setPlain] = useState(false); // their service takes the money, but writes no receipt, so nobody sees a zap
 
   const live = useMemo(() => readLive(event), [event]);
@@ -172,6 +179,9 @@ export function ZapModal({ event, to = event.pubkey, amount = 21, onClose }: { e
       // Verify the returned invoice amount matches what we requested before paying or showing it
       checkBolt11Amount(code, amountMsats);
       if (!here.current) return;
+      const strange = !isMadeFor(code, [zapRequestJson, lnurlParams.metadata]);
+      setOdd(strange);
+      if (strange && isConnected && !odd) { setState('idle'); return; } // as above
       const asked: Bill = { code, verify, receipt };
 
       if (isConnected) {
@@ -184,7 +194,7 @@ export function ZapModal({ event, to = event.pubkey, amount = 21, onClose }: { e
       setErrorMsg(err instanceof Error ? err.message : 'Zap failed');
       setState('error');
     }
-  }, [lud16, amountSats, comment, hidden, ndk, myPubkey, event, to, isConnected, pay, sure, plain, live]);
+  }, [lud16, amountSats, comment, hidden, ndk, myPubkey, event, to, isConnected, pay, sure, plain, odd, live]);
 
   return (
     <div className="fixed inset-0 bg-black/50 flex items-end sm:items-center justify-center z-50 p-4">
@@ -219,6 +229,7 @@ export function ZapModal({ event, to = event.pubkey, amount = 21, onClose }: { e
           <div className="px-4 pb-6 pt-2 space-y-3">
             <p className="text-xs text-zinc-500">No wallet connected. Scan this invoice with your Lightning app, or open it on this computer:</p>
             {plain && PLAIN}
+            {odd && ODD}
             {qr && <img src={qr} alt="QR code of the invoice" className="mx-auto w-48 rounded-lg" />}
             <a
               href={`lightning:${bill.code}`}
@@ -287,6 +298,7 @@ export function ZapModal({ event, to = event.pubkey, amount = 21, onClose }: { e
             {hidden && <p className="text-xs text-zinc-500">Everyone sees the amount{event.id ? ' and the post' : ''}, but not your name or your comment. {displayName} sees them, in an app that reads private zaps, such as Nostru, Damus or Amethyst.</p>}
             {live?.status === 'live' && <p className="text-xs text-zinc-500">Everyone in the live sees it{hidden ? '' : ', with your comment'}.{stays > 0 ? ` It stays above the chat for ${stays} minutes.` : ' From 1,000 sats it also stays above the chat for a while.'}</p>}
             {plain && PLAIN}
+            {odd && ODD}
             {sure && <p role="alert" className="text-xs font-medium text-amber-600 dark:text-amber-400">Zap {amountSats.toLocaleString()} sats to {displayName}? It cannot be taken back.</p>}
             {state === 'error' && (
               <p className="text-xs text-red-500">{errorMsg}</p>
@@ -301,7 +313,7 @@ export function ZapModal({ event, to = event.pubkey, amount = 21, onClose }: { e
               ) : (
                 <>
                   <IconBolt size={15} />
-                  {!isConnected ? 'Get invoice' : sure ? `Yes, zap ${amountSats.toLocaleString()} sats` : plain ? `Pay ${amountSats.toLocaleString()} sats` : `Zap ${amountSats} sats`}
+                  {!isConnected ? 'Get invoice' : sure ? `Yes, zap ${amountSats.toLocaleString()} sats` : plain || odd ? `Pay ${amountSats.toLocaleString()} sats` : `Zap ${amountSats} sats`}
                 </>
               )}
             </button>

@@ -132,7 +132,7 @@ export function ApprovalScreen() {
         {(allTags ? tags : tags.slice(0, FIRST_TAGS)).map((tag, i) => (
           <p key={i} className="text-[11px] text-zinc-500 font-mono break-all">{tag}</p>
         ))}
-        {!allTags && tags.length > FIRST_TAGS && <button type="button" onClick={() => setAllTags(true)} className="text-xs text-accent hover:underline">Show all {tagCount} tags</button>}
+        {!allTags && tags.length > FIRST_TAGS && <button type="button" onClick={() => setAllTags(true)} className="text-xs text-accent hover:underline">{preview.moreTags ? `Show the first ${tags.length.toLocaleString()} of ${tagCount.toLocaleString()} tags` : `Show all ${tagCount} tags`}</button>}
         {!!preview.moreTags && (allTags || tags.length <= FIRST_TAGS) && <p className="text-xs text-zinc-400">and {preview.moreTags} more tags</p>}
       </div>
 

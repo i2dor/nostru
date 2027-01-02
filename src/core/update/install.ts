@@ -3,7 +3,7 @@ import { archiveOf, MAX_ARCHIVE, type Release } from './release';
 import { unzip } from './zip';
 
 type Files = Map<string, Uint8Array<ArrayBuffer>>;
-interface Manifest { name?: unknown; version?: unknown; permissions?: unknown; host_permissions?: unknown; content_scripts?: unknown; externally_connectable?: unknown; web_accessible_resources?: unknown; sandbox?: unknown; update_url?: unknown }
+type Manifest = Record<string, unknown>;
 
 const textOf = (files: Files, name: string) => new TextDecoder().decode(files.get(name));
 
@@ -35,21 +35,29 @@ function manifestIn(files: Files, version: string): Manifest {
   return manifest;
 }
 
+// Chrome gives its own manifest back with the names in another order
+const inOrder = (value: unknown): string => JSON.stringify(value, (_, part: unknown) =>
+  (part && typeof part === 'object' && !Array.isArray(part) ? Object.fromEntries(Object.entries(part).sort(([a], [b]) => (a < b ? -1 : 1))) : part));
+
 // What the new version may do that this one may not. Chrome does not ask about it for a loaded folder, so Nostru does.
 export function asksMore(next: Manifest, now: Manifest): string[] {
   const list = (value: unknown) => (Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : []);
-  // Where a script runs by itself, and which sites or extensions may send Nostru messages
-  const scripts = (from: Manifest) => (Array.isArray(from.content_scripts) ? from.content_scripts : []).flatMap(script => list((script as { matches?: unknown } | null)?.matches)).map(site => `a script on ${site}`);
+  // Where a script runs by itself, and how: in frames too, or as a part of the page
+  const scripts = (from: Manifest) => (Array.isArray(from.content_scripts) ? from.content_scripts as ({ matches?: unknown; world?: unknown; all_frames?: unknown; match_about_blank?: unknown; match_origin_as_fallback?: unknown } | null)[] : [])
+    .flatMap(script => list(script?.matches).map(site => `a script on ${site}${script?.world === 'MAIN' ? ', inside the page' : ''}${script?.all_frames || script?.match_about_blank || script?.match_origin_as_fallback ? ', in its frames too' : ''}`));
+  const later = (from: Manifest) => [...list(from.optional_permissions), ...list(from.optional_host_permissions)].map(what => `to ask later for ${what}`);
+  // Which sites or extensions may send Nostru messages
   const callers = (from: Manifest) => {
     const { matches, ids } = (from.externally_connectable ?? {}) as { matches?: unknown; ids?: unknown };
     return [...list(matches), ...list(ids)].map(who => `messages from ${who}`);
   };
   const extra = (of: (from: Manifest) => string[]) => { const before = of(now); return [...new Set(of(next))].filter(one => !before.includes(one)); };
-  const others = ([['web_accessible_resources', 'files that websites can open'], ['sandbox', 'pages with looser rules'], ['update_url', 'updates from another place']] as const)
-    .filter(([key]) => next[key] !== undefined && JSON.stringify(next[key]) !== JSON.stringify(now[key])).map(([, what]) => what);
+  const others = ([['web_accessible_resources', 'files that websites can open'], ['sandbox', 'pages with looser rules'], ['update_url', 'updates from another place'],
+    ['content_security_policy', 'other rules for its own pages'], ['declarative_net_request', 'rules for what the browser loads'], ['protocol_handlers', 'links of a kind that it opens'], ['chrome_url_overrides', 'a page of Chrome that it replaces'], ['oauth2', 'a sign-in with Google'], ['key', 'another identity']] as const)
+    .filter(([key]) => next[key] !== undefined && inOrder(next[key]) !== inOrder(now[key])).map(([, what]) => what);
   const have = new Set([...list(now.permissions), ...list(now.host_permissions)]);
   const covered = (permission: string) => have.has(permission) || (permission.startsWith('https://') && have.has('https://*/*'));
-  return [...[...list(next.permissions), ...list(next.host_permissions)].filter(permission => !covered(permission)), ...extra(scripts), ...extra(callers), ...others];
+  return [...[...list(next.permissions), ...list(next.host_permissions)].filter(permission => !covered(permission)), ...extra(scripts), ...extra(later), ...extra(callers), ...others];
 }
 
 export class WrongArchiveError extends Error {

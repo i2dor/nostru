@@ -37,6 +37,17 @@ export function readInvoice(written: string): Invoice | null {
   }
 }
 
+// Whether the invoice was made for this payment (LUD-06, NIP-57): it can hold the hash of what the payer sent, or of what
+// the service says about the payment. One without a hash says nothing, and many services make those.
+export function isMadeFor(code: string, said: (string | undefined)[]): boolean {
+  try {
+    const hash = decode(code).sections.find(s => (s.name as string) === 'description_hash') as { value?: unknown } | undefined;
+    return typeof hash?.value !== 'string' || said.some(text => text !== undefined && bytesToHex(sha256(new TextEncoder().encode(text))) === hash.value);
+  } catch {
+    return false;
+  }
+}
+
 // Whoever got the money gives out the number behind the hash that stands in the invoice
 export function isPaidBy(code: string, preimage: string): boolean {
   try {

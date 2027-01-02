@@ -25,7 +25,7 @@ import {
 } from '../../core/store';
 import { runMigrationIfNeeded } from '../../core/store/migration';
 import { forgetTranslations } from '../../core/translate/translate';
-import { SESSION_KEY, endSession } from '../../core/keys/session';
+import { READERS_KEY, SESSION_KEY, endSession } from '../../core/keys/session';
 import { markNewAccount } from '../../core/store/newAccount';
 import type { RemoteSession } from '../../core/remote/signer';
 import { getNwcUri } from '../../core/wallet/storage';
@@ -47,6 +47,7 @@ function hexToBytes(hex: string): Uint8Array {
 // With a signer app the key goes under another name, so that nothing can take it for the account's own
 async function saveSession(pubkey: string, key: Uint8Array, remote?: RemoteInfo): Promise<void> {
   const hex = bytesToHex(key);
+  await chrome.storage.session.remove(READERS_KEY); // a yes to a website never outlasts the lock
   await chrome.storage.session.set({ [SESSION_KEY]: remote ? { pubkey, clientHex: hex, remote } : { pubkey, hex } });
 }
 
@@ -55,7 +56,7 @@ export async function deleteAccountEffects(pubkey: string, isActive: boolean): P
   await removeAccount(pubkey);
   await deleteAccountName(pubkey);
   const perAccountKeys = [
-    'mutes', 'blocks', 'bookmarks', 'pins', 'nwcUri', 'notif_last_seen', 'notif_unread', 'notif_known', 'notif_pages', 'notif_shown', 'composer_draft', 'wot', 'nip07Permissions', 'deletedNotes', 'dmRelays', 'dmSeen', 'relays', 'mediaServers', 'nostru:spscan', 'nostru:dmPeople', 'nostru:dmRooms', 'nostru:groupLinks', 'nostru:notes', 'nostru:reminders', 'nostru:drafts', 'nostru:feedback', 'nostru:articles', 'nostru:lastFeed', 'nostru:scheduled', 'nostru:uploads', 'nostru:ownMutes', 'nostru:ownBookmarks', 'nostru:onAir', 'nostru:receiptKey', 'nostru:payPlaces', 'nostru:ownNewest',
+    'mutes', 'blocks', 'bookmarks', 'pins', 'nwcUri', 'notif_last_seen', 'notif_unread', 'notif_known', 'notif_pages', 'notif_shown', 'composer_draft', 'wot', 'nip07Permissions', 'deletedNotes', 'dmRelays', 'dmSeen', 'relays', 'mediaServers', 'nostru:spscan', 'nostru:dmPeople', 'nostru:dmRooms', 'nostru:groupLinks', 'nostru:notes', 'nostru:reminders', 'nostru:drafts', 'nostru:sharedDrafts', 'nostru:feedback', 'nostru:articles', 'nostru:lastFeed', 'nostru:scheduled', 'nostru:uploads', 'nostru:ownMutes', 'nostru:ownBookmarks', 'nostru:onAir', 'nostru:receiptKey', 'nostru:payPlaces', 'nostru:ownNewest',
   ].map(k => `${k}:${pubkey}`);
   await chrome.storage.local.remove([...perAccountKeys, ...perAccountKeys.map(asideKey)]);
   await dropAllPictures(pubkey).catch(() => { /* nobody can open them without the drafts */ });

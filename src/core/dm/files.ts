@@ -4,6 +4,7 @@ import { safeUrl } from '../events/media';
 import { NoServerError, serversForFiles, uploadBlob, type SignUpload } from '../media/blossom';
 import type { Bytes } from '../media/clean';
 import { sha256 } from '../media/prepare';
+import { checkPlace } from '../relays/safe';
 import { showsHere } from './kinds';
 import type { SentFile } from './types';
 
@@ -114,7 +115,7 @@ export async function uploadFile({ bytes, ...about }: FileToSend, servers: strin
 }
 
 async function download(url: string): Promise<Bytes> {
-  const answer = await fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(OPEN_MS) });
+  const answer = checkPlace(await fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(OPEN_MS) }));
   if (!answer.ok || !answer.body) throw new Error('gone');
   const parts: Uint8Array[] = [];
   let size = 0;

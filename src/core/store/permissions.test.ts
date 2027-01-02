@@ -4,7 +4,7 @@ import { forgetDecision, forgetSite, getAllPermissions, getDecision, READ_MS, re
 let store: Record<string, unknown> = {};
 let memory: Record<string, unknown> = {};
 const area = (of: () => Record<string, unknown>) => ({
-  get: async (key: string) => (key in of() ? { [key]: structuredClone(of()[key]) } : {}),
+  get: async (key: string | null) => (key === null ? structuredClone(of()) : key in of() ? { [key]: structuredClone(of()[key]) } : {}),
   set: async (items: Record<string, unknown>) => { Object.assign(of(), structuredClone(items)); },
   remove: async (key: string) => { delete of()[key]; },
 });
@@ -91,5 +91,8 @@ describe('permissions', () => {
     expect(await getDecision('me', site, 'sign:1')).toBe(null);
     await removeOldPermissions();
     expect(store).toEqual({});
+    store['nip07Permissions:me'] = { [site]: { decrypt: 'allow', 'sign:23194': 'allow', 'sign:1': 'allow', 'sign:7': 'deny' } };
+    await removeOldPermissions();
+    expect(store).toEqual({ 'nip07Permissions:me': { [site]: { 'sign:1': 'allow', 'sign:7': 'deny' } } });
   });
 });

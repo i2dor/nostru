@@ -11,7 +11,7 @@ export function fileKind(address: string): 'image' | 'video' | null {
   if (address.length > LONGEST) return null;
   try {
     const url = new URL(address);
-    if (url.protocol !== 'https:' || !isPublicHost(url.hostname)) return null; // over http everyone on the way sees what is loaded
+    if (url.protocol !== 'https:' || url.username || url.password || !isPublicHost(url.hostname)) return null; // over http everyone on the way sees what is loaded
     const end = url.pathname.slice(-6);
     return VIDEO.test(end) ? 'video' : PICTURE.test(end) || NAMED.test(url.search) ? 'image' : null;
   } catch {

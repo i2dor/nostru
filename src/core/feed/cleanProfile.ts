@@ -16,7 +16,7 @@ const LINES = ['nip05', 'lud16', 'lud06', 'website'];
 export function pictureAddress(written: string): string | null {
   try {
     const url = new URL(written.trim().replace(/^http:/i, 'https:'));
-    return url.protocol === 'https:' && !url.username && isPublicHost(url.hostname) && url.href.length <= 2000 ? url.href : null;
+    return url.protocol === 'https:' && !url.username && !url.password && isPublicHost(url.hostname) && url.href.length <= 2000 ? url.href : null;
   } catch {
     return null;
   }

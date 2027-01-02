@@ -1,6 +1,7 @@
 import { nip19 } from 'nostr-tools';
 import { readGroupLink, type GroupLink } from './groups';
 import { readInvoice } from '../wallet/invoice';
+import { publicAddress } from '../relays/safe';
 import { kindOf } from './kinds';
 import type { DecryptedMessage } from './types';
 
@@ -29,7 +30,7 @@ export function readShared(content: string): { words: string; items: Shared[] } 
   const items: Shared[] = [];
   const words = content.replace(LINK, (whole, code?: string, url?: string, invoice?: string, group?: string) => {
     const link = group ? readGroupLink(group) : null;
-    const item = group ? link && { type: 'group' as const, link } : invoice ? readInvoice(invoice) && { type: 'invoice' as const, code: invoice } : url ? { type: 'picture' as const, url } : postIn(code!);
+    const item = group ? link && { type: 'group' as const, link } : invoice ? readInvoice(invoice) && { type: 'invoice' as const, code: invoice } : url ? publicAddress(url) && { type: 'picture' as const, url } : postIn(code!);
     if (!item) return whole;
     items.push(item);
     return '';

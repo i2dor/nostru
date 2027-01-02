@@ -245,6 +245,12 @@ function StartSection({ onNavigate }: SectionProps) {
         box. You can have as many drafts as you like. They stay on this computer, encrypted.
       </P>
       <P>
+        To have them on your other computers too, turn on <strong>Same drafts on all your computers</strong> under <strong>Drafts</strong>, on each of them.
+        Encrypted copies of your drafts and articles then go to your relays. Pictures stay on the computer where you added them, and so does a post that waits for its hour.
+        If you changed the same draft in two places, you get both versions. Relays can see that you have drafts and when you change them, not what they say.
+        With your key on a phone, the app there may ask you for each draft.
+      </P>
+      <P>
         <strong>Post it later</strong>, under the same plus, sends the post on the day and at the hour that you choose. Nostru signs it at once, so it goes out with the account
         locked too, but Chrome has to be running. If Chrome was closed, the post goes out at the next start; after more than a day Nostru asks you
         first. Until then you can change the time, edit the post, post it at once or delete it under <strong>Drafts</strong>.

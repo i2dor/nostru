@@ -1,3 +1,4 @@
+import { isPublicHost } from '../relays/safe';
 import { decode } from 'nostr-tools/nip19';
 
 const WAIT_MS = 8000;
@@ -15,7 +16,8 @@ export async function whoIs(word: string): Promise<string> {
   }
   const [name, domain = 'nostru.net'] = word.toLowerCase().split('@');
   if (!/^[a-z0-9_.-]+$/.test(name) || !/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(domain)) throw new Error('not a name');
-  const res = await fetch(`https://${domain}/.well-known/nostr.json?name=${encodeURIComponent(name)}`, { signal: AbortSignal.timeout(WAIT_MS) });
+  if (!isPublicHost(domain)) throw new Error('not a name');
+  const res = await fetch(`https://${domain}/.well-known/nostr.json?name=${encodeURIComponent(name)}`, { redirect: 'error', credentials: 'omit', signal: AbortSignal.timeout(WAIT_MS) });
   if (!res.ok) throw new Error(`${domain} does not answer`);
   const { names } = await res.json() as { names?: Record<string, unknown> };
   const pubkey = names && Object.hasOwn(names, name) ? names[name] : undefined;

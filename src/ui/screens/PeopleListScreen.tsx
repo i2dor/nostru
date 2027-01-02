@@ -5,6 +5,7 @@ import { useNDK } from '../../core/ndk';
 import { runListAction } from '../../core/events/listAction';
 import { publishMuteList } from '../../core/events/lists';
 import { encodePubkey, truncateNpub } from '../../core/keys';
+import { pictureAddress } from '../../core/feed/cleanProfile';
 import { calledOrKeyed, namesOf } from '../../core/people/names';
 import { removeBlock } from '../../core/store/blocks';
 import { addMute, removeMute } from '../../core/store/mutes';
@@ -19,7 +20,7 @@ const AUTHORS_AT_ONCE = 500; // many relays drop a longer request
 function pictureIn(event: NDKEvent | undefined): string | undefined {
   try {
     const { picture } = JSON.parse(event?.content ?? '') as { picture?: unknown };
-    return typeof picture === 'string' && picture.startsWith('https://') ? picture : undefined;
+    return (typeof picture === 'string' && pictureAddress(picture)) || undefined;
   } catch {
     return undefined;
   }

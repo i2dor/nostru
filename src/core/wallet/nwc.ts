@@ -46,6 +46,11 @@ function isRelay(address: string): boolean {
   }
 }
 
+// Not every 64 letters are a key
+function fits(walletPubkey: string, secretHex: string): boolean {
+  try { return !!nip04.encrypt(secretHex, walletPubkey, '') && !!getPublicKey(hexToBytes(secretHex)); } catch { return false; }
+}
+
 export function parseNwcUri(uri: string): NwcInfo {
   if (!uri.startsWith('nostr+walletconnect://')) {
     throw new Error('Invalid NWC URI: must start with nostr+walletconnect://');
@@ -62,7 +67,7 @@ export function parseNwcUri(uri: string): NwcInfo {
   if (!secretHex) throw new Error('Invalid NWC URI: missing secret');
 
   // A wallet at home may use plain ws: what goes through is encrypted either way
-  if (!HEX.test(walletPubkey) || !HEX.test(secretHex) || !isRelay(relayUrl)) throw new Error('This connection string is not complete, or something in it is wrong. Copy it again from your wallet.');
+  if (!HEX.test(walletPubkey) || !HEX.test(secretHex) || !isRelay(relayUrl) || !fits(walletPubkey, secretHex)) throw new Error('This connection string is not complete, or something in it is wrong. Copy it again from your wallet.');
 
   return { walletPubkey, relayUrl, secretHex, lud16: params.get('lud16') ?? undefined };
 }

@@ -53,13 +53,16 @@ export function scriptOf(address: string): string {
 const WRONG = 'The helper program built something else than you asked for. Nothing was sent. Do not use this transaction.';
 
 // The helper program builds the transaction, and this reads what it really does: all that was chosen goes to this one address.
-export function checkSweep(hex: string, address: string, chosen: { txid: string; vout: number; value: number }[]): { amountSats: number; feeSats: number } {
+export function checkSweep(hex: string, address: string, chosen: { txid: string; vout: number; value: number }[], feeRate: number): { amountSats: number; feeSats: number } {
   let tx: ReadTx;
   try { tx = readTx(hex); } catch { throw new Error(WRONG); }
   const wanted = new Set(chosen.map(({ txid, vout }) => `${txid}:${vout}`));
   const [output, ...others] = tx.outputs;
   const all = tx.inputs.length === wanted.size && new Set(tx.inputs).size === wanted.size && tx.inputs.every(input => wanted.has(input));
   const feeSats = chosen.reduce((sum, { value }) => sum + value, 0) - (output?.sats ?? 0);
-  if (!all || !output || others.length > 0 || output.script !== scriptOf(address) || feeSats < 0) throw new Error(WRONG);
+  // What the helper may take for this size, with some room. The amounts that go in need no check: each signature holds them,
+  // so with a wrong one the network refuses the transaction.
+  const most = Math.ceil((54 + 58 * wanted.size) * feeRate * 1.5);
+  if (!all || !output || others.length > 0 || output.script !== scriptOf(address) || feeSats < 0 || feeSats > most) throw new Error(WRONG);
   return { amountSats: output.sats, feeSats };
 }

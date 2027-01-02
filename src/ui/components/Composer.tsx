@@ -9,7 +9,8 @@ import { GET_NOSTRU, liveNow, readLive } from '../../core/events/live';
 import { quoteOf, withQuote } from '../../core/events/quote';
 import { getDraft, saveDraft, clearDraft } from '../../core/store/draft';
 import { getSavedRelays } from '../../core/store/relays';
-import { newDraftId, type Draft } from '../../core/store/drafts';
+import { isHere, newDraftId, type Draft, type DraftPicture } from '../../core/store/drafts';
+import { holdDraft } from '../../core/drafts/open';
 import { exactTime } from '../../core/time';
 import { useDrafts } from '../drafts/hooks';
 import { usePostOut, useUploads } from '../drafts/uploads';
@@ -79,6 +80,8 @@ export function Composer({ asked, wish, more, onState, onPublished, quoted, onQu
   const { clear: clearPictures, add: addPictures, restore: restorePictures } = pictures;
   const [poll, setPoll] = useState<NewPoll | null>(null); // the text is the question then
   const [draftId, setDraftId] = useState<string | null>(null); // the saved draft that is in the box
+  const [elsewhere, setElsewhere] = useState<DraftPicture[]>([]); // its pictures that only another computer has
+  useEffect(() => (draftId ? holdDraft(draftId) : undefined), [draftId]);
   const [timing, setTiming] = useState(false);
   const [plus, setPlus] = useState(false);
   const drafts = useDrafts();
@@ -217,6 +220,7 @@ export function Composer({ asked, wish, more, onState, onPublished, quoted, onQu
     setAbout(null);
     setPoll(null);
     setDraftId(null);
+    setElsewhere([]);
     setTiming(false);
     setPlus(false);
     setError('');
@@ -237,7 +241,7 @@ export function Composer({ asked, wish, more, onState, onPublished, quoted, onQu
     source,
   });
   const describedPictures = () => pictures.items.flatMap(({ picture, name, alt }) => (picture ? [{ ...picture, name, alt }] : []));
-  const nothingInBox = !(asMark && marked) && !about && !content.trim() && pictures.count === 0 && !hasAnswers(poll);
+  const nothingInBox = !(asMark && marked) && !about && !content.trim() && pictures.count === 0 && !elsewhere.length && !hasAnswers(poll);
 
   // Into the list, with everything that belongs to it. The box is free again.
   const toDrafts = async (): Promise<boolean> => {
@@ -245,7 +249,7 @@ export function Composer({ asked, wish, more, onState, onPublished, quoted, onQu
     setBusy(true);
     setError('');
     try {
-      await keepDraft(inBox(), describedPictures());
+      await keepDraft(inBox(), describedPictures(), elsewhere);
       await forgetAutoSaved();
       reset();
       setNotice('Saved in your drafts.');
@@ -295,7 +299,7 @@ export function Composer({ asked, wish, more, onState, onPublished, quoted, onQu
       try {
         // What is in the box now becomes a draft of its own
         const before = open ? inBox() : { id: newDraftId(), text: selfPubkey ? await getDraft(selfPubkey) : '' };
-        if (before.id !== draft.id && (open ? !nothingInBox : before.text.trim())) await keepDraft(before, open ? describedPictures() : []);
+        if (before.id !== draft.id && (open ? !nothingInBox : before.text.trim())) await keepDraft(before, open ? describedPictures() : [], open ? elsewhere : []);
         await forgetAutoSaved();
         const saved = await picturesOf(draft);
         reset();
@@ -308,9 +312,10 @@ export function Composer({ asked, wish, more, onState, onPublished, quoted, onQu
         setAbout(draft.quote ? new NDKEvent(ndk ?? undefined, draft.quote) : null);
         restorePictures(saved);
         setDraftId(draft.id);
+        setElsewhere(draft.pictures.filter(p => !isHere(p)));
         setHasDraft(true);
         show();
-        if (saved.length < draft.pictures.length) setError('Not all pictures of this draft are still there.');
+        if (saved.length < draft.pictures.filter(isHere).length) setError('Not all pictures of this draft are still there.');
         setTimeout(() => textareaRef.current?.focus(), 0);
       } catch {
         setNotice('Nostru could not open this draft. It is still in the list.');
@@ -417,7 +422,7 @@ export function Composer({ asked, wish, more, onState, onPublished, quoted, onQu
       const { post } = await makePost(at, plan);
       const saved = inBox();
       setDraftId(saved.id); // so that a second try does not make a second one
-      const kept = await keepDraft(saved, describedPictures());
+      const kept = (await keepDraft(saved, describedPictures(), elsewhere)).filter(isHere);
       await uploads.begin(saved.id, post, plan.files, plan.servers, plan.until, kept, at);
       await forgetAutoSaved();
       reset();
@@ -466,7 +471,7 @@ export function Composer({ asked, wish, more, onState, onPublished, quoted, onQu
       const event = await signPost(ndk, post, at);
       const saved = inBox();
       setDraftId(saved.id); // so that a second try does not make a second one
-      await keepDraft(saved, describedPictures());
+      await keepDraft(saved, describedPictures(), elsewhere);
       await drafts.setTime(saved.id, event.rawEvent() as NostrEvent);
       await forgetAutoSaved();
       reset();
@@ -614,6 +619,12 @@ export function Composer({ asked, wish, more, onState, onPublished, quoted, onQu
         </label>
       )}
       <PictureTray pictures={pictures} busy={busy} later={!!selfPubkey} />
+      {elsewhere.length > 0 && (
+        <p className="text-xs text-amber-600 dark:text-amber-400">
+          {elsewhere.length === 1 ? 'A picture of this draft is' : `${elsewhere.length} pictures of this draft are`} on your other computer. Open the draft there to post {elsewhere.length === 1 ? 'it' : 'them'}, or add {elsewhere.length === 1 ? 'it' : 'them'} here again.{' '}
+          <button type="button" onClick={() => setElsewhere([])} disabled={busy} className="text-accent hover:underline">Leave {elsewhere.length === 1 ? 'it' : 'them'} out</button>
+        </p>
+      )}
       {asPoll && <PollEditor poll={asPoll} onChange={setPoll} onRemove={() => setPoll(null)} missing={missing} busy={busy} />}
       {more && selfPubkey && canBeArticle && content.length > LONG && (
         <p className="text-xs text-zinc-500 dark:text-zinc-400">
