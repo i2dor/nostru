@@ -128,6 +128,13 @@ function StartSection({ onNavigate }: SectionProps) {
         link for people without Nostr, the nprofile, <strong>Mute</strong> and <strong>Block</strong>.
       </P>
 
+      <H2>Ways to pay you</H2>
+      <P>
+        On your own profile, press <strong>Ways to pay you</strong>, and put there where people can pay you: a Lightning address, Silent Payments, Bitcoin, Monero, PayPal and
+        others. They stand on your profile for everyone, with a QR code, also in other Nostr apps that show them. Nostru checks each address before it goes out, and
+        refuses secret keys. A <strong>Bitcoin name</strong> is a Bitcoin address that reads like an email (BIP-353), which some wallets give you; the wallet of the payer finds the real one behind it. Who sees an ordinary Bitcoin address sees all its payments; a Silent Payments address does not show them.
+      </P>
+
       <H2>Which app a post comes from</H2>
       <P>
         Open a post and look at its date: <strong>via</strong> and a name tell you the app, when that app says it. Your own posts, comments and articles say{' '}
@@ -356,6 +363,14 @@ function StartSection({ onNavigate }: SectionProps) {
         open for everyone. Then <strong>Make them private</strong> stands above them, in <strong>Saved</strong> and in <strong>Settings</strong>,{' '}
         <strong>Blocked and muted</strong>, and encrypts them too. Relays may keep the old list. When nothing is open, <strong>Only you can read this
         list</strong> stands there.
+      </P>
+
+      <H2>Web bookmarks</H2>
+      <P>
+        Recommend a web page to everyone: open it next to Nostru, go to its comments and press <strong>Recommend this page to everyone</strong>. Or in{' '}
+        <strong>Saved</strong>, <strong>Web pages</strong>, press <strong>Add a page</strong>. Give it a title, a few words and topics. It is public, also in other Nostr
+        apps, with the address of the page; what you want to keep for yourself goes to your notes. Under <strong>From people you follow</strong> stand their pages. You can
+        change or delete yours at any time, and others can like, zap and comment on them.
       </P>
 
       <H2>Lightning invoices</H2>

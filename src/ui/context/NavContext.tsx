@@ -30,6 +30,7 @@ type GoLiveNav = { view: 'go-live' };
 type GiveBadgesNav = { view: 'give-badges' };
 type TellReleaseNav = { view: 'tell-release' };
 type SupportNav = { view: 'support' };
+type PayTargetsNav = { view: 'pay-targets' };
 type BookmarksNav = { view: 'bookmarks' };
 type FollowListNav = { view: 'follow-list'; pubkeys: string[]; title: string };
 type FollowersNav = { view: 'followers'; pubkey: string; relays: string[]; total: number | null; among?: string[] };
@@ -41,7 +42,7 @@ type PopularNav = { view: 'popular' };
 type LuckyNav = { view: 'lucky' };
 type DraftsNav = { view: 'drafts' };
 type PageNav = { view: 'page' }; // the web page next to the side panel
-export type Pushed = ThreadNav | ProfileNav | ConversationNav | WriteToNav | SearchNav | EventRefNav | BookmarksNav | FollowListNav | FollowersNav | ArticleNav | WriteArticleNav | PackNav | ServiceFeedNav | PopularNav | PageNav | DraftsNav | LuckyNav | AddressRefNav | LiveNav | GoLiveNav | GiveBadgesNav | TellReleaseNav | SupportNav;
+export type Pushed = ThreadNav | ProfileNav | ConversationNav | WriteToNav | SearchNav | EventRefNav | BookmarksNav | FollowListNav | FollowersNav | ArticleNav | WriteArticleNav | PackNav | ServiceFeedNav | PopularNav | PageNav | DraftsNav | LuckyNav | AddressRefNav | LiveNav | GoLiveNav | GiveBadgesNav | TellReleaseNav | SupportNav | PayTargetsNav;
 export type NavState = { view: 'feed' } | Pushed;
 
 interface NavContextValue {

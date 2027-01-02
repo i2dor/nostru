@@ -25,6 +25,7 @@ import { cutAtLinks } from '../../core/dm/notes';
 import { openPanel } from '../../core/openPages';
 import { exactTime, relativeTime } from '../../core/time';
 import { PageAuthor } from './PageAuthor';
+import { RecommendPage } from './webmarks';
 import { MomentContext, useVideoOn } from './moments';
 import { TalkedPages } from './TalkedPages';
 import { TurnOn } from './TurnOn';
@@ -192,6 +193,7 @@ function Comments({ pubkey }: { pubkey: string }) {
             <IconNotes size={13} /> Save this page to your notes
           </button>
         </p>
+        <RecommendPage key={`recommend ${page.address}`} pubkey={pubkey} address={page.address} title={page.title} />
         {mine.length > 0 && (
           <div className="mt-2 rounded-lg border border-zinc-200 dark:border-zinc-700 px-3 py-2 text-xs">
             <p className="flex justify-between gap-2 text-zinc-400">

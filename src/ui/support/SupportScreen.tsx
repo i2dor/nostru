@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { NDKEvent } from '@nostr-dev-kit/ndk';
 import { IconBolt, IconCurrencyBitcoin, IconPencilPlus, IconQrcode } from '@tabler/icons-react';
 import QRCode from 'qrcode';
@@ -8,6 +8,7 @@ import { POLL_KIND } from '../../core/events/poll';
 import { isOfficial, OFFICIAL } from '../../core/feed/maker';
 import { useNDK } from '../../core/ndk';
 import { isSpAddress } from '../../core/nsp';
+import { getFeedback, saveFeedback } from '../../core/store/feedback';
 import { FEEDBACK, FEEDBACK_KINDS, feedbackText, GET_IT, MAX_ANSWER, pollToShow, SHARE_TEXT, versionsIn, type FeedbackKind } from '../../core/support';
 import { CopyButton } from '../components/CopyButton';
 import { Box, Button, Row, Segmented } from '../components/parts';
@@ -20,11 +21,10 @@ import { useWrite } from '../context/QuoteContext';
 import { useCollect, useConfiguredRelays } from '../feed/hooks';
 import { useFindRelays } from '../messages/groups';
 import { useSendDM } from '../messages/hooks';
-import { keepUnsent, unsentIn } from '../messages/unsent';
+import { MessageRelaysBox } from '../messages/MessageRelaysBox';
 import { PollBox } from '../polls/PollBox';
 
 const AMOUNTS = [21, 100, 1000, 5000];
-const PLACE = 'feedback'; // of what was begun here and not sent
 const ISSUES = 'https://github.com/i2dor/nostru/issues';
 const link = 'text-accent hover:underline';
 const quiet = 'text-xs leading-relaxed text-zinc-500 dark:text-zinc-400';
@@ -56,7 +56,7 @@ export function SupportScreen({ pubkey }: { pubkey: string }) {
             </Row>
             <Silent />
           </Box>
-          <Feedback pubkey={pubkey} />
+          <Feedback key={pubkey} pubkey={pubkey} />
         </>}
         <Question />
       </div>
@@ -126,8 +126,34 @@ function Silent() {
 
 interface Begun { kind: FeedbackKind; answers: Record<string, string> }
 
-function begunBy(pubkey: string): Begun {
-  try { return JSON.parse(unsentIn(pubkey, PLACE)) as Begun; } catch { return { kind: 'idea', answers: {} }; }
+const NOTHING: Begun = { kind: 'idea', answers: {} };
+const KEEP_MS = 400;
+
+// What was begun here and not sent, also after Nostru was closed
+function useBegun(pubkey: string): [Begun, (change: (before: Begun) => Begun) => void] {
+  const [begun, setBegun] = useState<Begun | null>(null); // null until it is read
+  useEffect(() => {
+    let gone = false;
+    void getFeedback(pubkey).then(text => JSON.parse(text) as Begun).catch(() => NOTHING).then(saved => { if (!gone) setBegun(now => now ?? { kind: saved.kind in FEEDBACK ? saved.kind : 'idea', answers: saved.answers ?? {} }); });
+    return () => { gone = true; };
+  }, [pubkey]);
+  const last = useRef<string | null>(null);
+  const keep = useCallback(() => {
+    if (last.current === null) return;
+    void saveFeedback(pubkey, last.current).catch(() => { /* it stays on the screen */ });
+    last.current = null;
+  }, [pubkey]);
+  const change = useCallback((how: (before: Begun) => Begun) => setBegun(before => {
+    const now = how(before ?? NOTHING);
+    last.current = Object.values(now.answers).some(a => a.trim()) ? JSON.stringify(now) : '';
+    return now;
+  }), []);
+  useEffect(() => {
+    const timer = setTimeout(keep, KEEP_MS);
+    return () => clearTimeout(timer);
+  }, [begun, keep]);
+  useEffect(() => keep, [keep]); // when the page closes at once
+  return [begun ?? NOTHING, change];
 }
 
 function Feedback({ pubkey }: { pubkey: string }) {
@@ -136,13 +162,11 @@ function Feedback({ pubkey }: { pubkey: string }) {
   const remote = useRemoteSession();
   const sendDM = useSendDM();
   const findRelays = useFindRelays();
-  const [{ kind, answers }, setBegun] = useState(() => begunBy(pubkey));
+  const [{ kind, answers }, setBegun] = useBegun(pubkey);
   const [withVersions, setWithVersions] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [sent, setSent] = useState<'' | 'sent' | 'no-answer'>('');
-  const begun = Object.values(answers).some(a => a.trim());
-  useEffect(() => keepUnsent(pubkey, PLACE, begun ? JSON.stringify({ kind, answers }) : ''), [pubkey, kind, answers, begun]);
 
   const versions = versionsIn(chrome.runtime.getManifest().version, navigator.userAgent);
   const text = feedbackText(kind, answers, kind === 'problem' && withVersions ? versions : '');
@@ -155,7 +179,7 @@ function Feedback({ pubkey }: { pubkey: string }) {
       const relays = await findRelays([OFFICIAL]);
       if (!Array.isArray(relays.get(OFFICIAL)?.list)) throw new Error('Nostru did not find where its account gets private messages. Try again in a moment.');
       const { copy } = await sendDM([OFFICIAL], { content: text }, 'nip17', relays);
-      setBegun({ kind, answers: {} });
+      setBegun(() => ({ kind, answers: {} }));
       setSent(copy === 'kept' ? 'sent' : 'no-answer');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'It could not be sent. Try again in a moment.');
@@ -165,6 +189,7 @@ function Feedback({ pubkey }: { pubkey: string }) {
   };
 
   return (
+    <>
     <Box title="Tell us what you think">
       {sent ? (
         <Row className="space-y-2">
@@ -199,6 +224,9 @@ function Feedback({ pubkey }: { pubkey: string }) {
         </Row>
       )}
     </Box>
+    {/* Without a list of message relays no answer can come. Most people have one, and then nothing stands here. */}
+    <div className="empty:hidden [&>section]:!m-0"><MessageRelaysBox onlyWhenMissing /></div>
+    </>
   );
 }
 

@@ -44,6 +44,7 @@ import { GoLive } from './live/GoLive';
 import { GiveBadges } from './badges/GiveBadges';
 import { TellRelease, TellReleaseLine } from './update/TellRelease';
 import { SupportScreen } from './support/SupportScreen';
+import { PayTargetsScreen } from './wallet/PayTargetsScreen';
 import { AccessBanner } from './components/AccessBanner';
 import { UpdateBanner } from './update/UpdateBanner';
 import { useBadgeUpdates } from './badges/hooks';
@@ -212,6 +213,8 @@ function Opened({ state, pubkey, narrow }: { state: Pushed; pubkey: string; narr
       isMaker(pubkey) ? <TellRelease /> : null
     ) : state.view === 'support' ? (
       <SupportScreen pubkey={pubkey} />
+    ) : state.view === 'pay-targets' ? (
+      <PayTargetsScreen pubkey={pubkey} />
     ) : state.view === 'bookmarks' ? (
       <BookmarksScreen />
     ) : state.view === 'article' ? (
@@ -238,7 +241,7 @@ const MENU_AT: Record<Menu, string> = { top: 'right-0 top-full mt-1', left: 'lef
 
 const NOTHING = () => {};
 // Where the user already writes something, or is live, no button lies over it
-const HAS_ITS_OWN_BOX: string[] = ['conversation', 'write-to', 'live', 'go-live', 'page', 'write-article', 'support'];
+const HAS_ITS_OWN_BOX: string[] = ['conversation', 'write-to', 'live', 'go-live', 'page', 'write-article', 'support', 'pay-targets'];
 
 // How many places of the menu fit next to each other; at the side there is room for all
 const ROOM = { side: 10, narrow: 7, wide: 6 };

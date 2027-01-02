@@ -38,6 +38,7 @@ const SIGN_LABEL: Record<number, string> = {
   10003: 'Change your bookmarks',
   10019: 'Change where your nutzaps go',
   10050: 'Change your message relays',
+  10133: 'Change where people can pay you',
   10063: 'Change your picture servers',
   17375: 'Change your ecash wallet',
   22242: 'Sign in to a relay',
@@ -49,6 +50,7 @@ const SIGN_LABEL: Record<number, string> = {
   34235: 'Publish a video',
   34236: 'Publish a short video',
   30352: 'Change your payment address',
+  39701: 'Publish a web bookmark',
 };
 
 export function actionFor(method: NIP07Method, params: unknown): SignerAction {

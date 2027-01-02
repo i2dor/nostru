@@ -45,6 +45,8 @@ export const FUNCTIONS: NostruFunction[] = [
   { label: 'Notes to yourself', about: 'Private, with labels and checklists', words: 'notes todo checklist private memo bold format headings lists voice record microphone link', target: { to: 'place', place: 'notes' } },
   { label: 'Reminders', about: 'In the notes to yourself', words: 'remind alarm later', target: { to: 'place', place: 'notes' } },
   { label: 'Wallet', about: 'Lightning and Silent Payments', words: 'zap zaps sats bitcoin pay money lightning nwc balance silent payments', target: { to: 'place', place: 'wallet' } },
+  { label: 'Ways to pay you', about: 'Bitcoin, Lightning and others on your profile', words: 'payment address addresses payto bitcoin lightning monero paypal revolut cash donate tip receive', target: { to: 'pay-targets' } },
+  { label: 'Web bookmarks', about: 'Web pages that you and others recommend, in Saved', words: 'bookmark bookmarks links pages recommend share site', target: { to: 'place', place: 'saved' } },
   { label: 'Saved posts', about: 'What you bookmarked', words: 'bookmark bookmarks', target: { to: 'place', place: 'saved' } },
   { label: 'Drafts', about: 'Also the posts that wait for their time', words: 'draft scheduled', target: { to: 'place', place: 'drafts' } },
   { label: 'Post a picture or a video', about: 'In a new post', words: 'photo image clip movie upload attach file', target: { to: 'write' } },

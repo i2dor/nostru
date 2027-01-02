@@ -106,6 +106,18 @@ export async function publishWornList(ndk: NDK, change: (tags: string[][]) => st
   return made;
 }
 
+// Where others can pay the user, for every app that shows it (NIP-A3, kind 10133). Kinds that Nostru does not know stay.
+export async function publishPayList(ndk: NDK, op: 'add' | 'remove', type: string, address: string): Promise<void> {
+  return serial(10133, async () => {
+    const pubkey = await myPubkey(ndk);
+    const old = await myList(ndk, pubkey, 10133, true);
+    const tags = old?.tags ?? [];
+    const is = (tag: string[]) => tag[0] === 'payto' && tag[1] === type && tag[2] === address;
+    if (tags.some(is) === (op === 'add')) return;
+    await publishList(ndk, pubkey, 10133, op === 'add' ? [...tags, ['payto', type, address]] : tags.filter(tag => !is(tag)), old?.content ?? '', old);
+  });
+}
+
 // --- the lists that are nobody else's business: whom the user muted, and what they saved ---
 
 const OWN: Record<OwnList, { kind: number; name: string; all: string[] }> = {

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   IconAt, IconAward, IconBan, IconBolt, IconCheck, IconCopy, IconCurrencyBitcoin, IconDots, IconEyeOff, IconLink, IconMail, IconPencil, IconQrcode, IconSpeakerphone,
-  IconRosetteDiscountCheckFilled, IconWorld, IconX,
+  IconRosetteDiscountCheckFilled, IconWallet, IconWorld, IconX,
 } from '@tabler/icons-react';
 import QRCode from 'qrcode';
 import { nip19 } from 'nostr-tools';
@@ -10,6 +10,8 @@ import { encodePubkey, truncateNpub } from '../../core/keys';
 import { isSpAddress } from '../../core/nsp';
 import { hasOwnMark, isMaker } from '../../core/feed/maker';
 import { lightningCode } from '../../core/wallet/lnurl';
+import { PAY_TYPES, payCode, payName } from '../../core/pay/targets';
+import { usePayTargets } from '../wallet/usePayTargets';
 import { useNav } from '../context/NavContext';
 import { useProfile } from '../feed/hooks';
 import type { Following } from '../feed/useFollowing';
@@ -20,6 +22,7 @@ import { MakerMark, MakerPill, MakerRing } from '../components/MakerBadge';
 import { ChatText } from '../components/NoteCard';
 import { Button, Label } from '../components/parts';
 
+const WAYS = 4; // to pay someone, in sight before a click
 const SQUARE = 'h-8 w-8 shrink-0 !px-0';
 
 // The picture at the top. Three times as wide as high, the shape that people cut it to, however wide the window is:
@@ -180,6 +183,11 @@ export function ProfileTop({ pubkey, profile, verified, isSelf, me, following, f
     ...(lightning && code ? [{ id: 'lightning', label: 'Lightning', icon: <IconBolt size={13} />, text: lightning, code, about: 'Scan it with a Lightning wallet to send sats.' }] : []),
     ...(sp ? [{ id: 'sp', label: 'Silent', icon: <IconCurrencyBitcoin size={13} />, text: sp, code: sp, about: 'A Silent Payments address, for a Bitcoin wallet that can send to one.' }] : []),
   ];
+  // What stands above already is not said twice
+  const others = usePayTargets(pubkey).filter(({ type, address }) => !(type === 'lightning' && address.toLowerCase() === lightning?.toLowerCase()) && !(type === 'bip352' && address === sp));
+  const [allWays, setAllWays] = useState(false);
+  const [pay, setPay] = useState<Code | null>(null);
+  const shortOf = (address: string) => (address.length > 30 ? `${address.slice(0, 14)}...${address.slice(-8)}` : address);
   const followsMe = !isSelf && !!me && !!follows?.includes(me);
 
   const inMenu = (icon: ReactNode, label: string, act: () => void, off = false) => (
@@ -200,6 +208,7 @@ export function ProfileTop({ pubkey, profile, verified, isSelf, me, following, f
       <Banner key={profile?.banner} url={profile?.banner} onOpen={setLarge} />
       {large && <Lightbox pictures={[{ urls: [large] }]} at={0} onClose={() => setLarge(null)} />}
       {qr && <QrCard codes={codes} first={qr} onClose={() => setQr(null)} />}
+      {pay && <QrCard codes={[pay]} first={pay.id} onClose={() => setPay(null)} />}
 
       <div className="px-4 pb-4">
         <div className="flex items-start justify-between gap-2">
@@ -281,6 +290,17 @@ export function ProfileTop({ pubkey, profile, verified, isSelf, me, following, f
               {valid && <CopyLine icon={<IconAt size={13} />} text={npub} shown={`${npub.slice(0, 14)}...${npub.slice(-8)}`} title="Copy npub" onQr={() => setQr('nostr')} copied={copied === 'npub'} onCopy={() => copy('npub', npub)} />}
               {lightning && <CopyLine icon={<IconBolt size={13} className="text-zap" />} text={lightning} title="Copy the Lightning address" onQr={code ? () => setQr('lightning') : undefined} copied={copied === 'lightning'} onCopy={() => copy('lightning', lightning)} />}
               {sp && <CopyLine icon={<IconCurrencyBitcoin size={13} className="text-amber-500" />} text={sp} shown={`${sp.slice(0, 14)}...${sp.slice(-8)}`} title="Copy the Silent Payments address" onQr={() => setQr('sp')} copied={copied === 'sp'} onCopy={() => copy('sp', sp)} />}
+              {others.slice(0, allWays ? undefined : WAYS).map(target => {
+                const { type, address } = target;
+                const id = `${type} ${address}`;
+                const name = payName(type);
+                return (
+                  <CopyLine key={id} icon={<IconWallet size={13} />} text={address} shown={`${name}: ${shortOf(address)}`} title={`Copy, for ${name}`} copied={copied === id} onCopy={() => copy(id, address)}
+                    onQr={() => setPay({ id, label: name, icon: <IconWallet size={13} />, text: address, code: payCode(target), about: PAY_TYPES[type]?.page ? `Opens the page of this person at ${name}.` : `For a wallet that knows ${name}. The owner of this profile put it here.` })} />
+                );
+              })}
+              {others.length > WAYS && !allWays && <button type="button" onClick={() => setAllWays(true)} className="text-xs text-accent hover:underline">{others.length - WAYS} more ways to pay</button>}
+              {isSelf && <button type="button" onClick={() => push({ view: 'pay-targets' })} className="flex items-center gap-1.5 text-xs text-zinc-400 hover:text-accent hover:underline"><IconWallet size={13} /> Ways to pay you</button>}
             </div>
           </div>
         )}

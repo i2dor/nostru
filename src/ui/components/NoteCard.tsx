@@ -48,6 +48,8 @@ import { RepostButton } from './RepostButton';
 import { RewriteNote } from './RewriteNote';
 import { pageOf } from '../../core/pages/comments';
 import { commentOf, HIGHLIGHT_KIND } from '../../core/pages/highlights';
+import { WEBMARK_KIND } from '../../core/pages/webmarks';
+import { WebmarkBody } from '../pages/WebmarkBody';
 import { shortAddress } from '../../core/pages/address';
 import type { Size } from '../../core/media/zoom';
 import { youtubeId } from '../../core/clip/video';
@@ -193,6 +195,7 @@ function Words({ author, ...post }: Parameters<typeof ContentRenderer>[0] & { au
 // What a post says, drawn the same way in its own card and where someone quotes it
 function PostBody({ event, onImageClick }: { event: NDKEvent; onImageClick?: OpenPictures }) {
   if (event.kind === HIGHLIGHT_KIND) return <Highlight event={event} onImageClick={onImageClick} />;
+  if (event.kind === WEBMARK_KIND) return <WebmarkBody event={event} />;
   const media = mediaOf(event);
   return (
     <>
@@ -219,7 +222,7 @@ export function QuotedBody({ event, onImageClick }: { event: NDKEvent; onImageCl
     );
   }
   const title = event.tags.find(t => t[0] === 'title')?.[1] ?? event.tags.find(t => t[0] === 'name')?.[1];
-  if (addressOf(event) && !isMediaKind(event.kind)) {
+  if (addressOf(event) && !isMediaKind(event.kind) && event.kind !== WEBMARK_KIND) {
     return (
       <>
         {title && <p className="font-semibold text-zinc-800 dark:text-zinc-200 text-sm leading-snug">{title}</p>}
