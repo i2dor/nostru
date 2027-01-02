@@ -3,7 +3,7 @@ import { bytesToHex } from '../../core/keys';
 import { askToErase, eraseRequests } from '../../core/dm/erase';
 import type { RoomSort } from '../../core/dm/find';
 import { safeRelay } from '../../core/dm/relays';
-import { archiveRoom, beginCounting, dmRoomsKey, forgetMessages, getDmRooms, isArchived, readRoom, sortRooms, unreadIn, type DmRooms } from '../../core/store/dmRooms';
+import { archiveRoom, beginCounting, dmRoomsKey, forgetMessages, getDmRooms, isArchived, lastsIn, readRoom, setLasts, sortRooms, unreadIn, type DmRooms } from '../../core/store/dmRooms';
 import { getMessageRelays } from '../../core/store/messages';
 import { getSavedRelays } from '../../core/store/relays';
 import type { Conversation, TalkMessage } from '../../core/dm/types';
@@ -61,6 +61,17 @@ export function useRoomActions() {
     isArchived: (room: Conversation) => !!state && isArchived(state, room),
     archive: useCallback((room: Conversation, on: boolean) => archiveRoom(me, secret, room, on), [me, secret]),
     erase: useCallback((rooms: Conversation[]) => erase(rooms.flatMap(room => room.messages)), [erase]),
+  };
+}
+
+// How long what the user writes in a conversation stays; null until that is known
+export function useLasts(ids: string[]): { lasts: number | null; setLasts: (lasts: number) => void } {
+  const { me, secret } = useKey();
+  const state = useDmRooms();
+  const all = ids.join(' ');
+  return {
+    lasts: state && lastsIn(state, ids),
+    setLasts: useCallback((lasts: number) => { void setLasts(me, secret, all.split(' '), lasts).catch(() => { /* it shows as it was */ }); }, [me, secret, all]),
   };
 }
 

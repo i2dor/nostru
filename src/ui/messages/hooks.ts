@@ -7,6 +7,7 @@ import { roomsOf } from '../../core/dm/rooms';
 import { talkOf } from '../../core/dm/talk';
 import { decryptNip04, sendNip04 } from '../../core/dm/nip04';
 import { findMessageRelays, forgetMessageRelays, relaysIn, safeRelay, MESSAGE_RELAYS_KIND, type MessageRelays, type PeerRelays } from '../../core/dm/relays';
+import { expiryIn, isOver, nextOver, roomsWithout } from '../../core/dm/expiry';
 import { rememberEnvelope } from '../../core/dm/erase';
 import { withoutGone } from '../../core/store/dmRooms';
 import { useDmRooms } from './rooms';
@@ -62,6 +63,20 @@ export function useKeptNotes(): DecryptedMessage[] | null {
 
 const KEEP_AFTER_MS = 300; // relays send what they hold in one go
 
+const LONGEST_MS = 24 * 3600 * 1000; // a timer of more than 24 days would go off at once
+
+// The time, again whenever one of these messages goes away
+function useTimeFor(messages: DecryptedMessage[]): number {
+  const [now, setNow] = useState(() => Math.floor(Date.now() / 1000));
+  useEffect(() => {
+    const at = nextOver(messages, now);
+    if (at === null) return;
+    const timer = setTimeout(() => setNow(Math.floor(Date.now() / 1000)), Math.min(LONGEST_MS, Math.max(0, at * 1000 - Date.now()) + 50));
+    return () => clearTimeout(timer);
+  }, [messages, now]);
+  return now;
+}
+
 export function useConversations(): Conversation[] {
   const { session } = useAccount();
   const { ndk } = useNDK();
@@ -84,7 +99,7 @@ export function useConversations(): Conversation[] {
     const opened = new Set<string>(); // the same one can come from several relays
     const stop = followMessages(ndk, myPubkey, privkey, {
       onWrap: wrap => {
-        if (opened.has(wrap.id)) return;
+        if (opened.has(wrap.id) || isOver(expiryIn(wrap.tags))) return;
         opened.add(wrap.id);
         lookForNews();
         void decryptNip17GiftWrap(wrap, signer).then(message => {
@@ -106,17 +121,20 @@ export function useConversations(): Conversation[] {
   const kept = useKeptNotes();
   const secret = session.status === 'unlocked' ? bytesToHex(session.privkey ?? session.clientKey) : '';
   useEffect(() => {
-    if (!kept || !myPubkey || mergeNotes(kept, found, myPubkey) === kept) return;
-    const timer = setTimeout(() => { void keepNotes(myPubkey, secret, found).catch(() => { /* no room left: the relays still have them */ }); }, KEEP_AFTER_MS);
+    const lasting = found.filter(m => m.expires === undefined);
+    if (!kept || !myPubkey || mergeNotes(kept, lasting, myPubkey) === kept) return;
+    const timer = setTimeout(() => { void keepNotes(myPubkey, secret, lasting).catch(() => { /* no room left: the relays still have them */ }); }, KEEP_AFTER_MS);
     return () => clearTimeout(timer);
   }, [kept, found, myPubkey, secret]);
 
   const gone = useDmRooms()?.gone;
-  const rooms = useMemo(() => {
+  const now = useTimeFor(found);
+  const all = useMemo(() => {
     if (!myPubkey || !gone) return []; // or what was deleted would show for a moment
     const ids = new Set(found.map(m => m.id));
     return withoutGone(roomsOf(talkOf([...found, ...(kept ?? []).filter(m => !ids.has(m.id))], myPubkey), myPubkey), new Set(gone));
   }, [found, kept, myPubkey, gone]);
+  const rooms = useMemo(() => roomsWithout(all, m => isOver(m.expires, Math.max(now, Math.floor(Date.now() / 1000)))), [all, now]);
 
   // Chrome's alarms for the reminders on them
   const reminders = kept && notesOf(rooms.find(room => room.id === myPubkey)?.messages ?? []).flatMap(note => note.reminder?.at ?? []).join();

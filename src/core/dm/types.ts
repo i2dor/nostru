@@ -16,6 +16,7 @@ export interface DecryptedMessage {
   group?: GroupSign; // which group it belongs to, when Nostru wrote it
   added?: string[]; // the people whom it brings into the group
   edited?: string;  // the message that it stands for, by the same person, who wrote it again
+  expires?: number; // when it goes away
   join?: string;    // asks to be let into a group, with the word from a link
 }
 

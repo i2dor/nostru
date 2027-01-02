@@ -399,6 +399,11 @@ function StartSection({ onNavigate }: SectionProps) {
         another app may show both, or keep what you deleted.
       </P>
       <P>
+        Above the box where you write, next to the clock, you choose whether your messages in this conversation stay or disappear after 1 hour, 1 day, 1 week or 30 days.
+        It counts from when you send, for what you write from then on; the others choose for themselves. Each message says when it disappears. Nostru then takes it away here, and
+        relays that follow the rule (NIP-40) delete it. Someone can still copy it in time, and another app may keep it. Only in new conversations (NIP-17).
+      </P>
+      <P>
         <strong>New message</strong> in <strong>Messages</strong> starts a conversation with one person, a group of up to ten people, or notes to
         yourself. Everyone in a group sees who else is in it. Each
         person has a colour there, the same one for everybody. The paperclip sends

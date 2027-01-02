@@ -42,6 +42,31 @@ describe('sendNip17', () => {
   const say = () => sendNip17(sender, writeRumor({ content: 'hello' }, [recipientPubkey], senderPubkey), [{ pubkey: recipientPubkey, relays: theirs }], mine);
   beforeEach(() => { deliver.mockReset().mockResolvedValue(1); });
 
+  it('names on both envelopes when the message disappears, a little later than the message itself, and reactions go with it', async () => {
+    const at = Math.floor(Date.now() / 1000) + 3600;
+    const rumor = writeRumor({ content: 'psst', expires: at }, [recipientPubkey], senderPubkey);
+    const { message } = await sendNip17(sender, rumor, [{ pubkey: recipientPubkey, relays: theirs }], mine);
+    expect(message.expires).toBe(at);
+    for (const [, wrap] of deliveries()) {
+      const outside = Number(wrap.tags.find(t => t[0] === 'expiration')![1]);
+      expect(outside).toBeGreaterThanOrEqual(at);
+      expect(outside).toBeLessThanOrEqual(at + 361);
+    }
+    const wrap = deliveries()[0][1];
+    const seal = JSON.parse(await recipient.decrypt(wrap.pubkey, wrap.content, 'nip44')) as NostrEvent;
+    expect(seal.tags.map(t => t[0])).toEqual(['expiration']);
+    expect((await decryptNip17GiftWrap(wrap, recipient))?.expires).toBe(at);
+    expect(writeRumor({ reaction: '+', to: message }, [recipientPubkey], senderPubkey).tags).toContainEqual(['expiration', String(at)]);
+  });
+
+  it('believes another app that says it only on the envelope', async () => {
+    const rumor = writeRumor({ content: 'psst' }, [recipientPubkey], senderPubkey);
+    const seal = await sender.sign({ kind: 13, content: await sender.encrypt(recipientPubkey, JSON.stringify(rumor), 'nip44'), tags: [], created_at: 1 });
+    const key = generateSecretKey();
+    const wrap = finalizeEvent({ kind: 1059, content: nip44.encrypt(JSON.stringify(seal), nip44.getConversationKey(key, recipientPubkey)), tags: [['p', recipientPubkey], ['expiration', '99']], created_at: 1 }, key);
+    expect((await decryptNip17GiftWrap(wrap, recipient))?.expires).toBe(99);
+  });
+
   it('sends one wrap to the relays of the recipient and one to our own, and both open to the same message', async () => {
     const sent = await say();
     expect(deliveries().map(d => d[0])).toEqual([theirs, mine]);

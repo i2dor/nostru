@@ -5,7 +5,8 @@ import { useConversations, useKeptNotes, useRelaysOf, useSendDM, useSignEvent, t
 import { MessageRelaysBox } from '../messages/MessageRelaysBox';
 import { PhoneBox } from '../messages/PhoneBox';
 import { useDmPeople } from '../messages/people';
-import { useErase, useReadHere } from '../messages/rooms';
+import { useErase, useLasts, useReadHere } from '../messages/rooms';
+import { DisappearPick } from '../messages/DisappearPick';
 import { useNames } from '../messages/names';
 import { FileButton, FileTray, useFilesToSend } from '../messages/FilesToSend';
 import { FormatBar, onFormatKey } from '../format/FormatBar';
@@ -30,7 +31,7 @@ import { QuotedPost } from '../components/QuotedPost';
 import { previewOf } from '../../core/dm/shared';
 import { quoteOf, withQuote } from '../../core/events/quote';
 import { choosePath } from '../../core/dm/relays';
-import { MAX_GROUP, roomId, roomWith, withoutBlocked } from '../../core/dm/rooms';
+import { idsOfMessage, MAX_GROUP, roomId, roomWith, withoutBlocked } from '../../core/dm/rooms';
 import { linkTo, newSign, signTag } from '../../core/dm/groups';
 import { LINK_DAYS, linkOf } from '../../core/store/groupLinks';
 import { AskBox } from '../messages/AskBox';
@@ -66,7 +67,12 @@ export function ConversationView({ people: first, room: place, post, subject: fi
   // A group can get more people while it is open, so once it is found it is known by its own id
   const [fresh] = useState(() => newSign()); // of a group that begins here
   const [stay, setStay] = useState(place?.id ?? null);
-  const conversation = stay ? conversations.find(c => c.ids.includes(stay)) : roomWith(conversations, first) ?? conversations.find(c => c.group?.id === fresh.id);
+  const found = stay ? conversations.find(c => c.ids.includes(stay)) : roomWith(conversations, first) ?? conversations.find(c => c.group?.id === fresh.id);
+  // When all that was in it went away, it stays the same conversation as long as it is open
+  const [seen, setSeen] = useState(found);
+  useEffect(() => { if (found) setSeen(found); }, [found]);
+  const conversation = useMemo(() => found ?? (seen && { ...seen, messages: [], lastMessage: null }), [found, seen]);
+  const { lasts, setLasts } = useLasts(conversation?.ids ?? (place ? [room] : idsOfMessage({ people: first, group: fresh })));
   const foundId = conversation?.id;
   useEffect(() => { if (foundId) setStay(foundId); }, [foundId]);
   const everyone = (conversation?.people ?? first).join();
@@ -173,7 +179,8 @@ export function ConversationView({ people: first, room: place, post, subject: fi
   const deliver = async (out: Outgoing | Rumor, only?: string[]): Promise<Sent> => {
     if (!path || path === 'ask') throw new Error('Nostru does not know yet where to send it.');
     const sign = conversation || place ? (conversation ?? place)!.group : fresh;
-    const signed = inGroup && sign && ('content' in out || 'file' in out) && !('kind' in out) ? { ...out, signs: [signTag(sign)] } : out;
+    const isNew = ('content' in out || 'file' in out) && !('kind' in out);
+    const signed = isNew ? { ...out, ...(inGroup && sign ? { signs: [signTag(sign)] } : {}), ...(lasts && !toMyself ? { expires: Math.floor(Date.now() / 1000) + lasts } : {}) } : out;
     const sent = await sendDM(people, signed, path, relays ?? new Map(), only);
     const { missed: whom, rumor } = sent;
     if (whom.length && rumor) setMissed(list => [...list, { people: whom, rumor }]);
@@ -223,7 +230,7 @@ export function ConversationView({ people: first, room: place, post, subject: fi
     const content = text.trim();
     if (content !== message.content.trim()) {
       const sign = conversation?.group;
-      const rumor = writeRumor({ content, answerTo: message.about?.[0], subject: message.subject, edits: message.id, signs: inGroup && sign ? [signTag(sign)] : [] }, people, me, message.timestamp);
+      const rumor = writeRumor({ content, answerTo: message.about?.[0], subject: message.subject, edits: message.id, expires: message.expires, signs: inGroup && sign ? [signTag(sign)] : [] }, people, me, message.timestamp);
       await deliver(rumor);
       await deliver({ takeBack: [message.id] });
     }
@@ -320,7 +327,7 @@ export function ConversationView({ people: first, room: place, post, subject: fi
     setNotice(`Your message relays have your notes again.${left ? ` ${left} that another app wrote could not be sent.` : ''}`);
   };
 
-  const canSend = (!!(toMyself ? withoutEmptyTasks(text) : text.trim()) || !!attached || !!kept || files.items.length > 0) && files.ready && !sending && !recording && !!path && path !== 'ask';
+  const canSend = (!!(toMyself ? withoutEmptyTasks(text) : text.trim()) || !!attached || !!kept || files.items.length > 0) && files.ready && !sending && !recording && !!path && path !== 'ask' && (toMyself || lasts !== null);
   const handleSend = () => {
     if (!canSend) return;
     if (toMyself) { void work(sendNote); return; }
@@ -408,12 +415,13 @@ export function ConversationView({ people: first, room: place, post, subject: fi
             )}
           </div>
         )}
-        {newSubject && conversation && newSubject !== conversation.subject && !renaming && <p className="text-xs text-zinc-400">The new name goes out with your next message.</p>}
+        {newSubject && conversation && newSubject !== conversation.subject && !renaming && <p className="text-xs text-zinc-400">The new name goes out with your next message{lasts ? ', and disappears with it' : ''}.</p>}
         <p className="text-xs text-zinc-400 mt-0.5">
           {toMyself && 'Encrypted, on your own message relays and in a copy on this computer.'}
           {!path && (tooLarge ? `This group has more than ${MAX_GROUP} people. You can read it here, but not answer.` : quiet ? 'Nostru looks for their relays only when you begin to answer, so they do not learn that you read this.' : 'Looking for the relays where they receive messages...')}
           {path === 'nip17' && !toMyself && 'New private messages (NIP-17): relays do not see who wrote them.'}
           {path === 'nip04' && 'Old messages (NIP-04): the text is encrypted, but relays see who writes to whom, and when.'}
+          {path === 'nip04' && !!lasts && ' They do not disappear.'}
           {path === 'nip04' && Array.isArray(peer?.list) && (
             <>{' '}<button type="button" onClick={() => setChosen('nip17')} className="text-accent hover:underline">Switch to NIP-17</button></>
           )}
@@ -557,6 +565,7 @@ export function ConversationView({ people: first, room: place, post, subject: fi
             <p className="text-xs text-zinc-400">Enter starts a new line. The arrow saves the note, or Ctrl or Cmd with Enter.</p>
           </div>
         )}
+        {path === 'nip17' && !toMyself && !editing && lasts !== null && <DisappearPick lasts={lasts} onChange={setLasts} disabled={sending} />}
         <WithExtras above onGif={gif => { setText(t => `${t.trimEnd()} ${gif}`.trim()); textRef.current?.focus(); }}
           onEmoji={emoji => putIn(textRef.current, text, emoji, setText)} disabled={sending}>
           {extras => (
@@ -576,7 +585,7 @@ export function ConversationView({ people: first, room: place, post, subject: fi
               </div>
               <textarea
                 ref={textRef}
-                autoFocus={!!post || !!keep}
+                autoFocus={!!post || !!keep || !toMyself}
                 value={text}
                 onChange={e => { setText(e.target.value); setCaret(e.target.selectionStart); }}
                 onSelect={e => setCaret(e.currentTarget.selectionStart)}
@@ -584,7 +593,7 @@ export function ConversationView({ people: first, room: place, post, subject: fi
                   if (e.key === 'Tab' && !e.shiftKey && names.length > 0) { e.preventDefault(); takeName(names[0]); return; }
                   if (toMyself && continuesTasks(e, text, setText)) return;
                   if (styled && onFormatKey(e, setText)) return;
-                  if (e.key === 'Enter' && (styled ? e.metaKey || e.ctrlKey : !e.shiftKey)) { e.preventDefault(); handleSend(); }
+                  if (e.key === 'Enter' && !e.nativeEvent.isComposing && (styled ? e.metaKey || e.ctrlKey : !e.shiftKey)) { e.preventDefault(); handleSend(); }
                 }}
                 {...takesFiles(addFiles)}
                 rows={styled ? Math.min(12, Math.max(5, text.split('\n').length)) : toMyself ? Math.min(5, text.split('\n').length) : 1}

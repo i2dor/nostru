@@ -142,6 +142,23 @@ describe('the inbox of an account whose key is on the phone', () => {
     expect(texts(again)).toEqual(['a', 'b', 'c']);
   });
 
+  it('does not ask for what went away already, and forgets what goes away', async () => {
+    const inbox = await newInbox();
+    const now = Math.floor(Date.now() / 1000);
+    relays.found!.onWrap({ ...wrap('too late'), tags: [['p', me], ['expiration', String(now - 5)]] });
+    expect(inbox.getState().sealed).toBe(0);
+    const short = { ...wrap('not for long'), tags: [['p', me], ['expiration', String(now + 60)]] };
+    relays.found!.onWrap(short);
+    await settle();
+    expect(inbox.getState().messages[0].expires).toBe(now + 60);
+    await vi.advanceTimersByTimeAsync(61_000);
+    relays.found!.onWrap(wrap('another'));
+    await settle();
+    const kept = Object.values(memory)[0] as { opened: Record<string, unknown> };
+    expect(kept.opened[short.id]).toBeNull();
+    expect(JSON.stringify(kept)).not.toContain('not for long');
+  });
+
   it('says why nothing opened, and stops there', async () => {
     const inbox = await newInbox();
     phone.refuses = () => true;

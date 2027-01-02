@@ -76,7 +76,7 @@ export function MessageBubble({ msg, me, nameOf, colourOf, first = true, onPerso
 
   const time = (
     <p title={exactTime(msg.timestamp)} className={`text-[10px] mt-1 ${isMine && bubble ? 'text-white/60' : colour ? 'text-zinc-500 dark:text-zinc-400' : 'text-zinc-400'}`}>
-      {formatTime(msg.timestamp)}{msg.edited && ' · edited'}{msg.protocol === 'nip04' && ' · NIP-04'}{line && <> · {line}</>}
+      {formatTime(msg.timestamp)}{msg.edited && ' · edited'}{msg.expires && ` · disappears ${formatTime(msg.expires)}`}{msg.protocol === 'nip04' && ' · NIP-04'}{line && <> · {line}</>}
     </p>
   );
 

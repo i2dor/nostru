@@ -1,10 +1,11 @@
 import { alone } from './alone';
 import { shortId } from './dmPeople';
 import { readSealed, writeSealed } from './sealedStore';
+import { roomsWithout } from '../dm/expiry';
 import type { RoomSort } from '../dm/find';
 import type { Conversation } from '../dm/types';
 
-// What the user did with their conversations: read up to where, put away, deleted. It stays on this computer, encrypted
+// What the user did with their conversations: read up to where, put away, deleted, and how long it stays. It stays on this computer, encrypted
 // like the list of whose messages are welcome (see dmPeople.ts).
 export const dmRoomsKey = (pubkey: string) => `nostru:dmRooms:${pubkey}`;
 export const DM_ROOMS_LABEL = 'nostru:dm-rooms-v1';
@@ -16,6 +17,7 @@ export interface DmRooms {
   since: number;                    // what came before this counts as read: nobody kept count then
   read: Record<string, number>;     // the time of the last message that was seen
   archived: Record<string, number>; // the time of the last message when it was put away
+  lasts: Record<string, number>;    // after how many seconds the user's messages disappear
   gone: string[];                   // messages that were deleted here. A relay may still give them back.
   sort: RoomSort;
 }
@@ -24,7 +26,7 @@ type Room = Pick<Conversation, 'ids' | 'messages' | 'lastMessage'>;
 
 export async function getDmRooms(pubkey: string, secretHex: string, now = Math.floor(Date.now() / 1000)): Promise<DmRooms> {
   const plain = await readSealed(dmRoomsKey(pubkey), secretHex, DM_ROOMS_LABEL);
-  return { since: now, read: {}, archived: {}, gone: [], sort: 'new', ...(plain ? JSON.parse(plain) as Partial<DmRooms> : {}) };
+  return { since: now, read: {}, archived: {}, lasts: {}, gone: [], sort: 'new', ...(plain ? JSON.parse(plain) as Partial<DmRooms> : {}) };
 }
 
 function change(pubkey: string, secretHex: string, how: (before: DmRooms) => DmRooms): Promise<void> {
@@ -72,12 +74,11 @@ export function isArchived({ archived }: DmRooms, { ids, lastMessage }: Room): b
   return at > 0 && (lastMessage?.timestamp ?? 0) <= at;
 }
 
-// Without the messages that were deleted, and without the conversations that had no others
-export function withoutGone(rooms: Conversation[], gone: ReadonlySet<string>): Conversation[] {
-  if (!gone.size) return rooms;
-  return rooms.flatMap(room => {
-    const messages = room.messages.filter(m => !gone.has(m.id.slice(0, SHORT)));
-    if (messages.length === room.messages.length) return room;
-    return messages.length ? { ...room, messages, lastMessage: messages.at(-1) ?? null } : [];
-  }).sort((a, b) => (b.lastMessage?.timestamp ?? 0) - (a.lastMessage?.timestamp ?? 0));
-}
+// How long the user's messages stay in a conversation, in seconds. 0: for good.
+export const lastsIn = ({ lasts }: DmRooms, ids: string[]) => latest(lasts, ids);
+export const setLasts = (pubkey: string, secretHex: string, ids: string[], lasts: number) =>
+  change(pubkey, secretHex, before => ({ ...before, lasts: mark(before.lasts, ids, lasts || null) }));
+
+// Without the messages that were deleted
+export const withoutGone = (rooms: Conversation[], gone: ReadonlySet<string>): Conversation[] =>
+  (gone.size ? roomsWithout(rooms, m => gone.has(m.id.slice(0, SHORT))) : rooms);

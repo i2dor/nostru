@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Conversation, TalkMessage } from '../dm/types';
-import { archiveRoom, beginCounting, dmRoomsKey, forgetMessages, getDmRooms, isArchived, readRoom, sortRooms, unreadIn, withoutGone } from './dmRooms';
+import { archiveRoom, beginCounting, dmRoomsKey, forgetMessages, getDmRooms, isArchived, lastsIn, readRoom, setLasts, sortRooms, unreadIn, withoutGone } from './dmRooms';
 
 const store: Record<string, unknown> = {};
 const KEY = '1'.repeat(64);
@@ -35,6 +35,14 @@ describe('what the user did with their conversations', () => {
     await readRoom('me', KEY, [bob], 5);
     expect(store[dmRoomsKey('me')]).toBe(before);
     expect(unreadIn(await now(), room(say('a', at), say('b', at + 1)), 'me')).toBe(1);
+  });
+
+  it('keeps how long messages stay in each conversation, under any of its names', async () => {
+    expect(lastsIn(await now(), [bob])).toBe(0);
+    await setLasts('me', KEY, [bob, 'g:sign'], 3600);
+    expect(lastsIn(await now(), ['g:sign'])).toBe(3600);
+    await setLasts('me', KEY, [bob, 'g:sign'], 0);
+    expect(lastsIn(await now(), [bob])).toBe(0);
   });
 
   it('puts a conversation away until something new comes, under any of its names', async () => {

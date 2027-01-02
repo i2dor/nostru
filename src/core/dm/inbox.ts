@@ -3,6 +3,7 @@ import type { EventTemplate, NostrEvent } from 'nostr-tools';
 import { OPENED_KEY, SESSION_KEY } from '../keys/session';
 import { openLine, remoteDmSigner, signRemote, type RemoteLine, type RemoteSession } from '../remote/signer';
 import { rememberEnvelope } from './erase';
+import { expiryIn, isOver } from './expiry';
 import { followMessages } from './listening';
 import { openNip04 } from './nip04';
 import { readRumor, readSeal } from './nip17';
@@ -41,11 +42,11 @@ export async function openBatch(items: { event: NostrEvent; seal?: NostrEvent }[
       return { done: failed(e) };
     }
   }));
-  return Promise.all(first.map(async (result): Promise<Opening> => {
+  return Promise.all(first.map(async (result, i): Promise<Opening> => {
     if (result.done) return result.done;
     const { seal } = result as { seal: NostrEvent };
     try {
-      return { message: readRumor(await signer.decrypt(seal.pubkey, seal.content, 'nip44'), seal, signer.pubkey) };
+      return { message: readRumor(await signer.decrypt(seal.pubkey, seal.content, 'nip44'), seal, signer.pubkey, items[i].event) };
     } catch (e) {
       return failed(e, seal);
     }
@@ -141,7 +142,7 @@ export class Inbox {
   }
 
   add(event: NostrEvent): void {
-    if (this.over || event.id in this.opened || this.sealed.has(event.id)) return;
+    if (this.over || event.id in this.opened || this.sealed.has(event.id) || isOver(expiryIn(event.tags))) return;
     const isNew = !this.left.has(event.id) && (this.resumed || Date.now() - this.startedAt > SETTLE_MS);
     this.sealed.set(event.id, { event, tries: 0, isNew });
     this.set({ sealed: this.sealed.size });
@@ -178,6 +179,8 @@ export class Inbox {
 
   private async save(): Promise<void> {
     if (this.over) return;
+    // What went away leaves only its envelope's id, so that the phone is not asked about it again
+    for (const [id, message] of Object.entries(this.opened)) if (isOver(message?.expires)) this.opened[id] = null;
     const kept: Kept = {
       pubkey: this.session.pubkey,
       on: this.state.on,

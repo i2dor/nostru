@@ -1,4 +1,5 @@
 import type { NostrEvent } from 'nostr-tools';
+import { isOver } from './expiry';
 import { addSeenMessages, getMessageRelays, getSeenMessages } from '../store/messages';
 import { decryptNip17GiftWrap } from './nip17';
 import type { DecryptedMessage } from './types';
@@ -59,5 +60,5 @@ async function count(found: NostrEvent[], pubkey: string, privkeyHex: string | n
   if (!privkeyHex) return fresh.size;
   const signer = localDmSigner(privkeyHex);
   const messages = await Promise.all([...fresh.values()].map(wrap => decryptNip17GiftWrap(wrap, signer)));
-  return messages.filter(message => message && !message.type && !message.edited && message.from !== pubkey && !blocked.has(message.from) && isWelcome(message)).length;
+  return messages.filter(message => message && !message.type && !message.edited && !isOver(message.expires) && message.from !== pubkey && !blocked.has(message.from) && isWelcome(message)).length;
 }
