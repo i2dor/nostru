@@ -12,6 +12,7 @@ import { useProfile, useNip05, useBookmarks, useMutes, usePins, useDeleted, useD
 import { NearContext, PrivateContext, useNear } from '../feed/near';
 import { useFeedRules } from '../feed/rules';
 import { hasOwnMark } from '../../core/feed/maker';
+import { StatusLine } from '../status/Status';
 import { useNDK } from '../../core/ndk';
 import { useAccount } from '../context/AccountContext';
 import { publishDeletion, publishNote, relaysHolding } from '../../core/events/publish';
@@ -651,6 +652,8 @@ function WholeNoteCard({ event, showDeleted = false, hidePage = false, opened = 
             <BadgeMark pubkey={event.pubkey} />
             <span title={exactTime(ts)} className="text-xs text-zinc-400 shrink-0 ml-auto">{relativeTime(ts)}</span>
           </div>
+
+          <StatusLine pubkey={event.pubkey} />
 
           {page && (
             <a href={page} target="_blank" rel="noopener noreferrer" title={page} onClick={e => e.stopPropagation()}

@@ -54,6 +54,9 @@ export function LooksSettings() {
       <Row><Switch on={looks.compact} label="Compact" onChange={compact => void setLooks({ compact })}>
         Less space between posts and smaller pictures, so that more fits on the screen
       </Switch></Row>
+      <Row><Switch on={looks.statuses} label="Status under names" onChange={statuses => void setLooks({ statuses })}>
+        What the people you follow say they are doing, in their posts. It always stands on their profiles
+      </Switch></Row>
       <Row><Switch on={looks.discreet} label="Discreet mode" onChange={discreet => void setLooks({ discreet })}>
         Private messages and amounts in your wallet are blurred until the mouse is on them. <strong>More</strong> in the menu turns it on and off too
       </Switch></Row>

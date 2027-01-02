@@ -48,6 +48,7 @@ import { PayTargetsScreen } from './wallet/PayTargetsScreen';
 import { AccessBanner } from './components/AccessBanner';
 import { UpdateBanner } from './update/UpdateBanner';
 import { useBadgeUpdates } from './badges/hooks';
+import { useStatusUpdates } from './status/hooks';
 import { isMaker } from '../core/feed/maker';
 import { LiveView } from './live/LiveView';
 import { PhoneBubble } from './components/PhoneBubble';
@@ -315,6 +316,7 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
   useAskForPage(narrow, toPage);
   useLentAccount(pubkey);
   useBadgeUpdates();
+  useStatusUpdates();
 
   useEffect(() => {
     getWideLayout().then(setWideLayoutState);
@@ -467,6 +469,7 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
     else if (target.to === 'settings') { setSettingsPage(target.page ?? null); openMain('settings'); }
     else if (target.to === 'write') askToWrite(target.wish);
     else if (target.to === 'screen') openMain(target.screen, mainView === 'settings');
+    else if (target.to === 'own-profile') { setMainView('app'); push({ view: 'profile', pubkey }); }
     else { setMainView('app'); push({ view: target.to }); }
   };
 

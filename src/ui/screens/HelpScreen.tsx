@@ -129,6 +129,16 @@ function StartSection({ onNavigate }: SectionProps) {
         link for people without Nostr, the nprofile, <strong>Mute</strong> and <strong>Block</strong>.
       </P>
 
+      <H2>Your status</H2>
+      <P>
+        On your own profile, press <strong>Set a status</strong>: one line for everyone, such as what you are doing, reading or listening to, with a link if you like. Choose how
+        long it stays. The pencil changes it, and <strong>Take it away</strong> removes it. Many Nostr apps show it next to your name.
+      </P>
+      <P>
+        Nostru shows the status of the people you follow under their names in posts; one without an end stands there for a week. <strong>Settings</strong>, <strong>Appearance</strong>, <strong>Status under names</strong>{' '}
+        turns that off. On a profile you see the status of anyone. A status is public, so do not write there where you are or how long your home is empty.
+      </P>
+
       <H2>Ways to pay you</H2>
       <P>
         On your own profile, press <strong>Ways to pay you</strong>, and put there where people can pay you: a Lightning address, Silent Payments, Bitcoin, Monero, PayPal and

@@ -7,6 +7,7 @@ import { PhoneBox } from '../messages/PhoneBox';
 import { useDmPeople } from '../messages/people';
 import { useErase, useLasts, useReadHere } from '../messages/rooms';
 import { DisappearPick } from '../messages/DisappearPick';
+import { StatusLine } from '../status/Status';
 import { useNames } from '../messages/names';
 import { FileButton, FileTray, useFilesToSend } from '../messages/FilesToSend';
 import { FormatBar, onFormatKey } from '../format/FormatBar';
@@ -392,6 +393,7 @@ export function ConversationView({ people: first, room: place, post, subject: fi
             You and {people.length} others <IconChevronDown size={12} className={showPeople ? 'rotate-180' : ''} />
           </button>
         ) : !toMyself && <p className="text-xs text-zinc-400 font-mono truncate">{encodePubkey(people[0]).slice(0, 20)}...</p>}
+        {!inGroup && !toMyself && <StatusLine pubkey={people[0]} />}
         {inGroup && showPeople && (
           <div className="mt-1 space-y-0.5 text-xs">
             {people.map(p => (

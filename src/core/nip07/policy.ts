@@ -51,6 +51,7 @@ const SIGN_LABEL: Record<number, string> = {
   25050: 'Watch a live',
   27235: 'Sign in to a website',
   30023: 'Publish an article',
+  30315: 'Change your status',
   30311: 'Announce or change a live',
   34235: 'Publish a video',
   34236: 'Publish a short video',

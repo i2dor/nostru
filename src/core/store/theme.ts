@@ -15,12 +15,13 @@ export interface Looks {
   text: TextSize;
   compact: boolean;  // less space between posts, smaller pictures
   discreet: boolean; // messages and amounts are blurred until the mouse is on them
+  statuses: boolean; // what the people that the user follows say about themselves, under their names in posts
   menu: Menu;        // where Feed, Notifications, Messages and the rest stand
 }
 
 const KEY = 'theme';
 const LOOKS_KEY = 'looks';
-const PLAIN: Looks = { accent: 'violet', text: 'normal', compact: false, discreet: false, menu: 'top' };
+const PLAIN: Looks = { accent: 'violet', text: 'normal', compact: false, discreet: false, statuses: true, menu: 'top' };
 
 export async function getTheme(): Promise<Theme> {
   const result = await chrome.storage.local.get(KEY);
@@ -33,12 +34,13 @@ export async function setTheme(theme: Theme): Promise<void> {
 
 // Takes only what it knows, also from a file
 export function readLooks(raw: unknown): Partial<Looks> {
-  const { accent, text, compact, discreet, menu } = (raw ?? {}) as Record<string, unknown>;
+  const { accent, text, compact, discreet, statuses, menu } = (raw ?? {}) as Record<string, unknown>;
   return {
     ...(typeof accent === 'string' && Object.hasOwn(ACCENTS, accent) ? { accent: accent as Accent } : {}),
     ...(typeof text === 'string' && Object.hasOwn(TEXT_SIZES, text) ? { text: text as TextSize } : {}),
     ...(typeof compact === 'boolean' ? { compact } : {}),
     ...(typeof discreet === 'boolean' ? { discreet } : {}),
+    ...(typeof statuses === 'boolean' ? { statuses } : {}),
     ...(MENUS.some(m => m === menu) ? { menu: menu as Menu } : {}),
   };
 }

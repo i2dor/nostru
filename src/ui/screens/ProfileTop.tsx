@@ -20,6 +20,7 @@ import type { Following } from '../feed/useFollowing';
 import type { FollowerCount } from '../feed/useFollowers';
 import { Lightbox } from '../components/Lightbox';
 import { BadgeRow } from '../badges/Badges';
+import { ProfileStatus } from '../status/Status';
 import { MakerMark, MakerPill, MakerRing } from '../components/MakerBadge';
 import { ChatText } from '../components/NoteCard';
 import { Button, Label } from '../components/parts';
@@ -285,6 +286,7 @@ export function ProfileTop({ pubkey, profile, verified, isSelf, me, following, f
               {profile?.nip05 && <p className="break-all text-xs text-zinc-500">{profile.nip05.replace(/^_@/, '')}</p>}
               <BadgeRow pubkey={pubkey} isSelf={isSelf} />
             </div>
+            {valid && !muted && !blocked && <ProfileStatus key={pubkey} pubkey={pubkey} isSelf={isSelf} />}
             {profile?.about && <div className="whitespace-pre-line break-words text-sm leading-relaxed text-zinc-700 dark:text-zinc-300"><ChatText content={profile.about.trim()} showPictures={false} /></div>}
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
               {count(follows?.length ?? null, 'following', follows?.length ? () => push({ view: 'follow-list', pubkeys: follows, title: 'Following' }) : null)}
