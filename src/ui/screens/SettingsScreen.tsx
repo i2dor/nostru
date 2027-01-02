@@ -472,6 +472,7 @@ export function SettingsScreen({ page, onPage, narrow, wideLayout, onWideLayoutC
             {!complete && <button type="button" onClick={() => setAll(true)} className={`${ROW_BUTTON} text-xs text-accent`}>Show {PAGES.length - FOR_ALL.length} more</button>}</Box>
             <Box title="Nostru">
               <button type="button" onClick={() => go({ to: 'screen', screen: 'help' })} className={`${ROW_BUTTON} text-sm`}>Help &amp; docs</button>
+              <button type="button" onClick={() => go({ to: 'support' })} className={`${ROW_BUTTON} text-sm`}>Help Nostru grow</button>
               <a href="https://nostru.net" target="_blank" rel="noopener noreferrer" className={`${ROW_BUTTON} text-sm`}>Get your name@nostru.net</a>
               <Row className="flex flex-wrap items-center justify-between gap-2">
                 <span className="select-text text-xs text-zinc-400">Nostru {versionLabel()}</span>

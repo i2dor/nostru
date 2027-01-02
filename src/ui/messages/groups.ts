@@ -40,7 +40,7 @@ export function useGroupLinks(rooms: Conversation[]) {
 
 const NO_ANSWER: PeerRelays = { list: 'uncertain', reads: [] };
 
-function useFindRelays() {
+export function useFindRelays() {
   const { ndk } = useNDK();
   return useCallback(async (people: string[]): Promise<Map<string, PeerRelays>> => {
     if (!ndk) throw new Error('Nostru is not connected yet. Try again in a moment.');

@@ -47,8 +47,8 @@ const PLAIN = (
 // 'unsure': the wallet did not answer, so the zap may have gone out
 type ZapState = 'idle' | 'loading' | 'invoice' | 'paid' | 'error' | 'unsure';
 
-// to: who gets it, when that is not the author, as in a live that a service carries for somebody
-export function ZapModal({ event, to = event.pubkey, onClose }: { event: NDKEvent; to?: string; onClose: () => void }) {
+// amount: to begin with. to: who gets it, when that is not the author, as in a live that a service carries for somebody
+export function ZapModal({ event, to = event.pubkey, amount = 21, onClose }: { event: NDKEvent; to?: string; amount?: number; onClose: () => void }) {
   const { ndk } = useNDK();
   const { session } = useAccount();
   const myPubkey = session.status === 'unlocked' ? session.account.pubkey : null;
@@ -56,7 +56,7 @@ export function ZapModal({ event, to = event.pubkey, onClose }: { event: NDKEven
   const { isConnected, payInvoice } = useWallet();
   const key = `${event.id}:${to}`;
   const [before] = useState(() => stillOpen(key));
-  const [amountSats, setAmountSats] = useState(before?.sats ?? 21);
+  const [amountSats, setAmountSats] = useState(before?.sats ?? amount);
   const [comment, setComment] = useState('');
   const [state, setState] = useState<ZapState>(before ? 'unsure' : 'idle');
   const [bill, setBill] = useState<Bill | null>(before?.bill ?? null);

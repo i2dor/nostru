@@ -25,6 +25,7 @@ export function nameOf(state: Pushed, me: string): { text: string; who?: string 
     case 'go-live': return { text: 'Go live' };
     case 'give-badges': return { text: 'Give badges' };
     case 'tell-release': return { text: 'Tell the users' };
+    case 'support': return { text: 'Help Nostru grow' };
     case 'bookmarks': return { text: 'Saved' };
     case 'follow-list': return { text: state.title };
     case 'followers': return { text: 'Followers' };

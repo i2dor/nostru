@@ -1,9 +1,10 @@
-import { SimplePool, generateSecretKey, getEventHash, getPublicKey, type VerifiedEvent } from 'nostr-tools';
-import { BUNKER_REGEX, BunkerSigner, createNostrConnectURI, parseBunkerInput, type BunkerSignerParams } from 'nostr-tools/nip46';
+import { generateSecretKey, getEventHash, getPublicKey, type VerifiedEvent } from 'nostr-tools';
+import { BUNKER_REGEX, BunkerSigner, createNostrConnectURI, parseBunkerInput } from 'nostr-tools/nip46';
 import type { DmSigner } from '../dm/signer';
 import type { SignerAction } from '../nip07/policy';
 import type { NIP07Method } from '../nip07/types';
 import type { RemoteInfo } from '../store/accounts';
+import { newPool, takeLine, type Pool } from './kept';
 import { whileWaiting } from './waiting';
 
 // Signing outside the browser (NIP-46): the account's key stays in a signer app, such as Amber on a phone.
@@ -14,11 +15,6 @@ const MEETING_RELAYS = ['wss://relay.nsec.app', 'wss://relay.primal.net', 'wss:/
 const ANSWER_MS = 90_000;
 // What private messages need. The app shows this list, and the user decides there what to allow for good.
 const MESSAGE_STEPS = ['nip44_encrypt', 'nip44_decrypt', 'nip04_encrypt', 'nip04_decrypt', 'sign_event:13', 'sign_event:4', 'sign_event:22242'];
-
-type Pool = NonNullable<BunkerSignerParams['pool']>;
-
-// Every question opens its own connection and closes it, so none goes through one that died while the computer slept
-const newPool = (): Pool => new SimplePool({ enableReconnect: true, enablePing: true });
 
 export interface RemoteSession {
   pubkey: string; // the account
@@ -100,7 +96,7 @@ async function withPool<T>(work: (pool: Pool) => Promise<T>, pool = newPool()): 
   }
 }
 
-// One connection for several questions. Whoever opens it closes it.
+// For one question or several. Whoever opens it closes it; the connection itself stays for the next one, see kept.ts.
 export interface RemoteLine {
   pubkey: string; // the account
   // what: for the bubble that sends the user to the phone. null: the screen says it itself.
@@ -108,12 +104,12 @@ export interface RemoteLine {
   close(): void;
 }
 
-export function openLine({ pubkey, clientKey, info }: RemoteSession, pool = newPool()): RemoteLine {
-  const bunker = BunkerSigner.fromBunker(clientKey, { pubkey: info.signer, relays: [...info.relays], secret: null }, { pool });
+export function openLine(session: RemoteSession, pool?: Pool): RemoteLine {
+  const { bunker, leave } = takeLine(session, pool && (() => pool));
   return {
-    pubkey,
+    pubkey: session.pubkey,
     ask: (what, question) => (what ? whileWaiting(what, () => answer(question(bunker))) : answer(question(bunker))),
-    close: () => { pool.destroy(); },
+    close: () => leave(!!pool),
   };
 }
 

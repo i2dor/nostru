@@ -56,6 +56,7 @@ export const FUNCTIONS: NostruFunction[] = [
   { label: 'People to follow', about: 'Suggestions to start with', words: 'suggestions follow who find friends', target: { to: 'screen', screen: 'suggestions' } },
   { label: 'Add account', about: 'A new one, or one that you have', words: 'account import key login', target: { to: 'screen', screen: 'addAccount' } },
   { label: 'Help', about: 'How everything works', words: 'help guide docs how manual', target: { to: 'screen', screen: 'help' } },
+  { label: 'Help Nostru grow', about: 'Tell others, a zap, an idea, a problem, or your vote', words: 'share spread word link invite friend recommend support donate donation tip feedback idea suggestion propose bug report contact thanks', target: { to: 'support' } },
   ...SETTINGS,
 ];
 

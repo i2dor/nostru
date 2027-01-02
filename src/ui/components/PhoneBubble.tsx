@@ -3,8 +3,8 @@ import { IconCheck, IconDeviceMobile } from '@tabler/icons-react';
 import { actionLabel } from '../../core/nip07/policy';
 import { lastAnswered, waitingNow, watchSites, watchWaiting, type Waiting } from '../../core/remote/waiting';
 
-const SIGNED_MS = 5000;
-const QUIET_MS = 800; // what the signer app allows by itself is answered sooner
+const SIGNED_MS = 1500;
+const QUIET_MS = 1500; // what the signer app allows by itself is mostly answered sooner
 
 // Says, on every screen, that something waits for the user on the phone
 export function PhoneBubble() {
@@ -44,10 +44,7 @@ export function PhoneBubble() {
     return (
       <div role="status" data-find-ignore className="fixed inset-x-4 top-14 z-[60] mx-auto flex max-w-sm items-center gap-3 rounded-2xl border border-accent/30 bg-white px-4 py-3 text-xs shadow-lg dark:bg-zinc-900">
         <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-accent/10 text-accent"><IconCheck size={18} /></span>
-        <div className="min-w-0 flex-1 space-y-0.5">
-          <p className="font-medium">Signed by your signer app</p>
-          <p className="text-zinc-500">If it did not ask you, you allowed this for good. You can change that in the app.</p>
-        </div>
+        <p className="min-w-0 flex-1 font-medium">Signed by your signer app</p>
       </div>
     );
   }

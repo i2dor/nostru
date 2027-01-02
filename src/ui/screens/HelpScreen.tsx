@@ -103,7 +103,7 @@ function StartSection({ onNavigate }: SectionProps) {
         so let the signer app remember your answer, or it asks every time. In Amber, the choice <strong>Approve basic actions</strong> does that.
       </P>
       <P>
-        What you allowed for good, the app signs at once, also likes and posts: the bubble then says <strong>Signed by your signer app</strong>. To be asked
+        What you allowed for good, the app signs at once, also likes and posts. If that takes a moment, a bubble says <strong>Signed by your signer app</strong>. To be asked
         again, in Amber open <strong>Applications</strong>, Nostru, and press <strong>Remove all permissions</strong>.
       </P>
       <P>
@@ -708,6 +708,13 @@ function ContributeSection(_: SectionProps) {
       </P>
       <P>
         <ExtLink href="https://github.com/i2dor/nostru">github.com/i2dor/nostru</ExtLink>
+      </P>
+
+      <H2>Help Nostru grow</H2>
+      <P>
+        Under <strong>More</strong>, <strong>Help Nostru grow</strong> is the place to tell what you would like, what does not work or what you enjoy. It goes to the account of Nostru
+        as a private message, and the answer comes to your <strong>Messages</strong>. There you can also send sats, if you want, vote when Nostru asks something, and under <strong>Spread the word</strong> take the link to Nostru or write a post about it.
+        Nothing else in Nostru asks you for it.
       </P>
 
       <H2>Ways to get involved</H2>

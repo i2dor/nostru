@@ -5,6 +5,7 @@ import { createNDK } from './instance';
 import { keepConnected } from './reconnect';
 import { keepReadOnly } from './readOnly';
 import { getSavedRelays, relaysKey } from '../store/relays';
+import { holdLine } from '../remote/kept';
 import { RemoteNdkSigner } from '../remote/ndkSigner';
 import type { RemoteSession } from '../remote/signer';
 
@@ -61,6 +62,9 @@ export function NDKProvider({ children, privkey, remote }: { children: ReactNode
       instanceRef.current?.pool.relays.forEach(r => r.disconnect());
     };
   }, [privkey, remote]);
+
+  // The phone answers sooner when the way to it is open already
+  useEffect(() => (remote ? holdLine(remote) : undefined), [remote]);
 
   return <Ctx.Provider value={{ ndk, connected }}>{children}</Ctx.Provider>;
 }

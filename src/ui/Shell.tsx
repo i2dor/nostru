@@ -1,6 +1,6 @@
 import {
   IconArticle, IconArrowAutofitWidth, IconLayoutSidebarRight, IconArrowLeft, IconChevronDown, IconDeviceMobile, IconExternalLink, IconEye, IconEyeOff, IconFileSearch,
-  IconHelpCircle, IconLogout, IconMessages, IconSettings, IconTrash, IconUserCircle, IconUserPlus, IconUsers, IconWorld,
+  IconHeart, IconHelpCircle, IconLogout, IconMessages, IconSettings, IconTrash, IconUserCircle, IconUserPlus, IconUsers, IconWorld,
 } from '@tabler/icons-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { NDKEvent } from '@nostr-dev-kit/ndk';
@@ -43,6 +43,7 @@ import { FeedView } from './feed/FeedView';
 import { GoLive } from './live/GoLive';
 import { GiveBadges } from './badges/GiveBadges';
 import { TellRelease, TellReleaseLine } from './update/TellRelease';
+import { SupportScreen } from './support/SupportScreen';
 import { AccessBanner } from './components/AccessBanner';
 import { UpdateBanner } from './update/UpdateBanner';
 import { useBadgeUpdates } from './badges/hooks';
@@ -209,6 +210,8 @@ function Opened({ state, pubkey, narrow }: { state: Pushed; pubkey: string; narr
       isMaker(pubkey) ? <GiveBadges /> : null
     ) : state.view === 'tell-release' ? (
       isMaker(pubkey) ? <TellRelease /> : null
+    ) : state.view === 'support' ? (
+      <SupportScreen pubkey={pubkey} />
     ) : state.view === 'bookmarks' ? (
       <BookmarksScreen />
     ) : state.view === 'article' ? (
@@ -235,7 +238,7 @@ const MENU_AT: Record<Menu, string> = { top: 'right-0 top-full mt-1', left: 'lef
 
 const NOTHING = () => {};
 // Where the user already writes something, or is live, no button lies over it
-const HAS_ITS_OWN_BOX: string[] = ['conversation', 'write-to', 'live', 'go-live', 'page', 'write-article'];
+const HAS_ITS_OWN_BOX: string[] = ['conversation', 'write-to', 'live', 'go-live', 'page', 'write-article', 'support'];
 
 // How many places of the menu fit next to each other; at the side there is room for all
 const ROOM = { side: 10, narrow: 7, wide: 6 };
@@ -498,6 +501,7 @@ function MainContent({ narrow, pubkey }: { narrow: boolean; pubkey: string }) {
       ...(complete ? [{ icon: IconWorld, label: 'Connected sites', onPick: () => openMain('permissions') }] : []),
       { icon: IconSettings, label: 'Settings', onPick: () => go({ to: 'settings' }) },
       { icon: IconHelpCircle, label: 'Help', onPick: () => openMain('help') },
+      { icon: IconHeart, label: 'Help Nostru grow', onPick: () => go({ to: 'support' }) },
     ],
   ];
   const more = (

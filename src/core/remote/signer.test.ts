@@ -27,6 +27,7 @@ function phone(respond: (method: string, params: string[]) => Answer) {
   };
   const pool = {
     destroy: () => {},
+    listConnectionStatus: () => new Map([['wss://r.example', true]]),
     subscribe: (_relays: string[], _filter: object, handlers: { onevent: (e: Event) => void }) => {
       toNostru = handlers.onevent;
       return { close: () => {} };
