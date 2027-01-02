@@ -25,9 +25,7 @@ export function safeServer(written: string): string | null {
   const value = written.trim();
   const url = safeUrl(/^[a-z]+:\/\//i.test(value) ? value : `https://${value}`);
   if (!url) return null;
-  const { hostname, origin } = new URL(url);
-  if (!/\.[a-z][a-z0-9-]*[a-z0-9]$/.test(hostname) || /\.(local|localhost|internal|onion)$/.test(hostname)) return null;
-  return origin;
+  return new URL(url).origin;
 }
 
 export function serversIn(tags: string[][]): string[] {

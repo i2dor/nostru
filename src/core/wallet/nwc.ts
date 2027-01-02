@@ -36,6 +36,16 @@ interface NwcResponse {
   result?: Record<string, unknown>;
 }
 
+const HEX = /^[0-9a-f]{64}$/i;
+function isRelay(address: string): boolean {
+  try {
+    const { protocol, username } = new URL(address);
+    return (protocol === 'wss:' || protocol === 'ws:') && !username;
+  } catch {
+    return false;
+  }
+}
+
 export function parseNwcUri(uri: string): NwcInfo {
   if (!uri.startsWith('nostr+walletconnect://')) {
     throw new Error('Invalid NWC URI: must start with nostr+walletconnect://');
@@ -50,6 +60,9 @@ export function parseNwcUri(uri: string): NwcInfo {
   const secretHex = params.get('secret');
   if (!relayUrl) throw new Error('Invalid NWC URI: missing relay');
   if (!secretHex) throw new Error('Invalid NWC URI: missing secret');
+
+  // A wallet at home may use plain ws: what goes through is encrypted either way
+  if (!HEX.test(walletPubkey) || !HEX.test(secretHex) || !isRelay(relayUrl)) throw new Error('This connection string is not complete, or something in it is wrong. Copy it again from your wallet.');
 
   return { walletPubkey, relayUrl, secretHex, lud16: params.get('lud16') ?? undefined };
 }

@@ -24,6 +24,18 @@ describe('sanitizeHtml (real function, B5)', () => {
     expect(result).not.toContain('<img');
   });
 
+  it('goes on cleaning after an image that it took out', () => {
+    for (const bad of ['http://a.test/x.png', 'https://192.168.1.1/x.png', 'https://localhost/x']) {
+      const result = sanitizeHtml(`<p><img src="${bad}"><img src="x" onerror="alert(1)"><a href="javascript:alert(1)" onclick="x()">a</a><svg onload="x()"></svg></p><img src="${bad}"><script>x()</script><iframe src="https://a.test"></iframe>`);
+      expect(result, bad).not.toMatch(/<img|onerror|onclick|onload|javascript:|<svg|<script|<iframe/);
+      expect(result).toContain('>a</a>');
+    }
+  });
+
+  it('loads an image only when it comes near', () => {
+    expect(sanitizeHtml('<img src="https://example.com/a.jpg" loading="eager">')).toContain('loading="lazy"');
+  });
+
   it('allows https: images', () => {
     const result = sanitizeHtml('<img src="https://example.com/photo.jpg" alt="">');
     expect(result).toContain('<img');

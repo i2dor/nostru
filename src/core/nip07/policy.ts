@@ -5,8 +5,8 @@ export type SignerAction = 'identity' | 'encrypt' | 'decrypt' | `sign:${number}`
 
 // One of these can replace a list, delete posts, redirect payments or open an account elsewhere, so no site gets a
 // standing permission for it: profile (holds the Lightning address), follows, deletion, vanish,
-// sign-in to a website, payment address, files on a server. The same for every list that a new one replaces whole.
-const ALWAYS_ASK = new Set([0, 3, 5, 62, 24242, 27235, 30352]);
+// sign-in to a website, payment address, files on a server, an order to a wallet, a word to a signer app. The same for every list that a new one replaces whole.
+const ALWAYS_ASK = new Set([0, 3, 5, 62, 23194, 24133, 24242, 27235, 30352]);
 const alwaysAsks = (kind: number) => ALWAYS_ASK.has(kind) || (kind >= 10000 && kind < 20000);
 
 const SIGN_LABEL: Record<number, string> = {
@@ -43,6 +43,8 @@ const SIGN_LABEL: Record<number, string> = {
   10063: 'Change your picture servers',
   17375: 'Change your ecash wallet',
   22242: 'Sign in to a relay',
+  23194: 'Ask a wallet for something, such as a payment',
+  24133: 'Talk to a signer app',
   24242: 'Upload or delete files on a picture server',
   25050: 'Watch a live',
   27235: 'Sign in to a website',
@@ -95,7 +97,8 @@ export function actionLabel(action: SignerAction): string {
 }
 
 const MAX_PREVIEW = 20_000;
-const MAX_TAGS = 40;
+const MAX_TAGS = 2000; // the window shows the first ones, and all of them on a click
+const MAX_TAGS_TEXT = 300_000;
 const MAX_TAG = 300;
 const ODD_DATE = 15 * 60; // seconds from now; a date further away is worth a word
 
@@ -122,6 +125,27 @@ const tagText = (tag: unknown) => {
   return text.length > MAX_TAG ? `${text.slice(0, MAX_TAG)}... (cut)` : text;
 };
 
+// As many as fit, whole
+function tagsPreview(tags: unknown[]): string[] {
+  let room = MAX_TAGS_TEXT;
+  const texts: string[] = [];
+  for (const tag of tags.slice(0, MAX_TAGS)) {
+    const text = tagText(tag);
+    room -= text.length;
+    if (room < 0) break;
+    texts.push(text);
+  }
+  return texts;
+}
+
+// How much one yes deletes
+function deletionFacts(tags: unknown[]): [string, string][] {
+  const gone = tags.filter(t => Array.isArray(t) && (t[0] === 'e' || t[0] === 'a')).length;
+  return [['Deletes', gone === 1 ? '1 post' : `${gone.toLocaleString()} posts`]];
+}
+
+const followFacts = (tags: unknown[]): [string, string][] => [['Then you follow', `${tags.filter(t => Array.isArray(t) && t[0] === 'p').length.toLocaleString()} people`]];
+
 const textPreview = (text: string): RequestPreview => ({ content: seen(text.slice(0, MAX_PREVIEW)), cut: text.length > MAX_PREVIEW, letters: text.length });
 
 export function previewFor(method: NIP07Method, params: unknown): RequestPreview {
@@ -130,12 +154,15 @@ export function previewFor(method: NIP07Method, params: unknown): RequestPreview
     const text = typeof p.event?.content === 'string' ? p.event.content : '';
     const tags: unknown[] = Array.isArray(p.event?.tags) ? p.event.tags : [];
     const at = p.event?.created_at;
+    const shown = tagsPreview(tags);
     return {
       ...(typeof at === 'number' && Math.abs(at - Date.now() / 1000) > ODD_DATE ? { at } : {}),
       ...(p.event?.kind === 0 ? { facts: profileFacts(text) } : {}),
+      ...(p.event?.kind === 3 ? { facts: followFacts(tags) } : {}),
+      ...(p.event?.kind === 5 ? { facts: deletionFacts(tags) } : {}),
       ...textPreview(text),
-      tags: tags.slice(0, MAX_TAGS).map(tagText),
-      moreTags: Math.max(0, tags.length - MAX_TAGS),
+      tags: shown,
+      moreTags: tags.length - shown.length,
     };
   }
   return {

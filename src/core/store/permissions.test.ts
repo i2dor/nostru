@@ -1,21 +1,24 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { forgetDecision, forgetSite, getAllPermissions, getDecision, rememberDecision, removeOldPermissions } from './permissions';
+import { forgetDecision, forgetSite, getAllPermissions, getDecision, READ_MS, readersOf, rememberDecision, removeOldPermissions } from './permissions';
 
 let store: Record<string, unknown> = {};
+let memory: Record<string, unknown> = {};
+const area = (of: () => Record<string, unknown>) => ({
+  get: async (key: string) => (key in of() ? { [key]: structuredClone(of()[key]) } : {}),
+  set: async (items: Record<string, unknown>) => { Object.assign(of(), structuredClone(items)); },
+  remove: async (key: string) => { delete of()[key]; },
+});
 
 vi.stubGlobal('chrome', {
   storage: {
-    local: {
-      get: async (key: string) => (key in store ? { [key]: structuredClone(store[key]) } : {}),
-      set: async (items: Record<string, unknown>) => { Object.assign(store, structuredClone(items)); },
-      remove: async (key: string) => { delete store[key]; },
-    },
+    local: area(() => store),
+    session: area(() => memory),
   },
 });
 
 const site = 'https://a.example';
 
-beforeEach(() => { store = {}; });
+beforeEach(() => { store = {}; memory = {}; vi.useRealTimers(); });
 
 describe('permissions', () => {
   it('keeps answers per account, site and action', async () => {
@@ -53,6 +56,34 @@ describe('permissions', () => {
     await rememberDecision('me', site, 'sign:1', 'deny');
     await forgetSite('me', site);
     expect(await getAllPermissions('me')).toEqual({});
+  });
+
+  it('lets a site read private messages for an hour, and keeps nothing of it on the disk', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    await rememberDecision('me', site, 'decrypt', 'allow');
+    expect(JSON.stringify(store)).not.toContain('decrypt');
+    expect(await getDecision('me', site, 'decrypt')).toBe('allow');
+    expect(await getDecision('other', site, 'decrypt')).toBe(null);
+    expect(await getDecision('me', 'https://b.example', 'decrypt')).toBe(null);
+    expect(Object.keys(await readersOf('me'))).toEqual([site]);
+    vi.setSystemTime(Date.now() + READ_MS + 1);
+    expect(await getDecision('me', site, 'decrypt')).toBe(null);
+    await rememberDecision('me', site, 'decrypt', 'allow');
+    await forgetDecision('me', site, 'decrypt');
+    expect(await getDecision('me', site, 'decrypt')).toBe(null);
+    await rememberDecision('me', site, 'decrypt', 'allow');
+    await forgetSite('me', site);
+    expect(await getDecision('me', site, 'decrypt')).toBe(null);
+  });
+
+  it('no longer counts a lasting yes for reading messages from an older version, nor one over http', async () => {
+    store['nip07Permissions:me'] = { [site]: { decrypt: 'allow', 'sign:1': 'allow' }, 'http://c.example': { 'sign:1': 'allow', 'sign:7': 'deny' }, 'http://d.example': { identity: 'allow' }, 'http://localhost:3000': { 'sign:1': 'allow' } };
+    expect(await getAllPermissions('me')).toEqual({ [site]: { 'sign:1': 'allow' }, 'http://c.example': { 'sign:7': 'deny' }, 'http://localhost:3000': { 'sign:1': 'allow' } });
+    expect(await getDecision('me', site, 'decrypt')).toBe(null);
+    for (const action of ['identity', 'sign:1', 'decrypt'] as const) {
+      await rememberDecision('me', 'http://c.example', action, 'allow');
+      expect(await getDecision('me', 'http://c.example', action)).toBe(null);
+    }
   });
 
   it('drops the old site-wide answers and uses none of them', async () => {

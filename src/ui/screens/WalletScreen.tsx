@@ -15,6 +15,7 @@ import { PaymentAddress } from '../wallet/PaymentAddress';
 import { useSpKeys } from '../wallet/useSpKeys';
 import { blockBefore, dayOf, newestBlock, scanParts, startOfSearch } from '../../core/sp/scanRange';
 import { isSegwitAddress } from '../../core/sp/address';
+import { checkSweep } from '../../core/sp/tx';
 import { reach } from '../../core/access';
 import { getShowMovedPayments, setShowMovedPayments } from '../../core/store/settings';
 import { DEFAULT_INDEX_SERVER, helperStatus, type HelperStatus } from '../../core/sp/helper';
@@ -66,6 +67,9 @@ function NwcSection() {
           Paste a NWC connection string to enable one-click zaps. Your wallet stays in control of
           funds - Nostru only sends invoices.
         </p>
+        <p className="text-xs leading-relaxed text-zinc-500 dark:text-zinc-400">
+          Whoever has the string can spend from the wallet, so give it a small budget there, such as what you zap in a month.
+        </p>
         <textarea
           value={input}
           onChange={e => setInput(e.target.value)}
@@ -99,6 +103,8 @@ interface SpUtxo {
   shared_secret: string;
   spent?: boolean; // already moved, only when the search was asked for those too
 }
+
+const MOST_FEE = 2000; // sat/vB
 
 interface SweepResult {
   to: string;
@@ -357,6 +363,8 @@ function SpSection() {
     if (!dest.trim() || chosen.length === 0) return;
     setSweepErr('');
     if (!isSegwitAddress(dest)) { setSweepErr('This is not an address that starts with bc1 and is complete. Copy it again.'); return; }
+    const rate = Math.max(1, parseInt(feeRate, 10) || 5);
+    if (rate > MOST_FEE) { setSweepErr(`${rate.toLocaleString()} sat/vB is more than anyone had to pay so far. Look at the fee rate again.`); return; }
     setSweepResult(null);
     setBroadcastResult('');
     setSweeping(true);
@@ -365,14 +373,14 @@ function SpSection() {
         type:         'sp:sweep',
         utxos:        chosen,
         destination:  dest.trim(),
-        feeRate:      Math.max(1, parseInt(feeRate, 10) || 5),
+        feeRate:      rate,
         paymentMode,
         paymentIndex,
       });
       if (res?.error) { setSweepErr(res.error); return; }
-      const data = res?.result as { status: string; raw_tx: string; fee_sats: number; amount_sats: number };
+      const data = res?.result as { status: string; raw_tx: string };
       if (data?.status === 'ok') {
-        setSweepResult({ to: dest.trim(), rawTx: data.raw_tx, feeSats: data.fee_sats, amountSats: data.amount_sats });
+        setSweepResult({ to: dest.trim(), rawTx: data.raw_tx, ...checkSweep(data.raw_tx, dest, chosen) });
       } else {
         setSweepErr('Unexpected answer from the helper program');
       }

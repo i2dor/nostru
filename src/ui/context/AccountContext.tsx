@@ -224,6 +224,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   const unlock = useCallback(async (password: string) => {
     if (session.status !== 'locked') return;
     const privkey = decryptKey(session.account.ncryptsec, password);
+    if (!session.account.remote && derivePubkey(privkey) !== session.account.pubkey) throw new Error('The key that is saved here is not the one of this account. Import your nsec again.');
     await saveSession(session.account.pubkey, privkey, session.account.remote);
     dispatch({ type: 'UNLOCKED', privkey });
   }, [session]);

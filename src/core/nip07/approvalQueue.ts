@@ -115,7 +115,9 @@ export class ApprovalQueue {
   // true = allowed, throws = denied, false = has to be asked
   private async known(r: SignerRequest): Promise<boolean> {
     const decision = await this.deps.decide(r);
-    if (decision === 'allow' && canRemember(r.action)) return true;
+    // A date that is still to come is asked about all the same: a list or an article from the year 2100 could not be replaced
+    const ahead = (r.preview.at ?? 0) > Date.now() / 1000;
+    if (decision === 'allow' && canRemember(r.action) && !ahead) return true;
     if (decision === 'deny') throw new Error('Permission denied for this site');
     const key = this.keyOf(r);
     const until = this.pausedUntil.get(key);

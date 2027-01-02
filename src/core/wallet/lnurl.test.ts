@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { bech32 } from '@scure/base';
-import { lightningCode, lud16ToUrl, buildCallbackUrl, resolveLud16, fetchInvoice } from './lnurl';
+import { lightningCode, lnurlOf, lud16ToUrl, payPage, buildCallbackUrl, resolveLud16, fetchInvoice } from './lnurl';
 
 const mockFetch = vi.fn();
 vi.stubGlobal('fetch', mockFetch);
@@ -16,12 +16,28 @@ describe('lud16ToUrl', () => {
     expect(lud16ToUrl('bob@pay.strike.me')).toBe('https://pay.strike.me/.well-known/lnurlp/bob');
   });
 
-  it('handles @ in the local part by splitting on last @', () => {
-    expect(lud16ToUrl('a@b@domain.com')).toBe('https://domain.com/.well-known/lnurlp/a@b');
+  it('asks no place in the own computer or network, and nothing that is not an address', () => {
+    for (const bad of ['../../admin@127.0.0.1:8443', 'a@127.0.0.1', 'a@localhost', 'a@router.local', 'a@nas.lan', 'a@b@domain.com', 'a/b@domain.com', '..@domain.com', 'a@domain.com/x', 'a@domain.com?x', 'domain.com', '']) {
+      expect(() => lud16ToUrl(bad), bad).toThrow('not written as it should be');
+      expect(lightningCode(bad), bad).toBeNull();
+    }
+    expect(lud16ToUrl(' alice@domain.com ')).toBe('https://domain.com/.well-known/lnurlp/alice');
+  });
+
+  it('opens the coded form too, with the same care', () => {
+    const coded = (page: string) => bech32.encode('lnurl', bech32.toWords(new TextEncoder().encode(page)), 2000);
+    expect(payPage(coded('https://pay.test/lnurlp/bob'))).toBe('https://pay.test/lnurlp/bob');
+    expect(lnurlOf(coded('https://pay.test/lnurlp/bob').toUpperCase())).toBe(coded('https://pay.test/lnurlp/bob'));
+    for (const page of ['https://192.168.1.1/x', 'http://pay.test/x', 'https://localhost/x']) expect(() => payPage(coded(page)), page).toThrow('not written');
+    expect(() => payPage('lnurl1nonsense')).toThrow('not written');
   });
 });
 
 describe('buildCallbackUrl', () => {
+  it('goes to no place in the own network', () => {
+    for (const bad of ['https://127.0.0.1/cb', 'https://printer.local/cb', 'https://[::1]/cb']) expect(() => buildCallbackUrl(bad, 1000), bad).toThrow('not on the internet');
+  });
+
   it('appends amount param', () => {
     const url = buildCallbackUrl('https://getalby.com/lnurlp/alice/callback', 21_000);
     expect(url).toContain('amount=21000');

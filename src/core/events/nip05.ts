@@ -1,3 +1,5 @@
+import { isPublicHost } from '../relays/safe';
+
 const cache = new Map<string, Promise<boolean>>();
 const KEPT = 2000;
 const WAIT_MS = 8000;
@@ -9,7 +11,7 @@ export const isNip05 = (identifier: string): boolean => ADDRESS.test(identifier)
 
 async function ask(identifier: string, pubkey: string): Promise<boolean> {
   const [, name, domain] = ADDRESS.exec(identifier) ?? [];
-  if (!name || !domain) return false;
+  if (!name || !domain || !isPublicHost(domain)) return false;
   try {
     const url = `https://${domain}/.well-known/nostr.json?name=${encodeURIComponent(name)}`;
     const res = await fetch(url, { redirect: 'error', credentials: 'omit', signal: AbortSignal.timeout(WAIT_MS) }); // NIP-05: no redirects

@@ -1,10 +1,11 @@
+import { safeUrl } from '../events/media';
 import { cleanPubkeys } from './wot';
 
 type Event = { id: string; kind?: number; pubkey: string; created_at?: number; content: string; tags: string[][] };
 
 const first = (event: Pick<Event, 'tags'>, name: string) => (event.tags.find(t => t[0] === name)?.[1] ?? '').trim();
 export const addressOfEvent = (event: Event) => `${event.kind}:${event.pubkey}:${first(event, 'd')}`;
-const httpsOnly = (url: string) => (url.startsWith('https://') ? url : undefined);
+const httpsOnly = (url: string) => safeUrl(url) ?? undefined;
 
 // Articles, packs and services can be published again under the same address. Only the newest version counts.
 export function newestVersions<T extends Event>(events: T[]): T[] {

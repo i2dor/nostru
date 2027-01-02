@@ -43,6 +43,9 @@ export function senderIn(text: string, request: Request, isSigned: (event: Nostr
     const own = JSON.parse(text) as NostrEvent;
     const named = (tags: string[][]) => JSON.stringify(NAMED.map(name => tags.filter(t => t[0] === name).map(t => t[1]).sort()));
     if (own.kind !== PRIVATE_ZAP_KIND || !Array.isArray(own.tags) || named(own.tags) !== named(request.tags) || !isSigned(own)) return null;
+    // Whoever got it could put it into a larger zap of their own
+    const amount = (tags: string[][]) => tags.find(t => t[0] === 'amount')?.[1];
+    if (amount(own.tags) !== undefined && amount(own.tags) !== amount(request.tags)) return null;
     return { by: own.pubkey, words: String(own.content).trim() };
   } catch {
     return null;

@@ -73,13 +73,13 @@ describe('choosePeople', () => {
 
   it('uses the newest profile and puts people who posted lately first', () => {
     const events = [
-      profile(a, { name: 'old' }, 1), profile(a, { name: 'x', display_name: 'Ann', about: ' hi ', picture: 'https://a/p.png' }, 2),
+      profile(a, { name: 'old' }, 1), profile(a, { name: 'x', display_name: 'Ann', about: ' hi ', picture: 'https://a.test/p.png' }, 2),
       profile(b, { name: 'Bob', picture: 'javascript:alert(1)' }),
       { kind: 1, pubkey: b, created_at: 5, content: 'hello' },
     ];
     expect(choosePeople(events, [a, b], 10)).toEqual([
       { pubkey: b, name: 'Bob', about: '', picture: undefined },
-      { pubkey: a, name: 'Ann', about: 'hi', picture: 'https://a/p.png' },
+      { pubkey: a, name: 'Ann', about: 'hi', picture: 'https://a.test/p.png' },
     ]);
     expect(choosePeople(events, [a, b], 1).map(p => p.pubkey)).toEqual([b]);
   });

@@ -4,6 +4,7 @@ import { hexToBytes } from '@noble/hashes/utils.js';
 import { nip19, type NostrEvent } from 'nostr-tools';
 import { safeRelay } from '../relays/safe';
 import { addressOf } from './deletion';
+import { safeUrl } from './media';
 import type { Post } from './publish';
 
 // Lives (NIP-53): an event that changes while the live goes on, and a chat that names its address
@@ -34,13 +35,7 @@ export interface Live {
   relays: string[];
 }
 
-function httpsOnly(url: string): string | undefined {
-  try {
-    return new URL(url).protocol === 'https:' ? url : undefined;
-  } catch {
-    return undefined;
-  }
-}
+const httpsOnly = (url: string): string | undefined => (safeUrl(url) ? url : undefined);
 
 function agrees(address: string, pubkey: string, proof: string | undefined): boolean {
   if (!proof || !/^[0-9a-f]{128}$/i.test(proof)) return false;

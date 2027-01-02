@@ -152,6 +152,9 @@ describe('installing', () => {
 
   it('says what the new version asks for besides', () => {
     expect(asksMore({ permissions: ['storage', 'tabs'], host_permissions: ['http://*/*'] }, { permissions: ['storage'] })).toEqual(['tabs', 'http://*/*']);
+    expect(asksMore({ content_scripts: [{ matches: ['https://*/*'] }], externally_connectable: { matches: ['https://x.test/*'], ids: ['*'] }, update_url: 'https://x.test' }, {}))
+      .toEqual(['a script on https://*/*', 'messages from https://x.test/*', 'messages from *', 'updates from another place']);
+    expect(asksMore({ content_scripts: [{ matches: ['https://a.test/*'] }] }, { content_scripts: [{ matches: ['https://a.test/*'] }] })).toEqual([]);
   });
 
   it('lets the maker sign only for the files that run here', async () => {

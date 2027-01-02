@@ -8,6 +8,7 @@ import { followLooks } from '../../core/store/theme';
 const dateOf = (at: number) => { const date = new Date(at * 1000); return Number.isNaN(date.getTime()) ? String(at) : date.toLocaleString(undefined, { dateStyle: 'long', timeStyle: 'short' }); };
 const FIRST_LINES = 12;
 const FIRST_LETTERS = 600;
+const FIRST_TAGS = 40;
 const ARM_DELAY_MS = 700; // windows can follow each other: a double click must not approve the next one
 
 export function ApprovalScreen() {
@@ -17,6 +18,7 @@ export function ApprovalScreen() {
   const [armed, setArmed] = useState(false);
   const [error, setError] = useState('');
   const [whole, setWhole] = useState(false);
+  const [allTags, setAllTags] = useState(false);
 
   useEffect(() => {
     const requestId = new URLSearchParams(location.search).get('requestId');
@@ -61,7 +63,10 @@ export function ApprovalScreen() {
   }
 
   const { origin, pubkey, action, preview } = pending;
-  const rememberable = canRemember(action);
+  const plainHttp = isPlainHttp(origin);
+  const reads = action === 'decrypt';
+  const rememberable = canRemember(action) && !plainHttp;
+  const tags = preview.tags ?? [];
   const text = (preview.content ?? '').trim();
   // The start alone, so that a long text cannot push the rest out of sight
   const start = text.split('\n').slice(0, FIRST_LINES).join('\n').slice(0, FIRST_LETTERS);
@@ -71,7 +76,7 @@ export function ApprovalScreen() {
     if (!pending) return;
     setArmed(false);
     const answer: ApprovalResult = {
-      type: 'nip07-approval-result', requestId: pending.requestId, approved, remember: rememberable && remember,
+      type: 'nip07-approval-result', requestId: pending.requestId, approved, remember: rememberable && remember && (approved || !reads),
     };
     const reply = await chrome.runtime.sendMessage(answer).catch(() => null) as { result?: boolean } | null;
     if (reply?.result) window.close();
@@ -92,13 +97,13 @@ export function ApprovalScreen() {
 
       <div className="flex-1 min-h-0 overflow-y-auto bg-zinc-50 dark:bg-zinc-900 rounded-xl p-4 space-y-2">
         <p className="text-sm font-medium">{actionLabel(action)}</p>
-        {action === 'decrypt' && (
+        {reads && !plainHttp && (
           <p className="flex gap-1.5 text-xs text-amber-600 dark:text-amber-400">
             <IconAlertTriangle size={14} className="shrink-0" />
-            If you remember this, the site can read all your private messages.
+            With a tick below, the site can read all your private messages until the hour is over or Nostru locks.
           </p>
         )}
-        {isPlainHttp(origin) && (
+        {plainHttp && (
           <p className="flex gap-1.5 text-xs text-amber-600 dark:text-amber-400">
             <IconAlertTriangle size={14} className="shrink-0" />
             This page is not secure (http). Someone on the same network could change what it asks.
@@ -124,10 +129,11 @@ export function ApprovalScreen() {
         {!whole && start.length < text.length && (
           <button type="button" onClick={() => setWhole(true)} className="text-xs text-accent hover:underline">Show all of the text</button>
         )}
-        {preview.tags?.map((tag, i) => (
+        {(allTags ? tags : tags.slice(0, FIRST_TAGS)).map((tag, i) => (
           <p key={i} className="text-[11px] text-zinc-500 font-mono break-all">{tag}</p>
         ))}
-        {!!preview.moreTags && <p className="text-xs text-zinc-400">and {preview.moreTags} more tags</p>}
+        {!allTags && tags.length > FIRST_TAGS && <button type="button" onClick={() => setAllTags(true)} className="text-xs text-accent hover:underline">Show all {tagCount} tags</button>}
+        {!!preview.moreTags && (allTags || tags.length <= FIRST_TAGS) && <p className="text-xs text-zinc-400">and {preview.moreTags} more tags</p>}
       </div>
 
       {rememberable ? (
@@ -141,10 +147,10 @@ export function ApprovalScreen() {
           <span className={`w-4 h-4 rounded-sm border flex items-center justify-center shrink-0 ${remember ? 'bg-accent border-accent text-white' : 'border-zinc-300 dark:border-zinc-600'}`}>
             {remember && <IconCheck size={12} />}
           </span>
-          Remember this answer for this site and this action
+          {reads ? 'Let this site read private messages for an hour' : 'Remember this answer for this site and this action'}
         </button>
       ) : (
-        <p className="text-xs text-zinc-400">Nostru asks every time before this action.</p>
+        <p className="text-xs text-zinc-400">{plainHttp ? 'Nostru asks every time on a page that is not secure.' : 'Nostru asks every time before this action.'}</p>
       )}
 
       {error && <p className="text-xs text-red-500">{error}</p>}

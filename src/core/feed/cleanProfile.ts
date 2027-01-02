@@ -1,6 +1,8 @@
 import type { NDKUserProfile } from '@nostr-dev-kit/ndk';
 import { isNip05 } from '../events/nip05';
+import { isPublicHost } from '../relays/safe';
 
+const TURNING = /[\u202a-\u202e\u2066-\u2069]+/g; // signs that turn the text around
 const LONGEST_NAME = 100;
 const LONGEST_LINE = 500;
 const LONGEST_ABOUT = 5000;
@@ -14,7 +16,7 @@ const LINES = ['nip05', 'lud16', 'lud06', 'website'];
 export function pictureAddress(written: string): string | null {
   try {
     const url = new URL(written.trim().replace(/^http:/i, 'https:'));
-    return url.protocol === 'https:' && !url.username && url.href.length <= 2000 ? url.href : null;
+    return url.protocol === 'https:' && !url.username && isPublicHost(url.hostname) && url.href.length <= 2000 ? url.href : null;
   } catch {
     return null;
   }
@@ -36,8 +38,8 @@ export function cleanProfile(raw: NDKUserProfile | Record<string, unknown>): NDK
   // Several lines, or signs that turn the text around, would let a name stand where it does not belong
   take(NAMES, LONGEST_NAME, true, text => text.replace(/[\u0000-\u001f\u007f\u200e\u200f\u202a-\u202e\u2066-\u2069]+/g, ' ').trim());
   take(PICTURES, 2000, false, pictureAddress);
-  take(TEXTS, LONGEST_ABOUT, true, text => text.trim());
-  take(LINES, LONGEST_LINE, false, text => text.trim());
+  take(TEXTS, LONGEST_ABOUT, true, text => text.replace(TURNING, ' ').trim());
+  take(LINES, LONGEST_LINE, false, text => text.replace(TURNING, '').trim());
   if (out.nip05 && !isNip05(out.nip05)) delete out.nip05;
   return out as NDKUserProfile;
 }

@@ -52,6 +52,17 @@ describe('ApprovalQueue', () => {
     expect(opened).toEqual(['1', '2']);
   });
 
+  it('a remembered yes does not cover a date that is still to come', async () => {
+    const { queue, saved, opened } = setup();
+    saved.set('me|https://a.example|sign:30023', 'allow');
+    const now = Math.floor(Date.now() / 1000);
+    expect(await result(queue.ask(request('1', 'sign:30023')))).toBe('ok');
+    expect(await result(queue.ask(request('2', 'sign:30023', { preview: { at: now - 86400 } })))).toBe('ok');
+    void result(queue.ask(request('3', 'sign:30023', { preview: { at: now + 86400 * 365 } })));
+    await tick();
+    expect(opened).toEqual(['3']);
+  });
+
   it('a remembered yes covers that action only, for that site and that account', async () => {
     const { queue, opened } = setup();
     const one = result(queue.ask(request('1')));

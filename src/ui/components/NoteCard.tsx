@@ -24,7 +24,7 @@ import { findPost, namedRelays } from '../../core/events/find';
 import { TOKENS, wordsOf } from '../../core/events/text';
 import { LIVE_KIND, withoutInvitation } from '../../core/events/live';
 import { POLL_KIND } from '../../core/events/poll';
-import { captionOf, isMediaKind, linkedFiles, mediaOf, warningOf, type MediaFile } from '../../core/events/media';
+import { captionOf, isMediaKind, linkedFiles, mediaOf, safeUrl, warningOf, type MediaFile } from '../../core/events/media';
 import { readInvoice } from '../../core/wallet/invoice';
 import { addPin, removePin } from '../../core/store/pins';
 import { addDeletedNote } from '../../core/store/deletedNotes';
@@ -317,8 +317,11 @@ export function EmbeddedAddress({ identifier, pubkey, ndkKind, relays }: NaddrDa
   return <Guard small what="The quoted post"><QuotedCard event={ev} /></Guard>;
 }
 
-// Speculatively tries to load any URL as an image.
-// Shows when loaded (with lightbox); stays invisible on error so text link remains.
+// A file on a picture server is named by its hash, often without an ending that says what it is. So it is tried as a picture,
+// which shows once it is there; the link stays if it is something else. Any other link waits for a click: loading it would
+// tell its server who reads the post.
+const isNamedByHash = (url: string) => /\/[0-9a-f]{64}\/?$/i.test(url.split(/[?#]/)[0]) && safeUrl(url) !== null;
+
 function TryImage({ url, onImageClick }: { url: string; onImageClick?: OpenPictures }) {
   const [size, setSize] = useState<Size | null>(null);
   if (size) return <Pictures files={[{ type: 'image', urls: [url], ...size }]} onOpen={onImageClick} />;
@@ -378,9 +381,8 @@ function ContentRenderer({ content, tags, onImageClick }: { content: string; tag
         </p>
       )}
       {imageSegs.length > 0 && <Pictures files={firstOf(imageSegs, seg => seg.url, MOST.pictures).shown.map(seg => seg.file ?? { type: 'image', urls: [seg.url] })} onOpen={onImageClick} />}
-      {/* Try every unrecognised URL as a hidden image - shows only when it loads successfully */}
       {long && <button type="button" onClick={e => { e.stopPropagation(); setWhole(true); }} className="text-xs text-accent hover:underline">Show the whole text</button>}
-      {firstOf(urlSegs.filter(seg => seg.url.startsWith('https:')), seg => seg.url, MOST.tries).shown.map((seg, i) => (youtubeId(seg.url)
+      {firstOf(urlSegs.filter(seg => youtubeId(seg.url) || isNamedByHash(seg.url)), seg => seg.url, MOST.tries).shown.map((seg, i) => (youtubeId(seg.url)
         ? <YouTubeCard key={`try-${i}`} url={seg.url} />
         : <TryImage key={`try-${i}`} url={seg.url} onImageClick={onImageClick} />
       ))}

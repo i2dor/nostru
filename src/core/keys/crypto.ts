@@ -14,7 +14,7 @@ export function bytesToHex(bytes: Uint8Array): string {
 }
 
 export function hexToBytes(hex: string): Uint8Array {
-  const pairs = hex.match(/.{2}/g);
-  if (!pairs || pairs.length !== 32) throw new Error('invalid hex key: expected 64 chars');
+  const pairs = /^[0-9a-f]{64}$/i.test(hex) ? hex.match(/.{2}/g) : null;
+  if (!pairs) throw new Error('invalid hex key: expected 64 chars');
   return new Uint8Array(pairs.map(b => parseInt(b, 16)));
 }

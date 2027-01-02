@@ -365,6 +365,7 @@ export default defineBackground(() => {
   applyClipMenu().catch(() => { /* Chrome keeps the last menu */ });
   // Code that runs in web pages cannot read what Nostru saves
   chrome.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' }).catch(() => { /* tried again at the next start */ });
+  chrome.storage.session.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' }).catch(() => { /* Chrome does so by itself */ });
   applySites().catch(() => { /* tried again at the next start */ });
   onAccess(() => {
     applySites().catch(() => { /* tried again at the next start */ });
@@ -674,6 +675,7 @@ async function handleNip07(msg: BridgeNip07Request, sender: chrome.runtime.Messa
   });
 
   // Read again: the approval may have taken minutes
+  if (!(await getSitesOn())) throw new Error('Nostru is turned off for websites');
   const pubkeyNow = await getActivePubkey();
   const remote = needsKey ? await getActiveRemote() : null;
   if (remote) {

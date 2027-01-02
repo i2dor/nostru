@@ -14,6 +14,9 @@ export function relativeTime(ts: number, now = Date.now()): string {
 const CLOCKS_DIFFER = 15 * 60;
 export const isAhead = (ts: number | undefined, now = Date.now()) => (ts ?? 0) > now / 1000 + CLOCKS_DIFFER;
 
+// The hour alone, from milliseconds
+export const clockTime = (ms: number): string => new Date(ms).toLocaleTimeString(undefined, { timeStyle: 'short' });
+
 // The day and the hour, in the reader's own time zone and way of writing them
 export function exactTime(ts: number): string {
   return new Date(ts * 1000).toLocaleString(undefined, { dateStyle: 'long', timeStyle: 'short' });

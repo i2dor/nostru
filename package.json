@@ -1,6 +1,6 @@
 {
   "name": "nostru",
-  "version": "0.1.64",
+  "version": "0.1.65",
   "description": "Nostr identity. Bitcoin Silent Payments. Separate keys.",
   "author": "i2dor",
   "private": true,

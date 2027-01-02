@@ -59,13 +59,25 @@ describe('previewFor', () => {
   });
 
   it('shows the text and the tags, both limited, and how long they are', () => {
-    const tags = Array.from({ length: 43 }, (_, i) => ['p', String(i)]);
+    const tags = Array.from({ length: 2003 }, (_, i) => ['p', String(i)]);
     const p = previewFor('signEvent', { event: { kind: 1, content: 'x'.repeat(25_000), tags } });
     expect(p).toMatchObject({ cut: true, letters: 25_000, moreTags: 3 });
     expect(p.content).toHaveLength(20_000);
-    expect(p.tags).toHaveLength(40);
+    expect(p.tags).toHaveLength(2000);
     expect(p.tags?.[0]).toBe('p 0');
     expect(previewFor('signEvent', { event: { kind: 1, content: '', tags: [['p', 'y'.repeat(500)]] } }).tags?.[0]).toMatch(/^p y+\.\.\. \(cut\)$/);
+  });
+
+  it('keeps the window light when the tags are very long', () => {
+    const p = previewFor('signEvent', { event: { kind: 1, content: '', tags: Array.from({ length: 2000 }, () => ['x', 'y'.repeat(400)]) } });
+    expect(p.tags!.join('').length).toBeLessThanOrEqual(300_000);
+    expect(p.tags!.length + p.moreTags!).toBe(2000);
+  });
+
+  it('says how many posts one yes deletes, and how many people are followed after it', () => {
+    const tags = [...Array.from({ length: 200 }, () => ['e', 'a'.repeat(64)]), ['a', '30023:x:y'], ['k', '1']];
+    expect(previewFor('signEvent', { event: { kind: 5, content: '', tags } })).toMatchObject({ facts: [['Deletes', '201 posts']], moreTags: 0 });
+    expect(previewFor('signEvent', { event: { kind: 3, content: '', tags: [['p', 'a'], ['p', 'b'], ['t', 'c']] } }).facts).toEqual([['Then you follow', '2 people']]);
   });
 
   it('shows signs that are not seen, or that turn the text around', () => {

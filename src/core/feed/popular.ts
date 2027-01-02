@@ -1,5 +1,6 @@
 import type NDK from '@nostr-dev-kit/ndk';
 import { collect } from '../events/collect';
+import { safeUrl } from '../events/media';
 import { collectFollowLists } from './wot';
 
 // The account of the person who makes Nostru is always offered first, and labeled as such
@@ -71,7 +72,7 @@ function readProfile(pubkey: string, content: string): Person | null {
   const name = text(data?.display_name) || text(data?.name);
   if (!name) return null;
   const picture = text(data?.picture);
-  return { pubkey, name, about: text(data?.about), picture: picture.startsWith('https://') ? picture : undefined };
+  return { pubkey, name, about: text(data?.about), picture: safeUrl(picture) ?? undefined };
 }
 
 // People with a profile, in the order asked. Those who posted lately (kind 1 among the events) go first.

@@ -3,7 +3,7 @@ import { archiveOf, MAX_ARCHIVE, type Release } from './release';
 import { unzip } from './zip';
 
 type Files = Map<string, Uint8Array<ArrayBuffer>>;
-interface Manifest { name?: unknown; version?: unknown; permissions?: unknown; host_permissions?: unknown }
+interface Manifest { name?: unknown; version?: unknown; permissions?: unknown; host_permissions?: unknown; content_scripts?: unknown; externally_connectable?: unknown; web_accessible_resources?: unknown; sandbox?: unknown; update_url?: unknown }
 
 const textOf = (files: Files, name: string) => new TextDecoder().decode(files.get(name));
 
@@ -38,15 +38,31 @@ function manifestIn(files: Files, version: string): Manifest {
 // What the new version may do that this one may not. Chrome does not ask about it for a loaded folder, so Nostru does.
 export function asksMore(next: Manifest, now: Manifest): string[] {
   const list = (value: unknown) => (Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : []);
+  // Where a script runs by itself, and which sites or extensions may send Nostru messages
+  const scripts = (from: Manifest) => (Array.isArray(from.content_scripts) ? from.content_scripts : []).flatMap(script => list((script as { matches?: unknown } | null)?.matches)).map(site => `a script on ${site}`);
+  const callers = (from: Manifest) => {
+    const { matches, ids } = (from.externally_connectable ?? {}) as { matches?: unknown; ids?: unknown };
+    return [...list(matches), ...list(ids)].map(who => `messages from ${who}`);
+  };
+  const extra = (of: (from: Manifest) => string[]) => { const before = of(now); return [...new Set(of(next))].filter(one => !before.includes(one)); };
+  const others = ([['web_accessible_resources', 'files that websites can open'], ['sandbox', 'pages with looser rules'], ['update_url', 'updates from another place']] as const)
+    .filter(([key]) => next[key] !== undefined && JSON.stringify(next[key]) !== JSON.stringify(now[key])).map(([, what]) => what);
   const have = new Set([...list(now.permissions), ...list(now.host_permissions)]);
   const covered = (permission: string) => have.has(permission) || (permission.startsWith('https://') && have.has('https://*/*'));
-  return [...list(next.permissions), ...list(next.host_permissions)].filter(permission => !covered(permission));
+  return [...[...list(next.permissions), ...list(next.host_permissions)].filter(permission => !covered(permission)), ...extra(scripts), ...extra(callers), ...others];
+}
+
+export class WrongArchiveError extends Error {
+  constructor() {
+    super('The archive on GitHub is not the one that the maker of Nostru signed. Nothing was changed. Do not install it by hand either, and tell the maker.');
+    this.name = 'WrongArchiveError';
+  }
 }
 
 // The new version, only if it is exactly what the maker signed for
 export async function getVersion({ version, hash }: Pick<Release, 'version' | 'hash'>, onShare: (share: number) => void): Promise<{ files: Files; more: string[] }> {
   const bytes = await download(version, onShare);
-  if (await hashOf(bytes) !== hash) throw new Error('The archive on GitHub is not the one that the maker of Nostru signed. Nothing was changed. Do not install it by hand either, and tell the maker.');
+  if (await hashOf(bytes) !== hash) throw new WrongArchiveError();
   const files = await unzip(bytes);
   return { files, more: asksMore(manifestIn(files, version), chrome.runtime.getManifest()) };
 }

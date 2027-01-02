@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { IconShieldX, IconWorldWww, IconX } from '@tabler/icons-react';
-import { forgetDecision, forgetSite, getAllPermissions, type Decision, type PermissionsMap } from '../../core/store/permissions';
+import { forgetDecision, forgetSite, getAllPermissions, readersOf, type Decision, type PermissionsMap } from '../../core/store/permissions';
+import { READERS_KEY } from '../../core/keys/session';
+import { clockTime } from '../../core/time';
 import { actionLabel, type SignerAction } from '../../core/nip07/policy';
 import { getSitesOn, setSitesOn } from '../../core/store/settings';
 import { askForSignIn, giveBack } from '../../core/access';
@@ -12,6 +14,7 @@ export function PermissionsScreen() {
   const { session } = useAccount();
   const pubkey = session.status === 'unlocked' ? session.account.pubkey : null;
   const [perms, setPerms] = useState<PermissionsMap>({});
+  const [readers, setReaders] = useState<Record<string, number>>({});
   const [sitesOn, setSitesOnState] = useState(false);
   const [refused, setRefused] = useState(false);
 
@@ -28,20 +31,23 @@ export function PermissionsScreen() {
 
   const load = useCallback(async () => {
     setPerms(pubkey ? await getAllPermissions(pubkey) : {});
+    setReaders(pubkey ? await readersOf(pubkey) : {});
   }, [pubkey]);
 
   useEffect(() => {
     void load();
     // an approval window may add an answer while this screen is open
     const listener = (changes: Record<string, chrome.storage.StorageChange>) => {
-      if (`nip07Permissions:${pubkey}` in changes) void load();
+      if (`nip07Permissions:${pubkey}` in changes || READERS_KEY in changes) void load();
     };
     chrome.storage.local.onChanged.addListener(listener);
-    return () => chrome.storage.local.onChanged.removeListener(listener);
+    chrome.storage.session.onChanged.addListener(listener);
+    return () => { chrome.storage.local.onChanged.removeListener(listener); chrome.storage.session.onChanged.removeListener(listener); };
   }, [load, pubkey]);
 
   if (!pubkey) return null;
-  const sites = Object.entries(perms);
+  const sites = [...new Set([...Object.keys(perms), ...Object.keys(readers)])]
+    .map(origin => [origin, { ...perms[origin], ...(readers[origin] ? { decrypt: 'allow' as const } : {}) }] as const);
 
   return (
     <div className="h-full space-y-3 overflow-y-auto p-3">
@@ -81,7 +87,7 @@ export function PermissionsScreen() {
                   <span className="text-zinc-500 dark:text-zinc-400">{actionLabel(action)}</span>
                   <span className="flex items-center gap-1 shrink-0">
                     <span className={decision === 'allow' ? 'text-green-500' : 'text-red-500'}>
-                      {decision === 'allow' ? 'Allowed' : 'Denied'}
+                      {decision !== 'allow' ? 'Denied' : action === 'decrypt' ? `Allowed until ${clockTime(readers[origin])}` : 'Allowed'}
                     </span>
                     <button
                       type="button"

@@ -3,8 +3,11 @@
 export const SESSION_KEY = 'nostru:session';
 export const OPENED_KEY = 'nostru:openedMessages';
 
+// Which websites may read private messages for now, see store/permissions.ts
+export const READERS_KEY = 'nostru:readers';
+
 export function endSession(): Promise<void> {
-  return chrome.storage.session.remove([SESSION_KEY, OPENED_KEY]);
+  return chrome.storage.session.remove([SESSION_KEY, OPENED_KEY, READERS_KEY]);
 }
 
 // Returns the hex private key only when session.pubkey === activePubkey.

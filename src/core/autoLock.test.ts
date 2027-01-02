@@ -21,7 +21,7 @@ describe('lockIfIdle', () => {
     for (state of ['idle', 'locked']) expect(await lockIfIdle(false)).toBe('locked');
     expect(queryState).toHaveBeenCalledWith(900);
     expect(remove).toHaveBeenCalledTimes(2);
-    expect(remove).toHaveBeenCalledWith(['nostru:session', 'nostru:openedMessages']);
+    expect(remove).toHaveBeenCalledWith(['nostru:session', 'nostru:openedMessages', 'nostru:readers']);
   });
 
   it('does not lock while the user is live, unless the screen is locked', async () => {

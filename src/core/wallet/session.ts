@@ -41,6 +41,7 @@ export class WalletSession {
   }
 
   async connect(pubkey: string, uri: string): Promise<void> {
+    parseNwcUri(uri); // what is wrong is not saved, and the wallet of before stays
     this.close(); // increments gen
     const myGen = this.gen;
 

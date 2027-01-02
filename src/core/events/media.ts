@@ -1,3 +1,4 @@
+import { isPublicHost } from '../relays/safe';
 import { namesFile } from './files';
 
 // Pictures (NIP-68) and videos (NIP-71) are posts of their own kind. The files are named in "imeta" tags (NIP-92),
@@ -38,11 +39,11 @@ export function isMediaKind(kind: number | undefined): boolean {
   return MEDIA_KINDS.includes(kind ?? 1);
 }
 
-// Plain http would show the file, and who looks at it, to everyone on the way
+// Plain http would show the file, and who looks at it, to everyone on the way. And no post leads into the user's own network.
 export function safeUrl(value: string | undefined): string | null {
   try {
     const url = new URL(value ?? '');
-    return url.protocol === 'https:' && !url.username && !url.password ? url.href : null;
+    return url.protocol === 'https:' && !url.username && !url.password && isPublicHost(url.hostname) ? url.href : null;
   } catch {
     return null;
   }

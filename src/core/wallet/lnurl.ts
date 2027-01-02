@@ -1,5 +1,6 @@
 import { bech32 } from '@scure/base';
 import { reach } from '../access';
+import { isPublicHost } from '../relays/safe';
 
 export interface LnurlPayParams {
   callback: string;
@@ -9,15 +10,32 @@ export interface LnurlPayParams {
   nostrPubkey?: string;
 }
 
+// name@domain and nothing else. Anyone can write anything into a profile, and Nostru asks the address that it gives.
+const ADDRESS = /^([a-z0-9_.+-]+)@([a-z0-9.-]+)$/i;
+const partsOf = (lud16: string): [string, string] | null => {
+  const [, name, domain] = ADDRESS.exec(lud16.trim()) ?? [];
+  return name && /[^.]/.test(name) && isPublicHost(domain) ? [name, domain] : null;
+};
+
 export function lud16ToUrl(lud16: string): string {
-  const at = lud16.lastIndexOf('@');
-  const name = lud16.slice(0, at);
-  const domain = lud16.slice(at + 1);
-  return `https://${domain}/.well-known/lnurlp/${name}`;
+  const parts = partsOf(lud16);
+  if (!parts) throw new Error('Their Lightning address is not written as it should be.');
+  return `https://${parts[1]}/.well-known/lnurlp/${parts[0]}`;
+}
+
+// The page of an address, also of one in the coded form (LUD-01), which some older profiles have as lud06
+export function payPage(address: string): string {
+  if (!/^(?:lightning:)?lnurl1/i.test(address.trim())) return lud16ToUrl(address);
+  try {
+    const code = address.trim().toLowerCase().replace(/^lightning:/, '') as `lnurl1${string}`;
+    const page = publicPage(new TextDecoder().decode(bech32.fromWords(bech32.decode(code, 2000).words)));
+    if (page) return page;
+  } catch { /* said below */ }
+  throw new Error('Their Lightning address is not written as it should be.');
 }
 
 // The coded form of the address (LUD-01), which a zap request names
-export const lnurlOf = (lud16: string): string => bech32.encode('lnurl', bech32.toWords(new TextEncoder().encode(lud16ToUrl(lud16.toLowerCase()))), 1000);
+export const lnurlOf = (address: string): string => (/lnurl1/i.test(address) ? address.trim().toLowerCase().replace(/^lightning:/, '') : bech32.encode('lnurl', bech32.toWords(new TextEncoder().encode(lud16ToUrl(address.toLowerCase()))), 1000));
 
 const WAIT_MS = 20_000;
 
@@ -40,13 +58,14 @@ async function ask(get: typeof fetch | typeof reach, url: string): Promise<{ ok:
 
 // What a wallet scans to pay a Lightning address, null for something that is not one. Older wallets know only the coded form (LUD-01).
 export function lightningCode(lud16: string): string | null {
-  if (!/^[a-z0-9_.+-]+@[a-z0-9.-]+\.[a-z0-9-]+$/i.test(lud16)) return null;
+  if (!partsOf(lud16)) return null;
   return `lightning:${lnurlOf(lud16)}`.toUpperCase();
 }
 
 export function buildCallbackUrl(callback: string, amountMsats: number, zapRequest?: string): string {
   const url = new URL(callback);
   if (url.protocol !== 'https:') throw new Error('This Lightning address does not use a safe connection.'); // others could swap the invoice on the way
+  if (!isPublicHost(url.hostname)) throw new Error('This Lightning address leads to a place that is not on the internet.');
   url.searchParams.set('amount', String(amountMsats));
   if (zapRequest) url.searchParams.set('nostr', zapRequest);
   // A space as %20 and not as a plus: a service that keeps the plus finds the signature wrong, and sends no receipt
@@ -56,7 +75,7 @@ export function buildCallbackUrl(callback: string, amountMsats: number, zapReque
 
 // `waited`: the user is waiting for it, so Nostru may ask for access to a server that does not answer
 export async function resolveLud16(lud16: string, waited = false): Promise<LnurlPayParams> {
-  const { ok, status, data } = await ask(waited ? reach : fetch, lud16ToUrl(lud16));
+  const { ok, status, data } = await ask(waited ? reach : fetch, payPage(lud16));
   if (!ok) throw new Error(`LNURL fetch failed: ${status}`);
   if (data['status'] === 'ERROR') throw saidBy(data['reason']);
   return {
@@ -66,6 +85,15 @@ export async function resolveLud16(lud16: string, waited = false): Promise<Lnurl
     allowsNostr: Boolean(data['allowsNostr']),
     nostrPubkey: data['nostrPubkey'] as string | undefined,
   };
+}
+
+function publicPage(address: unknown): string | null {
+  try {
+    const url = new URL(typeof address === 'string' ? address : '');
+    return url.protocol === 'https:' && isPublicHost(url.hostname) ? url.href : null;
+  } catch {
+    return null;
+  }
 }
 
 export interface AskedInvoice {
@@ -80,8 +108,7 @@ export async function fetchInvoice(callback: string, amountMsats: number, zapReq
   if (data['status'] === 'ERROR') throw saidBy(data['reason']);
   const pr = data['pr'];
   if (typeof pr !== 'string') throw new Error('No invoice in response');
-  const verify = data['verify'];
-  return { code: pr, verify: typeof verify === 'string' && verify.startsWith('https://') ? verify : null };
+  return { code: pr, verify: publicPage(data['verify']) };
 }
 
 // False also when the service does not answer: then it is asked again

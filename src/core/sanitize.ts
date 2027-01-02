@@ -1,4 +1,5 @@
 import DOMPurify from 'dompurify';
+import { safeUrl } from './events/media';
 
 // Explicit allowlist: excludes dangerous tags (form, input, button, select, textarea, style, script, etc.)
 const ALLOWED_TAGS = [
@@ -11,13 +12,15 @@ const ALLOWED_ATTR = [
   'alt', 'href', 'loading', 'src', 'title',
 ];
 
-// Hook: strip images whose src is not https
+// Hook: strip images whose src is not https, or leads into the user's own network
 DOMPurify.addHook('afterSanitizeAttributes', (node: Element) => {
   if (node.tagName === 'IMG') {
     const src = node.getAttribute('src') ?? '';
-    if (!src.startsWith('https://')) {
+    if (!src.startsWith('https://') || !safeUrl(src)) {
       node.parentNode?.removeChild(node);
+      return;
     }
+    node.setAttribute('loading', 'lazy'); // whatever its author wrote: only what comes near the screen is asked for
     return;
   }
 

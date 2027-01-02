@@ -47,22 +47,30 @@ function setupPublishWithResponse(decryptedJson: object) {
   });
 }
 
-const VALID_URI = 'nostr+walletconnect://walletpubkey?relay=wss://relay.example.com&secret=aabbccdd&lud16=alice@domain.com';
+const WALLET = 'aa'.repeat(32), SECRET = 'bb'.repeat(32);
+const VALID_URI = `nostr+walletconnect://${WALLET}?relay=wss://relay.example.com&secret=${SECRET}&lud16=alice@domain.com`;
 
 // -------------------- parseNwcUri --------------------
 
 describe('parseNwcUri', () => {
   it('parses all fields from a valid URI', () => {
     const info = parseNwcUri(VALID_URI);
-    expect(info.walletPubkey).toBe('walletpubkey');
+    expect(info.walletPubkey).toBe(WALLET);
     expect(info.relayUrl).toBe('wss://relay.example.com');
-    expect(info.secretHex).toBe('aabbccdd');
+    expect(info.secretHex).toBe(SECRET);
     expect(info.lud16).toBe('alice@domain.com');
   });
 
   it('lud16 is undefined when not present', () => {
-    const info = parseNwcUri('nostr+walletconnect://wpk?relay=wss://r.com&secret=ss');
+    const info = parseNwcUri(`nostr+walletconnect://${WALLET}?relay=ws://umbrel.local:4848&secret=${SECRET}`);
     expect(info.lud16).toBeUndefined();
+  });
+
+  it('refuses what is not complete', () => {
+    for (const uri of [VALID_URI.slice(0, -40), VALID_URI.replace(WALLET, 'walletpubkey'), VALID_URI.replace('wss:', 'https:'), VALID_URI.replace('wss://relay', 'relay')]) {
+      if (!uri.includes('secret=')) continue;
+      expect(() => parseNwcUri(uri)).toThrow('not complete');
+    }
   });
 
   it('throws on wrong scheme', () => {
@@ -158,6 +166,6 @@ describe('NwcClient', () => {
   it('encrypts the request to walletPubkey', async () => {
     setupPublishWithResponse({ result_type: 'get_balance', result: { balance: 0 } });
     await client.getBalance();
-    expect(mockNip04Encrypt).toHaveBeenCalledWith('aabbccdd', 'walletpubkey', expect.stringContaining('get_balance'));
+    expect(mockNip04Encrypt).toHaveBeenCalledWith(SECRET, WALLET, expect.stringContaining('get_balance'));
   });
 });

@@ -88,7 +88,8 @@ function StartSection({ onNavigate }: SectionProps) {
         Off at first, so that websites cannot see Nostru. To sign in to a site with your Nostr account, go to{' '}
         <strong>Settings</strong>, <strong>Web pages</strong>, <strong>Connected sites</strong> and turn on <strong>Sign in to websites with Nostru</strong>. Chrome then asks whether Nostru may read and change data on websites: until now it had no access to any.
         Then reload the page. You can let Nostru remember your answer for each kind of action. For your profile, your lists, deletions,
-        signing in elsewhere and files on a server it asks every time. After two noes in a row it asks nothing more for that site for five minutes.
+        signing in elsewhere and files on a server it asks every time, and also when a page is not secure (http) or a post carries a date that is still to come.
+        A site may read your private messages for an hour at most, until Nostru locks. Then it asks again. After two noes in a row it asks nothing more for that site for five minutes.
       </P>
 
       <H2>Keep your key on your phone</H2>
@@ -664,6 +665,7 @@ function NwcSection(_: SectionProps) {
       <H2>Setup</H2>
       <ol className="list-decimal list-inside space-y-2 mb-3">
         <Li>Open your Lightning wallet and generate a NWC connection string (<Code>nostrwalletconnect://...</Code>).</Li>
+        <Li>Give the connection a small budget in your wallet, such as what you zap in a month: whoever has the string can spend that much.</Li>
         <Li>Open the Wallet tab in Nostru and paste the URI.</Li>
         <Li>Click <strong>Connect</strong>. Your balance appears once the wallet responds.</Li>
       </ol>
