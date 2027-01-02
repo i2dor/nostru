@@ -156,7 +156,7 @@ async function whatIsNews(pubkey: string) {
   // Anyone can write a receipt, so a zap is news only when the user's own wallet service signed it, where that is known
   const isZap = (event: NostrEvent) => {
     const zap = readReceipt(event, pubkey, receiptKey, verifyEvent);
-    return !!zap && (zap.sure || !receiptKey) && !blocked.has(zap.by) && !muted.includes(zap.by);
+    return !!zap && (zap.sure || !receiptKey) && !(zap.by && (blocked.has(zap.by) || muted.includes(zap.by)));
   };
   return {
     hex,

@@ -58,7 +58,7 @@ export function FoundPeople({ search, me, all, onAll }: { search: PeopleSearch; 
     const { opens } = what;
     return (
       <button type="button" className="flex w-full items-center gap-2 px-4 py-3 text-left text-sm font-medium transition-colors hover:text-accent"
-        onClick={() => push(opens.action === 'open-note' ? { view: 'event-ref', eventId: opens.id } : { view: 'address-ref', kind: opens.kind, pubkey: opens.pubkey, identifier: opens.identifier })}>
+        onClick={() => push(opens.action === 'open-note' ? { view: 'event-ref', eventId: opens.id, author: opens.author, relays: opens.relays } : { view: 'address-ref', kind: opens.kind, pubkey: opens.pubkey, identifier: opens.identifier, relays: opens.relays })}>
         <IconExternalLink size={15} className="shrink-0 text-accent" /> Open what this code points to
       </button>
     );

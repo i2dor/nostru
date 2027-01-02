@@ -22,28 +22,35 @@ interface Post {
   found: Map<string, NDKEvent>; list: NDKEvent[];
   answers: Map<string, NDKEvent>; talk: NDKEvent[]; stale: boolean; // stale: something changed since the talk was put together
   asked: number; tells: Set<() => void>;
+  address: string | null; // of an article, which keeps it when it is changed, while the id is new each time
 }
 
 // A post that only quotes another one does not answer it. A comment names the post on top of the talk in a capital E.
 const answeredBy = (event: NDKEvent): string[] => [...answeredIds(event), ...(event.kind === COMMENT_KIND ? event.tags.filter(t => t[0] === 'E' && isId(t[1])).map(t => t[1]) : [])];
 
 // One question with three parts. A relay sends a limited number of events for each part, so likes do not push out answers.
-const about = (ids: string[], since?: number): NDKFilter[] => [
+const about = (ids: string[], addresses: string[], since?: number): NDKFilter[] => [
   { kinds: KINDS as NDKFilter['kinds'], '#e': ids, ...(since ? { since } : {}) },
   { kinds: ANSWERS as NDKFilter['kinds'], '#e': ids, ...(since ? { since } : {}) },
   { kinds: [COMMENT_KIND] as NDKFilter['kinds'], '#E': ids, ...(since ? { since } : {}) } as NDKFilter,
+  ...(addresses.length === 0 ? [] : [
+    { kinds: [...KINDS, ...ANSWERS] as NDKFilter['kinds'], '#a': addresses, ...(since ? { since } : {}) },
+    { kinds: [COMMENT_KIND] as NDKFilter['kinds'], '#A': addresses, ...(since ? { since } : {}) } as NDKFilter,
+  ]),
 ];
 
 // What the user did. Asked for by name, because a popular post has more likes than a relay sends for one question.
-const byUser = (ids: string[], me: string): NDKFilter[] => [
+const byUser = (ids: string[], addresses: string[], me: string): NDKFilter[] => [
   { kinds: [6, 7, 16, ...ANSWERS] as NDKFilter['kinds'], authors: [me], '#e': ids },
   { kinds: [9735] as NDKFilter['kinds'], '#P': [me], '#e': ids } as NDKFilter,
+  ...(addresses.length === 0 ? [] : [{ kinds: [6, 7, 16, ...ANSWERS] as NDKFilter['kinds'], authors: [me], '#a': addresses }]),
 ];
 
 // One list for all the cards on the screen. Each card by itself would keep a question open at every relay, and relays
 // drop the questions above some twenty.
 export class Reactions {
   private posts = new Map<string, Post>();
+  private byAddress = new Map<string, string>(); // the id of the version that is on the screen
   private waiting = new Set<string>();
   private changed = new Set<Post>();
   private live: { sub: NDKSubscription; ids: Set<string> } | null = null;
@@ -79,8 +86,9 @@ export class Reactions {
     return post.talk;
   }
 
-  watch(id: string, tell: () => void): () => void {
-    const post: Post = this.posts.get(id) ?? { found: new Map(), list: NONE, answers: new Map(), talk: NONE, stale: false, asked: 0, tells: new Set() };
+  watch(id: string, tell: () => void, address: string | null = null): () => void {
+    const post: Post = this.posts.get(id) ?? { found: new Map(), list: NONE, answers: new Map(), talk: NONE, stale: false, asked: 0, tells: new Set(), address };
+    if (address) this.byAddress.set(address, id);
     this.posts.delete(id);
     this.posts.set(id, post); // the last one seen goes last
     post.tells.add(tell);
@@ -102,13 +110,17 @@ export class Reactions {
     return sub;
   }
 
+  private addressesOf(ids: string[]): string[] {
+    return ids.map(id => this.posts.get(id)?.address).filter((address): address is string => !!address);
+  }
+
   private ask(): void {
     this.askTimer = undefined;
     const ids = [...this.waiting];
     this.waiting.clear();
     for (let i = 0; i < ids.length; i += AT_ONCE) {
       const some = ids.slice(i, i + AT_ONCE);
-      const sub = this.subscribe([...about(some), ...(this.me ? byUser(some, this.me) : [])]);
+      const sub = this.subscribe([...about(some, this.addressesOf(some)), ...(this.me ? byUser(some, this.addressesOf(some), this.me) : [])]);
       setTimeout(() => sub.stop(), WAIT_MS);
     }
   }
@@ -120,14 +132,15 @@ export class Reactions {
     const before = this.live;
     this.live = ids.length === 0 ? null : {
       ids: new Set(ids),
-      sub: this.subscribe(about(ids, Math.floor((Date.now() - FRESH_MS) / 1000) - 30)),
+      sub: this.subscribe(about(ids, this.addressesOf(ids), Math.floor((Date.now() - FRESH_MS) / 1000) - 30)),
     };
     before?.sub.stop();
   }
 
   private take(event: NDKEvent): void {
     const answers = ANSWERS.includes(event.kind ?? -1);
-    for (const id of new Set(answers ? answeredBy(event) : event.tags.filter(t => t[0] === 'e').map(t => t[1]))) {
+    const named = event.tags.filter(t => (t[0] === 'a' || t[0] === 'A') && t[3] !== 'mention').map(t => this.byAddress.get(t[1])).filter((id): id is string => !!id);
+    for (const id of new Set([...(answers ? answeredBy(event) : event.tags.filter(t => t[0] === 'e').map(t => t[1])), ...named])) {
       const post = this.posts.get(id);
       const into = answers ? post?.answers : post?.found;
       if (!post || !into || into.has(event.id)) continue;
@@ -153,7 +166,9 @@ export class Reactions {
   private tidy(): void {
     for (const [id, post] of this.posts) {
       if (this.posts.size <= MOST_KEPT) break;
-      if (post.tells.size === 0) this.posts.delete(id);
+      if (post.tells.size > 0) continue;
+      this.posts.delete(id);
+      if (post.address && this.byAddress.get(post.address) === id) this.byAddress.delete(post.address);
     }
     if (this.live && ![...this.posts.values()].some(post => post.tells.size > 0)) {
       this.live.sub.stop();

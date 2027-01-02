@@ -2,26 +2,25 @@ import { createContext, memo, useState, useCallback, useContext, useEffect, useM
 import { NDKEvent } from '@nostr-dev-kit/ndk';
 import { nip19 } from 'nostr-tools';
 import {
-  IconMessageCircle, IconRepeat, IconHeart, IconBolt,
   IconRosetteDiscountCheckFilled, IconBookmark, IconBookmarkFilled,
   IconDots, IconPin, IconPencil, IconAlertTriangle, IconTrash,
   IconX, IconDownload, IconArrowUpRight, IconMailForward, IconNotes
 } from '@tabler/icons-react';
 import { encodePubkey, truncateNpub } from '../../core/keys';
 import { exactTime, relativeTime } from '../../core/time';
-import { useProfile, useNip05, useNoteStats, useBookmarks, useMutes, usePins, useDeleted, useDeletedNotes } from '../feed/hooks';
+import { useProfile, useNip05, useBookmarks, useMutes, usePins, useDeleted, useDeletedNotes } from '../feed/hooks';
 import { NearContext, useNear } from '../feed/near';
 import { useFeedRules } from '../feed/rules';
 import { hasOwnMark } from '../../core/feed/maker';
 import { useNDK } from '../../core/ndk';
 import { useAccount } from '../context/AccountContext';
-import { publishLike, publishRepost } from '../../core/events/reactions';
 import { publishDeletion, publishNote, relaysHolding } from '../../core/events/publish';
 import { publishBookmarkList, publishMuteList, publishPinList } from '../../core/events/lists';
 import { runListAction } from '../../core/events/listAction';
 import { addBookmark, removeBookmark } from '../../core/store/bookmarks';
 import { addMute, removeMute } from '../../core/store/mutes';
 import { addressOf } from '../../core/events/deletion';
+import { findPost, namedRelays } from '../../core/events/find';
 import { TOKENS, wordsOf } from '../../core/events/text';
 import { LIVE_KIND, withoutInvitation } from '../../core/events/live';
 import { POLL_KIND } from '../../core/events/poll';
@@ -31,11 +30,9 @@ import { addPin, removePin } from '../../core/store/pins';
 import { addDeletedNote } from '../../core/store/deletedNotes';
 import { useListActionConfirm, useShowMessage } from '../context/ListActionContext';
 import { useNav } from '../context/NavContext';
-import { useQuote } from '../context/QuoteContext';
 import { LiveCard } from '../live/LiveCard';
 import { PollBox } from '../polls/PollBox';
 import { InvoiceCard } from './InvoiceCard';
-import { ZapModal } from './ZapModal';
 import { Lightbox, type OpenPictures, type Shown } from './Lightbox';
 import { clientOf } from '../../core/events/client';
 import { MakerMark, MakerRing } from './MakerBadge';
@@ -44,7 +41,7 @@ import { isId } from '../../core/events/tree';
 import { Guard } from './Guard';
 import { BadgeMark } from '../badges/Badges';
 import { MediaFiles, Pictures, Video, YouTubeCard } from './MediaFiles';
-import { RepostButton } from './RepostButton';
+import { PostActions, usePostActions } from './PostActions';
 import { RewriteNote } from './RewriteNote';
 import { pageOf } from '../../core/pages/comments';
 import { commentOf, HIGHLIGHT_KIND } from '../../core/pages/highlights';
@@ -70,7 +67,7 @@ type Segment =
   | { kind: 'invoice'; code: string }
   | { kind: 'hashtag'; tag: string }
   | { kind: 'nostr-profile'; pubkey: string; raw: string }
-  | { kind: 'nostr-event'; eventId: string; author?: string; raw: string }
+  | { kind: 'nostr-event'; eventId: string; author?: string; relays?: string[]; raw: string }
   | { kind: 'nostr-address' } & NaddrData;
 
 const LONGEST_ADDRESS = 2000;
@@ -98,7 +95,7 @@ function parseSegments(content: string, files?: Map<string, MediaFile>): Segment
         } else if (decoded.type === 'note') {
           segments.push({ kind: 'nostr-event', eventId: decoded.data as string, raw: token });
         } else if (decoded.type === 'nevent') {
-          segments.push({ kind: 'nostr-event', eventId: decoded.data.id, author: decoded.data.author, raw: token });
+          segments.push({ kind: 'nostr-event', eventId: decoded.data.id, author: decoded.data.author, relays: decoded.data.relays, raw: token });
         } else if (decoded.type === 'naddr') {
           const d = decoded.data as { identifier: string; pubkey: string; kind: number; relays?: string[] };
           segments.push({ kind: 'nostr-address', identifier: d.identifier, pubkey: d.pubkey, ndkKind: d.kind, relays: d.relays });
@@ -264,43 +261,44 @@ function QuotedCard({ event }: { event: NDKEvent }) {
   );
 }
 
-export function EmbeddedNote({ eventId, author }: { eventId: string; author?: string }) {
+// relays: the ones that the link names. A private message gives none, or its sender could see when it is read.
+export function EmbeddedNote({ eventId, author, relays }: { eventId: string; author?: string; relays?: string[] }) {
   const { ndk } = useNDK();
   const { push } = useNav();
   const deep = useContext(QuoteDepth) > 1;
   const near = useContext(NearContext);
   const [ev, setEv] = useState<NDKEvent | null>();
+  const named = namedRelays(relays).join(' ');
   useEffect(() => {
     if (!ndk || !eventId || deep || !near) return;
     let cancelled = false;
-    // With the author named, NDK asks the relays where that person writes
-    ndk.fetchEvent(eventId)
-      .then(e => e ?? (author ? ndk.fetchEvent({ ids: [eventId], authors: [author] }) : null))
+    findPost(ndk, { id: eventId, author }, named.split(' '))
       .then(e => { if (!cancelled) setEv(e); }).catch(() => { if (!cancelled) setEv(null); });
     return () => { cancelled = true; };
-  }, [ndk, eventId, author, deep, near]);
+  }, [ndk, eventId, author, named, deep, near]);
   if (deep) {
-    return <button onClick={e => { e.stopPropagation(); push({ view: 'event-ref', eventId }); }} className="text-xs text-accent hover:underline">Open the quoted post</button>;
+    return <button onClick={e => { e.stopPropagation(); push({ view: 'event-ref', eventId, author, relays }); }} className="text-xs text-accent hover:underline">Open the quoted post</button>;
   }
   if (ev === undefined) return <span className="inline-block text-xs text-zinc-400 italic">loading note...</span>;
-  if (!ev) return <p className="text-xs italic text-zinc-400">The quoted post was not found on your relays.</p>;
+  if (!ev) return <p className="text-xs italic text-zinc-400">The quoted post was not found.</p>;
   return <Guard small what="The quoted post"><QuotedCard event={ev} /></Guard>;
 }
 
-export function EmbeddedAddress({ identifier, pubkey, ndkKind }: NaddrData) {
+export function EmbeddedAddress({ identifier, pubkey, ndkKind, relays }: NaddrData) {
   const { ndk } = useNDK();
   const deep = useContext(QuoteDepth) > 1;
   const near = useContext(NearContext);
   const [ev, setEv] = useState<NDKEvent | null>();
+  const named = namedRelays(relays).join(' ');
   useEffect(() => {
     if (!ndk || deep || !near) return;
     let cancelled = false;
-    ndk.fetchEvent({ kinds: [ndkKind], authors: [pubkey], '#d': [identifier] }).then(e => { if (!cancelled) setEv(e); }).catch(() => { if (!cancelled) setEv(null); });
+    findPost(ndk, { kind: ndkKind, pubkey, identifier }, named.split(' ')).then(e => { if (!cancelled) setEv(e); }).catch(() => { if (!cancelled) setEv(null); });
     return () => { cancelled = true; };
-  }, [ndk, ndkKind, pubkey, identifier, deep, near]);
+  }, [ndk, ndkKind, pubkey, identifier, named, deep, near]);
   if (deep) return null; // the quote that holds it is one click away
   if (ev === undefined) return <span className="inline-block text-xs text-zinc-400 italic">loading...</span>;
-  if (!ev) return <p className="text-xs italic text-zinc-400">The quoted post was not found on your relays.</p>;
+  if (!ev) return <p className="text-xs italic text-zinc-400">The quoted post was not found.</p>;
   return <Guard small what="The quoted post"><QuotedCard event={ev} /></Guard>;
 }
 
@@ -375,15 +373,15 @@ function ContentRenderer({ content, tags, onImageClick }: { content: string; tag
       {firstOf(videoSegs, seg => seg.url, MOST.videos).shown.map((seg, i) => (
         <Video key={i} file={seg.file ?? { type: 'video', urls: [seg.url] }} />
       ))}
-      {quotes.shown.map(seg => <EmbeddedNote key={seg.eventId} eventId={seg.eventId} author={seg.author} />)}
+      {quotes.shown.map(seg => <EmbeddedNote key={seg.eventId} eventId={seg.eventId} author={seg.author} relays={seg.relays} />)}
       {addresses.shown.map((seg, i) => <EmbeddedAddress key={i} identifier={seg.identifier} pubkey={seg.pubkey} ndkKind={seg.ndkKind} relays={seg.relays} />)}
       {quotes.more.length + addresses.more.length > 0 && (
         <p className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-zinc-400">
           {quotes.more.slice(0, MOST_LINKS).map((seg, i) => (
-            <button key={seg.eventId} type="button" onClick={e => { e.stopPropagation(); push({ view: 'event-ref', eventId: seg.eventId }); }} className="text-accent hover:underline">Quoted post {quotes.shown.length + i + 1}</button>
+            <button key={seg.eventId} type="button" onClick={e => { e.stopPropagation(); push({ view: 'event-ref', eventId: seg.eventId, author: seg.author, relays: seg.relays }); }} className="text-accent hover:underline">Quoted post {quotes.shown.length + i + 1}</button>
           ))}
           {addresses.more.slice(0, MOST_LINKS).map((seg, i) => (
-            <button key={`a${i}`} type="button" onClick={e => { e.stopPropagation(); push({ view: 'address-ref', kind: seg.ndkKind, pubkey: seg.pubkey, identifier: seg.identifier }); }} className="text-accent hover:underline">Another quote</button>
+            <button key={`a${i}`} type="button" onClick={e => { e.stopPropagation(); push({ view: 'address-ref', kind: seg.ndkKind, pubkey: seg.pubkey, identifier: seg.identifier, relays: seg.relays }); }} className="text-accent hover:underline">Another quote</button>
           ))}
         </p>
       )}
@@ -405,8 +403,8 @@ export function ChatText({ content: written, showPictures }: { content: string; 
         if (seg.kind === 'text') return <span key={i}>{seg.value}</span>;
         if (seg.kind === 'hashtag') return <button key={i} onClick={() => push({ view: 'search', query: `#${seg.tag}` })} className="text-accent hover:underline">#{seg.tag}</button>;
         if (seg.kind === 'nostr-profile') return <NostrProfileMention key={i} pubkey={seg.pubkey} raw={seg.raw} />;
-        if (seg.kind === 'nostr-event') return <button key={i} onClick={() => push({ view: 'event-ref', eventId: seg.eventId })} className="text-accent hover:underline">a post</button>;
-        if (seg.kind === 'nostr-address') return <button key={i} onClick={() => push({ view: 'address-ref', kind: seg.ndkKind, pubkey: seg.pubkey, identifier: seg.identifier })} className="text-accent hover:underline">a post</button>;
+        if (seg.kind === 'nostr-event') return <button key={i} onClick={() => push({ view: 'event-ref', eventId: seg.eventId, author: seg.author, relays: seg.relays })} className="text-accent hover:underline">a post</button>;
+        if (seg.kind === 'nostr-address') return <button key={i} onClick={() => push({ view: 'address-ref', kind: seg.ndkKind, pubkey: seg.pubkey, identifier: seg.identifier, relays: seg.relays })} className="text-accent hover:underline">a post</button>;
         if (seg.kind === 'invoice') return <InvoiceCard key={i} code={seg.code} />;
         if (seg.kind !== 'image') return <a key={i} href={seg.url} target="_blank" rel="noopener noreferrer" className="text-accent underline break-all">{seg.url}</a>;
         if (!showPictures && !opened.includes(seg.url)) return <button key={i} onClick={() => setOpened(before => [...before, seg.url])} className="text-accent hover:underline">Show the picture</button>;
@@ -436,11 +434,6 @@ function Highlight({ event, onImageClick }: { event: NDKEvent; onImageClick?: Op
   );
 }
 
-function StatCount({ n }: { n: number }) {
-  if (n === 0) return null;
-  return <span className="text-xs tabular-nums">{n}</span>;
-}
-
 // Whatever a post holds, it can only take itself away
 export function NoteCard(props: Parameters<typeof WholeNoteCard>[0]) {
   return <Guard small what="This post" again={props.event.id}><CalmNoteCard {...props} /></Guard>;
@@ -458,7 +451,6 @@ function WholeNoteCard({ event, showDeleted = false, hidePage = false, opened = 
   const ts = event.created_at ?? 0;
   const { ndk } = useNDK();
   const { push } = useNav();
-  const quote = useQuote();
   const { session } = useAccount();
   const selfPubkey = session.status === 'unlocked' || session.status === 'locked' ? session.account.pubkey : '';
   const isSelfNote = !!selfPubkey && event.pubkey === selfPubkey;
@@ -467,7 +459,7 @@ function WholeNoteCard({ event, showDeleted = false, hidePage = false, opened = 
   const cardRef = useRef<HTMLElement>(null);
   const near = useNear(cardRef);
   const verified = useNip05(profile?.nip05 ?? undefined, event.pubkey, near);
-  const stats = useNoteStats(event, near);
+  const actions = usePostActions(event, near);
   const deletedNotes = useDeletedNotes();
   const bookmarks = useBookmarks();
   const mutes = useMutes();
@@ -477,12 +469,6 @@ function WholeNoteCard({ event, showDeleted = false, hidePage = false, opened = 
   const isMuted = mutes.has(event.pubkey);
   const isPinned = pins.has(event.id);
 
-  const [likedNow, setLiked] = useState(false); // before a relay hands it back
-  const liked = likedNow || stats.mine.liked;
-  const [liking, setLiking] = useState(false);
-  const [repostedNow, setReposted] = useState(false);
-  const reposted = repostedNow || stats.mine.reposted;
-  const [zapOpen, setZapOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleted, setDeleted] = useState(false);
@@ -507,21 +493,6 @@ function WholeNoteCard({ event, showDeleted = false, hidePage = false, opened = 
 
   const goProfile = useCallback(() => push({ view: 'profile', pubkey: event.pubkey }), [push, event.pubkey]);
   const goThread = useCallback(() => push({ view: 'thread', event }), [push, event]);
-
-  const handleLike = useCallback(async (e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (!ndk || liked || liking) return;
-    setActionError('');
-    setLiking(true); setLiked(true);
-    try { await publishLike(ndk, event); } catch { setLiked(false); setActionError('Could not send reaction'); } finally { setLiking(false); }
-  }, [ndk, liked, liking, event]);
-
-  const handleRepost = useCallback(async () => {
-    if (!ndk || reposted) return;
-    setActionError('');
-    setReposted(true);
-    try { await publishRepost(ndk, event); } catch { setReposted(false); setActionError('Could not repost'); }
-  }, [ndk, reposted, event]);
 
   const handleBookmark = useCallback(async (e: React.MouseEvent) => {
     if (!selfPubkey) return;
@@ -623,12 +594,6 @@ function WholeNoteCard({ event, showDeleted = false, hidePage = false, opened = 
     await deleteOldVersion();
   }, [ndk, event, deleteOldVersion]);
 
-  const handleLightboxRepost = useCallback(async () => {
-    if (!ndk || reposted) return;
-    setReposted(true);
-    try { await publishRepost(ndk, event); } catch { setReposted(false); }
-  }, [ndk, reposted, event]);
-
   if (newVersion) {
     return (
       <p className="flex items-center gap-3 px-4 py-3 border-b border-zinc-100 dark:border-zinc-800 text-xs text-zinc-500">
@@ -638,12 +603,9 @@ function WholeNoteCard({ event, showDeleted = false, hidePage = false, opened = 
       </p>
     );
   }
-  if (deleted || stats.deleted || deletedNotes.has(event.id)) {
+  if (deleted || actions.stats.deleted || deletedNotes.has(event.id)) {
     return showDeleted ? <p className="px-4 py-3 text-xs italic text-zinc-400">This post was deleted by its author.</p> : null;
   }
-
-  const totalLikes = stats.likes + (likedNow && !stats.mine.liked ? 1 : 0);
-  const totalReposts = stats.reposts + (repostedNow && !stats.mine.reposted ? 1 : 0);
 
   return (
     <NearContext.Provider value={near}>
@@ -690,20 +652,7 @@ function WholeNoteCard({ event, showDeleted = false, hidePage = false, opened = 
           {opened && <p className="text-xs text-zinc-400 pt-1">{exactTime(ts)}{client && ` · via ${client}`}</p>}
 
           <div className="flex items-center gap-4 pt-1">
-            <button onClick={e => { e.stopPropagation(); goThread(); }}
-              title={stats.answers > 0 ? `Open the ${stats.answers === 1 ? 'answer' : `${stats.answers.toLocaleString()} answers`}` : 'Reply'}
-              className={`flex items-center gap-1.5 transition-colors ${stats.mine.answered ? 'text-accent' : 'text-zinc-400 hover:text-accent'}`} aria-label="Reply">
-              <IconMessageCircle size={15} /><StatCount n={stats.answers} />
-            </button>
-            <RepostButton count={totalReposts} reposted={reposted} onRepost={() => void handleRepost()} onQuote={quote && (() => quote(event))} />
-            <button onClick={handleLike}
-              className={`flex items-center gap-1.5 transition-colors ${liked ? 'text-red-500' : 'text-zinc-400 hover:text-red-500'}`} aria-label="Like">
-              <IconHeart size={15} fill={liked ? 'currentColor' : 'none'} /><StatCount n={totalLikes} />
-            </button>
-            <button onClick={e => { e.stopPropagation(); setZapOpen(true); }}
-              className={`flex items-center gap-1.5 transition-colors ${stats.mine.zapped ? 'text-zap' : 'text-zinc-400 hover:text-zap'}`} aria-label="Zap">
-              <IconBolt size={15} fill={stats.mine.zapped ? 'currentColor' : 'none'} /><StatCount n={stats.zaps} />
-            </button>
+            <PostActions actions={actions} onAnswers={goThread} />
             <button onClick={handleBookmark}
               className={`flex items-center gap-1 transition-colors ${isBookmarked ? 'text-accent' : 'text-zinc-400 hover:text-accent'}`} aria-label="Bookmark">
               {isBookmarked ? <IconBookmarkFilled size={15} /> : <IconBookmark size={15} />}
@@ -789,13 +738,12 @@ function WholeNoteCard({ event, showDeleted = false, hidePage = false, opened = 
           </div>
         </div>
       </div>
-      {actionError && (
-        <p className="px-3 py-1 text-xs text-red-500" onClick={e => { e.stopPropagation(); setActionError(''); }}>
-          {actionError}
+      {(actionError || actions.error) && (
+        <p className="px-3 py-1 text-xs text-red-500" onClick={e => { e.stopPropagation(); setActionError(''); actions.clearError(); }}>
+          {actionError || actions.error}
         </p>
       )}
-      {zapOpen && <ZapModal event={event} onClose={() => setZapOpen(false)} />}
-      {lightbox && <Lightbox {...lightbox} onClose={closePictures} onRepost={() => void handleLightboxRepost()} />}
+      {lightbox && <Lightbox {...lightbox} onClose={closePictures} onRepost={() => void actions.repost()} />}
     </article>
     </NearContext.Provider>
   );

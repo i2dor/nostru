@@ -82,13 +82,20 @@ import { PageView } from './pages/PageView';
 
 type MainView = 'app' | 'permissions' | 'settings' | 'wallet' | 'addAccount' | 'help' | 'suggestions' | 'blocked' | 'muted';
 
-function AccountSwitcher({ onNavigate, menu, narrow }: { onNavigate: (view: MainView) => void; menu: Menu; narrow: boolean }) {
+export function AccountSwitcher({ onNavigate, menu, narrow }: { onNavigate: (view: MainView) => void; menu: Menu; narrow: boolean }) {
   const { session, switchAccount, lock, deleteAccount } = useAccount();
   const { push } = useNav();
   const [open, setOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const npub = useNpub();
   const profile = useProfile(session.status === 'unlocked' ? session.account.pubkey : '');
+  const close = () => { setOpen(false); setConfirmDelete(null); };
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open]);
 
   if (session.status !== 'unlocked') return null;
   const name = normalizeAccountName(profile?.displayName, profile?.name) || (npub ? truncateNpub(npub, 6) : '');
@@ -108,10 +115,12 @@ function AccountSwitcher({ onNavigate, menu, narrow }: { onNavigate: (view: Main
         onClick={() => setOpen(o => !o)}
         className="shrink-0 p-1 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-300 transition-colors"
         aria-label="Account menu"
+        aria-expanded={open}
         title="Accounts, log out"
       >
         <IconChevronDown size={14} />
       </button>
+      {open && <div className="fixed inset-0 z-40" onClick={close} />}
       {open && (
         <div className={`absolute w-56 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 shadow-lg py-1 z-50 ${MENU_AT[menu]}`}>
           {session.allAccounts.map(account => (
@@ -200,9 +209,9 @@ function Opened({ state, pubkey, narrow }: { state: Pushed; pubkey: string; narr
     ) : state.view === 'search' ? (
       <SearchScreen initialQuery={state.query} />
     ) : state.view === 'event-ref' ? (
-      <EventRefView eventId={state.eventId} />
+      <EventRefView eventId={state.eventId} author={state.author} relays={state.relays} />
     ) : state.view === 'address-ref' ? (
-      <EventRefView address={state} />
+      <EventRefView address={state} relays={state.relays} />
     ) : state.view === 'live' ? (
       <LiveView event={state.event} />
     ) : state.view === 'go-live' ? (

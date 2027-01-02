@@ -17,9 +17,12 @@ import { canBeWatched, watchPaid, type Bill } from '../../core/wallet/settled';
 import { getSavedRelays, type RelayConfig } from '../../core/store/relays';
 import { relaysOf, zapRelays } from '../../core/relays/zap';
 import { useAccount } from '../context/AccountContext';
+import { Segmented } from './parts';
 
 const RELAYS_WAIT_MS = 2000;
 const PRESET_AMOUNTS = [21, 100, 500, 1_000, 5_000];
+
+const SEEN_BY = [['all', 'Everyone'], ['them', 'Only them']] as const;
 
 const LATE_MS = 30_000; // the news of a payment in the last second needs a moment
 const LONGEST_MS = 24 * 3600_000;
@@ -58,6 +61,8 @@ export function ZapModal({ event, to = event.pubkey, amount = 21, onClose }: { e
   const [before] = useState(() => stillOpen(key));
   const [amountSats, setAmountSats] = useState(before?.sats ?? amount);
   const [comment, setComment] = useState('');
+  const [seenBy, setSeenBy] = useState<(typeof SEEN_BY)[number][0]>('all');
+  const hidden = seenBy === 'them';
   const [state, setState] = useState<ZapState>(before ? 'unsure' : 'idle');
   const [bill, setBill] = useState<Bill | null>(before?.bill ?? null);
   const invoice = bill?.code ?? null;
@@ -144,7 +149,8 @@ export function ZapModal({ event, to = event.pubkey, amount = 21, onClose }: { e
           getSavedRelays(myPubkey),
           Promise.race([theirRelays.current, new Promise<RelayConfig[]>(resolve => setTimeout(() => resolve([]), RELAYS_WAIT_MS))]),
         ]);
-        const relays = zapRelays(mine, theirs, live?.relays);
+        // The user's own relays stand in the receipt, for everyone: in a private zap they would say who sent it
+        const relays = zapRelays(hidden ? [] : mine, theirs, live?.relays);
         receipt = { to, key: lnurlParams.nostrPubkey, relays };
         zapRequestJson = await buildZapRequest(ndk, {
           recipientPubkey: to,
@@ -153,6 +159,7 @@ export function ZapModal({ event, to = event.pubkey, amount = 21, onClose }: { e
           relayUrls: relays,
           comment: comment || undefined,
           note: event,
+          hidden,
         });
       }
 
@@ -172,7 +179,7 @@ export function ZapModal({ event, to = event.pubkey, amount = 21, onClose }: { e
       setErrorMsg(err instanceof Error ? err.message : 'Zap failed');
       setState('error');
     }
-  }, [lud16, amountSats, comment, ndk, myPubkey, event, to, isConnected, pay, sure, plain, live]);
+  }, [lud16, amountSats, comment, hidden, ndk, myPubkey, event, to, isConnected, pay, sure, plain, live]);
 
   return (
     <div className="fixed inset-0 bg-black/50 flex items-end sm:items-center justify-center z-50 p-4">
@@ -199,6 +206,7 @@ export function ZapModal({ event, to = event.pubkey, amount = 21, onClose }: { e
             <div className="text-3xl">⚡</div>
             <p className="font-medium text-sm">{plain ? 'Paid!' : 'Zap sent!'}</p>
             <p className="text-xs text-zinc-400">{amountSats} sats to {displayName}</p>
+            {hidden && !plain && !before && <p className="text-xs text-zinc-500">Only they see that it is from you.</p>}
             {plain && <p className="text-xs text-zinc-500">It does not show on Nostr: their Lightning address writes no receipts.</p>}
             <button onClick={onClose} className="mt-3 w-full py-2 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-sm transition-colors hover:bg-zinc-200 dark:hover:bg-zinc-700">Close</button>
           </div>
@@ -267,7 +275,12 @@ export function ZapModal({ event, to = event.pubkey, amount = 21, onClose }: { e
               className="w-full px-3 py-2 text-sm rounded-lg border border-zinc-200 dark:border-zinc-700 bg-transparent focus:outline-none focus:ring-1 focus:ring-zap resize-none"
               placeholder="Comment (optional)"
             />
-            {live?.status === 'live' && <p className="text-xs text-zinc-500">Everyone in the live sees it, with your comment.{stays > 0 ? ` It stays above the chat for ${stays} minutes.` : ' From 1,000 sats it also stays above the chat for a while.'}</p>}
+            <div className="flex items-center justify-between gap-3 text-xs text-zinc-500">
+              <span>Who sees that it is from you</span>
+              <Segmented label="Who sees that it is from you" options={SEEN_BY} value={seenBy} onChange={setSeenBy} />
+            </div>
+            {hidden && <p className="text-xs text-zinc-500">Everyone sees the amount{event.id ? ' and the post' : ''}, but not your name or your comment. {displayName} sees them, in an app that reads private zaps, such as Nostru, Damus or Amethyst.</p>}
+            {live?.status === 'live' && <p className="text-xs text-zinc-500">Everyone in the live sees it{hidden ? '' : ', with your comment'}.{stays > 0 ? ` It stays above the chat for ${stays} minutes.` : ' From 1,000 sats it also stays above the chat for a while.'}</p>}
             {plain && PLAIN}
             {sure && <p role="alert" className="text-xs font-medium text-amber-600 dark:text-amber-400">Zap {amountSats.toLocaleString()} sats to {displayName}? It cannot be taken back.</p>}
             {state === 'error' && (

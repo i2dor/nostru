@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { IconAlertTriangle } from '@tabler/icons-react';
 import type { NDKEvent } from '@nostr-dev-kit/ndk';
 import { clientOf } from '../../core/events/client';
@@ -8,6 +8,8 @@ import { asArticle, readArticle, translateArticle } from '../../core/translate/t
 import { useTranslated } from '../translate/useTranslated';
 import { ArticleBody } from '../articles/ArticleBody';
 import { OwnArticle } from '../articles/OwnArticle';
+import { Answers } from '../components/Answers';
+import { PostActions, usePostActions } from '../components/PostActions';
 import { useAccount } from '../context/AccountContext';
 import { useProfile } from '../feed/hooks';
 import { useFeedRules } from '../feed/rules';
@@ -39,6 +41,8 @@ export function ArticleView({ event }: { event: NDKEvent }) {
   // One that cannot be laid out stays as it is, and so does what waits behind a warning
   const { text, language, line } = useTranslated(asArticle(titled, html ?? ''), event.pubkey, { near: !own && html !== null && !warning, words, how: translateArticle });
   const shown = text === null ? { title: titled, html } : readArticle(text);
+  const actions = usePostActions(event);
+  const comments = useRef<HTMLDivElement>(null);
   const ts = publishedAt ? parseInt(publishedAt, 10) : (event.created_at ?? 0);
 
   return (
@@ -65,6 +69,10 @@ export function ArticleView({ event }: { event: NDKEvent }) {
           <span className="text-xs text-zinc-400">{exactTime(ts)}{client && ` · via ${client}`}</span>
         </div>
         {line}
+        <div className="flex items-center gap-4">
+          <PostActions actions={actions} word="Comment" onAnswers={() => comments.current?.scrollIntoView({ behavior: 'smooth' })} />
+        </div>
+        {actions.error && <button type="button" onClick={actions.clearError} className="text-xs text-red-500">{actions.error}</button>}
         {own && <OwnArticle key={event.id} event={event} />}
       </div>
 
@@ -76,6 +84,11 @@ export function ArticleView({ event }: { event: NDKEvent }) {
           <button type="button" onClick={() => setRevealed(true)} className="text-xs text-accent hover:underline">Show anyway</button>
         </div>
       ) : <div lang={text === null ? undefined : language}><ArticleBody content={content} laidOut={shown.html} /></div>}
+
+      <div ref={comments} className="border-t border-zinc-100 dark:border-zinc-800">
+        <h2 className="px-4 py-2 text-xs font-semibold text-zinc-600 dark:text-zinc-300">Comments</h2>
+        <Answers key={event.id} event={event} as="comment" />
+      </div>
     </div>
   );
 }

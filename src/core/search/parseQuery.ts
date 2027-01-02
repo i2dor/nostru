@@ -2,8 +2,8 @@ import { decode } from 'nostr-tools/nip19';
 
 export type ParseResult =
   | { action: 'open-profile'; pubkey: string; relays?: string[] }
-  | { action: 'open-note'; id: string }
-  | { action: 'open-address'; kind: number; pubkey: string; identifier: string }
+  | { action: 'open-note'; id: string; author?: string; relays?: string[] }
+  | { action: 'open-address'; kind: number; pubkey: string; identifier: string; relays?: string[] }
   | null;
 
 export function parseQuery(input: string): ParseResult {
@@ -39,7 +39,10 @@ export function parseQuery(input: string): ParseResult {
   if (trimmed.startsWith('nevent1')) {
     try {
       const { type, data } = decode(trimmed);
-      if (type === 'nevent') return { action: 'open-note', id: (data as { id: string }).id };
+      if (type === 'nevent') {
+        const { id, author, relays } = data as { id: string; author?: string; relays?: string[] };
+        return { action: 'open-note', id, ...(author ? { author } : {}), ...(relays?.length ? { relays } : {}) };
+      }
     } catch { /* invalid */ }
   }
 
@@ -47,8 +50,8 @@ export function parseQuery(input: string): ParseResult {
     try {
       const { type, data } = decode(trimmed);
       if (type === 'naddr') {
-        const { kind, pubkey, identifier } = data as { kind: number; pubkey: string; identifier: string };
-        return { action: 'open-address', kind, pubkey, identifier };
+        const { kind, pubkey, identifier, relays } = data as { kind: number; pubkey: string; identifier: string; relays?: string[] };
+        return { action: 'open-address', kind, pubkey, identifier, ...(relays?.length ? { relays } : {}) };
       }
     } catch { /* invalid */ }
   }

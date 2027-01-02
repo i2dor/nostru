@@ -20,11 +20,12 @@ function profileOf(ndk: NDK, pubkey: string): Promise<NDKUserProfile | null> {
   return profiles.get(pubkey)!;
 }
 
-export function useName(pubkey: string): string {
+// null: somebody who hides who they are
+export function useName(pubkey: string | null): string {
   const { ndk } = useNDK();
   const [found, setFound] = useState<{ pubkey: string; name: string } | null>(null);
   useEffect(() => {
-    if (!ndk) return;
+    if (!ndk || !pubkey) return;
     let gone = false;
     void profileOf(ndk, pubkey).then(profile => {
       const name = profile?.displayName || profile?.name;
@@ -32,6 +33,7 @@ export function useName(pubkey: string): string {
     });
     return () => { gone = true; };
   }, [ndk, pubkey]);
+  if (!pubkey) return 'Someone';
   return found?.pubkey === pubkey ? found.name : truncateNpub(encodePubkey(pubkey));
 }
 

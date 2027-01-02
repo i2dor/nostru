@@ -12,6 +12,8 @@ import { shortAddress } from '../../core/pages/address';
 import { usePageNews } from '../pages/hooks';
 import { getReceiptKey, readReceipt, saveReceiptKey, type Receipt } from '../../core/events/receipt';
 import { satsText } from '../../core/wallet/invoice';
+import { SenderNote } from '../wallet/SenderNote';
+import { useSender } from '../wallet/useSender';
 import { useReceiptKeyState } from '../live/useLive';
 import { quotes } from '../../core/events/quote';
 import { setShown } from '../../core/notify/known';
@@ -55,9 +57,10 @@ function useOwnReceiptKey(me: string): string | null {
 
 function NotificationRow({ event, myPubkey, zap, onPage, canCheck }: { event: NDKEvent; myPubkey: string; zap?: Receipt; onPage?: boolean; canCheck: boolean }) {
   const { push } = useNav();
-  const from = zap?.by ?? event.pubkey; // a wallet service writes the receipt of a zap, not whoever sent it
-  const profile = useProfile(from, false, true); // anyone can stand here
-  const display = profile?.displayName ?? profile?.name ?? truncateNpub(encodePubkey(from));
+  const sender = useSender(zap, myPubkey);
+  const from = zap ? sender.by : event.pubkey; // a wallet service writes the receipt of a zap, not whoever sent it
+  const profile = useProfile(from ?? '', false, true); // anyone can stand here
+  const display = from ? profile?.displayName ?? profile?.name ?? truncateNpub(encodePubkey(from)) : 'Someone';
   const kind = event.kind ?? 1;
 
   const handleClick = () => {
@@ -68,9 +71,10 @@ function NotificationRow({ event, myPubkey, zap, onPage, canCheck }: { event: ND
     } else {
       const targetId = event.tags.find(t => t[0] === 'e')?.[1];
       if (targetId) push({ view: 'event-ref', eventId: targetId });
-      else push({ view: 'profile', pubkey: from });
+      else if (from) push({ view: 'profile', pubkey: from });
     }
   };
+  if (sender.blocked) return null;
 
   return (
     <div
@@ -81,11 +85,12 @@ function NotificationRow({ event, myPubkey, zap, onPage, canCheck }: { event: ND
         <div className="mt-0.5 shrink-0">{notificationIcon(kind)}</div>
         <div className="flex-1 min-w-0 space-y-0.5">
           <p className="text-sm">
-            <button type="button" onClick={e => { e.stopPropagation(); push({ view: 'profile', pubkey: from }); }} className="font-medium hover:underline">{display}</button>{' '}
+            {from ? <button type="button" onClick={e => { e.stopPropagation(); push({ view: 'profile', pubkey: from }); }} className="font-medium hover:underline">{display}</button> : <span className="font-medium">{display}</span>}{' '}
             <button type="button" onClick={e => { e.stopPropagation(); handleClick(); }} className="text-zinc-500">{zap ? `zapped you ${satsText(zap.msats)}` : kind === 1 && quotes(event, myPubkey) ? 'quoted you' : onPage ? `also wrote on ${shortAddress(pageOf(event) ?? '').split('/')[0]}, where you commented` : notificationLabel(event)}</button>
           </p>
           {zap && !zap.sure && <p className="text-xs text-amber-600 dark:text-amber-400">{canCheck ? 'Your Lightning address did not confirm it.' : 'Nostru could not ask your Lightning address about it.'} Look in your wallet.</p>}
-          {zap?.words && <p className="truncate text-xs text-zinc-400">{zap.words}</p>}
+          <SenderNote note={sender.note} ask={sender.ask} />
+          {sender.words && <p className="truncate text-xs text-zinc-400">{sender.words}</p>}
           {event.content && !zap && kind !== 6 && kind !== 16 && ( // a repost carries the whole post as code
             <p className="text-xs text-zinc-400 truncate">{event.content}</p>
           )}

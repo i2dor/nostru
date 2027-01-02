@@ -10,7 +10,7 @@ import { encodePubkey, truncateNpub } from '../../core/keys';
 import { isSpAddress } from '../../core/nsp';
 import { hasOwnMark, isMaker } from '../../core/feed/maker';
 import { lightningCode } from '../../core/wallet/lnurl';
-import { PAY_TYPES, payCode, payName } from '../../core/pay/targets';
+import { PAY_TYPES, payCode, payName, type PayTarget } from '../../core/pay/targets';
 import { usePayTargets } from '../wallet/usePayTargets';
 import { useNav } from '../context/NavContext';
 import { useProfile } from '../feed/hooks';
@@ -87,7 +87,8 @@ function useCopied(): [string | null, (what: string, text: string) => void] {
 interface Code { id: string; label: string; icon: ReactNode; text: string; code: string; about: string }
 
 // What others can scan: where to find this person, and where to pay them
-function QrCard({ codes, first, onClose }: { codes: Code[]; first: string; onClose: () => void }) {
+// onAdd: only on the user's own profile
+function QrCard({ codes, first, onClose, onAdd }: { codes: Code[]; first: string; onClose: () => void; onAdd?: () => void }) {
   const [id, setId] = useState(first);
   const [picture, setPicture] = useState('');
   const [copied, copy] = useCopied();
@@ -105,15 +106,17 @@ function QrCard({ codes, first, onClose }: { codes: Code[]; first: string; onClo
   }, [onClose]);
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={onClose}>
-      <div role="dialog" aria-label="QR codes" className="w-full max-w-xs space-y-4 rounded-2xl bg-white p-5 shadow-xl dark:bg-zinc-900" onClick={e => e.stopPropagation()}>
-        <div className="flex items-center gap-1">
-          {codes.map(c => (
-            <button key={c.id} type="button" onClick={() => setId(c.id)} aria-pressed={c.id === now.id}
-              className={`flex flex-1 items-center justify-center gap-1 rounded-full px-2 py-1.5 text-xs font-medium transition-colors ${c.id === now.id ? 'bg-accent text-white' : 'text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800'}`}>
-              {c.icon} {c.label}
-            </button>
-          ))}
-          <button type="button" onClick={onClose} aria-label="Close" className="ml-1 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"><IconX size={16} /></button>
+      <div role="dialog" aria-label="QR codes" className="max-h-full w-full max-w-xs space-y-4 overflow-y-auto rounded-2xl bg-white p-5 shadow-xl dark:bg-zinc-900" onClick={e => e.stopPropagation()}>
+        <div className="flex items-start gap-1">
+          <div className="flex min-w-0 flex-1 flex-wrap gap-1">
+            {codes.map(c => (
+              <button key={c.id} type="button" onClick={() => setId(c.id)} aria-pressed={c.id === now.id}
+                className={`flex flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-full px-2 py-1.5 text-xs font-medium transition-colors ${c.id === now.id ? 'bg-accent text-white' : 'text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800'}`}>
+                {c.icon} {c.label}
+              </button>
+            ))}
+          </div>
+          <button type="button" onClick={onClose} aria-label="Close" className="ml-1 mt-1.5 shrink-0 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"><IconX size={16} /></button>
         </div>
         <div className="mx-auto aspect-square w-full max-w-[15rem] overflow-hidden rounded-xl bg-white">
           {picture && <img src={picture} alt={`QR code: ${now.label}`} className="h-full w-full" />}
@@ -123,6 +126,7 @@ function QrCard({ codes, first, onClose }: { codes: Code[]; first: string; onClo
           {copied === now.id ? <IconCheck size={14} className="shrink-0 text-green-500" /> : <IconCopy size={14} className="shrink-0" />}
         </button>
         <p className="text-center text-[11px] leading-snug text-zinc-400">{now.about}</p>
+        {onAdd && <button type="button" onClick={onAdd} className="flex w-full items-center justify-center gap-1.5 text-xs text-accent hover:underline"><IconWallet size={13} /> Add Bitcoin, Monero, PayPal and others</button>}
       </div>
     </div>
   );
@@ -178,15 +182,23 @@ export function ProfileTop({ pubkey, profile, verified, isSelf, me, following, f
   const lightning = profile?.lud16?.trim() || null;
   const code = lightning && lightningCode(lightning);
   const sp = spAddress && isSpAddress(spAddress) ? spAddress : null; // only one that its owner published
+  // What stands above already is not said twice
+  const others = usePayTargets(pubkey, isSelf).filter(({ type, address }) => !(type === 'lightning' && address.toLowerCase() === lightning?.toLowerCase()) && !(type === 'bip352' && address === sp));
+  const idOf = ({ type, address }: PayTarget) => `${type} ${address}`;
   const codes: Code[] = [
     { id: 'nostr', label: 'Nostr', icon: <IconAt size={13} />, text: npub, code: `nostr:${npub}`, about: 'Scan it with a Nostr app to open this profile.' },
     ...(lightning && code ? [{ id: 'lightning', label: 'Lightning', icon: <IconBolt size={13} />, text: lightning, code, about: 'Scan it with a Lightning wallet to send sats.' }] : []),
     ...(sp ? [{ id: 'sp', label: 'Silent', icon: <IconCurrencyBitcoin size={13} />, text: sp, code: sp, about: 'A Silent Payments address, for a Bitcoin wallet that can send to one.' }] : []),
+    ...others.map((target): Code => {
+      const name = payName(target.type);
+      const same = others.filter(other => other.type === target.type);
+      return {
+        id: idOf(target), label: same.length > 1 ? `${name} ${same.indexOf(target) + 1}` : name, icon: <IconWallet size={13} />, text: target.address, code: payCode(target),
+        about: PAY_TYPES[target.type]?.page ? `Opens the page of this person at ${name}.` : `For a wallet that knows ${name}. The owner of this profile put it here.`,
+      };
+    }),
   ];
-  // What stands above already is not said twice
-  const others = usePayTargets(pubkey).filter(({ type, address }) => !(type === 'lightning' && address.toLowerCase() === lightning?.toLowerCase()) && !(type === 'bip352' && address === sp));
   const [allWays, setAllWays] = useState(false);
-  const [pay, setPay] = useState<Code | null>(null);
   const shortOf = (address: string) => (address.length > 30 ? `${address.slice(0, 14)}...${address.slice(-8)}` : address);
   const followsMe = !isSelf && !!me && !!follows?.includes(me);
 
@@ -207,8 +219,7 @@ export function ProfileTop({ pubkey, profile, verified, isSelf, me, following, f
     <div>
       <Banner key={profile?.banner} url={profile?.banner} onOpen={setLarge} />
       {large && <Lightbox pictures={[{ urls: [large] }]} at={0} onClose={() => setLarge(null)} />}
-      {qr && <QrCard codes={codes} first={qr} onClose={() => setQr(null)} />}
-      {pay && <QrCard codes={[pay]} first={pay.id} onClose={() => setPay(null)} />}
+      {qr && <QrCard codes={codes} first={qr} onClose={() => setQr(null)} onAdd={isSelf ? () => { setQr(null); push({ view: 'pay-targets' }); } : undefined} />}
 
       <div className="px-4 pb-4">
         <div className="flex items-start justify-between gap-2">
@@ -292,11 +303,10 @@ export function ProfileTop({ pubkey, profile, verified, isSelf, me, following, f
               {sp && <CopyLine icon={<IconCurrencyBitcoin size={13} className="text-amber-500" />} text={sp} shown={`${sp.slice(0, 14)}...${sp.slice(-8)}`} title="Copy the Silent Payments address" onQr={() => setQr('sp')} copied={copied === 'sp'} onCopy={() => copy('sp', sp)} />}
               {others.slice(0, allWays ? undefined : WAYS).map(target => {
                 const { type, address } = target;
-                const id = `${type} ${address}`;
+                const id = idOf(target);
                 const name = payName(type);
                 return (
-                  <CopyLine key={id} icon={<IconWallet size={13} />} text={address} shown={`${name}: ${shortOf(address)}`} title={`Copy, for ${name}`} copied={copied === id} onCopy={() => copy(id, address)}
-                    onQr={() => setPay({ id, label: name, icon: <IconWallet size={13} />, text: address, code: payCode(target), about: PAY_TYPES[type]?.page ? `Opens the page of this person at ${name}.` : `For a wallet that knows ${name}. The owner of this profile put it here.` })} />
+                  <CopyLine key={id} icon={<IconWallet size={13} />} text={address} shown={`${name}: ${shortOf(address)}`} title={`Copy, for ${name}`} copied={copied === id} onCopy={() => copy(id, address)} onQr={() => setQr(id)} />
                 );
               })}
               {others.length > WAYS && !allWays && <button type="button" onClick={() => setAllWays(true)} className="text-xs text-accent hover:underline">{others.length - WAYS} more ways to pay</button>}

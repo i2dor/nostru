@@ -11,8 +11,8 @@ const JUST_NOW = 15;     // seconds: older ones came before the user did
 const CLOCK_MS = 10_000;
 const MOST_CHIPS = 12;
 
-function Face({ pubkey, size }: { pubkey: string; size: string }) {
-  const picture = useProfile(pubkey)?.picture;
+function Face({ pubkey, size }: { pubkey: string | null; size: string }) {
+  const picture = useProfile(pubkey ?? '')?.picture;
   const [gone, setGone] = useState(false);
   return picture && !gone
     ? <img src={picture} alt="" onError={() => setGone(true)} className={`${size} shrink-0 rounded-full object-cover`} />

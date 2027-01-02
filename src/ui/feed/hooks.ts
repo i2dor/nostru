@@ -88,7 +88,7 @@ const MAX_ROUNDS = 10;
 
 // The answers to a post, the answers to those, and so on. Many apps name only the post that is answered, so each round
 // asks for the answers to what the one before it found.
-export function useAnswers(id: string): { events: NDKEvent[]; eose: boolean } {
+export function useAnswers(id: string, address: string | null = null): { events: NDKEvent[]; eose: boolean } {
   const { ndk } = useNDK();
   const [state, setState] = useState<{ id: string; events: NDKEvent[]; eose: boolean }>({ id, events: [], eose: false });
 
@@ -100,11 +100,17 @@ export function useAnswers(id: string): { events: NDKEvent[]; eose: boolean } {
     let eose = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const show = () => setState({ id, events: Array.from(found.values()), eose });
+    // Comments to an older version of an article name its address, and some apps give nothing else
+    const toAddress = (event: NDKEvent) => address !== null && event.tags.some(t => (t[0] === 'a' || t[0] === 'A') && t[1] === address && t[3] !== 'mention');
     const ask = (ids: string[]) => {
-      const sub = ndk.subscribe({ kinds: [1, COMMENT_KIND] as number[], '#e': ids, limit: 200 }, { closeOnEose: false });
+      const first = address !== null && ids[0] === id;
+      const sub = ndk.subscribe([
+        { kinds: [1, COMMENT_KIND] as number[], '#e': ids, limit: 200 },
+        ...(first ? [{ kinds: [COMMENT_KIND] as number[], '#A': [address], limit: 200 }, { kinds: [1, COMMENT_KIND] as number[], '#a': [address], limit: 200 }] as NDKFilter[] : []),
+      ], { closeOnEose: false });
       sub.on('event', (event: NDKEvent) => {
         if (event.id === id || found.has(event.id) || found.size >= MAX_ANSWERS) return;
-        if (answeredIds(event).length === 0) return; // it quotes the post
+        if (answeredIds(event).length === 0 && !toAddress(event)) return; // it quotes the post
         found.set(event.id, event);
         waiting.push(event.id);
         timer ??= setTimeout(next, 200);
@@ -125,7 +131,7 @@ export function useAnswers(id: string): { events: NDKEvent[]; eose: boolean } {
       clearTimeout(timer);
       for (const sub of subs) sub.stop();
     };
-  }, [ndk, id]);
+  }, [ndk, id, address]);
 
   return state.id === id ? state : { events: [], eose: false };
 }
@@ -504,7 +510,8 @@ export function useNoteStats(note: NDKEvent, on = true): NoteStats {
   const blocks = useBlocks();
   const mutes = useMutes();
   const gone = useDeletedNotes();
-  const watch = useCallback((tell: () => void) => (ndk && on && note.id ? reactionsTo(ndk, me).watch(note.id, tell) : () => {}), [ndk, on, note.id, me]);
+  const address = addressOf(note);
+  const watch = useCallback((tell: () => void) => (ndk && on && note.id ? reactionsTo(ndk, me).watch(note.id, tell, address) : () => {}), [ndk, on, note.id, me, address]);
   const events = useSyncExternalStore(watch, () => (ndk ? reactionsTo(ndk, me).of(note.id) : NONE));
   const talk = useSyncExternalStore(watch, () => (ndk ? reactionsTo(ndk, me).answersTo(note.id) : NONE));
   return useMemo(() => ({
@@ -517,9 +524,9 @@ export function useNoteStats(note: NDKEvent, on = true): NoteStats {
       answered: !!me && talk.some(e => e.pubkey === me && !gone.has(e.id)),
       liked: !!me && events.some(e => e.kind === 7 && e.pubkey === me),
       reposted: !!me && events.some(e => (e.kind === 6 || e.kind === 16) && e.pubkey === me),
-      zapped: events.some(e => zappedBy(e, me, note.id, verifyEvent)),
+      zapped: events.some(e => zappedBy(e, me, note.id, verifyEvent, address)),
     },
-  }), [events, talk, note, blocks, mutes, gone, me]);
+  }), [events, talk, note, address, blocks, mutes, gone, me]);
 }
 
 // For posts shown without their likes: quotes and articles

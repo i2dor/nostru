@@ -29,6 +29,7 @@ const SIGN_LABEL: Record<number, string> = {
   1111: 'Publish a comment',
   1311: 'Write in a live chat',
   1984: 'Report a user or a post',
+  9733: 'Sign a private zap',
   9734: 'Request a zap',
   9802: 'Publish a highlight',
   10000: 'Change your mute list',

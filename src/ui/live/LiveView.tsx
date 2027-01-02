@@ -52,7 +52,7 @@ function ZapLine({ zap, host }: { zap: LiveZap; host: string }) {
   return (
     <div className="rounded-lg bg-zap/10 px-2.5 py-1.5 text-sm" title={exactTime(zap.at)}>
       <IconBolt size={13} className="mr-1 inline text-zap" />
-      <Name pubkey={zap.by} host={zap.by === host} />
+      {zap.by ? <Name pubkey={zap.by} host={zap.by === host} /> : <span className="mr-1.5 font-medium text-zinc-500">Someone</span>}
       <span className="font-semibold text-zap">{zap.sats.toLocaleString()} sats</span>
       {zap.words && <p className="whitespace-pre-wrap break-words text-zinc-700 dark:text-zinc-300">{zap.words}</p>}
     </div>
@@ -179,7 +179,7 @@ export function LiveView({ event: opened }: { event: NDKEvent }) {
     const found = new Map<string, LiveZap>();
     for (const ev of live ? chat.events : []) {
       const zap = ev.kind === 9735 && readZap(ev, { address: live!.address, posts: chat.posts, key: receiptKey, isSigned: verifyEvent, satsOf });
-      if (zap && !hides({ pubkey: zap.by, content: zap.words, tags: [] }) && !hidden.people.includes(zap.by)) found.set(ev.id, zap);
+      if (zap && !hides({ pubkey: zap.by ?? '', content: zap.words, tags: [] }) && !(zap.by && hidden.people.includes(zap.by))) found.set(ev.id, zap);
     }
     return found;
   // eslint-disable-next-line react-hooks/exhaustive-deps

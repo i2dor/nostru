@@ -16,6 +16,11 @@ describe('readReceipt', () => {
     expect(readReceipt(receipt(request({ tags: [['p', ME]] })), ME, SHOP, signed)?.sure).toBe(true);
   });
 
+  it('keeps a hidden sender apart, and says where the name may be', () => {
+    const hidden = request({ content: '', tags: [['p', ME], ['amount', '250000000'], ['anon', 'pzap1x_iv1y']] });
+    expect(readReceipt(receipt(hidden), ME, SHOP, signed)).toEqual({ by: null, msats: 250_000_000, words: '', sure: true, request: hidden });
+  });
+
   it('refuses what cannot be one', () => {
     expect(readReceipt(receipt(), ME, SHOP, () => false)).toBeNull();
     expect(readReceipt(receipt(), EVE, SHOP, signed)).toBeNull();
@@ -40,6 +45,9 @@ describe('whether a zap is from the user', () => {
     expect(zappedBy({ ...sent(ME), kind: 7 }, ME, POST, () => true)).toBe(false);
     expect(zappedBy({ kind: 9735, tags: [['description', 'no json']] }, ME, POST, () => true)).toBe(false);
     expect(zappedBy(sent(''), '', POST, () => true)).toBe(false);
+    const older = sent(ME, [['e', '8'.repeat(64)], ['a', '30023:x:y']]);
+    expect(zappedBy(older, ME, POST, () => true, '30023:x:y')).toBe(true);
+    expect(zappedBy(older, ME, POST, () => true, '30023:x:z')).toBe(false);
   });
 });
 

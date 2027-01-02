@@ -6,20 +6,24 @@ import { PAY_KIND, payTargets, type PayTarget } from '../../core/pay/targets';
 
 const NOTHING: PayTarget[] = [];
 
-// Where this person can be paid, as far as the relays know it
-export function usePayTargets(pubkey: string): PayTarget[] {
+// Where this person can be paid, as far as the relays know it. sure: each relay is asked when the first look finds nothing
+export function usePayTargets(pubkey: string, sure = false): PayTarget[] {
   const { ndk } = useNDK();
   const [found, setFound] = useState<{ pubkey: string; targets: PayTarget[] } | null>(null);
   useEffect(() => {
     if (!ndk) return;
     let gone = false;
-    ndk.fetchEvents({ kinds: [PAY_KIND as NDKKind], authors: [pubkey] }).then(events => {
-      const newest = [...events].reduce<NDKEvent | null>((a, b) => (a && (a.created_at ?? 0) >= (b.created_at ?? 0) ? a : b), null);
+    ndk.fetchEvents({ kinds: [PAY_KIND as NDKKind], authors: [pubkey] }).then(async events => {
+      let newest = [...events].reduce<Pick<NDKEvent, 'tags' | 'created_at'> | null>((a, b) => (a && (a.created_at ?? 0) >= (b.created_at ?? 0) ? a : b), null);
+      if (!newest && sure && !gone) {
+        const result = await fetchLatestEvent(ndk, { kinds: [PAY_KIND as number], authors: [pubkey] });
+        if (result.status === 'found') newest = result.event;
+      }
       if (!gone && newest) setFound({ pubkey, targets: payTargets(newest.tags) });
     }).catch(() => { /* then none is shown */ });
     const stop = onPublished((who, kind, event) => { if (who === pubkey && kind === PAY_KIND) setFound({ pubkey, targets: payTargets(event.tags) }); });
     return () => { gone = true; stop(); };
-  }, [ndk, pubkey]);
+  }, [ndk, pubkey, sure]);
   return found?.pubkey === pubkey ? found.targets : NOTHING;
 }
 

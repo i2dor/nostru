@@ -1,11 +1,13 @@
 import type { NostrEvent } from 'nostr-tools';
 import { readInvoice } from '../wallet/invoice';
+import { isHidden, isOwnHidden } from '../wallet/privateZap';
 
 export interface Receipt {
-  by: string;
+  by: string | null; // null: they hide it
   msats: number;
   words: string;
   sure: boolean; // the wallet service of whoever got it signed it; otherwise anyone may have written it
+  request?: NostrEvent; // of a hidden zap. Whoever got it may find the sender inside.
 }
 
 const HEX = /^[0-9a-f]{64}$/;
@@ -19,18 +21,21 @@ export function readReceipt(receipt: { pubkey: string; tags: string[][] }, to: s
     const msats = readInvoice(tagOf(receipt, 'bolt11') ?? '')?.msats;
     const asked = tagOf(request, 'amount');
     if (!msats || (asked !== undefined && Number(asked) !== msats)) return null;
-    return { by: request.pubkey, msats, words: String(request.content).trim(), sure: key !== null && receipt.pubkey === key };
+    const hidden = isHidden(request);
+    return { by: hidden ? null : request.pubkey, msats, words: String(request.content).trim(), sure: key !== null && receipt.pubkey === key, ...(hidden ? { request } : {}) };
   } catch {
     return null;
   }
 }
 
-// Whether this person sent the zap to this post. Only a request that they signed says so.
-export function zappedBy(receipt: { kind?: number; tags: string[][] }, who: string, post: string, isSigned: (event: NostrEvent) => boolean): boolean {
+// Whether this person, who uses Nostru here, sent the zap to this post. Only a request that they signed says so. An article
+// keeps its address when it is changed, so a zap to an older version counts too.
+export function zappedBy(receipt: { kind?: number; tags: string[][] }, who: string, post: string, isSigned: (event: NostrEvent) => boolean, address: string | null = null): boolean {
   if (receipt.kind !== 9735 || !who) return false;
   try {
     const request = JSON.parse(tagOf(receipt, 'description') ?? '') as NostrEvent;
-    return request.kind === 9734 && request.pubkey === who && Array.isArray(request.tags) && tagOf(request, 'e') === post && isSigned(request);
+    return request.kind === 9734 && (request.pubkey === who || isOwnHidden(request.pubkey, who)) && Array.isArray(request.tags)
+      && (tagOf(request, 'e') === post || (address !== null && tagOf(request, 'a') === address)) && isSigned(request);
   } catch {
     return false;
   }

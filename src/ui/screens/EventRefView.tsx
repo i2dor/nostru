@@ -1,22 +1,23 @@
 import { useEffect, useState } from 'react';
-import type { NDKEvent, NDKFilter } from '@nostr-dev-kit/ndk';
+import type { NDKEvent } from '@nostr-dev-kit/ndk';
 import { useNDK } from '../../core/ndk';
+import { findPost, type Wanted } from '../../core/events/find';
 import { LIVE_KIND } from '../../core/events/live';
 import { LiveView } from '../live/LiveView';
 import { ArticleView } from './ArticleView';
 import { ThreadView } from './ThreadView';
 
 // A post that is only known by its id or, for articles and lives, by its address
-export function EventRefView({ eventId, address }: { eventId?: string; address?: { kind: number; pubkey: string; identifier: string } }) {
+export function EventRefView({ eventId, author, address, relays }: { eventId?: string; author?: string; relays?: string[]; address?: { kind: number; pubkey: string; identifier: string } }) {
   const { ndk } = useNDK();
   const [event, setEvent] = useState<NDKEvent | null>(null);
   const [error, setError] = useState(false);
-  const wanted = JSON.stringify(eventId ?? (address && { kinds: [address.kind], authors: [address.pubkey], '#d': [address.identifier] }));
+  const wanted = JSON.stringify([eventId ? { id: eventId, author } : { kind: address?.kind, pubkey: address?.pubkey, identifier: address?.identifier }, relays ?? []]);
 
   useEffect(() => {
     if (!ndk) return;
     let cancelled = false;
-    ndk.fetchEvent(JSON.parse(wanted) as string | NDKFilter).then(ev => {
+    findPost(ndk, ...(JSON.parse(wanted) as [Wanted, string[]])).then(ev => {
       if (cancelled) return;
       if (ev) setEvent(ev);
       else setError(true);
@@ -28,7 +29,7 @@ export function EventRefView({ eventId, address }: { eventId?: string; address?:
 
   if (error) return (
     <div className="flex-1 flex items-center justify-center">
-      <p className="text-sm text-zinc-400">Not found on your relays.</p>
+      <p className="text-sm text-zinc-400">Not found. Your relays do not have it, and neither do those where its link points to.</p>
     </div>
   );
 

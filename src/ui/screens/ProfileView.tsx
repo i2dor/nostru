@@ -10,6 +10,8 @@ import { fetchNip352Address } from '../../core/events/nip352';
 import type { NDKEvent } from '@nostr-dev-kit/ndk';
 import { verifyEvent } from 'nostr-tools';
 import { readReceipt, type Receipt } from '../../core/events/receipt';
+import { SenderNote } from '../wallet/SenderNote';
+import { useSender } from '../wallet/useSender';
 import { satsText } from '../../core/wallet/invoice';
 import { useReceiptKey } from '../live/useLive';
 import { useNDK } from '../../core/ndk';
@@ -91,20 +93,23 @@ function ZapSenderName({ pubkey }: { pubkey: string }) {
   return <button type="button" onClick={() => push({ view: 'profile', pubkey })} className="font-medium hover:underline">{profile?.displayName ?? profile?.name ?? fallback}</button>;
 }
 
-function ZapCard({ event, zap }: { event: NDKEvent; zap: Receipt }) {
+function ZapCard({ event, zap, to }: { event: NDKEvent; zap: Receipt; to: string }) {
+  const { by, words, note, ask, blocked } = useSender(zap, to);
   const post = event.tags.find(t => t[0] === 'e')?.[1];
   const ts = event.created_at ?? 0;
+  if (blocked) return null;
 
   return (
     <article className="px-4 py-3 border-b border-zinc-200 dark:border-zinc-800 flex items-start gap-3">
       <IconBolt size={16} className="text-zap shrink-0 mt-0.5" />
       <div className="flex-1 min-w-0">
         <p className="text-sm text-zinc-700 dark:text-zinc-300">
-          <ZapSenderName pubkey={zap.by} />
+          {by ? <ZapSenderName pubkey={by} /> : <span className="font-medium">Someone</span>}
           <span className="font-semibold text-zap"> zapped {satsText(zap.msats)}</span>
           {post && <span className="text-zinc-500"> for <OpenPost id={post} /></span>}
-          {zap.words && <span className="text-zinc-500"> &middot; {zap.words}</span>}
+          {words && <span className="text-zinc-500"> &middot; {words}</span>}
         </p>
+        <SenderNote note={note} ask={ask} />
         {!zap.sure && <p className="text-xs text-zinc-400">Not confirmed by their Lightning address</p>}
         <p className="text-xs text-zinc-400 mt-0.5">
           {new Date(ts * 1000).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
@@ -611,7 +616,7 @@ export function ProfileView({ pubkey }: { pubkey: string }) {
           {!mine && events !== null && (
             <PostList>
               {events.map(ev => {
-                if (component === 'zap') return <ZapCard key={ev.id} event={ev} zap={zaps.get(ev.id)!} />;
+                if (component === 'zap') return <ZapCard key={ev.id} event={ev} zap={zaps.get(ev.id)!} to={pubkey} />;
                 return component === 'like' || ev.kind === 7 ? <LikeCard key={ev.id} event={ev} /> : <NoteCard key={ev.id} event={ev} />;
               })}
             </PostList>

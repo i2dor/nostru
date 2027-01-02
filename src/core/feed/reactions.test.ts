@@ -60,6 +60,25 @@ describe('what comes back to the posts on the screen', () => {
     expect(reactions.of('elsewhere')).toEqual([]);
   });
 
+  it('reaches an article by its address too, in whichever version', () => {
+    const asked: Record<string, unknown>[][] = [];
+    let hear: (event: unknown) => void = () => {};
+    const ndk = { subscribe: (filters: Record<string, unknown>[]) => { asked.push(filters); return { on: (_: string, tell: typeof hear) => { hear = tell; }, stop: () => {} }; } } as unknown as NDK;
+    const reactions = new Reactions(ndk, 'me');
+    reactions.watch('new', () => {}, '30023:ana:bread');
+    reactions.watch('note', () => {});
+    vi.advanceTimersByTime(200);
+    expect(asked[0].filter(f => '#a' in f || '#A' in f).map(f => f['#a'] ?? f['#A'])).toEqual([['30023:ana:bread'], ['30023:ana:bread'], ['30023:ana:bread']]);
+    hear({ id: '1', kind: 7, tags: [['e', 'old'], ['a', '30023:ana:bread']] });
+    hear({ id: '2', kind: 1111, tags: [['A', '30023:ana:bread'], ['a', '30023:ana:bread']] });
+    hear({ id: '3', kind: 1, tags: [['a', '30023:ana:bread', '', 'mention']] });
+    hear({ id: '4', kind: 7, tags: [['a', '30023:ana:other']] });
+    vi.advanceTimersByTime(100);
+    expect(reactions.of('new').map(e => e.id)).toEqual(['1']);
+    expect(reactions.answersTo('new').map(e => e.id)).toEqual(['2']);
+    expect(reactions.of('note')).toEqual([]);
+  });
+
   it('is there at once when a post comes back, and is asked for again only after a minute', () => {
     const { subs, open, reactions } = start();
     const leave = reactions.watch('a', () => {});

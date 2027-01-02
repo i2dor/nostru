@@ -251,6 +251,10 @@ function StartSection({ onNavigate }: SectionProps) {
 
       <H2>Articles</H2>
       <P>
+        Under the title of an article you can comment, repost, quote, like and zap it. The comments stand below the text, also those that were
+        written to an older version.
+      </P>
+      <P>
         <strong>Write an article</strong> is under <strong>More</strong>, in <strong>Reads</strong>, in <strong>Drafts</strong> and under the plus of a new post.
         Mark words and press a button to make them bold, a heading, a list or a link. What you get is Markdown, so you can type its signs too.{' '}
         <strong>Preview</strong> shows how others see it. Pictures stay on this computer, encrypted, until you press <strong>Publish</strong>.
@@ -663,6 +667,14 @@ function NwcSection(_: SectionProps) {
         <Li>Open the Wallet tab in Nostru and paste the URI.</Li>
         <Li>Click <strong>Connect</strong>. Your balance appears once the wallet responds.</Li>
       </ol>
+
+      <H2>Private zaps</H2>
+      <P>
+        Under <strong>Who sees that it is from you</strong>, choose <strong>Only them</strong>. Everyone then sees the amount and the post, but
+        not your name or your comment. Whoever gets the zap sees both, in an app that reads private zaps, such as Nostru, Damus or Amethyst; in
+        other apps it comes from someone unknown. Your wallet and their Lightning service know of the payment as always. In{' '}
+        <strong>Notifications</strong>, Nostru shows you who sent you a private zap. If your key is on your phone, press <strong>See who sent it</strong>.
+      </P>
 
       <H2>Zapping</H2>
       <P>

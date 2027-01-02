@@ -1,8 +1,10 @@
 import type { NostrEvent } from 'nostr-tools';
 import { zapRequestFor } from '../events/live';
+import { isHidden } from '../wallet/privateZap';
 
-// A zap in a live is for everyone to see: a bubble over the picture, and a larger one stays above the chat for a while
-export interface LiveZap { id: string; by: string; sats: number; words: string; at: number }
+// A zap in a live is for everyone to see: a bubble over the picture, and a larger one stays above the chat for a while.
+// by: null when they hide who they are
+export interface LiveZap { id: string; by: string | null; sats: number; words: string; at: number }
 
 export const bubbleMs = (sats: number): number => (sats >= 10_000 ? 12_000 : sats >= 1_000 ? 8_000 : 5_000);
 
@@ -22,7 +24,7 @@ export function readZap(receipt: Receipt, { address, posts, key, isSigned, satsO
   if (key && receipt.pubkey !== key) return null;
   const request = zapRequestFor(receipt, address, isSigned, posts);
   const sats = request && satsOf(receipt);
-  return request && sats ? { id: receipt.id, by: request.pubkey, sats, words: request.content.trim().slice(0, 280), at: receipt.created_at ?? 0 } : null;
+  return request && sats ? { id: receipt.id, by: isHidden(request) ? null : request.pubkey, sats, words: request.content.trim().slice(0, 280), at: receipt.created_at ?? 0 } : null;
 }
 
 // What one can send with a click. It goes from computer to computer: no relay sees it and nobody signs it.

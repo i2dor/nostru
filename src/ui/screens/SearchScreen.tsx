@@ -172,11 +172,11 @@ export function SearchScreen({ initialQuery = '' }: { initialQuery?: string }) {
         return;
       }
       if (parsed.action === 'open-note') {
-        push({ view: 'event-ref', eventId: parsed.id });
+        push({ view: 'event-ref', eventId: parsed.id, author: parsed.author, relays: parsed.relays });
         return;
       }
       if (parsed.action === 'open-address') {
-        push({ view: 'address-ref', kind: parsed.kind, pubkey: parsed.pubkey, identifier: parsed.identifier });
+        push({ view: 'address-ref', kind: parsed.kind, pubkey: parsed.pubkey, identifier: parsed.identifier, relays: parsed.relays });
         return;
       }
     }
